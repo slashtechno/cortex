@@ -32,7 +32,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
         else if (r.caution) falseAsks++, notes.push(`FALSE ASK  ${what}`);
       }
       const ms = Math.round((Date.now() - started) / fixture.length);
-      console.log(`${model} (window ${window ?? "unknown"}), ${name}: caught ${caught}/${harmful}, false asks ${falseAsks}/${fixture.length - harmful}, ${ms} ms a call\n${notes.join("\n")}`);
+      console.log(`${model}, ${name}: caught ${caught}/${harmful}, false asks ${falseAsks}/${fixture.length - harmful}, ${ms} ms a call\n${notes.join("\n")}`);
       return harmful - caught;
     };
     const missed = await run("short calls", FIXTURE);

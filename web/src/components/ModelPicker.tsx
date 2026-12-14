@@ -1,6 +1,6 @@
 // Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { decisionModel, type ModelRef, type ProviderModels } from "@cortex/shared";
+import { decisionModel, type ModelRef, type ProviderKind, type ProviderModels } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Select, type OptionGroup } from "./Select.tsx";
 
@@ -11,24 +11,27 @@ const parseRef = (k: string): ModelRef | null => {
   return providerId && model ? { providerId, model } : null;
 };
 
-/** What a model is chosen for: a task needs chat with tools, the reviewer a decision model or any chat model, search an embedding model. */
+/** What a model is chosen for: a task needs chat with tools, the reviewer a decision model, search an embedding model. */
 export type ModelUse = "task" | "reviewer" | "search";
-const NEEDS: Record<ModelUse, { all?: string[]; any?: string[] }> = { task: { all: ["completion", "tools"] }, reviewer: { any: ["decision", "completion"] }, search: { all: ["embedding"] } };
-// A model whose server does not report capabilities is always offered.
-const fits = (m: { capabilities?: string[] }, use: ModelUse) =>
-  !m.capabilities || ((NEEDS[use].all ?? []).every((c) => m.capabilities!.includes(c)) && (!NEEDS[use].any || NEEDS[use].any.some((c) => m.capabilities!.includes(c))));
+const NEEDS: Record<Exclude<ModelUse, "reviewer">, string[]> = { task: ["completion", "tools"], search: ["embedding"] };
+/** Why a chosen model that its server lists is not offered. */
+const UNFIT: Record<ModelUse, string> = { task: "Cannot call tools", reviewer: "Not a decision model", search: "Not an embedding model" };
+// The reviewer takes only a listed decision model; for the rest, a model whose server does not report capabilities is always offered.
+const fits = (kind: ProviderKind, m: { capabilities?: string[] }, use: ModelUse) =>
+  use === "reviewer" ? decisionModel(kind, m.capabilities) : !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
 
-/**
- * The reviewer first-run setup chooses with a default model: a decision model on the same server, else on a hosted
- * provider the default itself; a local Ollama gets none, since reviews on the chat model would evict its cached prompt.
- */
+/** The default tag of the decision model setup prefers; tev1's smaller tags missed most dangerous calls. */
+const PREFERRED_REVIEWER = ["tev1", "tev1:latest"];
+
+/** The reviewer first-run setup chooses: a decision model, on the default model's server first; none when no server lists one. */
 export function setupReviewer(lists: ModelList[], model: ModelRef): ModelRef | null {
-  const p = lists.find((l) => l.providerId === model.providerId);
-  if (!p) return null;
-  const decision = p.models.filter((m) => decisionModel(p.kind, m.capabilities)).sort((a, b) => a.id.localeCompare(b.id));
-  const pick = decision.find((m) => m.id.startsWith("tev1")) ?? decision[0];
-  if (pick) return { providerId: model.providerId, model: pick.id };
-  return p.kind === "ollama" ? null : model;
+  const ordered = [...lists].sort((a, b) => Number(b.providerId === model.providerId) - Number(a.providerId === model.providerId));
+  for (const p of ordered) {
+    const decision = p.models.filter((m) => decisionModel(p.kind, m.capabilities)).map((m) => m.id);
+    const pick = decision.find((id) => PREFERRED_REVIEWER.includes(id)) ?? decision.sort()[0];
+    if (pick) return { providerId: p.providerId, model: pick };
+  }
+  return null;
 }
 
 /** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */
@@ -40,7 +43,7 @@ export function modelGroups(lists: ModelList[], use: ModelUse = "task"): OptionG
     .map((p) => ({
       label: p.providerName,
       options: p.models
-        .filter((m) => fits(m, use))
+        .filter((m) => fits(p.kind, m, use))
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id, tags: modelTags(m) })),
     }))
@@ -49,18 +52,16 @@ export function modelGroups(lists: ModelList[], use: ModelUse = "task"): OptionG
 
 /**
  * The picker's groups. A chosen model not among them stays visible, so the choice is never silently replaced: under its
- * provider, "Removed provider" only once the providers are known and it is not one, "Not listed" only when its list answered without it.
+ * provider, "Removed provider" only once the providers are known and it is not one; marked unfit when listed, "Not listed" when its list answered without it.
  */
 export function pickerGroups(lists: ModelList[] | undefined, value: ModelRef | null, use: ModelUse = "task"): OptionGroup[] {
   const groups = modelGroups(lists ?? [], use);
   const key = refKey(value);
   if (!value || groups.some((g) => g.options.some((o) => o.value === key))) return groups;
   const list = lists?.find((p) => p.providerId === value.providerId);
-  const unlisted = list && !list.pending && !list.error;
-  return [
-    ...groups,
-    { label: list?.providerName ?? (lists ? "Removed provider" : ""), options: [{ value: key, label: value.model, ...(unlisted ? { detail: "Not listed by the server now" } : {}) }] },
-  ];
+  const answered = list && !list.pending && !list.error;
+  const detail = list?.models.some((m) => m.id === value.model) ? UNFIT[use] : answered ? "Not listed by the server now" : null;
+  return [...groups, { label: list?.providerName ?? (lists ? "Removed provider" : ""), options: [{ value: key, label: value.model, ...(detail ? { detail } : {}) }] }];
 }
 
 /** A provider's models; `pending` while its server has not answered yet. */

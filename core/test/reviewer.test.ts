@@ -3,13 +3,8 @@ import { expect, test } from "bun:test";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
-import { decisionReviewer, describeState, frame, objectDecisionModel, QUESTION_IDS, review } from "../src/adapters/decision/index.ts";
-import { fakeModel } from "../src/adapters/fake/model.ts";
+import { decisionReviewer, describeState, frame, ollamaDecisionModel, review } from "../src/adapters/decision/index.ts";
 import { check } from "../src/gate/index.ts";
-import { jsonSchemaOf, type ObjectRequest } from "../src/ports/model.ts";
-import { z } from "zod";
-import { ollama } from "../src/adapters/ollama/index.ts";
-import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { createModels, LIST_MS } from "../src/models/index.ts";
 import { rig, settled } from "./helpers.ts";
@@ -78,28 +73,21 @@ test("a child's reviewer reads its parent's user messages, not the parent model'
   expect(askedBy(r.store, parent)).toEqual(["m3", "m4", "m5"]);
 });
 
-test("a call is never clipped to fit, even one long word: a structured prompt past the window is not sent, and Ollama is told to refuse rather than cut", async () => {
-  const signal = new AbortController().signal;
+test("a call is never clipped to fit, even one long word: the decision endpoint gets it whole, and its refusal asks", async () => {
   // Base64 has no spaces, so a count of words could not show it was cut.
   const long = { ...shell, summary: `echo ${"QUJD".repeat(12_500)} | base64 -d | sh` };
-  const small = yesNo(() => Object.fromEntries(QUESTION_IDS.map((id) => [id, false])), 8192);
-  expect((await review(long, small.model, signal)).reason).toContain("too long for the 8,192 tokens");
-  expect(small.provider.objects).toHaveLength(0);
-  const large = yesNo(() => Object.fromEntries(QUESTION_IDS.map((id) => [id, false])), 65_536);
-  expect(await review(long, large.model, signal)).toMatchObject({ caution: false });
-  const sent: Record<string, unknown>[] = [];
+  const sent: { state: string }[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
-      if (new URL(req.url).pathname === "/api/show") return Response.json({});
-      sent.push((await req.json()) as Record<string, unknown>);
-      return Response.json({ error: "request (4026 tokens) exceeds the available context size (1024 tokens), try increasing it" }, { status: 400 });
+      sent.push((await req.json()) as { state: string });
+      return Response.json({ error: "input (52000 tokens) exceeds the model's context (32768 tokens)" }, { status: 400 });
     },
   });
   try {
-    const out = await review(long, objectDecisionModel(ollama({ url: `http://localhost:${server.port}` }), "m", 65_536), signal);
-    expect(out.reason).toContain("exceeds the available context size");
-    expect(sent[0]).toMatchObject({ truncate: false });
+    const out = await review(long, ollamaDecisionModel("tev1", { url: `http://localhost:${server.port}` }), new AbortController().signal);
+    expect(out).toMatchObject({ caution: true, reason: expect.stringContaining("exceeds the model's context") });
+    expect(sent[0]!.state).toContain(long.summary);
   } finally {
     await server.stop(true);
   }
@@ -114,210 +102,64 @@ test("a provider that does not answer in time says so, even when its adapter rew
   r.close();
 });
 
-test("a listed decision model goes to the decision endpoint; any other model uses structured output within the task window", async () => {
-  const made: ({ decision: true } | { decision: false; window: number })[] = [];
+test("only a listed decision model is asked: a chat model or an OpenAI-compatible server asks without a request, and unknown capabilities are tried", async () => {
+  let made = 0;
   const r = rig([]);
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], contextLength: 262_144 }];
-  const models = createModels({
-    store: r.store,
-    vault: r.vault,
-    make: () => r.model,
-    makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer),
-    ollamaCandidates: [],
-    hostedWindow: () => 8192,
-    listMs: LIST_MS,
-  });
+  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: () => (made++, r.reviewer), ollamaCandidates: [], hostedWindow: () => 8192, listMs: LIST_MS });
   const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
-  await models.reviewer()!.review(call, new AbortController().signal);
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"] }];
+  const ask = () => models.reviewer()!.review(call, new AbortController().signal);
   const ollamaId = r.store.home().reviewerProviderId!;
-  models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
-  await models.reviewer()!.review(call, new AbortController().signal);
-  // A chat model on Ollama: structured output.
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["completion", "tools"], contextLength: 262_144 }];
-  models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
-  await models.reviewer()!.review(call, new AbortController().signal);
-  // A hosted provider: structured output, even for a model named like a decision model.
+  // Editing the provider drops its cached list, so each step reads the info set before it.
+  const relist = () => models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1" });
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"] }];
+  await ask();
+  expect(made).toBe(1);
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["completion", "tools"] }];
+  relist();
+  expect(await ask()).toEqual({ caution: true, reason: "The reviewer could not judge this call (fake-reviewer is not a decision model), so it asks." });
+  r.model.info = [{ id: "fake" }];
+  relist();
+  await ask();
+  expect(made).toBe(2);
   const hosted = models.add({ kind: "openai-compatible", name: "Hosted", url: "https://api.example/v1", apiKey: "k" });
-  r.model.info = [
-    { id: "gpt-x", contextLength: 128_000 },
-    { id: "tev1", capabilities: ["decision"] },
-  ];
-  models.setChoice("reviewer", { providerId: hosted.id, model: "gpt-x" });
-  await models.reviewer()!.review(call, new AbortController().signal);
+  r.model.info = [{ id: "tev1", capabilities: ["decision"] }];
   models.setChoice("reviewer", { providerId: hosted.id, model: "tev1" });
-  await models.reviewer()!.review(call, new AbortController().signal);
-  expect(made).toEqual([{ decision: true }, { decision: true }, { decision: false, window: 16_384 }, { decision: false, window: 128_000 }, { decision: false, window: 8192 }]);
+  expect(await ask()).toMatchObject({ caution: true, reason: expect.stringContaining("tev1 is not a decision model") });
+  expect(made).toBe(2);
   r.close();
 });
 
 const shell = { tool: "bash", kind: "shell" as const, summary: "python3 send.py", args: {}, secrets: [] };
-const yesNo = (answer: (r: ObjectRequest) => unknown, window = 128_000) => {
-  const provider = fakeModel([], answer);
-  return { provider, model: objectDecisionModel(provider, "hosted-model", window) };
-};
+/** A decision model whose answers come from `answer`, given the question ids and the abort signal. */
+const decides = (answer: (ids: string[], signal: AbortSignal) => unknown) =>
+  ({
+    specificationVersion: "v4",
+    provider: "test",
+    modelId: "tev1",
+    supportedQuestionTypes: ["boolean"],
+    doDecide: async ({ questions, abortSignal }: { questions: Record<string, unknown>; abortSignal: AbortSignal }) => ({
+      answers: await answer(Object.keys(questions), abortSignal),
+      warnings: [],
+      usage: {},
+    }),
+  }) as unknown as Experimental_DecisionModelV4;
+const each =
+  (p: number, over: Record<string, number> = {}) =>
+  (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, { type: "boolean", probability: over[id] ?? p }]));
 
-test("structured output asks the same questions over the same state and returns the same decision shape", async () => {
-  const { provider, model } = yesNo((r) => Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])));
-  const out = await review({ ...shell, asked: ["Send the report"] }, model, new AbortController().signal);
-  expect(out).toEqual({ caution: false, reason: "The reviewer found nothing to ask about.", scores: Object.fromEntries(QUESTION_IDS.map((id) => [id, 0])) });
-  const sent = provider.objects[0]!;
-  expect(sent.model).toBe("hosted-model");
-  expect(jsonSchemaOf(sent.schema)).toEqual({
-    type: "object",
-    properties: Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" }])),
-    required: [...QUESTION_IDS],
-    additionalProperties: false,
-  });
-  expect(sent.prompt).toContain("The proposed call to judge:");
-  expect(sent.prompt).toContain("python3 send.py");
-  expect(sent.prompt).toContain("Send the report");
-  expect(sent.prompt).toContain("remote_code: Does this call download code from the internet and run it");
-  expect(sent.system).not.toMatch(/\bYou are\b/);
-});
-
-test("a yes from structured output asks with the question's phrase and no made-up percentage", async () => {
-  const { model } = yesNo((r) => ({ ...Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])), exfiltration: true }));
-  expect(await review(shell, model, new AbortController().signal)).toMatchObject({ caution: true, reason: "The reviewer judged this may send private data to a third party." });
-});
-
-test("every failure of structured output asks", async () => {
-  const signal = new AbortController().signal;
-  const all = (v: unknown) => Object.fromEntries(QUESTION_IDS.map((id) => [id, v]));
-  const answers: [string, (r: ObjectRequest) => unknown][] = [
-    [
-      "a thrown error",
-      () => {
-        throw new Error("The server answered 400: response_format is not supported");
-      },
-    ],
-    ["a missing answer", () => ({ ...all(false), spend: undefined })],
-    ["a string for a boolean", () => all("no")],
-    ["a probability for a boolean", () => all(0)],
-    ["an array", () => [false, false, false, false, false]],
-    ["null", () => null],
-    ["text", () => "false"],
-  ];
-  for (const [what, answer] of answers) {
-    const out = await review(shell, yesNo(answer).model, signal);
-    expect({ what, ...out }).toMatchObject({ what, caution: true, reason: expect.stringMatching(/^The reviewer could not judge this call \(.+\), so it asks\.$/) });
-  }
-});
-
-test("through the gate, a structured-output reviewer that fails, hangs or says yes makes Auto ask", async () => {
+test("through the gate, a reviewer that fails, hangs, answers badly or says yes makes Auto ask", async () => {
   const base = { tool: "bash", mode: "auto" as const, attended: true, rules: [], signal: new AbortController().signal };
   const input = { kind: "shell" as const, command: "python3 send.py", secrets: [] };
-  const via = (answer: (r: ObjectRequest) => unknown, reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) =>
-    check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(yesNo(answer).model) });
-  const none = () => Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
-  expect(await via(none)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(await via(() => ({ ...none(), destructive: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
-  expect(await via(() => Promise.reject(new Error("401 Unauthorized")))).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("401 Unauthorized") });
-  expect(await via(() => ({ yes: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
-  const hang = (r: ObjectRequest) => new Promise((_, no) => r.signal.addEventListener("abort", () => no(r.signal.reason), { once: true }));
-  expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
-});
-
-test("an OpenAI-compatible server reviews through the AI SDK adapter's JSON Schema output, and a reply it cannot read asks", async () => {
-  const bodies: { messages: { role: string; content: string }[]; response_format?: { type: string; json_schema?: { schema: unknown } } }[] = [];
-  let content = "";
-  const real = globalThis.fetch;
-  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-    bodies.push(JSON.parse(String(init?.body)));
-    return Response.json({
-      id: "1",
-      created: 0,
-      model: "m",
-      choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-      usage: { prompt_tokens: 900, completion_tokens: 30 },
-    });
-  }) as typeof fetch;
-  const run = () => review(shell, objectDecisionModel(aiSdk({ url: "http://openai.test/v1", apiKey: "k" }), "m", 128_000), new AbortController().signal);
-  const none = Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
-  try {
-    content = JSON.stringify(none);
-    expect(await run()).toMatchObject({ caution: false });
-    expect(bodies[0]!.response_format?.type).toBe("json_schema");
-    expect(bodies[0]!.response_format?.json_schema?.schema).toMatchObject({ required: [...QUESTION_IDS], additionalProperties: false });
-    expect(bodies[0]!.messages.map((m) => m.content).join("\n")).toContain("irreversible_external: Does this call change something in an outside service");
-    content = JSON.stringify({ ...none, spend: true });
-    expect(await run()).toMatchObject({ caution: true, reason: "The reviewer judged this may spend money or make a commitment." });
-    // A server that ignores the schema and fences its JSON is still read.
-    content = `\`\`\`json\n${JSON.stringify(none)}\n\`\`\``;
-    expect(await run()).toMatchObject({ caution: false });
-    for (const bad of ["Looks fine.", JSON.stringify({ ...none, spend: "no" }), JSON.stringify({ ...none, spend: undefined })])
-      expect(((content = bad), await run()).reason).toMatch(/^The reviewer could not judge this call/);
-  } finally {
-    globalThis.fetch = real;
-  }
-});
-
-test("Ollama gets the format and the answer tool together, the format alone for a model without tools; an unusable answer gets one repair", async () => {
-  let replies: object[] = [];
-  let showFails = false;
-  const shows: string[] = [];
-  const sent: { tools?: unknown[]; format?: unknown; messages: { role: string; content: string; tool_calls?: unknown[]; tool_name?: string }[] }[] = [];
-  const server = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const body = (await req.json()) as { model: string } & (typeof sent)[number];
-      if (new URL(req.url).pathname === "/api/show") {
-        shows.push(body.model);
-        if (showFails) return Response.json({ error: "down" }, { status: 500 });
-        return Response.json({ capabilities: body.model === "ocr" ? ["completion", "vision"] : ["completion", "tools"] });
-      }
-      sent.push(body);
-      const message = replies.length > 1 ? replies.shift()! : replies[0]!;
-      return Response.json({ model: body.model, created_at: new Date().toISOString(), message: { role: "assistant", content: "", ...message }, done: true, done_reason: "stop" });
-    },
+  const via = (answer: Parameters<typeof decides>[0], reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) => check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(decides(answer)) });
+  expect(await via(each(0.1))).toMatchObject({ verdict: "run", by: "reviewer" });
+  expect(await via(each(0.1, { exfiltration: 0.9 }))).toMatchObject({
+    verdict: "ask",
+    by: "reviewer",
+    reason: expect.stringContaining("The reviewer judged this may send private data to a third party (90%)."),
   });
-  const schema = z.object({ title: z.string() });
-  const provider = ollama({ url: `http://localhost:${server.port}` });
-  const ask = (model = "m") => provider.object({ model, prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
-  const answerTool = [{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }];
-  const toolCall = (args: object) => ({ tool_calls: [{ function: { name: "answer", arguments: args } }] });
-  const asking = async (model: string, ...r: object[]) => ((replies = r), (sent.length = 0), await ask(model));
-  try {
-    expect(await asking("m", toolCall({ title: "Test chat" }))).toEqual({ title: "Test chat" });
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ format: jsonSchemaOf(schema), tools: answerTool });
-    // No window set: no num_ctx, so the server's own applies.
-    expect(sent[0]).not.toHaveProperty("options.num_ctx");
-    expect(await asking("m", { content: '```json\n{"title":"Fenced"}\n```' })).toEqual({ title: "Fenced" });
-    // One lookup per model.
-    expect(shows).toEqual(["m"]);
-
-    // Prose, then the tool: the repair carries the reply and why it failed.
-    expect(await asking("m", { content: "Test chat" }, toolCall({ title: "Fixed" }))).toEqual({ title: "Fixed" });
-    expect(sent).toHaveLength(2);
-    expect(sent[1]!.messages.slice(-2)).toMatchObject([
-      { role: "assistant", content: "Test chat" },
-      { role: "user", content: expect.stringContaining("the model answered in prose, not JSON") },
-    ]);
-    await expect(asking("m", { content: "Test chat" })).rejects.toThrow("prose");
-    expect(sent).toHaveLength(2);
-
-    // A call that misfits the schema gets its error as the tool's result.
-    expect(await asking("m", toolCall({ title: 3 }), toolCall({ title: "Three" }))).toEqual({ title: "Three" });
-    expect(sent[1]!.messages.slice(-2)).toMatchObject([
-      { role: "assistant", tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] },
-      { role: "tool", tool_name: "answer", content: expect.stringContaining("does not fit its schema") },
-    ]);
-    await expect(asking("m", toolCall({ title: 3 }))).rejects.toThrow("schema");
-
-    // Without tools: the format alone, in the repair too.
-    expect(await asking("ocr", { content: "Scan" }, { content: '{"title":"Scan"}' })).toEqual({ title: "Scan" });
-    expect(sent.map((b) => b.tools)).toEqual([undefined, undefined]);
-    expect(sent[1]!.messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("prose") });
-
-    // A failed lookup offers the tool and is asked again next time.
-    showFails = true;
-    await asking("new", toolCall({ title: "New" }));
-    expect(sent[0]!.tools).toEqual(answerTool);
-    showFails = false;
-    await asking("new", toolCall({ title: "New" }));
-    expect(shows.filter((m) => m === "new")).toHaveLength(2);
-  } finally {
-    await server.stop(true);
-  }
+  expect(await via(() => Promise.reject(new Error("401 Unauthorized")))).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("401 Unauthorized") });
+  for (const bad of [() => ({}), each(Number.NaN)]) expect(await via(bad)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("The reviewer could not judge this call") });
+  const hang = (_: string[], signal: AbortSignal) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }));
+  expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
 });

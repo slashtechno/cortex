@@ -19,7 +19,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 |---|---|
 | `store/` | The database, migrations, the event log and typed row functions. The only place with SQL. |
 | `ports/` | Interfaces for everything outside: `ModelProvider`, `Reviewer`, `Box`, `Connections`, `Web`, `Browser`, `Notifier`, `SkillFiles`, `Tailnet`. |
-| `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision` (the reviewer, through Ollama's decision endpoint or any model's structured output), `boxHttp`, `mcp`, `mail`, `calendar`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
+| `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision` (the reviewer, through Ollama's decision endpoint), `boxHttp`, `mcp`, `mail`, `calendar`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
 | `net/` | The address check, guarded fetch and HTML read as visible text, shared by adapters that reach user-chosen addresses. |
 | `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
 | `runner/` | Claims queued runs and drives the loop; stop, resume, approve and deny, edit-and-retry, compaction. |

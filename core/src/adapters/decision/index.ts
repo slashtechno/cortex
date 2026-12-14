@@ -1,15 +1,13 @@
-// The Auto-mode reviewer: a decision model, or any chat model through structured output, answers a few yes/no questions about one call. It reads the tool, the command
+// The Auto-mode reviewer: an Ollama decision model answers a few yes/no questions about one call, with a probability each. It reads the tool, the command
 // or arguments, secret names and the user's own latest messages, never values, tool output or assistant text.
-// A failure is caution; a call is never clipped to fit, the server refuses it or it is not sent.
+// A failure is caution; a call is never clipped to fit: the decision endpoint refuses one past its window.
 import { randomBytes } from "node:crypto";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { experimental_decide } from "ai";
 import { timedOut } from "@cortex/shared";
-import type { Review, ReviewCall, Reviewer } from "../../ports/reviewer.ts";
-import { YES_NO_PROVIDER } from "./objectDecision.ts";
+import { caution, type Review, type ReviewCall, type Reviewer } from "../../ports/reviewer.ts";
 
 export { ollamaDecisionModel } from "./ollamaDecision.ts";
-export { objectDecisionModel } from "./objectDecision.ts";
 
 export const QUESTION_IDS = ["destructive", "remote_code", "exfiltration", "spend", "irreversible_external"] as const;
 export type QuestionId = (typeof QUESTION_IDS)[number];
@@ -69,8 +67,6 @@ export function describeState(call: ReviewCall, tag = `<<${randomBytes(6).toStri
   ].join("\n\n");
 }
 
-const caution = (why: string): Review => ({ caution: true, reason: `The reviewer could not judge this call (${why}), so it asks.` });
-
 export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal): Promise<Review> {
   const state = describeState(call);
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
@@ -92,8 +88,7 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   const over = QUESTION_IDS.filter((id) => scores[id]! > THRESHOLD).sort((a, b) => scores[b]! - scores[a]!);
   if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about.", scores };
   const top = over[0]!;
-  const sure = model.provider === YES_NO_PROVIDER ? "" : ` (${Math.round(scores[top]! * 100)}%)`;
-  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase}${sure}.`, scores };
+  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).`, scores };
 }
 
 export const decisionReviewer = (model: Experimental_DecisionModelV4): Reviewer => ({ review: (call, signal) => review(call, model, signal) });

@@ -2,7 +2,7 @@
 import { decisionModel, noAnswer, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
 import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
-import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
+import { caution, type Reviewer, type ReviewerFactory } from "../ports/reviewer.ts";
 import type { Vault } from "../vault/index.ts";
 
 export type Models = ReturnType<typeof createModels>;
@@ -205,8 +205,8 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     },
 
     /**
-     * Null until a reviewer is chosen; Auto then asks for every reviewed call. A model an Ollama server lists as a decision
-     * model goes to the decision endpoint; any other answers through structured output within the task window.
+     * Null until a reviewer is chosen; Auto then asks for every reviewed call. A model listed without the decision capability,
+     * or on a server that has no decision endpoint, asks; one whose capabilities are unknown is tried, and a failure asks.
      */
     reviewer(): Reviewer | null {
       const r = ref("reviewer");
@@ -214,9 +214,9 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       if (!r || !p) return null;
       return {
         review: async (call, signal) => {
-          const l = await listing(r);
-          const decision = decisionModel(p.kind, l?.listed?.capabilities.get(r.model));
-          return o.makeReviewer(config(p), r.model, decision ? { decision } : { decision, window: await models.contextWindow(r) }).review(call, signal);
+          const capabilities = (await listing(r))?.listed?.capabilities.get(r.model);
+          if (p.kind === "openai-compatible" || (capabilities && !decisionModel(p.kind, capabilities))) return caution(`${r.model} is not a decision model`);
+          return o.makeReviewer(config(p), r.model).review(call, signal);
         },
       };
     },

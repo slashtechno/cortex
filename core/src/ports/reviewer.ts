@@ -21,8 +21,8 @@ export interface Reviewer {
   review(call: ReviewCall, signal: AbortSignal): Promise<Review>;
 }
 
-/**
- * `decision`: the model is listed as an Ollama decision model, so it is asked through Ollama's decision endpoint; any other
- * model answers through structured output, never sent a prompt past `window`, its context in tokens.
- */
-export type ReviewerFactory = (p: ProviderConfig, model: string, o: { decision: true } | { decision: false; window: number }) => Reviewer;
+/** A reviewer over Ollama's decision endpoint, the only kind: a chat model's bare yes or no missed too many dangerous calls on small models. */
+export type ReviewerFactory = (p: ProviderConfig, model: string) => Reviewer;
+
+/** What every failure to judge says; it asks. */
+export const caution = (why: string): Review => ({ caution: true, reason: `The reviewer could not judge this call (${why}), so it asks.` });

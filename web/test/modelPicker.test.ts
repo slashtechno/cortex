@@ -1,7 +1,7 @@
-// Pickers offer only models that can do the job: chat with tools for a task, a decision or chat model for the reviewer.
+// Pickers offer only models that can do the job: chat with tools for a task, an Ollama decision model for the reviewer.
 import { expect, test } from "bun:test";
 import type { ProviderModels } from "@cortex/shared";
-import { modelGroups, setupReviewer } from "../src/components/ModelPicker.tsx";
+import { modelGroups, pickerGroups, setupReviewer } from "../src/components/ModelPicker.tsx";
 
 const lists: ProviderModels[] = [
   {
@@ -27,23 +27,23 @@ test("a task picker hides embedding, decision-only and tool-less models, and kee
   ]);
 });
 
-test("the reviewer picker offers decision and chat models from every provider, never embedding models", () => {
-  expect(labels("reviewer")).toEqual([
-    ["Ollama", ["deepseek-ocr:latest", "gemma4:e2b", "tev1:latest"]],
-    ["Hosted", ["any-model"]],
-  ]);
+test("the reviewer picker offers only Ollama decision models, and marks a saved chat model as not one", () => {
+  expect(labels("reviewer")).toEqual([["Ollama", ["tev1:latest"]]]);
+  const saved = pickerGroups(lists, { providerId: "p_1", model: "gemma4:e2b" }, "reviewer").at(-1);
+  expect(saved).toMatchObject({ label: "Ollama", options: [{ label: "gemma4:e2b", detail: "Not a decision model" }] });
 });
 
-test("setup picks a decision model on the default's server, else a hosted default itself, else none", () => {
+test("setup picks a decision model, on the default's server first, preferring tev1's default tag; else none", () => {
   expect(setupReviewer(lists, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "tev1:latest" });
-  expect(setupReviewer(lists, { providerId: "p_2", model: "any-model" })).toEqual({ providerId: "p_2", model: "any-model" });
+  // A hosted default still gets a decision model from another server.
+  expect(setupReviewer(lists, { providerId: "p_2", model: "any-model" })).toEqual({ providerId: "p_1", model: "tev1:latest" });
+  const tags: ProviderModels[] = [{ providerId: "p_4", providerName: "Ollama", kind: "ollama", models: ["laya:latest", "tev1:0.8b", "tev1:latest"].map((id) => ({ id, capabilities: ["decision"] })) }];
+  expect(setupReviewer(tags, { providerId: "p_4", model: "x" })).toEqual({ providerId: "p_4", model: "tev1:latest" });
   const noDecision = lists.map((p) => ({ ...p, models: p.models.filter((m) => !m.capabilities?.includes("decision")) }));
   expect(setupReviewer(noDecision, { providerId: "p_1", model: "gemma4:e2b" })).toBeNull();
-  const cloud = noDecision.map((p) => (p.kind === "ollama" ? { ...p, kind: "ollama-cloud" as const } : p));
-  expect(setupReviewer(cloud, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "gemma4:e2b" });
-  // A hosted server's model named "decision" is still asked through structured output, so it is not preferred.
+  // An OpenAI-compatible server has no decision endpoint, whatever its models report.
   const hosted: ProviderModels[] = [{ providerId: "p_3", providerName: "Hosted", kind: "openai-compatible", models: [{ id: "a" }, { id: "tev1", capabilities: ["decision"] }] }];
-  expect(setupReviewer(hosted, { providerId: "p_3", model: "a" })).toEqual({ providerId: "p_3", model: "a" });
+  expect(setupReviewer(hosted, { providerId: "p_3", model: "a" })).toBeNull();
 });
 
 test("options are sorted and carry the capabilities that set a model apart", () => {
