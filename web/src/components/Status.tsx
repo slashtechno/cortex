@@ -20,7 +20,7 @@ export function StatusGlyph({ state, withWord = false, className }: { state: Sta
   const { icon: Icon, color } = STATES[state];
   const word = STATE_WORD[state];
   return (
-    <span className={cn("inline-flex items-center gap-1.5", color, className)}>
+    <span className={cn("relative inline-flex items-center gap-1.5", color, className)}>
       <Icon size={16} strokeWidth={1.75} aria-hidden className={state === "running" ? "motion-safe:animate-spin [animation-duration:1.6s]" : undefined} />
       {withWord ? <span className="text-2">{word}</span> : <span className="sr-only">{word}</span>}
     </span>

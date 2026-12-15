@@ -128,12 +128,6 @@
     margin: 0;
     min-height: 100dvh;
   }
-  /* A scroll container holds its absolute children, such as sr-only labels, so they scroll and clip with it instead of lengthening the page; utilities like absolute still win. */
-  .overflow-auto,
-  .overflow-y-auto,
-  .overflow-x-auto {
-    position: relative;
-  }
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
