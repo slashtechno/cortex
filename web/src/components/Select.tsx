@@ -82,7 +82,7 @@ function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled,
           <Base.Popup className={cn(popup, "max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto p-1")}>
             {groups.map((g) => (
               <Base.Group key={g.label} className={group}>
-                {groups.length > 1 || g.label ? <Base.GroupLabel className={groupLabel}>{g.label}</Base.GroupLabel> : null}
+                {g.label ? <Base.GroupLabel className={groupLabel}>{g.label}</Base.GroupLabel> : null}
                 {g.options.map((o) => (
                   <Base.Item key={o.value} value={o.value} className={cn(row, mono && "font-mono text-2")}>
                     <Base.ItemIndicator className="col-start-1">
@@ -170,7 +170,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
             <Combobox.List className="max-h-[min(20rem,calc(var(--available-height)-6rem))] overflow-y-auto overscroll-contain p-1 empty:p-0 max-sm:max-h-[45dvh]">
               {(g: Section) => (
                 <Combobox.Group key={g.label} items={g.items} className={group}>
-                  {groups.length > 1 || g.label ? <Combobox.GroupLabel className={groupLabel}>{g.label}</Combobox.GroupLabel> : null}
+                  {g.label ? <Combobox.GroupLabel className={groupLabel}>{g.label}</Combobox.GroupLabel> : null}
                   <Combobox.Collection>
                     {(o: Option) => (
                       <Combobox.Item key={o.value} value={o} className={cn(row, mono && "font-mono text-2")}>

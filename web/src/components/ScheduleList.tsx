@@ -16,8 +16,8 @@ import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useToast } from "./Toaster.tsx";
 
-/** Where a run goes: a follow-up's task, Home for a watch with nothing to do, else a new task each time. */
-const to = (w: ScheduleSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : w.source && !w.instruction ? "Home" : "A new task each time, posted to Home");
+/** Where a run goes: the task a one-off continues, else a new task each time. */
+const to = (w: ScheduleSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : "A new task each time, on Home");
 const LAST: Record<NonNullable<ScheduleSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
 function source(w: ScheduleSummary): string | null {
@@ -25,13 +25,8 @@ function source(w: ScheduleSummary): string | null {
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
 }
 
-/** Where the last run's result is: the task it ran in, or Home for matches posted there. */
-function resultLink(w: ScheduleSummary): string | null {
-  if (w.lastTaskId) return `/t/${w.lastTaskId}`;
-  if (w.lastStatus !== "ran" && w.lastStatus !== "surfaced") return null;
-  // A follow-up reports to its task; a watch with no instruction posts its matches to Home.
-  return w.targetTaskId ? `/t/${w.targetTaskId}` : w.source && !w.instruction ? "/" : null;
-}
+/** The task the last run's result is in. */
+const resultLink = (w: ScheduleSummary): string | null => (w.lastTaskId ? `/t/${w.lastTaskId}` : null);
 
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
   const qc = useQueryClient();
@@ -41,7 +36,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
   const src = source(w);
   const zone = useZone();
-  // A post's header links here by id.
+  // Needs you links a failing schedule here by id.
   const linked = useLocation().hash === `#${w.id}`;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -52,11 +47,8 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
       <div className="flex items-start gap-2">
         {selection && <Checkbox className="mt-0.5" label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
         <div className="min-w-0 flex-1">
-          <p className="text-2 text-ink-3 first-letter:uppercase">
-            {w.kind}
-            {w.createdBy === "agent" && w.originTaskTitle ? ` · from ${w.originTaskTitle}` : ""}
-          </p>
           <p className="truncate text-3 font-medium text-ink">{w.title}</p>
+          {w.createdBy === "agent" && w.originTaskTitle && <p className="truncate text-2 text-ink-3">From {w.originTaskTitle}</p>}
         </div>
         {!selection && (
           <MenuButton label={`${w.title} menu`}>
@@ -121,11 +113,9 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
-        title={`Delete ${w.kind}`}
+        title="Delete schedule"
         path={w.title}
-        detail={
-          w.targetTaskId ? "Stops it for good. Its task stays." : w.kind === "routine" || w.instruction ? "Stops it for good. Its tasks and posts stay." : "Stops it for good. Its posts stay on Home."
-        }
+        detail={w.targetTaskId ? "Stops it for good. Its task stays." : "Stops it for good. Its tasks stay."}
         action="Delete"
         onConfirm={async () => {
           await api.deleteSchedule(w.id);
@@ -201,7 +191,7 @@ function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: ()
         onOpenChange={setConfirm}
         title={`Delete ${count(picked.length, "schedule")}`}
         path={picked.map((w) => w.title).join(", ")}
-        detail="Stops them for good. Their tasks and posts stay."
+        detail="Stops them for good. Their tasks stay."
         action="Delete"
         onConfirm={() => run("delete")}
       />
@@ -219,7 +209,7 @@ export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (
     <>
       <FormError error={schedules.error} />
       {schedules.isPending && <Loading />}
-      {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
+      {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Add one here, or ask for one in any task." />}
       {selecting && !!list.length && (
         <SelectionBar
           all={ids}

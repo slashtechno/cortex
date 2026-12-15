@@ -11,7 +11,7 @@ import { Providers } from "./Providers.tsx";
 
 const CHOICES: { key: keyof ModelChoices; label: string; detail: string; use?: ModelUse }[] = [
   { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
-  { key: "background", label: "Background", detail: "Titles, compaction and watch checks. Unset: uses Default." },
+  { key: "background", label: "Background", detail: "Titles, compaction and checks for what is new. Unset: uses Default." },
   { key: "reviewer", label: "Reviewer", detail: "A decision model, such as tev1 or clef, decides calls in Auto. Unset: Auto asks.", use: "reviewer" },
   { key: "search", label: "Search", detail: "Finds tasks by meaning. Unset: words only.", use: "search" },
 ];

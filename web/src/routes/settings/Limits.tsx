@@ -40,7 +40,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     title: "Schedules and watches",
     fields: [
       { key: "everyMinutes", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
-      { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a watch with a filter. Past it, the run fails." },
+      { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
       { key: "calendarMb", label: "Calendar file size", unit: "MB", detail: "Of a calendar link's .ics file." },
     ],
   },
