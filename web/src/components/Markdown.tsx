@@ -76,6 +76,8 @@ export function Markdown({ text, streaming = false }: { text: string; streaming?
       rehypePlugins={rehype}
       components={components}
       plugins={{ code }}
+      // A link opens in a new tab, as a real link: ⌘-click, long-press and the hover address work.
+      linkSafety={{ enabled: false }}
       shikiTheme={["github-light-high-contrast", "github-dark"]}
     >
       {promoteSingleDollarMath(text)}

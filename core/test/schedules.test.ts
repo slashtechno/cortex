@@ -230,6 +230,17 @@ test("a routine runs in a task of its own and posts its reply on Home; a later r
   r.close();
 });
 
+test("a routine run that finds nothing worth reporting posts nothing, and its row reads quiet and links the run", async () => {
+  const r = rig([{ text: "`NOTHING_TO_REPORT`." }]);
+  const w = r.schedules.create({ title: "Price check", instruction: "Tell me if the price drops.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
+  await r.schedules.runNow(w.id);
+  const run = runsOf(r, w.id)[0]!;
+  await settled(r.store, run.id);
+  expect(posts(r)).toEqual([]);
+  expect(r.schedules.get(w.id)).toEqual(expect.objectContaining({ lastStatus: "quiet", lastTaskId: run.id }));
+  r.close();
+});
+
 test("Home's feed takes posts only: a message to its task is refused and starts no run", async () => {
   const r = rig([{ text: "never" }]);
   const call = await signIn(r);

@@ -16,7 +16,7 @@ import {
   type Settings,
 } from "@cortex/shared";
 import { relative } from "node:path";
-import { HOME_PROJECT, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
+import { HOME_PROJECT, QUIET_REPLY, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
 import { itemsOf } from "./items.ts";
@@ -134,7 +134,9 @@ export function createSchedules(o: {
     const due = w.instruction
       ? [`"${w.title}" is due: ${w.instruction}`, "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report."]
       : [`"${w.title}" is due.`];
-    const lines = [...due, ...(items ?? []).map((it) => `- ${it.text}`)];
+    // Only a run in a task of its own posts to Home, so only it may stay quiet.
+    const quiet = deliveryOf(w) === "new_task" ? [`If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`] : [];
+    const lines = [...due, ...quiet, ...(items ?? []).map((it) => `- ${it.text}`)];
     const delivery = deliveryOf(w);
     if (delivery === "task") {
       tasks.notify(w.targetTaskId!, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");

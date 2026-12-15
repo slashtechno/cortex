@@ -29,7 +29,7 @@ export type { Provider } from "./providers.ts";
 export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
 export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
-export { scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
+export { isQuietReply, QUIET_REPLY, scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
 export type { Note } from "./notes.ts";
 export type { ChatMatch, ChatScope, ChatVector } from "./search.ts";
 export type { PushDevice } from "./home.ts";

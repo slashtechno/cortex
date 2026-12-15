@@ -3,7 +3,7 @@
 A self-hosted agent for one person. It triages an inbox, edits Notion, researches, and writes small apps that run for a week, with local models or hosted ones. It runs on a laptop that sleeps, a home server or a VPS.
 
 - **Tasks** run commands and edit files in one sandboxed workspace container. Strict mode asks before every command and change; Auto mode asks only when rules or a reviewer model flag a call.
-- **Scheduled** lists the watches, follow-ups and routines, which you can edit, pause and delete; their results post to Home's feed.
+- **Scheduled** lists the watches, follow-ups and routines, which you can edit, pause and delete; their results post to Home's feed, and a run with nothing to report posts nothing.
 - **Files** shows every project and task folder: upload, preview, rename, move, copy, and restore from Trash.
 - **Connections** add tools from MCP servers such as Notion, a mail account limited to the folders you choose (sending always asks), and read-only calendars.
 - **Everything is visible**: files with their owner, running jobs and apps, every gate decision with who made it and why.

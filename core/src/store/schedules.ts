@@ -28,6 +28,12 @@ export type Schedule = {
 /** A follow-up runs in its task; a watch reads a source; a routine runs in a new task each time. */
 export const scheduleKind = (w: Pick<Schedule, "source" | "targetTaskId">): ScheduleKind => (w.targetTaskId ? "follow-up" : w.source ? "watch" : "routine");
 
+/** A scheduled run's whole reply when it found nothing worth the user's time: it posts nothing and its row reads "Nothing new". */
+export const QUIET_REPLY = "NOTHING_TO_REPORT";
+
+/** Lenient about the wrapping a small model adds (backticks, a period, case), never about other words. */
+export const isQuietReply = (text: string) => text.replace(/[^a-z_]/gi, "").toUpperCase() === QUIET_REPLY;
+
 export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "lastTaskId" | "createdAt">;
 
 type Row = {
