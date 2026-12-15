@@ -10,6 +10,7 @@ import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Link } from "react-router";
 import { FormError } from "./Form.tsx";
+import { CopyButton } from "./CopyButton.tsx";
 
 export type PostItem = Extract<TaskItem, { kind: "post" }>;
 
@@ -65,6 +66,7 @@ export function PostEntry({ item }: { item: PostItem }) {
           <button type="button" onClick={() => reply.mutate()} disabled={busy} className="press -ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2 disabled:opacity-50">
             <CornerDownRight size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Opening" : "Reply"}
           </button>
+          <CopyButton text={item.text} label="Copy post" />
           {item.taskId && (
             <Link to={`/t/${item.taskId}`} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2">
               <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden /> Open task

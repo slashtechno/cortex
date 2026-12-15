@@ -2,6 +2,8 @@ import { Streamdown, defaultComponents, defaultRehypePlugins, defaultRemarkPlugi
 import { code } from "@streamdown/code";
 import remarkMath from "remark-math-extended";
 import rehypeKatex from "rehype-katex";
+// A selection holding a formula copies its LaTeX as plain text, in place of the rendered glyphs twice over.
+import "katex/contrib/copy-tex";
 import { Image } from "lucide-react";
 import { promoteSingleDollarMath } from "../lib/dollarMath.ts";
 import { inlineImage } from "../lib/images.ts";

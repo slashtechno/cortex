@@ -1,11 +1,11 @@
 // A device sign-in in progress: the code to type at the provider's page, with copy and a link there.
-import { useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import type { DeviceSignIn } from "@cortex/shared";
 import { Button, LinkButton } from "../Form.tsx";
+import { useCopy } from "../CopyButton.tsx";
 
 export function DeviceCode({ device }: { device: DeviceSignIn }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const raw = device.verificationUriComplete ?? device.verificationUri;
   // Core keeps only https; checked again so no other scheme becomes a link.
   const page = URL.canParse(raw) && new URL(raw).protocol === "https:" ? raw : null;
@@ -20,13 +20,7 @@ export function DeviceCode({ device }: { device: DeviceSignIn }) {
       </div>
       {device.waiting && (
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            onClick={async () => {
-              await navigator.clipboard.writeText(device.userCode);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            }}
-          >
+          <Button onClick={() => void copy(device.userCode)}>
             {copied ? <Check size={14} strokeWidth={1.75} aria-hidden /> : <Copy size={14} strokeWidth={1.75} aria-hidden />} {copied ? "Copied" : "Copy code"}
           </Button>
           {page && (

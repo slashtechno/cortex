@@ -13,6 +13,7 @@ let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let ToolArgs: typeof import("../src/components/ToolLine.tsx").ToolArgs;
 let Log: typeof import("../src/routes/Task.tsx").Log;
 let ModeSwitch: typeof import("../src/components/ModeSwitch.tsx").ModeSwitch;
+let Toast: typeof import("@base-ui/react/toast").Toast;
 
 beforeAll(async () => {
   dom = installDom();
@@ -24,6 +25,7 @@ beforeAll(async () => {
   ({ ToolLine, ToolArgs } = await import("../src/components/ToolLine.tsx"));
   ({ Log } = await import("../src/routes/Task.tsx"));
   ({ ModeSwitch } = await import("../src/components/ModeSwitch.tsx"));
+  ({ Toast } = await import("@base-ui/react/toast"));
 });
 afterAll(async () => {
   rtl.cleanup();
@@ -32,7 +34,11 @@ afterAll(async () => {
 
 const wrap = (node: React.ReactNode) =>
   rtl.render(
-    React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, React.createElement(Router.MemoryRouter, null, node)),
+    React.createElement(
+      Query.QueryClientProvider,
+      { client: new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } }) },
+      React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node)),
+    ),
   );
 
 const staged: ToolItem = {

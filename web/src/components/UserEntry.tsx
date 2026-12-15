@@ -8,6 +8,7 @@ import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
 import { errorText } from "./Form.tsx";
+import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
@@ -112,7 +113,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
               setDraft(text);
               setEditing(true);
             }}
-            className="press mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3 transition-opacity duration-[var(--dur-instant)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+            className={cn("press mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3", HOVER_REVEAL)}
           >
             <Pencil size={14} strokeWidth={1.75} aria-hidden />
           </button>

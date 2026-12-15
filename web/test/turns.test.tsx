@@ -31,6 +31,7 @@ let Log: typeof import("../src/routes/Task.tsx").Log;
 let NeedsYouList: typeof import("../src/components/NeedsYou.tsx").NeedsYouList;
 let hooks: typeof import("../src/lib/hooks.ts");
 let ZoneContext: typeof import("../src/lib/time.ts").ZoneContext;
+let Toast: typeof import("@base-ui/react/toast").Toast;
 const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
@@ -44,6 +45,7 @@ beforeAll(async () => {
   ({ NeedsYouList } = await import("../src/components/NeedsYou.tsx"));
   hooks = await import("../src/lib/hooks.ts");
   ({ ZoneContext } = await import("../src/lib/time.ts"));
+  ({ Toast } = await import("@base-ui/react/toast"));
 });
 afterAll(async () => {
   rtl.cleanup();
@@ -57,7 +59,11 @@ afterEach(() => {
 
 const client = (enabled = false) => new Query.QueryClient({ defaultOptions: { queries: { enabled, retry: false } } });
 const within = (qc: InstanceType<typeof Query.QueryClient>) => (node: React.ReactNode) =>
-  React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(ZoneContext, { value: "UTC" }, React.createElement(Router.MemoryRouter, null, node)));
+  React.createElement(
+    Query.QueryClientProvider,
+    { client: qc },
+    React.createElement(ZoneContext, { value: "UTC" }, React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node))),
+  );
 
 const base = { epoch: 0, status: "idle" as const, run: null, usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 };
 const MIN = 60_000;

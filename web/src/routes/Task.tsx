@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { AppWindow, ArrowDown, ChevronLeft, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
-import { cn } from "../lib/cn.ts";
+import { cn, HOVER_REVEAL } from "../lib/cn.ts";
+import { CopyButton } from "../components/CopyButton.tsx";
 import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
@@ -157,7 +158,12 @@ export function LogItem({
         // A step that only reasoned sits close to the calls it led to.
         <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : {})}>
           {!hideReasoning && item.thinking?.trim() && <Reasoning text={item.thinking} />}
-          {item.text.trim() && <Markdown text={item.text} />}
+          {item.text.trim() && (
+            <div className="group">
+              <Markdown text={item.text} />
+              <CopyButton text={item.text} label="Copy reply" className={cn("-mb-2 -ml-2", HOVER_REVEAL)} />
+            </div>
+          )}
           {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
         </Entry>
       );
