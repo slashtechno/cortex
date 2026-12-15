@@ -37,6 +37,18 @@ export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
       calls.push(`${session} back`);
       return page(session);
     },
+    async step(session, step) {
+      calls.push(`${session} ${JSON.stringify(step)}`);
+      return page(session);
+    },
+    async tabs(session) {
+      return at.has(session) ? [{ id: "t1", ...page(session), active: true }] : [];
+    },
+    /** Writes the page's address as the image's bytes. */
+    async screenshot(session, file) {
+      calls.push(`${session} screenshot`);
+      await Bun.write(file, page(session).url);
+    },
     async eval(session, script) {
       calls.push(`${session} eval ${script}`);
       return JSON.stringify(pages[at.get(session) ?? ""] ?? null);

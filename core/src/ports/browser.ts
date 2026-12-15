@@ -1,5 +1,18 @@
 // The browser port: one headless browser session per task, driven by page references from its accessibility snapshot, and watched or driven by the user through its live view.
-export type BrowserPage = { url: string; title: string };
+/** `newTab`: a tab the step opened, which is now in front; `dialog`: an alert, confirm or prompt the step opened, which blocks the page until answered. */
+export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string };
+
+/** A step the agent takes on the page, beyond a click, typing or a key. */
+export type AgentStep =
+  | { kind: "select"; target: string; option: string }
+  | { kind: "check"; target: string; on: boolean }
+  | { kind: "hover"; target: string }
+  | { kind: "scroll"; direction: "up" | "down" }
+  | { kind: "wait"; text: string }
+  | { kind: "dialog"; accept: boolean; text?: string }
+  | { kind: "tab"; id: string };
+
+export type BrowserTab = { id: string; title: string; url: string; active: boolean };
 
 /** A step the user takes from the live view: toolbar, tabs, typed text, and the page size while they have control. */
 export type UserStep =
@@ -19,6 +32,10 @@ export interface Browser {
   fill(session: string, target: string, text: string, signal: AbortSignal): Promise<BrowserPage>;
   press(session: string, key: string, signal: AbortSignal): Promise<BrowserPage>;
   back(session: string, signal: AbortSignal): Promise<BrowserPage>;
+  step(session: string, step: AgentStep, signal: AbortSignal): Promise<BrowserPage>;
+  tabs(session: string, signal: AbortSignal): Promise<BrowserTab[]>;
+  /** Saves what the page shows now as a PNG at `file` on core's disk. */
+  screenshot(session: string, file: string, signal: AbortSignal): Promise<void>;
   /** Runs a script in the page: its result as JSON, or the JavaScript token of a value JSON cannot hold. */
   eval(session: string, script: string, signal: AbortSignal): Promise<string>;
   /** Sets a file input to a file on core's disk. */

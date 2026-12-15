@@ -14,8 +14,21 @@ const gateOf = (args: object) => tool.gate(tool.schema.parse(args));
 const PAGE = "https://example.com/";
 const SNAPSHOT = '- main\n  - textbox "Name" [ref=e1]\n  - button "Send" [ref=e2]';
 
-test("opening, reading and going back need no decision; clicks, typing and keys are browser steps for the gate", () => {
-  for (const a of [{ action: "open", url: PAGE }, { action: "read" }, { action: "back" }]) expect(gateOf(a)).toBeNull();
+test("looking needs no decision; clicks, typing, choices, keys and dialogs are browser steps for the gate, named as the page shows them", () => {
+  const looks = [
+    { action: "open", url: PAGE },
+    { action: "read" },
+    { action: "back" },
+    { action: "scroll" },
+    { action: "hover", target: "@e1" },
+    { action: "wait", text: "Done" },
+    { action: "tab" },
+    { action: "screenshot" },
+  ];
+  for (const a of looks) expect(gateOf(a)).toBeNull();
+  expect(gateOf({ action: "select", target: "@e5", label: "Country", text: "Canada" })).toMatchObject({ kind: "browser", summary: 'browser: select "Canada" in "Country"' });
+  expect(gateOf({ action: "check", target: "@e6", label: "I agree" })).toMatchObject({ kind: "browser", summary: 'browser: check "I agree"' });
+  expect(gateOf({ action: "dialog", accept: false })).toMatchObject({ kind: "browser", summary: "browser: dismiss the dialog" });
   expect(gateOf({ action: "click", target: "@e2", label: "Send button" })).toEqual({
     kind: "browser",
     action: "click",
@@ -43,6 +56,19 @@ test("upload sends a file from the task's folder; download saves into it under t
   expect(await run({ action: "download", target: "@e4" })).toMatchObject({ filesChanged: ["p/t1/e4 (2).txt"] });
   expect(await (await box.raw("p/t1/e4 (2).txt")).text()).toBe("invoice text");
   expect((await run({ action: "eval", script: "document.body.innerText" })).output).toStartWith('"invoice');
+});
+
+test("a screenshot is saved in the task's folder and shown to the model; a choice goes to the page as a step", async () => {
+  const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
+  const box = fakeBox();
+  const live = { whenFree: async () => {}, stale: () => false, fresh: () => {}, handBack: async () => {}, refresh: () => {} };
+  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", executionId: "x1", browser, resultChars: 1000, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: live } } as never;
+  const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  expect(await run({ action: "screenshot" })).toEqual({ ok: true, output: `The page as it shows now: Title of ${PAGE} · ${PAGE}.`, image: ".cortex/browser/x1.png" });
+  expect(await (await box.raw("p/t1/.cortex/browser/x1.png")).text()).toBe(PAGE);
+  expect((await run({ action: "select", target: "@e1", text: "Canada" })).output).toBe('Selected "Canada".');
+  expect(browser.calls).toContain('t1 {"kind":"select","target":"@e1","option":"Canada"}');
 });
 
 test("Strict asks before a browser step; Auto applies rules, then the reviewer; unattended runs stage it", async () => {
@@ -74,7 +100,7 @@ test("Strict asks before a browser step; Auto applies rules, then the reviewer; 
   expect(await check(click, { ...c, reviewer: () => null })).toMatchObject({ verdict: "ask", by: "reviewer" });
 });
 
-test("a task opens and reads a page without asking, and a click waits for approval, then runs once in the task's session", async () => {
+test("a task opens a page and sees it without asking, and a click waits for approval, then runs once in the task's session and shows the page again", async () => {
   const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
   const r = rig(
     [
@@ -90,14 +116,14 @@ test("a task opens and reads a page without asking, and a click waits for approv
   const v = await waiting(r.store, t.id);
   const tools = v.items.filter((i) => i.kind === "tool");
   expect(tools.map((i) => i.kind === "tool" && [i.state, i.output])).toEqual([
-    ["ok", `Opened Title of ${PAGE} · ${PAGE}. Read the page to see it.`],
+    ["ok", `Opened.\n\nTitle of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}`],
     ["ok", `Title of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}`],
     ["waiting", undefined],
   ]);
-  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} snapshot`]);
+  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} snapshot`, `${t.id} snapshot`]);
   r.runner.decide(pendingAction(v), "approve");
   const done = await settled(r.store, t.id);
-  expect(browser.calls.at(-1)).toBe(`${t.id} click @e2`);
+  expect(browser.calls.slice(-2)).toEqual([`${t.id} click @e2`, `${t.id} snapshot`]);
   expect(done.items.at(-1)).toMatchObject({ kind: "assistant", text: "sent" });
   r.close();
 });
