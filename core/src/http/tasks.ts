@@ -5,7 +5,7 @@ import { Busy, NotFound } from "../runner/index.ts";
 import { NotAllowed } from "../lifecycle/index.ts";
 import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, Ids } from "./body.ts";
 import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 import { HOME_PROJECT } from "../store/index.ts";
@@ -34,6 +34,7 @@ const Patch = z.object({
   model: z.string().min(1).max(300).optional(),
 });
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
+const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
 const Move = z.object({ projectId: z.string().min(1) });
 
 export function taskRoutes(o: ApiDeps) {
@@ -142,11 +143,21 @@ export function taskRoutes(o: ApiDeps) {
     }
   });
 
+  // Only the ids the user confirmed, so a call that came in meanwhile waits for its own decision.
+  app.post("/actions", async (c) => {
+    const b = await body(c, DecideAll);
+    if (b instanceof Response) return b;
+    const r = runner.decideAll(b.approve ?? [], b.deny ?? []);
+    r.done.catch((e) => console.error(`core: approving stopped: ${e instanceof Error ? e.message : e}`));
+    return c.json({ count: r.count }, 202);
+  });
+
   // A second tap, from this device or another, finds the action already settled.
   app.post("/actions/:id", async (c) => {
     const b = await body(c, Decide);
     if (b instanceof Response) return b;
     const r = runner.decide(c.req.param("id"), b.decision);
+    r.done.catch((e) => console.error(`core: approving stopped: ${e instanceof Error ? e.message : e}`));
     if (r.ok) return c.json({ state: r.action.state }, 202);
     if (!r.action) return c.json({ error: "No such action" }, 404);
     return c.json({ error: `Already ${r.action.state}.`, state: r.action.state }, 409);

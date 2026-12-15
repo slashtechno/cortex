@@ -50,7 +50,7 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
     return {
       kind: "show",
       tag: actionTag(taskId, e.data.actionId),
-      title: handover ? "The browser waits for you" : STATE_WORD[e.data.verdict === "ask" ? "waiting" : "staged"],
+      title: handover ? "The browser waits for you" : STATE_WORD.waiting,
       body: `${taskTitle || "Untitled"}: ${what}`,
       url: `/t/${taskId}${handover ? "?panel=browser" : ""}`,
     };

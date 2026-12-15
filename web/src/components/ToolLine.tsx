@@ -20,15 +20,13 @@ import { CopyButton } from "./CopyButton.tsx";
 export const toolState = (t: ToolItem): State =>
   t.state === "running" || t.job?.state === "running" || t.child?.state === "running"
     ? "running"
-    : t.state === "waiting"
+    : t.state === "waiting" || (t.state === "staged" && !t.decision)
       ? "waiting"
-      : t.state === "staged" && !t.decision
-        ? "staged"
-        : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
-          ? "failed"
-          : t.state === "ok"
-            ? "done"
-            : "idle";
+      : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
+        ? "failed"
+        : t.state === "ok"
+          ? "done"
+          : "idle";
 
 /** Whether a finished call may fold into a "steps" line: not while its job or child still runs. */
 export const settledTool = (t: ToolItem) => (t.state === "ok" || t.state === "error") && t.job?.state !== "running" && t.child?.state !== "running";
@@ -47,7 +45,7 @@ const QUICK_MS = 1000;
 function outcome(t: ToolItem): string {
   if (t.job) return jobOutcome(t.job);
   if (t.child) return t.child.state === "running" ? "Running" : t.child.state === "done" ? "Done" : t.child.state === "stopped" ? "Stopped" : "Failed";
-  if (t.state === "staged") return t.decision === "denied" ? "Discarded" : t.decision === "expired" ? "Expired" : "Staged";
+  if (t.state === "staged") return t.decision === "denied" ? "Denied" : t.decision === "expired" ? "Not run" : STATE_WORD.waiting;
   if (t.decision === "denied") return isHandover(t) ? "Skipped" : "Denied";
   if (t.decision === "expired") return "Not run";
   if (t.maybeRan) return "May have run";
@@ -271,7 +269,7 @@ function decider(t: ToolItem, zone: string): string | null {
   if (t.decidedAt) return `you ${hm(t.decidedAt, zone)}`;
   return t.gate && t.gate.by !== "read" && (t.gate.verdict === "run" || t.gate.verdict === "deny") ? DECIDER[t.gate.by] : null;
 }
-const VERDICT: Record<NonNullable<ToolItem["gate"]>["verdict"], string> = { run: "ran", ask: "asked", stage: "staged", deny: "denied" };
+const VERDICT: Record<NonNullable<ToolItem["gate"]>["verdict"], string> = { run: "ran", ask: "asked", stage: "held", deny: "denied" };
 
 /** Who decided whether the call ran, and why. */
 export function GateNote({ gate }: { gate: NonNullable<ToolItem["gate"]> }) {

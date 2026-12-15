@@ -27,7 +27,6 @@ import type {
   SkillSummary,
   Settings,
   SetupState,
-  StagedDecision,
   TaskSummary,
   TrashEntry,
   ItemsPage,
@@ -140,9 +139,8 @@ export const api = {
   authorizeConnection: (id: string) => call<{ url: string } | { connection: ConnectionSummary }>("POST", `/connections/${id}/authorize`),
   setToolPolicy: (id: string, tool: string, policy: RuleVerdict | null) => call<ConnectionSummary>("PATCH", `/connections/${id}/tools/${encodeURIComponent(tool)}`, { policy }),
   setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
-  decideStaged: (actionId: string, decision: StagedDecision) => call<{ state: string }>("POST", `/staged/${actionId}`, { decision }),
-  /** Only these ids, oldest first; `count`: how many were still staged. */
-  decideAllStaged: (ids: string[], decision: StagedDecision) => call<{ count: number }>("POST", "/staged", { decision, ids }),
+  /** Only these ids; approvals run oldest first. `count`: how many were still waiting. */
+  decideAll: (d: { approve?: string[]; deny?: string[] }) => call<{ count: number }>("POST", "/actions", d),
   projects: () => call<ProjectSummary[]>("GET", "/projects"),
   tasks: () => call<TaskSummary[]>("GET", "/tasks"),
   createProject: (name: string) => call<ProjectSummary>("POST", "/projects", { name }),

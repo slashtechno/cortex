@@ -212,7 +212,7 @@ test("a watch with something to do runs in its own task, stages a reply, and App
 
   expect((await (await call("GET", "/needs")).json()).tasks).toEqual([expect.objectContaining({ taskId: run.id, count: 1 })]);
   const requests = r.model.requests.length;
-  expect((await call("POST", `/staged/${r.store.stagedActions(run.id)[0]!.id}`, { decision: "apply" })).status).toBe(202);
+  expect((await call("POST", `/actions/${r.store.stagedActions(run.id)[0]!.id}`, { decision: "approve" })).status).toBe(202);
   for (let i = 0; i < 100 && !f.sent.length; i++) await Bun.sleep(5);
   expect(f.sent).toEqual([{ id: "m2", body: "Sending them by 4." }]);
   await Bun.sleep(20);

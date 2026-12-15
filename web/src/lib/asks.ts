@@ -25,6 +25,12 @@ export function askOf(t: Pick<ToolItem, "tool" | "args">): Ask {
   if (mail) return MAIL[mail.verb];
   // Where a note loads is part of what is approved; unset means every task, as the tool defaults.
   if (t.tool === "remember") return { title: t.args.scope === "project" ? "Remember this for this project" : "Remember this for every task", verb: "Remember" };
+  // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in notion".
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(t.tool);
+  if (mcp) {
+    const op = mcp[2]!.replace(/[_-]+/g, " ");
+    return { title: `${op[0]!.toUpperCase()}${op.slice(1)} in ${mcp[1]}`, verb: "Approve" };
+  }
   return ASKS[t.tool] ?? { title: `Use ${t.tool}`, verb: "Approve" };
 }
 

@@ -1,5 +1,5 @@
 // A state is always shown four ways: rail, glyph, word and color.
-import { CircleCheck, CircleDashed, CirclePause, CircleX, LoaderCircle, Circle, type LucideIcon } from "lucide-react";
+import { CircleCheck, CirclePause, CircleX, LoaderCircle, Circle, type LucideIcon } from "lucide-react";
 import { STATE_WORD, type State } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 
@@ -10,7 +10,6 @@ const STATES: Record<State, { icon: LucideIcon; color: string; rail: string }> =
   waiting: { icon: CirclePause, color: "text-signal-ink", rail: "border-l-2 border-signal" },
   failed: { icon: CircleX, color: "text-fail", rail: "border-l-2 border-fail" },
   done: { icon: CircleCheck, color: "text-ok", rail: "border-l border-rule-strong" },
-  staged: { icon: CircleDashed, color: "text-ink-2", rail: "border-l-2 border-dashed border-rule-strong" },
   idle: { icon: Circle, color: "text-ink-3", rail: "border-l border-rule" },
 };
 

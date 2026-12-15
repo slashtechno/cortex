@@ -23,9 +23,6 @@ export type TaskSummary = {
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
 export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
 
-/** Apply runs a staged call with no run; Discard drops it. */
-export type StagedDecision = "apply" | "discard";
-
 export type CompactResult = { compacted: true } | { compacted: false; reason: string };
 
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */

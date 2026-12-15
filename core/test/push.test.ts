@@ -78,7 +78,7 @@ test("a scheduled run's reply and a watch's matches notify when their schedule a
 test("messages carry the tag a later clear names, and the request asks the push service to replace a pending one", async () => {
   const show = messageFor("t_1", "Inbox", { seq: 4, at: 1, type: "tool.gated", data: { callId: "c", verdict: "stage", by: "mode", reason: "", actionId: "a_1" } });
   const clear = messageFor("t_1", "Inbox", { seq: 5, at: 2, type: "action.settled", data: { actionId: "a_1", callId: "c", decision: "approved", staged: true } });
-  expect(show).toMatchObject({ kind: "show", tag: "action:t_1:a_1", title: "Staged for you", url: "/t/t_1" });
+  expect(show).toMatchObject({ kind: "show", tag: "action:t_1:a_1", title: "Needs you", url: "/t/t_1" });
   expect(clear).toEqual({ kind: "clear", tag: "action:t_1:a_1" });
   expect(messageFor("t_1", "", { seq: 6, at: 3, type: "tool.gated", data: { callId: "d", verdict: "run", by: "mode", reason: "" } })).toBeNull();
 

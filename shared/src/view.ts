@@ -1,7 +1,7 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
 import type { ChildStatus, Decision, Delta, GateBy, JobStatus, LoadedNote, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
-/** `staged`: recorded for the user to apply; the run went on without it. */
+/** `staged`: held for the user to approve while the run went on without it. */
 export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
 
 export type ToolItem = {

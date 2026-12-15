@@ -1,14 +1,13 @@
 // One vocabulary for a task's state, so the lists, the task header and push notifications use the same words.
 import type { TaskStatus } from "./view.ts";
 
-export type State = "running" | "waiting" | "failed" | "done" | "staged" | "idle";
+export type State = "running" | "waiting" | "failed" | "done" | "idle";
 
 export const STATE_WORD: Record<State, string> = {
   running: "Working",
   waiting: "Needs you",
   failed: "Failed",
   done: "Done",
-  staged: "Staged for you",
   idle: "Idle",
 };
 

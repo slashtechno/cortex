@@ -107,38 +107,31 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     },
 
     /**
-     * Applies or discards a staged call; the same claim as an approval, so two taps run it once. Apply runs the stored
-     * call with no run and no model turn; `done` resolves when its result is in the log.
+     * Approves or denies a call waiting for the user. An asked call runs inside its re-queued run, before the next model step;
+     * a staged call has no run, so approving it runs the stored call with no model turn, and `done` resolves when its result is in the log.
+     * Both go through one claim, so two taps settle it once.
      */
-    staged(actionId: string, decision: "apply" | "discard"): Settled & { done: Promise<void> } {
-      const a = store.action(actionId);
-      if (a?.waits !== "stage") return { ok: false, action: null, done: Promise.resolve() };
-      const r = settle(store, actionId, decision === "apply" ? "approved" : "denied");
-      return { ...r, done: r.ok && decision === "apply" ? apply(r.action) : Promise.resolve() };
+    decide(actionId: string, decision: "approve" | "deny"): Settled & { done: Promise<void> } {
+      const r = settle(store, actionId, decision === "approve" ? "approved" : "denied");
+      if (!r.ok) return { ...r, done: Promise.resolve() };
+      if (r.action.waits === "stage") return { ...r, done: decision === "approve" ? apply(r.action) : Promise.resolve() };
+      if (r.requeue) runner.start(r.requeue);
+      return { ...r, done: Promise.resolve() };
     },
 
     /**
-     * Applies or discards the staged calls the user saw, oldest first. Each is claimed only when its turn comes, so a restart
-     * part way leaves the rest staged rather than "may have run". Returns how many were still staged; `done` resolves after the last.
+     * Settles the calls the user saw: denials at once, approvals oldest first, each claimed only when its turn comes, so a restart
+     * part way leaves the rest waiting rather than "may have run". Returns how many were still open; `done` resolves after the last.
      */
-    stagedAll(actionIds: string[], decision: "apply" | "discard"): { count: number; done: Promise<void> } {
-      const ids = new Set(actionIds);
-      const open = store.stagedActions().filter((a) => ids.has(a.id));
+    decideAll(approve: string[], deny: string[]): { count: number; done: Promise<void> } {
+      const denied = deny.filter((id) => runner.decide(id, "deny").ok).length;
+      const ids = new Set(approve);
+      const open = store.allPending().filter((a) => ids.has(a.id));
       const each = async () => {
-        for (const a of open) await runner.staged(a.id, decision).done;
+        for (const a of open) await runner.decide(a.id, "approve").done;
       };
-      // Apply batches queue behind each other, so a second tap cannot run a later call before an earlier one finishes.
-      const done = decision === "apply" ? (applying = applying.then(each, each)) : each();
-      return { count: open.length, done };
-    },
-
-    /** Approves or denies a pending action. The approved call runs inside the re-queued run, before its next model step. */
-    decide(actionId: string, decision: "approve" | "deny"): Settled {
-      const a = store.action(actionId);
-      if (a?.waits === "stage") return { ok: false, action: a };
-      const r = settle(store, actionId, decision === "approve" ? "approved" : "denied");
-      if (r.ok && r.requeue) runner.start(r.requeue);
-      return r;
+      // Approvals queue behind each other, so a second tap cannot run a later call before an earlier one finishes.
+      return { count: denied + open.length, done: open.length ? (applying = applying.then(each, each)) : Promise.resolve() };
     },
 
     /** Expires a pending action whose time ran out; the run goes on without the call. */

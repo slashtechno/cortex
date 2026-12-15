@@ -1,4 +1,4 @@
-// Auto-mode pieces in a DOM: staged calls apply once and settle into a line, gate notes say who decided, a slip names its secrets, and a reasoning-only reply offers Retry.
+// Auto-mode pieces in a DOM: held calls are one checklist that names messages and settles into lines, gate notes say who decided, a slip names its secrets, and a reasoning-only reply offers Retry.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { TaskView, ToolItem } from "@cortex/shared";
 import { installDom } from "./dom.ts";
@@ -8,7 +8,8 @@ let rtl: typeof import("@testing-library/react/pure");
 let React: typeof import("react");
 let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
-let StagedItem: typeof import("../src/components/StagedItem.tsx").StagedItem;
+let WaitingList: typeof import("../src/components/WaitingList.tsx").WaitingList;
+let messageNames: typeof import("../src/lib/waiting.ts").messageNames;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let ToolArgs: typeof import("../src/components/ToolLine.tsx").ToolArgs;
 let Log: typeof import("../src/routes/Task.tsx").Log;
@@ -21,7 +22,8 @@ beforeAll(async () => {
   React = await import("react");
   Router = await import("react-router");
   Query = await import("@tanstack/react-query");
-  ({ StagedItem } = await import("../src/components/StagedItem.tsx"));
+  ({ WaitingList } = await import("../src/components/WaitingList.tsx"));
+  ({ messageNames } = await import("../src/lib/waiting.ts"));
   ({ ToolLine, ToolArgs } = await import("../src/components/ToolLine.tsx"));
   ({ Log } = await import("../src/routes/Task.tsx"));
   ({ ModeSwitch } = await import("../src/components/ModeSwitch.tsx"));
@@ -52,31 +54,46 @@ const staged: ToolItem = {
   gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. Risky." },
 };
 
-test("a staged call shows its command, secrets and reason; Apply is sent once while busy; settled ones are plain lines", async () => {
-  const calls: string[] = [];
+test("held calls are one checklist: a message is named by the search that found it, details open per row, and Approve sends the ticked ones and denies the rest once", async () => {
+  const search: ToolItem = {
+    kind: "tool",
+    seq: 0,
+    callId: "s",
+    tool: "mcp__mail__search",
+    args: {},
+    state: "ok",
+    output: "INBOX, newest first (id | date | from | subject | state):\n12@INBOX | 2026-03-02 10:00 | Ann <ann@example.com> | Lunch? | unread",
+  };
+  const move: ToolItem = { ...staged, callId: "m", actionId: "a2", tool: "mcp__mail__move", args: { id: "12@INBOX", to: "Archive" } };
+  const flag: ToolItem = { ...staged, callId: "f", actionId: "a3", tool: "mcp__mail__flag", args: { id: "9@INBOX", read: true } };
+  const calls: unknown[] = [];
   let release!: () => void;
   const r = wrap(
-    React.createElement(StagedItem, {
-      item: staged,
-      onDecide: (_id: string, d: "apply" | "discard") => (calls.push(d), new Promise<{ state: string }>((res) => (release = () => res({ state: "approved" })))),
+    React.createElement(WaitingList, {
+      items: [staged, move, flag],
+      names: messageNames([search, staged, move, flag]),
+      onDecide: (d) => (calls.push(d), new Promise<{ count: number }>((res) => (release = () => res({ count: 3 })))),
     }),
   );
-  expect(r.container.textContent).toContain("gh pr merge 42");
+  expect(r.container.textContent).toContain("3 waiting for you");
+  expect(r.container.textContent).toContain("Move to Archive Ann <ann@example.com> · Lunch?");
+  expect(r.container.textContent).toContain("Mark read 9@INBOX");
+  rtl.fireEvent.click(r.getByText("Run this command"));
   expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Apply")));
-  rtl.fireEvent.click(r.getByText("Applying"));
-  expect(calls).toEqual(["apply"]);
+  rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read: 9@INBOX" }));
+  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Approve 2")));
+  rtl.fireEvent.click(r.getByText("Approving"));
+  expect(calls).toEqual([{ approve: ["a1", "a2"], deny: ["a3"] }]);
   await rtl.act(async () => release());
   r.unmount();
 
   for (const [decision, word] of [
-    ["denied", "Discarded"],
-    ["expired", "Expired"],
+    ["denied", "Denied"],
+    ["expired", "Not run"],
   ] as const) {
-    const done = wrap(React.createElement(StagedItem, { item: { ...staged, decision } }));
+    const done = wrap(React.createElement(ToolLine, { item: { ...staged, decision } }));
     expect(done.container.textContent).toContain(word);
-    expect(done.queryByText("Apply")).toBeNull();
     done.unmount();
   }
 });
@@ -96,16 +113,14 @@ test("an open tool line says who decided and why", () => {
   a.unmount();
 });
 
-test("a staged email shows every recipient, the subject and the whole body", () => {
+test("a held email shows every recipient, the subject and the whole body", () => {
   const body = "Line one.\nLine two.";
-  const r = wrap(
-    React.createElement(StagedItem, {
-      item: { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } },
-    }),
-  );
-  expect(r.getByText("Send this email")).toBeTruthy();
-  for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getByText(text)).toBeTruthy();
+  const item = { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } };
+  const r = wrap(React.createElement(WaitingList, { items: [item], names: new Map() }));
+  rtl.fireEvent.click(r.getByText("Send this email"));
+  for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getAllByText(text).length).toBeGreaterThan(0);
   expect(r.container.querySelector("pre")?.textContent).toBe(body);
+  expect(r.getByText("Approve")).toBeTruthy();
   r.unmount();
 });
 

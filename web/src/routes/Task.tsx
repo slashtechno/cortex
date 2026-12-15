@@ -22,7 +22,8 @@ import { StatusGlyph } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
 import { Reasoning, Steps, type Step } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
-import { StagedItem } from "../components/StagedItem.tsx";
+import { WaitingList } from "../components/WaitingList.tsx";
+import { messageNames } from "../lib/waiting.ts";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
@@ -251,13 +252,16 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
     let j = i;
     while (j < items.length && items[j]!.kind === "tool") j++;
     const all = items.slice(i, j) as ToolItem[];
-    const group = zen ? all.filter((t) => t.state === "waiting" || t.state === "staged") : all;
+    const group = zen ? all.filter((t) => t.state === "waiting") : all;
     for (const t of group) {
       const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
-      out.push({ key: t.callId, node: t.state === "staged" ? <StagedItem item={t} /> : t.actionId ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
+      out.push({ key: t.callId, node: t.actionId && t.state !== "staged" ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
     }
     i = j;
   }
+  // Every call still held is from since the user last wrote, as a message expires the rest, so they make one list.
+  const held = view.items.filter((t): t is ToolItem => t.kind === "tool" && t.state === "staged" && !t.decision && !!t.actionId);
+  if (held.length) out.push({ key: `held:${held[0]!.callId}`, node: <WaitingList items={held} names={messageNames(view.items)} /> });
   return out;
 }
 
