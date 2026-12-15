@@ -36,6 +36,8 @@ function smtpOf(t: ConnectionTarget, imapHost: string): { host: string; port: nu
 
 /** A message is named by its folder and its number there, so the folder can be checked before anything is read. */
 const idOf = (mailbox: string, uid: number) => `${uid}@${mailbox}`;
+/** A header as one field of a result line: a decoded newline or "|" in a sender's name or a subject cannot start a line or field of its own. */
+const field = (v: string) => v.replace(/[\s|]+/g, " ").trim();
 function parseId(id: unknown): { mailbox: string; uid: number } | null {
   const m = typeof id === "string" ? /^(\d+)@(.+)$/s.exec(id) : null;
   return m ? { mailbox: canonical(m[2]!), uid: Number(m[1]) } : null;
@@ -222,8 +224,8 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
           [
             idOf(mailbox, m.uid),
             m.date ? m.date.toISOString().slice(0, 16).replace("T", " ") : "",
-            m.from,
-            m.subject,
+            field(m.from),
+            field(m.subject),
             [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
           ].join(" | "),
         );

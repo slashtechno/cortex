@@ -66,6 +66,9 @@ test("held calls are one checklist: a message is named by the search that found 
   };
   const move: ToolItem = { ...staged, callId: "m", actionId: "a2", tool: "mcp__mail__move", args: { id: "12@INBOX", to: "Archive" } };
   const flag: ToolItem = { ...staged, callId: "f", actionId: "a3", tool: "mcp__mail__flag", args: { id: "9@INBOX", read: true } };
+  // Another connection's tool wears no mail wording, and its output names no message.
+  const other: ToolItem = { ...search, callId: "o", tool: "mcp__web__fetch", output: "9@INBOX | x | Bank | Statement" };
+  expect(messageNames([other, search]).get("mail:9@INBOX")).toBeUndefined();
   const calls: unknown[] = [];
   let release!: () => void;
   const r = wrap(
@@ -76,12 +79,12 @@ test("held calls are one checklist: a message is named by the search that found 
     }),
   );
   expect(r.container.textContent).toContain("3 waiting for you");
-  expect(r.container.textContent).toContain("Move to Archive Ann <ann@example.com> · Lunch?");
-  expect(r.container.textContent).toContain("Mark read 9@INBOX");
+  expect(r.container.textContent).toContain("Move to Archive in mail Ann <ann@example.com> · Lunch? · 12@INBOX");
+  expect(r.container.textContent).toContain("Mark read in mail 9@INBOX");
   rtl.fireEvent.click(r.getByText("Run this command"));
   expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
-  rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read: 9@INBOX" }));
+  rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read in mail: 9@INBOX" }));
   await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Approve 2")));
   rtl.fireEvent.click(r.getByText("Approving"));
   expect(calls).toEqual([{ approve: ["a1", "a2"], deny: ["a3"] }]);
