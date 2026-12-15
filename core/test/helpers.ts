@@ -133,8 +133,9 @@ export async function until(store: Store, taskId: string, ok: (v: TaskView) => b
   throw new Error(`Timed out waiting for ${what}: ${JSON.stringify(view(store, taskId).items.map((i) => i.kind + ("state" in i ? `:${i.state}` : "")))}`);
 }
 
-/** A request's messages without the clock line that closes it: the history a test reads. */
-export const sent = (r: { messages: ChatMessage[] }) => r.messages.filter((m) => !(m.role === "user" && m.text.startsWith("[clock] ")));
+/** A request's messages without the clock line that closes its last one: the history a test reads. */
+export const sent = (r: { messages: ChatMessage[] }) =>
+  r.messages.filter((m) => !(m.role === "user" && m.text.startsWith("[clock] "))).map((m) => ("text" in m ? { ...m, text: m.text.replace(/\n\n\[clock\] [^\n]*$/, "") } : m));
 
 /** A request's last message before its clock line. */
 export const lastSent = (r: { messages: ChatMessage[] }) => sent(r).at(-1)!;

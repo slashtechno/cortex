@@ -16,8 +16,15 @@ export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; d
 /** The time now, as every request ends: the one place a model learns it. */
 export const clockLine = (clock: string) => `[clock] The user's clock now: ${clock}.`;
 
-/** The clock line as a request's last message; `user`, never `system`, which adapters fold into the cached prefix. */
-export const clockMessage = (clock: string): ChatMessage => ({ role: "user", text: clockLine(clock) });
+/**
+ * A request's messages with the clock line at the end of the last one, a user input or a tool result: as a message of its own, small models answer the clock instead of the task.
+ * Never `system`, which adapters fold into the cached prefix.
+ */
+export function withClock(messages: ChatMessage[], clock: string): ChatMessage[] {
+  const last = messages.at(-1);
+  if (last?.role !== "user" && last?.role !== "tool") return [...messages, { role: "user", text: clockLine(clock) }];
+  return [...messages.slice(0, -1), { ...last, text: `${last.text}\n\n${clockLine(clock)}` }];
+}
 
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 

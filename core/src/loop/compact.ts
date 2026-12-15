@@ -1,7 +1,7 @@
 // Compaction: the history before a cut becomes a summary in a new context.set; everything from the cut is sent as it was.
 import type { CompactResult, Settings, TaskEvent, ToolDef } from "@cortex/shared";
 import type { Store, Task } from "../store/index.ts";
-import { clockMessage, type ChatMessage } from "../ports/model.ts";
+import { withClock, type ChatMessage } from "../ports/model.ts";
 import { resultLimit } from "./cap.ts";
 import { messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
@@ -83,7 +83,7 @@ export async function compact(
   // From the whole log: an earlier compaction's kept part starts after older images.
   const images = [...new Set(events.flatMap((e) => (e.type === "message.user" && e.seq < cut ? (e.data.attachments ?? []).filter(isImageName) : [])))];
   const messages = rendered.map(clip(resultLimit(await deps.backgroundWindow(task), deps.limits())));
-  messages.push(clockMessage(deps.clockNow()), { role: "user", text: INSTRUCTION });
+  messages.push(...withClock([{ role: "user", text: INSTRUCTION }], deps.clockNow()));
   let summary = "";
   const { provider, model } = deps.background(task);
   for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") summary += c.delta;

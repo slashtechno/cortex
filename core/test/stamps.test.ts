@@ -1,7 +1,7 @@
 // The two times a model sees: every input from the log says when its event happened in UTC, and the request ends with the time now on the user's clock.
 import { expect, test } from "bun:test";
 import { systemText, toMessages } from "../src/loop/context.ts";
-import { clockMessage } from "../src/ports/model.ts";
+import { withClock } from "../src/ports/model.ts";
 import { clockText } from "../src/schedules/timing.ts";
 import { asked, rig, settled, sent } from "./helpers.ts";
 
@@ -36,7 +36,10 @@ test("the system text names the project and the folder, and carries no time of i
 
 test("the clock line carries the user's clock, the zone's offset and the instant", () => {
   expect(clockText(AT, "Europe/Berlin")).toBe("Sunday, 6 December 2026 at 19:41 (Europe/Berlin, UTC+01:00; 2026-12-06T18:41:00Z)");
-  expect(clockMessage("now")).toEqual({ role: "user", text: "[clock] The user's clock now: now." });
+  // At the end of a tool result or input, never a message of its own after one.
+  expect(withClock([{ role: "tool", callId: "c", tool: "web_fetch", text: "Page." }], "now")).toEqual([
+    { role: "tool", callId: "c", tool: "web_fetch", text: "Page.\n\n[clock] The user's clock now: now." },
+  ]);
 });
 
 test("each request ends with a fresh clock line, and the history before it does not change between steps", async () => {
