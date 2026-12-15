@@ -5,6 +5,8 @@ PRAGMA foreign_keys = ON;
 BEGIN;
 
 -- Home is derived from tasks, so the task that held its feed goes, with its posts and everything else that cascades from it.
+-- A schedule set to continue the feed task would cascade away with it, so it runs in tasks of its own instead.
+UPDATE schedules SET target_task_id = NULL WHERE target_task_id IN (SELECT id FROM tasks WHERE kind = 'home');
 DELETE FROM tasks WHERE kind = 'home';
 
 -- A CHECK cannot be altered, so the column is replaced.

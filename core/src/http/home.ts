@@ -29,7 +29,7 @@ export function homeRoutes(o: ApiDeps) {
     return c.json({ tasks, failed, schedules } satisfies NeedsYou);
   });
 
-  // A run still going, or one that found nothing worth the user's time, is not an update.
+  // A run still going (its text is null) or one that found nothing worth the user's time is not an update.
   app.get("/updates", (c) => {
     const before = Number(c.req.query("before")) || Number.MAX_SAFE_INTEGER;
     const rows = store.updates(before, PAGE);

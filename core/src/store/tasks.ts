@@ -214,10 +214,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     updates(before: number, limit: number): { id: string; projectId: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
       return db
         .query<{ id: string; project_id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [number, number]>(
-          `SELECT t.id, t.project_id, t.title, t.schedule_id, t.created_at, COALESCE(
+          // A run still going has said nothing final yet.
+          `SELECT t.id, t.project_id, t.title, t.schedule_id, t.created_at, CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued','running')) THEN NULL ELSE COALESCE(
              (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'message.assistant' AND json_extract(e.data, '$.text') != '' ORDER BY e.seq DESC LIMIT 1),
              (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'notice' AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id) ORDER BY e.seq LIMIT 1)
-           ) AS text
+           ) END AS text
            FROM tasks t WHERE t.kind = 'scheduled' AND t.created_at < ? ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
         )
         .all(before, limit)
