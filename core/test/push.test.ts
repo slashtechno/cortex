@@ -34,7 +34,9 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   r.runner.decide(id, "approve");
   await settled(r.store, t.id);
   await flush();
-  expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${t.id}:${id}` } }]);
+  expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([
+    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${t.id}:${id}` } },
+  ]);
   r.close();
 });
 

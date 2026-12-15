@@ -83,10 +83,11 @@ test("Home's feed task goes with its posts, a schedule that continued it stays, 
       ["w_once", '{"kind":"once","at":5}', "t_chat"],
       ["w_feed", '{"kind":"once","at":5}', "t_feed"],
     ] as const)
-      old.run(
-        "INSERT INTO schedules (id, project_id, created_by, title, instruction, timing, target_task_id, created_at, updated_at) VALUES (?, 'p_home', 'user', 'Check', 'Check it.', ?, ?, 1, 1)",
-        [id, timing, target],
-      );
+      old.run("INSERT INTO schedules (id, project_id, created_by, title, instruction, timing, target_task_id, created_at, updated_at) VALUES (?, 'p_home', 'user', 'Check', 'Check it.', ?, ?, 1, 1)", [
+        id,
+        timing,
+        target,
+      ]);
   });
   try {
     expect(store.db.query("SELECT id, kind FROM tasks").all()).toEqual([{ id: "t_chat", kind: "chat" }]);
