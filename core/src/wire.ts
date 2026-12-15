@@ -39,7 +39,7 @@ import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
 import { toolContext } from "./loop/index.ts";
 import { resultLimit } from "./loop/cap.ts";
-import { newId, type Schedule } from "./store/index.ts";
+import { HOME_PROJECT, newId, type Schedule } from "./store/index.ts";
 import type { ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
@@ -154,6 +154,20 @@ export function wireCore(o: WireOptions) {
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },
   };
 
+  /** The task a watch's read runs as: no task exists until something surfaces, so the schedule stands in, in its project. */
+  const sourceTask = (w: Schedule): Omit<Task, "projectSlug"> => ({
+    id: w.id,
+    projectId: w.projectId,
+    kind: "scheduled",
+    parentId: null,
+    scheduleId: w.id,
+    title: w.title,
+    ...modelFor(w.projectId),
+    mode: "strict",
+    seq: 0,
+    epoch: 0,
+  });
+
   /** A watch's read runs through the gate as an unattended read in Strict, so anything that would ask is refused, never staged. */
   async function readSource(w: Schedule, signal: AbortSignal): Promise<SourceRead> {
     const s = w.source!;
@@ -169,15 +183,14 @@ export function wireCore(o: WireOptions) {
       reviewMs: settings.get().reviewerSeconds * 1000,
     });
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
-    const feed = store.homeTask();
     const project = store.project(w.projectId)!;
     // Capped like a tool result for the background model, which reads it in the noticing pass.
-    const limit = resultLimit(await models.backgroundWindow(feed), settings.get());
+    const limit = resultLimit(await models.backgroundWindow(modelFor(w.projectId)), settings.get());
     const r = await found.spec.run(
       found.args,
       toolContext(
         { box, jobs, secrets, web: o.web, browser: o.browser, services, limits: () => settings.get() },
-        { ...feed, projectId: project.id, projectSlug: project.slug },
+        { ...sourceTask(w), projectId: project.id, projectSlug: project.slug },
         {
           callId: `schedule:${w.id}`,
           executionId: newId("x"),
@@ -204,7 +217,7 @@ export function wireCore(o: WireOptions) {
       const r = sourceSpec(projectId, s);
       return typeof r === "string" ? r : null;
     },
-    notice: (r) => models.object(store.homeTask(), r),
+    notice: (w, r) => models.object(modelFor(w.projectId), r),
     modelFor,
   });
   schedulesRef = schedules;
@@ -213,8 +226,8 @@ export function wireCore(o: WireOptions) {
 
   const titler = createTitler({
     store,
-    limit: async (taskId) => resultLimit(await models.backgroundWindow(store.task(taskId) ?? store.homeTask()), settings.get()),
-    object: (taskId, r) => models.object(store.task(taskId) ?? store.homeTask(), r),
+    limit: async (taskId) => resultLimit(await models.backgroundWindow(store.task(taskId) ?? modelFor(HOME_PROJECT)), settings.get()),
+    object: (taskId, r) => models.object(store.task(taskId) ?? modelFor(HOME_PROJECT), r),
   });
 
   runner = createRunner({

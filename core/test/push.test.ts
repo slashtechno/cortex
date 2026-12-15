@@ -1,4 +1,4 @@
-// Push: notifications come from posts that notify and from new waiting calls, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
+// Push: notifications come from scheduled runs' replies, new waiting calls and failed runs, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
 import { knownPushService, messageFor, runMessage } from "../src/push/index.ts";
@@ -25,7 +25,7 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   await flush();
   const id = pendingAction(v);
   expect(notifier.sent).toEqual([
-    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Needs you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } },
+    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${t.id}:${id}`, title: "Needs you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } },
   ]);
 
   // A device subscribed after the notice was shown gets no clear.
@@ -34,26 +34,40 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   r.runner.decide(id, "approve");
   await settled(r.store, t.id);
   await flush();
-  expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${id}` } }]);
+  expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${t.id}:${id}` } }]);
   r.close();
 });
 
-test("posts notify only when asked, a gone subscription is forgotten, and signing a device out ends its pushes", async () => {
+test("a scheduled run's reply and a watch's matches notify when their schedule asks, a gone subscription is forgotten, and signing out ends pushes", async () => {
   const notifier = fakeNotifier(new Set(["https://fcm.googleapis.com/fcm/send/9"]));
-  const r = rig([], { notifier });
+  const r = rig([{ text: "Quiet one" }, { text: "**Your** [invoice](https://x.example) is due." }], { notifier });
   const a = await signIn(r);
   await a("PUT", "/push", sub(1));
   const b = await signIn(r);
   await b("PUT", "/push", sub(9));
-  const u = r.store.homeTask().id;
-  r.store.append(u, "post", { text: "Quiet one", label: "routine", title: "Sweep", notify: false });
-  r.store.append(u, "post", { text: "**Your** [invoice](https://x.example) is due.", label: "watch", title: "Inbox", notify: true });
+  for (const [title, notify] of [
+    ["Sweep", false],
+    ["Bills", true],
+  ] as const) {
+    const w = r.schedules.create({ title, instruction: "Check.", timing: { kind: "cron", expr: "0 9 * * *" }, notify }, { createdBy: "user" });
+    await r.schedules.runNow(w.id);
+    await settled(r.store, r.schedules.get(w.id)!.lastTaskId!);
+  }
   await flush();
-  expect(notifier.sent.map((s) => [s.endpoint, s.message.kind === "show" && s.message.body])).toEqual([
-    ["https://fcm.googleapis.com/fcm/send/1", "Your invoice is due."],
-    ["https://fcm.googleapis.com/fcm/send/9", "Your invoice is due."],
+  const run = r.schedules.list().find((w) => w.title === "Bills")!.lastTaskId!;
+  expect(notifier.sent.map((s) => [s.endpoint, s.message])).toEqual([
+    ["https://fcm.googleapis.com/fcm/send/1", { kind: "show", tag: `run:${run}`, title: "Bills", body: "Your invoice is due.", url: `/t/${run}` }],
+    ["https://fcm.googleapis.com/fcm/send/9", { kind: "show", tag: `run:${run}`, title: "Bills", body: "Your invoice is due.", url: `/t/${run}` }],
   ]);
   expect(r.store.pushDevices().map((d) => d.subscription.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/1"]);
+
+  // A watch with nothing to do runs no model: its list of matches notifies.
+  const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "web_fetch", args: { url: "https://x.example" } } }, { createdBy: "user" });
+  const t = r.store.createTask({ model: "fake", kind: "scheduled", scheduleId: w.id, title: "Inbox · 1 Jan" });
+  r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { id: w.id, kind: "watch", title: "Inbox", instruction: "" } });
+  await flush();
+  expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. - Rent is due.", url: `/t/${t.id}` });
+
   expect((await a("POST", "/auth/logout")).status).toBeLessThan(300);
   expect(r.store.pushDevices()).toEqual([]);
   r.close();
@@ -62,8 +76,8 @@ test("posts notify only when asked, a gone subscription is forgotten, and signin
 test("messages carry the tag a later clear names, and the request asks the push service to replace a pending one", async () => {
   const show = messageFor("t_1", "Inbox", { seq: 4, at: 1, type: "tool.gated", data: { callId: "c", verdict: "stage", by: "mode", reason: "", actionId: "a_1" } });
   const clear = messageFor("t_1", "Inbox", { seq: 5, at: 2, type: "action.settled", data: { actionId: "a_1", callId: "c", decision: "approved", staged: true } });
-  expect(show).toMatchObject({ kind: "show", tag: "action:a_1", title: "Staged for you", url: "/" });
-  expect(clear).toEqual({ kind: "clear", tag: "action:a_1" });
+  expect(show).toMatchObject({ kind: "show", tag: "action:t_1:a_1", title: "Staged for you", url: "/t/t_1" });
+  expect(clear).toEqual({ kind: "clear", tag: "action:t_1:a_1" });
   expect(messageFor("t_1", "", { seq: 6, at: 3, type: "tool.gated", data: { callId: "d", verdict: "run", by: "mode", reason: "" } })).toBeNull();
 
   const seen: { url: string; headers: Headers }[] = [];
@@ -117,7 +131,8 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   });
   const c2 = await signIn(r2);
   await c2("PUT", "/push", sub(2));
-  r2.store.append(r2.store.homeTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
+  const failing = r2.store.createTask({ model: "fake", title: "W" });
+  r2.store.append(failing.id, "run.finished", { runId: "r", status: "error", error: "x", usage: { input: 0, cached: 0, output: 0 } });
   for (let i = 0; i < 100 && r2.store.pushDevices().length; i++) await Bun.sleep(5);
   expect(seen[0]!.redirect).toBe("manual");
   expect(r2.store.pushDevices()).toEqual([]);
@@ -127,21 +142,18 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   expect(await redirecting.send(sub(3), { kind: "clear", tag: "t" }, await redirecting.generateKeys())).toBe("failed");
 });
 
-test("a post seen on one device closes its notification on the others, never with a clear-only push to Apple", async () => {
+test("a settled call closes its notification on each device that showed it, never with a clear-only push to Apple", async () => {
   const notifier = fakeNotifier();
   const r = rig([], { notifier });
-  const phone = await signIn(r);
-  await phone("PUT", "/push", sub(1));
-  const laptop = await signIn(r);
-  await laptop("PUT", "/push", sub(2));
-  const iphone = await signIn(r);
-  await iphone("PUT", "/push", sub(3, "https://web.push.apple.com/QGx3"));
-  const u = r.store.homeTask().id;
-  const e = r.store.append(u, "post", { text: "Due", label: "watch", title: "Inbox", notify: true });
+  for (const n of [1, 2]) await (await signIn(r))("PUT", "/push", sub(n));
+  await (await signIn(r))("PUT", "/push", sub(3, "https://web.push.apple.com/QGx3"));
+  const t = r.store.createTask({ model: "fake", title: "Inbox" });
+  r.store.append(t.id, "tool.gated", { callId: "c", verdict: "stage", by: "mode", reason: "", actionId: "a_1" });
   await flush();
   expect(notifier.sent).toHaveLength(3);
-  expect((await laptop("POST", "/home/seen", { seq: e.seq })).status).toBe(204);
-  expect(notifier.sent.slice(3)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `post:${u}:${e.seq}` } }]);
+  r.store.append(t.id, "action.settled", { actionId: "a_1", callId: "c", decision: "approved", staged: true });
+  await flush();
+  expect(notifier.sent.slice(3).map((s) => s.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/1", "https://fcm.googleapis.com/fcm/send/2"]);
   r.close();
 });
 

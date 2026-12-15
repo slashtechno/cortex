@@ -1,12 +1,13 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, NavLink, Outlet, useMatch, useParams, useSearchParams } from "react-router";
+import { Link, NavLink, Outlet, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
+import { closeStale } from "../lib/push.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError } from "./Form.tsx";
@@ -92,10 +93,14 @@ const DESTINATIONS: Destination[] = [
   { to: "/settings", label: "Settings", icon: Settings, bar: true },
 ];
 
-/** How many things wait for a decision, beside Home. */
+/** How many things wait for a decision, beside Home; this device's notifications for tasks that no longer wait close. */
 function Waiting() {
   const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
-  const n = needs.data?.actions.length ?? 0;
+  const n = needs.data?.tasks.reduce((sum, t) => sum + t.count, 0) ?? 0;
+  const key = needs.data?.tasks.map((t) => t.taskId).join(",");
+  useEffect(() => {
+    if (key !== undefined) void closeStale(new Set(key ? key.split(",") : [])).catch(() => {});
+  }, [key]);
   if (!n) return null;
   return (
     <span role="status" aria-label={`${n} waiting for you`} className="rounded-1 bg-signal-wash px-1.5 font-mono text-1 text-signal-ink tabular-nums">
@@ -140,8 +145,6 @@ function BottomBar() {
 
 export function Shell() {
   const { taskId = null } = useParams();
-  const atHome = !!useMatch("/");
-  const home = useQuery({ queryKey: ["home"], queryFn: api.home, staleTime: Infinity });
   const zone = useZoneState();
   const qc = useQueryClient();
   // A server with no zone but UTC takes the first browser's; one chosen in Settings or set by TZ is kept.
@@ -152,13 +155,10 @@ export function Shell() {
         () => {},
       );
   }, [zone.data, qc]);
-  // Home's feed has no task page; its links open Home.
-  const isHome = !!taskId && taskId === home.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
-  const gone = useTaskGone(isHome ? null : taskId);
-  // Home streams its feed; a task page streams its task.
-  const live = useLive(gone || isHome ? null : (taskId ?? (atHome ? (home.data?.taskId ?? null) : null)));
-  if (isHome) return <Navigate to="/" replace />;
+  const gone = useTaskGone(taskId);
+  // A task page streams its task; every page streams the changes that refresh its lists.
+  const live = useLive(gone ? null : taskId);
   return (
     <LiveContext value={live}>
       <ZoneContext value={zone.data?.zone ?? null}>

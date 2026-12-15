@@ -1,6 +1,6 @@
 // Schedule rows: watches, follow-ups and routines, the cursor of source items each has seen, and its last result.
 import type { Database } from "bun:sqlite";
-import type { Resource, ScheduleKind, Timing, ScheduleSource } from "@cortex/shared";
+import type { Resource, ScheduleKind, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Schedule = {
@@ -35,8 +35,15 @@ const letters = (s: string) => s.replace(/[^a-z]/gi, "").toUpperCase();
 /** Lenient about how a small model writes it (backticks, spaces for underscores, a period, case), never about other words. */
 export const isQuietReply = (text: string) => letters(text) === letters(QUIET_REPLY);
 const TOKEN = new RegExp(`[*\`]*\\b${QUIET_REPLY}\\b[*\`]*\\.?`, "gi");
-/** A reply that also has other words posts them, without the token. */
+/** A reply that also has other words shows them, without the token. */
 export const withoutQuietToken = (text: string) => text.replace(TOKEN, "").trim();
+
+/** What a run said to the user: its last reply without the quiet token, or null when it found nothing worth their time. */
+export function runReply(events: TaskEvent[], runId: string): string | null {
+  const last = events.findLast((e) => e.type === "message.assistant" && e.data.runId === runId && e.data.text.trim());
+  const reply = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
+  return isQuietReply(reply) ? null : withoutQuietToken(reply) || null;
+}
 
 export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "lastTaskId" | "createdAt">;
 

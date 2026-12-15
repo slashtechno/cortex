@@ -9,7 +9,7 @@ import { useTasks } from "./ownership.ts";
 export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
   // A deleted task clears the schedule rows that linked to it.
-  task: ["tasks", "activity", "needs", "search", "searchIndex", "schedules"],
+  task: ["tasks", "activity", "needs", "updates", "search", "searchIndex", "schedules"],
   // A job writes files as it runs, and only foreground calls report the files they changed.
   job: ["activity", "apps", "files", "preview"],
   // Schedules, notes, connections and apps go with a deleted project.
@@ -19,7 +19,7 @@ export const TOUCHES: Record<string, string[]> = {
   models: ["models", "choices", "setup", "searchIndex"],
   index: ["searchIndex"],
   connection: ["connections"],
-  action: ["needs"],
+  action: ["needs", "updates"],
   // A schedule that fails, or succeeds again, changes Needs you.
   schedule: ["schedules", "needs"],
   note: ["memory"],

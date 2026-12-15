@@ -3,7 +3,7 @@ import type { Delta, JobState, RunTrigger, TaskEvent, ScheduleKind } from "./eve
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
-export type TaskKind = "chat" | "home" | "child" | "scheduled";
+export type TaskKind = "chat" | "child" | "scheduled";
 
 export type Mode = "strict" | "auto";
 
@@ -208,30 +208,22 @@ export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; tok
 /** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
 export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
 
-/** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
-export type PendingSummary = {
-  actionId: string;
-  taskId: string;
-  taskTitle: string;
-  taskKind: TaskKind;
-  tool: string;
-  args: Record<string, unknown>;
-  reason: string;
-  waits: "ask" | "stage";
-  createdAt: number;
-  expiresAt: number | null;
-};
+/** A task with calls waiting for the user's decision: `count` of them, the oldest from `since`. */
+export type WaitingTask = { taskId: string; title: string; count: number; since: number };
 
 export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
 
 /** An enabled schedule whose last run failed, kept in Needs you until one succeeds or it is paused. */
-export type FailedSchedule = { id: string; title: string; kind: ScheduleKind; error: string; at: number };
+export type FailedSchedule = { id: string; title: string; error: string; at: number };
 
-/** The "Needs you" header on Home. */
-export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[]; schedules: FailedSchedule[] };
+/** What waits on the user, on Home and in the nav's count. */
+export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[] };
 
-/** The task that holds Home's feed. */
-export type HomeState = { taskId: string };
+/** A scheduled run as Home lists it: what it last said, and how many of its calls wait for the user. */
+export type Update = { taskId: string; title: string; at: number; text: string; waiting: number };
+
+/** A page of updates, newest first; `earlier` is the cursor for the next page, or null at the end. */
+export type Updates = { updates: Update[]; earlier: number | null };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };

@@ -29,16 +29,13 @@ export type ScheduleKind = "watch" | "follow-up" | "routine";
 /** A source item the noticing pass surfaced, with its one-line reason. */
 export type SurfacedItem = { id: string; text: string; reason: string };
 
-/** A schedule as the run it started sees it; posts and notices keep its kind and title even after the row changes. */
+/** A schedule as the run it started sees it; a notice keeps its kind and title even after the row changes. */
 export type ScheduleRef = { id: string; kind: ScheduleKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
 
 /** A note loaded into a task's prefix. */
 export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
 
 export type SkillInfo = { name: string; description: string };
-
-/** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links the run it reports; `items` are a watch's matches, shown as plain text. */
-export type PostData = { text: string; items?: string[]; label: ScheduleKind | "note"; title: string; scheduleId?: string; taskId?: string; notify: boolean };
 
 export type EventData = {
   /**
@@ -77,8 +74,6 @@ export type EventData = {
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
-  /** A post on Home, in the log of the task that holds its feed. */
-  post: PostData;
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
 };
 

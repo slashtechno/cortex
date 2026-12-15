@@ -1,6 +1,6 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
-import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, reportsHere, runsOnce, type ScheduleInput, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, type ScheduleInput, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
 import { defineTool } from "./spec.ts";
 
@@ -16,7 +16,6 @@ const Schema = z.object({
     .optional()
     .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
   filter: z.string().max(MAX_FILTER).optional().describe("For a watch: which new items to report, in plain words"),
-  report_to: z.enum(["this_task", "new_task"]).optional().describe("this_task (one-off default): runs continue here, unposted; new_task: each reply posts to Home"),
 });
 
 // A time with no offset would be read on the server's clock, which need not be the user's.
@@ -48,7 +47,7 @@ function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): Sc
     filter: a.filter ?? "",
     timing,
     source: a.source ?? null,
-    ...(reportsHere(a) ? { targetTaskId: task.id } : {}),
+    ...(continuesHere(a) ? { targetTaskId: task.id } : {}),
     projectId: task.projectId,
   };
 }
@@ -59,12 +58,12 @@ const when = (a: z.infer<typeof Schema>) =>
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule later work: a one-off follow-up, a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter. Runs are unattended: reads run, but commands and writes may wait for the user. A watch with an empty instruction posts matches to Home without a run.",
+    "Schedule later work: a one-off follow-up continues this task; a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter, runs in a new task each time, shown on Home with a notification. Runs are unattended: reads run, but commands and writes wait for the user. A watch with an empty instruction lists matches without a run.",
   schema: Schema,
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],
   // A follow-up only wakes this task, whose gate still weighs everything the woken run does.
-  gate: (a) => ({ kind: reportsHere(a) && runsOnce(a) && !a.source ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
+  gate: (a) => ({ kind: continuesHere(a) ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
   check(a, ctx) {
     const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
     return typeof i === "string" ? i : ctx.services.schedules.check(i);

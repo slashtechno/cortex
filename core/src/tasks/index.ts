@@ -1,7 +1,7 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
 import { MAX_TITLE, count, taskMessage, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
-import { closeOpen } from "../gate/index.ts";
+import { closeOpen, settle } from "../gate/index.ts";
 
 export type Tasks = ReturnType<typeof createTasks>;
 
@@ -28,13 +28,17 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
   const { store } = o;
 
   const tasks = {
-    /** Appends the message and queues a run if none is live. A reply to a parked task supersedes its pending calls. A repeated requestId does nothing. */
+    /**
+     * Appends the message and queues a run if none is live. The message supersedes the task's pending calls, asked or staged, so a
+     * reply such as "all but that one" is answered with a fresh set, never on top of the old one. A repeated requestId does nothing.
+     */
     submit(taskId: string, input: { text: string; requestId: string; attachments?: string[] }) {
       const run = store.tx(() => {
         if (!store.claimRequest(taskId, input.requestId)) return null;
         const live = store.liveRun(taskId);
         if (live && !live.attended) store.setRunAttended(live.id);
         if (live?.status === "parked") closeOpen(store, taskId, "a new message arrived first", live.id);
+        for (const a of store.stagedActions(taskId)) settle(store, a.id, "expired");
         const { attachments, ...message } = input;
         store.append(taskId, "message.user", { ...message, ...(attachments?.length ? { attachments } : {}) });
         if (!store.task(taskId)?.title) store.setTitle(taskId, titleOf(input.text));
@@ -80,7 +84,6 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
       const to = store.task(toId);
       if (!to) return { ok: false, output: `NOT SENT: there is no task ${toId}.` };
       if (to.id === from.id) return { ok: false, output: "NOT SENT: this is the task itself." };
-      if (to.kind === "home") return { ok: false, output: "NOT SENT: Home takes no messages." };
       if (to.kind === "child") return { ok: false, output: "NOT SENT: a child task hears only from its parent." };
       const sender = store.task(from.id) ?? from;
       const asked = store.events(from.id).findLast((e) => e.type === "message.user")?.seq ?? 0;

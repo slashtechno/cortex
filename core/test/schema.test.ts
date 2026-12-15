@@ -74,19 +74,24 @@ test("dropping the secrets switch keeps a secret that was on and deletes one tha
   }
 });
 
-test("the feed task stored as kind updates becomes kind home, and the store adds no second one", () => {
-  const { store, done } = migratedFrom("20261216110000", (old) => {
-    old.run(
-      "INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_feed', 'p_home', 'updates', 'Updates', '', 1, 1), ('t_chat', 'p_home', 'chat', 'Hello', 'm', 1, 1)",
-    );
+test("Home's feed task goes with its posts, and a repeating schedule no longer continues a task while a one-off still does", () => {
+  const { store, done } = migratedFrom("20261228100000", (old) => {
+    old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_feed', 'p_home', 'home', 'Home', '', 1, 1), ('t_chat', 'p_home', 'chat', 'Hello', 'm', 1, 1)");
+    old.run("INSERT INTO events (task_id, seq, type, data, at) VALUES ('t_feed', 1, 'post', '{}', 1)");
+    for (const [id, timing] of [
+      ["w_daily", '{"kind":"cron","expr":"0 9 * * *"}'],
+      ["w_once", '{"kind":"once","at":5}'],
+    ] as const)
+      old.run(
+        "INSERT INTO schedules (id, project_id, created_by, title, instruction, timing, target_task_id, created_at, updated_at) VALUES (?, 'p_home', 'user', 'Check', 'Check it.', ?, 't_chat', 1, 1)",
+        [id, timing],
+      );
   });
   try {
-    expect(store.homeTask().id).toBe("t_feed");
-    expect(store.db.query("SELECT id, kind, title FROM tasks ORDER BY id").all()).toEqual([
-      { id: "t_chat", kind: "chat", title: "Hello" },
-      { id: "t_feed", kind: "home", title: "Home" },
-    ]);
-    expect(() => store.db.run("UPDATE tasks SET kind = 'updates' WHERE id = 't_chat'")).toThrow();
+    expect(store.db.query("SELECT id, kind FROM tasks").all()).toEqual([{ id: "t_chat", kind: "chat" }]);
+    expect(store.db.query("SELECT count(*) AS n FROM events").get()).toEqual({ n: 0 });
+    expect([store.schedule("w_daily")!.targetTaskId, store.schedule("w_once")!.targetTaskId]).toEqual([null, "t_chat"]);
+    expect(() => store.db.run("UPDATE tasks SET kind = 'home' WHERE id = 't_chat'")).toThrow();
   } finally {
     done();
   }

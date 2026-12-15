@@ -28,7 +28,6 @@ import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { ownershipPath, projectNameOf, useProjects, useTasks } from "../lib/ownership.ts";
 import { byPort, loopback } from "../lib/ports.ts";
-import { PostEntry } from "../components/Post.tsx";
 import { Outputs } from "../components/Outputs.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
@@ -72,9 +71,9 @@ function NoReply({ onRetry }: { onRetry?: () => Promise<void> }) {
   );
 }
 
-/** A notice's first line; a job's output or a child's reply opens below it. */
+/** A notice's first line; a job's output or a child's reply opens below it, and a schedule's details show at once. */
 function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(item.source === "schedule");
   if (item.nudge)
     return (
       <Entry label="system">
@@ -109,7 +108,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
       {more && (
         <>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3">
-            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "schedule" ? "post" : "output"}
+            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "schedule" ? "details" : "output"}
           </button>
           <Disclosure open={open} id={`notice-${item.seq}`}>
             {item.source === "child" || item.source === "schedule" ? (
@@ -179,8 +178,6 @@ export function LogItem({
           </p>
         </Entry>
       );
-    case "post":
-      return <PostEntry item={item} />;
     case "error":
       return (
         <Entry label="error" state="failed">

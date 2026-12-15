@@ -53,7 +53,7 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
     /** A task's title, project and log as the view folds it; null when there is no such task. */
     read(taskId: string) {
       const task = store.task(taskId);
-      if (!task || task.kind === "home") return null;
+      if (!task) return null;
       return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", items: replay(store.events(taskId)).items };
     },
   };

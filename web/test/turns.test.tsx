@@ -226,59 +226,24 @@ test("editing a message with attached files edits the text alone and sends the f
 });
 
 const NEEDS: NeedsYou = {
-  actions: [
-    {
-      actionId: "a1",
-      taskId: "t_a",
-      taskTitle: "Clean the build folder",
-      taskKind: "chat",
-      tool: "bash",
-      args: { command: "rm -rf build" },
-      reason: "Strict asks.",
-      waits: "ask",
-      createdAt: 1,
-      expiresAt: null,
-    },
-  ],
+  tasks: [{ taskId: "t_a", title: "Clean the build folder", count: 2, since: 1 }],
   failed: [{ runId: "r1", taskId: "t_f", taskTitle: "", error: "The model did not answer.", at: 1 }],
-  schedules: [{ id: "w_1", title: "Inbox", kind: "watch", error: "The connection mail is not connected.", at: 1 }],
+  schedules: [{ id: "w_1", title: "Inbox", error: "The connection mail is not connected.", at: 1 }],
 };
 
-test("a Needs you row says which task and project it comes from, as a link to that task; a failing schedule links to Scheduled", () => {
+test("Needs you has one row per waiting task, linking to it with its project and count; a failing schedule links to Scheduled", () => {
   const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
   expect(r.getByRole("heading").textContent).toBe("Needs you · 3");
   expect(r.container.querySelector('a[href="/scheduled#w_1"]')).not.toBeNull();
   expect(r.container.textContent).toContain("The connection mail is not connected.");
-  const [ask, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
-  expect(ask!.getAttribute("href")).toBe("/t/t_a");
-  expect(ask!.textContent).toBe("FromClean the build folder· Website");
+  const [waiting, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
+  expect(waiting!.getAttribute("href")).toBe("/t/t_a");
+  expect(waiting!.textContent).toContain("Clean the build folder");
+  expect(waiting!.textContent).toContain("2 decisions");
+  expect(r.container.textContent).toContain("Website · ");
   expect(failed!.getAttribute("href")).toBe("/t/t_f");
   expect(failed!.textContent).toBe("FromUntitled");
   r.unmount();
-});
-
-test("Apply all and Discard all act on the staged rows shown, never an asked one, and Apply all confirms how many", async () => {
-  const stage = (actionId: string, tool: string, args: Record<string, unknown>, createdAt: number) => ({ ...NEEDS.actions[0]!, actionId, tool, args, waits: "stage" as const, createdAt });
-  const one = { ...NEEDS, actions: [NEEDS.actions[0]!, stage("s1", "bash", { command: "touch a" }, 2)] };
-  const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: one })));
-  expect(r.queryByText("Apply all")).toBeNull();
-  r.unmount();
-
-  const calls: [string[], string][] = [];
-  const data = { ...NEEDS, actions: [...one.actions, stage("s2", "mcp__mail__send", { to: "ann@example.com", subject: "Hi", body: "Hello." }, 3)] };
-  const b = rtl.render(within(client())(React.createElement(NeedsYouList, { data, onBulk: async (ids, d) => (calls.push([ids, d]), { count: ids.length }) })));
-  await rtl.act(async () => void rtl.fireEvent.click(b.getByText("Discard all")));
-  rtl.fireEvent.click(b.getByText("Apply all"));
-  const dialog = await b.findByRole("alertdialog");
-  expect(dialog.textContent).toContain("Apply 2 staged actions?");
-  expect(dialog.textContent).toContain("1 email is sent as shown.");
-  await rtl.act(async () => void rtl.fireEvent.click(rtl.within(dialog).getByText("Apply 2")));
-  expect(calls).toEqual([
-    [["s1", "s2"], "discard"],
-    [["s1", "s2"], "apply"],
-  ]);
-  expect((b.getByText("Applying").closest("button") as HTMLButtonElement).disabled).toBe(true);
-  b.unmount();
 });
 
 test("a task's view is never shown under another task, and a page loaded for the task left behind is dropped", async () => {

@@ -143,12 +143,13 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       return task(id)!;
     },
 
-    /** Chats, their children and routine runs, newest first. Home's feed is not listed. */
+    /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
     tasks(): TaskSummary[] {
       return db
         .query<TaskRow & { status: string | null }, []>(
           `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status
-           FROM tasks t WHERE kind != 'home' ORDER BY updated_at DESC`,
+           FROM tasks t WHERE kind != 'scheduled' OR EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user')
+           ORDER BY updated_at DESC`,
         )
         .all()
         .map((t) => ({
@@ -206,10 +207,21 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       changed("task", id);
     },
 
-    /** The one task that holds Home's feed. */
-    homeTask(): Task {
-      const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'home' LIMIT 1").get();
-      return task(r!.id)!;
+    /**
+     * Scheduled runs started before `before`, newest first, each with what it last said: its latest reply, or the notice of a watch
+     * that ran no model; null for a run that has not finished.
+     */
+    updates(before: number, limit: number): { id: string; projectId: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
+      return db
+        .query<{ id: string; project_id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [number, number]>(
+          `SELECT t.id, t.project_id, t.title, t.schedule_id, t.created_at, COALESCE(
+             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'message.assistant' AND json_extract(e.data, '$.text') != '' ORDER BY e.seq DESC LIMIT 1),
+             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'notice' AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id) ORDER BY e.seq LIMIT 1)
+           ) AS text
+           FROM tasks t WHERE t.kind = 'scheduled' AND t.created_at < ? ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
+        )
+        .all(before, limit)
+        .map((r) => ({ id: r.id, projectId: r.project_id, title: r.title, scheduleId: r.schedule_id, at: r.created_at, text: r.text }));
     },
 
     setProjectModel(id: string, ref: { providerId: string; model: string } | null) {

@@ -1,7 +1,7 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
-import { isQuietReply, scheduleKind, withoutQuietToken, type Run } from "../store/index.ts";
+import { runReply, type Run } from "../store/index.ts";
 import { clockLine, withClock, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
@@ -92,29 +92,10 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   deps.store.append(task.id, "context.set", { ...kept, ...(changed ? loaded : {}), tools }, run.id);
 }
 
-const POST_CHARS = 4000;
-
-/** A scheduled run's reply becomes a post on Home, linked to its task. Runs the user starts in that task later post nothing. */
-function postResult(deps: LoopDeps, task: Task, run: Run) {
-  if (task.kind !== "scheduled" || run.trigger !== "schedule") return;
-  const events = deps.store.events(task.id);
-  const start = events.findLastIndex((e) => e.type === "run.started" && e.data.runId === run.id);
-  const last = events.slice(start + 1).findLast((e) => e.type === "message.assistant" && e.data.text.trim());
-  const reply = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
-  const w = task.scheduleId ? deps.store.schedule(task.scheduleId) : null;
-  const text = withoutQuietToken(reply);
-  if (!text || isQuietReply(reply)) {
-    if (w) deps.store.setScheduleResult(w.id, "quiet", "Nothing to report.", task.id);
-    return;
-  }
-  deps.store.append(deps.store.homeTask().id, "post", {
-    text: text.length > POST_CHARS ? `${text.slice(0, POST_CHARS)}…` : text,
-    label: w ? scheduleKind(w) : "routine",
-    title: w?.title ?? task.title,
-    ...(w ? { scheduleId: w.id } : {}),
-    taskId: task.id,
-    notify: w?.notify ?? true,
-  });
+/** A scheduled run that found nothing worth the user's time is recorded as quiet on its schedule; Home and push leave it out. */
+function recordQuiet(deps: LoopDeps, task: Task, run: Run) {
+  if (task.kind !== "scheduled" || run.trigger !== "schedule" || !task.scheduleId) return;
+  if (runReply(deps.store.events(task.id), run.id) === null) deps.store.setScheduleResult(task.scheduleId, "quiet", "Nothing to report.", task.id);
 }
 
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {
@@ -155,7 +136,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       if (status !== "done") closeOpen(store, task.id, status === "aborted" ? "the task was stopped" : "the run failed", run.id);
       store.append(task.id, "run.finished", { runId: run.id, status, usage: total, ...(error ? { error } : {}) }, run.id);
       store.finishRun(run.id, status);
-      if (status === "done") postResult(deps, task, run);
+      if (status === "done") recordQuiet(deps, task, run);
     });
 
   try {

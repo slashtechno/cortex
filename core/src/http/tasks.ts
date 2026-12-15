@@ -41,8 +41,6 @@ export function taskRoutes(o: ApiDeps) {
   const app = new Hono();
   const known = (c: Context) => !!store.task(c.req.param("id")!);
   const missing = (c: Context) => c.json({ error: "No such task" }, 404);
-  /** The task whose log is Home's feed: it takes posts, never input or runs. */
-  const feed = (c: Context) => store.task(c.req.param("id")!)?.kind === "home";
 
   app.get("/tasks", (c) => c.json(store.tasks()));
 
@@ -76,7 +74,6 @@ export function taskRoutes(o: ApiDeps) {
 
   app.delete("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
-    if (feed(c)) return c.json({ error: "Home's feed cannot be deleted." }, 409);
     await o.lifecycle.deleteTask(c.req.param("id"), { deleteNotes: c.req.query("deleteNotes") === "1" });
     return c.body(null, 204);
   });
@@ -108,7 +105,6 @@ export function taskRoutes(o: ApiDeps) {
 
   app.post("/tasks/:id/messages", async (c) => {
     if (!known(c)) return missing(c);
-    if (feed(c)) return c.json({ error: "Home's feed takes no messages." }, 409);
     const b = await body(c, Send);
     if (b instanceof Response) return b;
     const most = o.settings.get().attachments;
@@ -124,7 +120,7 @@ export function taskRoutes(o: ApiDeps) {
   });
 
   app.post("/tasks/:id/retry", async (c) => {
-    if (!known(c) || feed(c)) return missing(c);
+    if (!known(c)) return missing(c);
     const b = await body(c, Retry);
     if (b instanceof Response) return b;
     try {
@@ -137,7 +133,7 @@ export function taskRoutes(o: ApiDeps) {
   });
 
   app.post("/tasks/:id/compact", async (c) => {
-    if (!known(c) || feed(c)) return missing(c);
+    if (!known(c)) return missing(c);
     try {
       return c.json(await runner.compact(c.req.param("id")));
     } catch (e) {

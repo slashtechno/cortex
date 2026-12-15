@@ -26,8 +26,8 @@ export function describeTiming(s: Timing, timeZone: string): string {
   return `Cron ${s.expr.trim()}`;
 }
 
-type ScheduleArgs = { report_to?: unknown; in_minutes?: unknown; at?: unknown; every_minutes?: unknown; cron?: unknown; source?: unknown };
+type ScheduleArgs = { in_minutes?: unknown; at?: unknown; every_minutes?: unknown; cron?: unknown; source?: unknown };
 /** Whether a schedule call runs once: a start time and no repeat, which wins when both are given. */
-export const runsOnce = (a: ScheduleArgs) => (a.in_minutes != null || a.at != null) && a.every_minutes == null && a.cron == null;
-/** Whether a schedule call's runs continue the task that set it, which posts nothing to Home: report_to when given, else a one-off with no source. */
-export const reportsHere = (a: ScheduleArgs) => (a.report_to ? a.report_to === "this_task" : runsOnce(a) && !a.source);
+const runsOnce = (a: ScheduleArgs) => (a.in_minutes != null || a.at != null) && a.every_minutes == null && a.cron == null;
+/** Whether a schedule call continues the task that set it: a one-off with no source. Anything else runs in a task of its own each time. */
+export const continuesHere = (a: ScheduleArgs) => runsOnce(a) && !a.source;

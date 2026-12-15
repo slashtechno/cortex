@@ -1,5 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { ChildStatus, Decision, Delta, GateBy, JobStatus, LoadedNote, NoticeSource, PostData, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
+import type { ChildStatus, Decision, Delta, GateBy, JobStatus, LoadedNote, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
 /** `staged`: recorded for the user to apply; the run went on without it. */
 export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
@@ -35,7 +35,6 @@ export type TaskItem =
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
   /** The task was given its changed notes, skills or project. */
   | { kind: "context"; seq: number; at: number; notes: number }
-  | ({ kind: "post"; seq: number; at: number } & PostData)
   | { kind: "error"; seq: number; text: string };
 
 /** An input that wakes the agent and so starts a turn: the user's message, or a notice from another task, a schedule, a child or a job. */
@@ -111,9 +110,6 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
     case "context.updated":
       push({ kind: "context", seq: e.seq, at: e.at, notes: e.data.notes.length });
       v.context = { notes: e.data.notes, more: e.data.notesMore, skills: e.data.skills };
-      break;
-    case "post":
-      push({ kind: "post", seq: e.seq, at: e.at, ...e.data });
       break;
     case "message.user":
       push({ kind: "user", seq: e.seq, at: e.at, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });

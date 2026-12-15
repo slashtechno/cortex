@@ -38,15 +38,14 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
 });
 const listener = (port: number, taskId: string | null) => ({ port, address: "0.0.0.0", pid: null, taskId, jobId: null, url: `http://box:${port}` });
 
-test("a child's port shows on its parent's row, a port with no task is listed apart, and a task with staged work is under Needs you", () => {
+test("a child's port shows on its parent's row, a port with no task is listed apart, and a task with calls waiting is under Needs you", () => {
   const qc = new Query.QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   const projects: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }];
   qc.setQueryData(["projects"], projects);
   qc.setQueryData(["tasks"], [task("t_parent"), task("t_child", { parentId: "t_parent" }), task("t_staged")]);
   qc.setQueryData(["activity"], { live: [], jobs: [], recent: [], listeners: [listener(3000, "t_child"), listener(4000, null)] } satisfies Activity);
   qc.setQueryData(["apps"], []);
-  const stage = { actionId: "a1", taskId: "t_staged", taskTitle: "t_staged", taskKind: "chat", tool: "bash", args: {}, reason: "", waits: "stage", createdAt: 1, expiresAt: null } as const;
-  qc.setQueryData(["needs"], { actions: [stage], failed: [], schedules: [] } satisfies NeedsYou);
+  qc.setQueryData(["needs"], { tasks: [{ taskId: "t_staged", title: "t_staged", count: 1, since: 1 }], failed: [], schedules: [] } satisfies NeedsYou);
 
   const r = rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, React.createElement(Tasks))));
   const section = (name: string) => r.getByRole("region", { name });

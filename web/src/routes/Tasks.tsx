@@ -89,12 +89,12 @@ function ByState() {
   const listeners = byPort(activity.data?.listeners ?? []);
   const listening = new Set(listeners.map((l) => l.jobId));
   const running = (activity.data?.jobs ?? []).filter((j) => j.state === "running" && !j.name && !listening.has(j.id));
-  const staged = new Set((needs.data?.actions ?? []).map((a) => rootOf(a.taskId)));
+  const staged = new Set((needs.data?.tasks ?? []).map((w) => rootOf(w.taskId)));
   const rows: Row[] = tasks.data
     .filter((t) => !t.parentId)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((t) => ({ task: t, ports: listeners.filter((l) => rootOf(l.taskId) === t.id), jobs: running.filter((j) => rootOf(j.taskId) === t.id), staged: staged.has(t.id) }));
-  // A task with work for the user to approve or apply needs them, whatever its last run did; done and idle share Recent.
+  // A task with calls waiting for the user needs them, whatever its last run did; done and idle share Recent.
   const groupOf = (r: Row): State => (r.staged ? "waiting" : runState(r.task.status) === "idle" ? "done" : runState(r.task.status));
   const loose = listeners.filter((l) => !rootOf(l.taskId));
   const looseJobs = running.filter((j) => !rootOf(j.taskId));

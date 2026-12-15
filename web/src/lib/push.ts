@@ -39,14 +39,10 @@ export async function unsubscribe() {
   return api.unsubscribePush();
 }
 
-/** Closes this device's notifications for posts up to `seq` and for calls no longer waiting; Apple devices get no clear pushes, so pages do it. */
-export async function closeStale(o: { homeTaskId: string; seenSeq: number; pending: Set<string> | null }) {
+/** Closes this device's notifications for calls in tasks that no longer wait; Apple devices get no clear pushes, so pages do it. */
+export async function closeStale(waiting: Set<string>) {
   if (!("serviceWorker" in navigator)) return;
   const reg = await navigator.serviceWorker.getRegistration();
   if (!reg) return;
-  const prefix = `post:${o.homeTaskId}:`;
-  for (const n of await reg.getNotifications()) {
-    if (n.tag.startsWith(prefix) && Number(n.tag.slice(prefix.length)) <= o.seenSeq) n.close();
-    else if (o.pending && n.tag.startsWith("action:") && !o.pending.has(n.tag.slice("action:".length))) n.close();
-  }
+  for (const n of await reg.getNotifications()) if (n.tag.startsWith("action:") && !waiting.has(n.tag.split(":")[1]!)) n.close();
 }

@@ -6,7 +6,7 @@ import { compose, parse } from "../src/adapters/mail/message.ts";
 import { imapSession, type Account, type ImapClient, type MailSession } from "../src/adapters/mail/session.ts";
 import type { Envelope, SmtpAccount } from "../src/adapters/mail/smtp.ts";
 import { byKind, type ConnectionTarget } from "../src/ports/connections.ts";
-import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 
 type Msg = { uid: number; raw: Uint8Array; from: string; subject: string; flags: Set<string> };
 
@@ -444,7 +444,17 @@ test("a watch on unread mail sees each message once: a new message is new, and r
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
   await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", auth: "token", token: "app-pw", mailboxes: ["INBOX"] });
   const w = r.schedules.create({ title: "Unread", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__search", args: { unread: true } } }, { createdBy: "user" });
-  const posted = () => view(r.store, r.store.homeTask().id).items.flatMap((i) => (i.kind === "post" ? [i.items?.map((x) => x.split(" | ")[2])] : []));
+  // Each fire lists its matches, one "- " line each, in a task of its own.
+  const posted = () =>
+    r.store
+      .updates(Number.MAX_SAFE_INTEGER, 10)
+      .reverse()
+      .map((u) =>
+        (u.text ?? "")
+          .split("\n")
+          .slice(1)
+          .map((x) => x.split(" | ")[2]),
+      );
 
   await r.schedules.runNow(w.id);
   expect(posted()).toEqual([["bob@example.com", "ann@example.com"]]);

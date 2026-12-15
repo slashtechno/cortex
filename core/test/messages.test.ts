@@ -53,7 +53,7 @@ test("a running task reads a message at its next step; a parked one after the de
   r.close();
 });
 
-test("a second message to the same task before the user writes again is not sent; self, Home, children and missing tasks are refused", async () => {
+test("a second message to the same task before the user writes again is not sent; self, children and missing tasks are refused", async () => {
   const r = rig(() => ({ text: "ok" }));
   const a = r.store.createTask({ model: "fake", title: "Alpha", mode: "auto" });
   const b = r.store.createTask({ model: "fake", title: "Beta", mode: "auto" });
@@ -75,7 +75,6 @@ test("a second message to the same task before the user writes again is not sent
   const child = r.tasks.spawnChild(a, { title: "c", prompt: "p" });
   await settled(r.store, child.id);
   expect(r.tasks.message(a, a.id, "x").output).toStartWith("NOT SENT: this is the task itself");
-  expect(r.tasks.message(a, r.store.homeTask().id, "x").output).toStartWith("NOT SENT: Home");
   expect(r.tasks.message(a, child.id, "x").output).toStartWith("NOT SENT: a child task");
   expect(r.tasks.message(a, "t_missing", "x").output).toBe("NOT SENT: there is no task t_missing.");
   r.close();

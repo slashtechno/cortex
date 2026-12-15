@@ -1,4 +1,4 @@
-// Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
+// Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once; each fire continues its one-off's task or starts a task of its own.
 import { z } from "zod";
 import {
   MAX_FILTER,
@@ -31,15 +31,12 @@ export class Invalid extends Error {}
 const CURSOR_MAX = 500;
 // Liveness bounds: a stuck source or background model fails the run, and the watch tries again at its next time.
 const READ_MS = 5 * 60_000;
-/** Characters of one match shown in a post. */
-const POST_ITEMS = 300;
-const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}…` : s);
+/** Characters of one match a watch with nothing to do lists. */
+const ITEM_CHARS = 300;
+const clip = (s: string) => (s.length > ITEM_CHARS ? `${s.slice(0, ITEM_CHARS)}…` : s);
 
 /** A source read that ran: its output, and how many header lines change on every read. */
 export type SourceRead = { ok: boolean; output: string; skipLines?: number; items?: SourceItem[] };
-
-/** A follow-up runs in its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
-const deliveryOf = (w: Pick<Schedule, "source" | "instruction" | "targetTaskId">) => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
 const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short sentence telling the user what the item is") });
@@ -55,7 +52,7 @@ export function createSchedules(o: {
   /** Why a source cannot be stored, or null when it is a read that runs without asking. */
   checkSource: (projectId: string, s: ScheduleSource) => string | null;
   /** One structured answer from the background model. */
-  notice: (r: { system: string; prompt: string; schema: typeof Notice; signal: AbortSignal }) => Promise<z.infer<typeof Notice>>;
+  notice: (w: Schedule, r: { system: string; prompt: string; schema: typeof Notice; signal: AbortSignal }) => Promise<z.infer<typeof Notice>>;
   /** The model for a routine's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {
@@ -120,13 +117,18 @@ export function createSchedules(o: {
     }
     if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
     if (i.targetTaskId && i.source) throw new Invalid("A follow-up runs in its task and reads no source; set a watch instead.");
+    // Each repeat gets a fresh task, so yesterday's untrusted content is not in today's prompt and a small model's window never fills.
+    if (i.targetTaskId && i.timing.kind !== "once") throw new Invalid("Only a one-off continues a task; a repeat runs in a task of its own each time.");
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
   /** Records the outcome of a fire, with the task it started if it started one. */
   const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string, taskId: string | null = null) => store.setScheduleResult(w.id, status, text, taskId);
 
-  /** Starts the work a schedule asks for and returns the task it started, if a new one. `firedAt` keys the request, so a retried fire is a no-op. */
+  /**
+   * Starts the work a schedule asks for and returns the task it started, if a new one. A slot fires once because `next_at` moves on
+   * before it does, and each task claims `requestId` once.
+   */
   function dispatch(w: Schedule, firedAt: number, items?: SurfacedItem[]): string | null {
     const ref = refOf(w, items);
     const requestId = `schedule:${w.id}:${firedAt}`;
@@ -134,31 +136,26 @@ export function createSchedules(o: {
     const due = w.instruction
       ? [`"${w.title}" is due: ${w.instruction}`, "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report."]
       : [`"${w.title}" is due.`];
-    // Only a run in a task of its own posts to Home, so only it may stay quiet.
-    const quiet = deliveryOf(w) === "new_task" ? [`If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`] : [];
-    const lines = [...due, ...quiet, ...(items ?? []).map((it) => `- ${it.text}`)];
-    const delivery = deliveryOf(w);
-    if (delivery === "task") {
-      tasks.notify(w.targetTaskId!, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");
+    const matches = (items ?? []).map((it) => `- ${it.text}`);
+    if (w.targetTaskId) {
+      tasks.notify(w.targetTaskId, { source: "schedule", ref: w.id, text: [...due, ...matches].join("\n"), requestId, schedule: ref }, "schedule");
       return null;
     }
-    const home = store.homeTask().id;
     return store.tx(() => {
-      if (!store.claimRequest(home, requestId)) return null;
-      // No model reads these: the noticing pass's line for each match is the post.
-      if (delivery === "post") {
-        const found = (items ?? []).map((it) => clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, "\n")));
-        store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, scheduleId: w.id, notify: w.notify });
-        return null;
-      }
-      // The run is its own task; its reply is posted to Home when it ends.
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
       const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
+      // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
+      if (!w.instruction) {
+        const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "))}`);
+        tasks.notify(t.id, { source: "schedule", ref: w.id, text: [`${found.length} new.`, ...found].join("\n"), requestId, schedule: ref }, "schedule", false);
+        return t.id;
+      }
       // Each run has a folder of its own, so an instruction about "this task's files" means the task that set it.
       const origin = w.originTaskId ? store.task(w.originTaskId) : null;
       const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(folderOf(t), folderOf(origin))}/.`] : [];
-      tasks.notify(t.id, { source: "schedule", ref: w.id, text: [...lines, ...from].join("\n"), requestId, schedule: ref }, "schedule");
+      const quiet = `If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`;
+      tasks.notify(t.id, { source: "schedule", ref: w.id, text: [...due, quiet, ...matches, ...from].join("\n"), requestId, schedule: ref }, "schedule");
       return t.id;
     });
   }
@@ -192,7 +189,7 @@ export function createSchedules(o: {
     if (!w.source) {
       store.tx(() => {
         const started = dispatch(w, firedAt);
-        result(w, "ran", deliveryOf(w) === "task" ? "Sent to its task." : "Started a run.", started);
+        result(w, "ran", w.targetTaskId ? "Sent to its task." : "Started a run.", started);
       });
       return;
     }
@@ -220,7 +217,7 @@ export function createSchedules(o: {
       try {
         const prompt = `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`;
         verdict = await inTurn(() =>
-          o.notice({ system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000) }),
+          o.notice(w, { system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000) }),
         );
       } catch (e) {
         // An item that takes too long is posted unjudged, so one item can never hold the watch in place; the rest wait for the next run.

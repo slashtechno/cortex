@@ -1,6 +1,6 @@
-// Push notifications, derived from the log: a new post that notifies, a new pending action, and a failed run show one; a settled action, or opening the task, clears it everywhere.
+// Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
 import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
-import type { Store } from "../store/index.ts";
+import { runReply, type Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -36,27 +36,26 @@ const plain = (md: string) => {
   return t.length > BODY ? `${t.slice(0, BODY - 1)}…` : t;
 };
 
+/** A waiting call's tag names its task, so a page can close the notifications of a task that no longer waits. */
+const actionTag = (taskId: string, actionId: string) => `action:${taskId}:${actionId}`;
+
 const subject = (args: Record<string, unknown>) => String(args.command ?? args.path ?? args.title ?? args.text ?? "").slice(0, 120);
 
 /** The notification a log event starts or ends, if any. Pure, so the tags can be tested. */
 export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool?: { tool: string; args: Record<string, unknown> }): PushMessage | null {
-  if (e.type === "post")
-    return e.data.notify
-      ? { kind: "show", tag: `post:${taskId}:${e.seq}`, title: `${e.data.label} · ${e.data.title}`, body: plain([e.data.text, ...(e.data.items ?? [])].join("\n")), url: "/" }
-      : null;
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
     // A hand-over opens straight to the task's browser, in the agent's words.
     const handover = tool?.tool === "browser" && tool.args.action === "handover";
     const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
     return {
       kind: "show",
-      tag: `action:${e.data.actionId}`,
+      tag: actionTag(taskId, e.data.actionId),
       title: handover ? "The browser waits for you" : STATE_WORD[e.data.verdict === "ask" ? "waiting" : "staged"],
       body: `${taskTitle || "Untitled"}: ${what}`,
-      url: e.data.verdict === "ask" ? `/t/${taskId}${handover ? "?panel=browser" : ""}` : "/",
+      url: `/t/${taskId}${handover ? "?panel=browser" : ""}`,
     };
   }
-  if (e.type === "action.settled") return { kind: "clear", tag: `action:${e.data.actionId}` };
+  if (e.type === "action.settled") return { kind: "clear", tag: actionTag(taskId, e.data.actionId) };
   return null;
 }
 
@@ -66,6 +65,9 @@ export function runMessage(taskId: string, title: string, e: Extract<TaskEvent, 
     ? { kind: "show", tag: `run:${taskId}`, title: `${STATE_WORD.failed} · ${title || "Untitled"}`, body: plain(e.data.error ?? "The run failed."), url: `/t/${taskId}` }
     : null;
 }
+
+/** What a schedule found or said, under the run's tag, so opening the task closes it like a failure. */
+export const updateMessage = (taskId: string, title: string, text: string): PushMessage => ({ kind: "show", tag: `run:${taskId}`, title: title || "Untitled", body: plain(text), url: `/t/${taskId}` });
 
 export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; now: () => number }) {
   const { store, notifier } = o;
@@ -110,26 +112,34 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
     test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId }),
 
-    /** Home's posts up to `seq` were seen on one device: their notifications close on the others. */
-    async seen(deviceId: string, seq: number) {
-      const prefix = `post:${store.homeTask().id}:`;
-      const tags = new Set(store.pushDevices().flatMap((d) => d.tags.filter((t) => t.startsWith(prefix) && Number(t.slice(prefix.length)) <= seq)));
-      for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
-    },
-
     /** The task was opened: its failure notification closes on every device. */
     opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
 
     /** Turns log events into pushes. */
     listen(): () => void {
+      /** The schedule that started a run in this task: the latest schedule notice before it, if its schedule still notifies. */
+      const notifying = (taskId: string, beforeSeq: number) => {
+        const n = store.events(taskId).findLast((x) => x.seq < beforeSeq && x.type === "notice" && x.data.source === "schedule");
+        const w = n?.type === "notice" && n.data.ref ? store.schedule(n.data.ref) : null;
+        return w?.notify ? w : null;
+      };
       return store.onEvent((taskId, e) => {
+        const task = store.task(taskId);
         if (e.type === "run.finished") {
-          const m = runMessage(taskId, store.task(taskId)?.title ?? "", e);
-          if (m) send(m);
+          const m = runMessage(taskId, task?.title ?? "", e);
+          if (m) return send(m);
+          const reply = e.data.status === "done" && store.run(e.data.runId)?.trigger === "schedule" ? runReply(store.events(taskId), e.data.runId) : null;
+          const w = reply && notifying(taskId, e.seq);
+          if (w && reply) send(updateMessage(taskId, w.title, reply));
           return;
         }
-        if (e.type !== "post" && e.type !== "tool.gated" && e.type !== "action.settled") return;
-        const task = store.task(taskId);
+        // A watch with nothing to do runs no model: its list of matches is the update.
+        if (e.type === "notice" && e.data.schedule && !e.data.schedule.instruction && task?.kind === "scheduled") {
+          const w = notifying(taskId, e.seq + 1);
+          if (w) send(updateMessage(taskId, w.title, e.data.text));
+          return;
+        }
+        if (e.type !== "tool.gated" && e.type !== "action.settled") return;
         if (!task) return;
         const action = e.type === "tool.gated" && e.data.actionId ? store.action(e.data.actionId) : null;
         const m = messageFor(taskId, task.title, e, action ?? undefined);

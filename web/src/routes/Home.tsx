@@ -1,26 +1,33 @@
-// Home: start a task, what needs a decision, what is working, and the updates that scheduled runs post, newest first.
-import { useEffect, useRef, useState } from "react";
+// Home: start a task, what needs a decision, what is working, and the updates scheduled runs left, newest first.
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import type { TaskView } from "@cortex/shared";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
-import { closeStale } from "../lib/push.ts";
-import { useLiveView, SearchButton } from "../components/Shell.tsx";
+import { SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PushOff } from "../components/PushOff.tsx";
 import { Working } from "../components/Working.tsx";
-import { PostEntry } from "../components/Post.tsx";
+import { UpdateEntry } from "../components/UpdateEntry.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
+import { FormError } from "../components/Form.tsx";
 
-/** The feed, newest first. */
-function Thread({ view, loadEarlier }: { view: TaskView; loadEarlier: () => Promise<boolean> }) {
-  const posts = view.items.filter((i) => i.kind === "post").reverse();
+/** Scheduled runs' updates, newest first, a page at a time. */
+function Updates() {
+  const q = useInfiniteQuery({
+    queryKey: ["updates"],
+    queryFn: ({ pageParam }) => api.updates(pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => last.earlier ?? undefined,
+  });
+  if (q.error) return <FormError error={q.error} />;
+  if (!q.data) return <Loading className="py-10 text-center" />;
+  const updates = q.data.pages.flatMap((p) => p.updates);
   return (
     <div>
-      {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Routines and watches post here." />}
-      <LoadEarlier earlier={view.earlier} load={loadEarlier} />
+      {updates.length ? updates.map((u) => <UpdateEntry key={u.taskId} update={u} />) : !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." />}
+      <LoadEarlier earlier={q.hasNextPage ? 1 : 0} load={() => q.fetchNextPage()} />
     </div>
   );
 }
@@ -39,35 +46,7 @@ function useShared(fill: (f: { text: string; key: number }) => void) {
   }, [text]);
 }
 
-/** Posts on screen count as seen: their notifications close here and on the other devices. */
-function useSeen(view: TaskView | null, taskId: string | undefined) {
-  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
-  const sent = useRef(0);
-  const newest = view ? Math.max(0, ...view.items.filter((i) => i.kind === "post").map((i) => i.seq)) : 0;
-  const pending = needs.data ? new Set(needs.data.actions.map((a) => a.actionId)) : null;
-  const pendingKey = pending ? [...pending].sort().join(",") : null;
-  useEffect(() => {
-    if (!view || !taskId) return;
-    const mark = () => {
-      if (document.visibilityState !== "visible") return;
-      void closeStale({ homeTaskId: taskId, seenSeq: newest, pending }).catch(() => {});
-      if (newest > sent.current) {
-        sent.current = newest;
-        void api.seen(newest).catch(() => (sent.current = 0));
-      }
-    };
-    mark();
-    document.addEventListener("visibilitychange", mark);
-    return () => document.removeEventListener("visibilitychange", mark);
-    // `pending` is rebuilt each render; its key says when it changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, !!view, newest, pendingKey]);
-}
-
 export function Home() {
-  const { view, loadEarlier } = useLiveView();
-  const home = useQuery({ queryKey: ["home"], queryFn: api.home });
-  useSeen(view, home.data?.taskId);
   const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
   useShared(setFill);
   return (
@@ -86,7 +65,7 @@ export function Home() {
               <NeedsYou />
               <Working />
               <SectionTitle>Updates</SectionTitle>
-              {view ? <Thread view={view} loadEarlier={loadEarlier} /> : <Loading className="py-10 text-center" />}
+              <Updates />
             </div>
           </div>
         </div>
