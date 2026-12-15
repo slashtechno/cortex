@@ -76,7 +76,11 @@ const makeModel: ModelFactory = (p) =>
   p.kind === "openai-compatible" ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...p.options });
 // One connections port: an MCP server, a mail account or a calendar link, by the address.
 const settings = createSettings(store);
-const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly, maxBytes: () => settings.get().calendarMb * 1024 ** 2 }) });
+const connections = byKind({
+  mcp: mcp({ guard: publicOnly }),
+  mail: mail(),
+  calendar: calendar({ guard: publicOnly, maxBytes: () => settings.get().calendarMb * 1024 ** 2, timeZone: () => settings.timeZone() }),
+});
 let searchKey = (): string | null => null;
 const webPort = web({ guard: publicOnly, connections, searchKey: () => searchKey() });
 

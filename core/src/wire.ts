@@ -190,7 +190,7 @@ export function wireCore(o: WireOptions) {
         },
       ),
     );
-    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0 };
+    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0, ...(r.items ? { items: r.items } : {}) };
   }
 
   const schedules = createSchedules({

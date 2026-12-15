@@ -49,7 +49,8 @@ export type ToolContext = {
 };
 
 /** `image`: an image the model is shown after the result, relative to the task's folder. */
-export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string };
+/** `items`: a list result as separate items, which a watch reads in place of splitting the output. */
+export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; items?: { id: string; text: string }[] };
 
 /** What the gate weighs; null means the call never needs a decision. */
 export type GateInfo = GateInput;

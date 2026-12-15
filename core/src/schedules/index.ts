@@ -19,7 +19,7 @@ import { relative } from "node:path";
 import { HOME_PROJECT, QUIET_REPLY, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
-import { itemsOf } from "./items.ts";
+import { itemsOf, type SourceItem } from "./items.ts";
 import { clockLine } from "../ports/model.ts";
 
 export { BadTiming } from "./timing.ts";
@@ -36,7 +36,7 @@ const POST_ITEMS = 300;
 const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}…` : s);
 
 /** A source read that ran: its output, and how many header lines change on every read. */
-export type SourceRead = { ok: boolean; output: string; skipLines?: number };
+export type SourceRead = { ok: boolean; output: string; skipLines?: number; items?: SourceItem[] };
 
 /** A follow-up runs in its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
 const deliveryOf = (w: Pick<Schedule, "source" | "instruction" | "targetTaskId">) => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
@@ -204,7 +204,7 @@ export function createSchedules(o: {
     }
     if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.trim()}`);
     const seen = new Set(w.cursor);
-    const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
+    const fresh = (read.items ?? itemsOf(read.output, read.skipLines)).filter((i) => !seen.has(i.id));
     const surfaced: SurfacedItem[] = [];
     // Items decided before a noticing pass fails are kept, so a long first read makes progress run by run.
     const decided: typeof fresh = [];

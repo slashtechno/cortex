@@ -1,5 +1,5 @@
 // A calendar behind the connections port: one read-only tool over the calendar's private .ics link. node-ical parses it and expands repeats.
-import { DAY_MS } from "@cortex/shared";
+import { DAY_MS, fromWallClock, wallClock } from "@cortex/shared";
 import ical from "node-ical";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
@@ -17,8 +17,8 @@ const TOOLS: RemoteTool[] = [
     schema: {
       type: "object",
       properties: {
-        from: { type: "string", description: "A date or time, such as 2026-03-01." },
-        to: { type: "string", description: "A date or time; at most a year after from." },
+        from: { type: "string", description: "A date or time on the user's clock, such as 2026-03-01." },
+        to: { type: "string", description: "A date or time on the user's clock; at most a year after from." },
         text: { type: "string", description: "Only events whose title, place or notes have these words." },
       },
     },
@@ -28,11 +28,23 @@ const TOOLS: RemoteTool[] = [
   },
 ];
 
-const when = (d: Date, fullDay: boolean) => (fullDay ? d.toISOString().slice(0, 10) : `${d.toISOString().slice(0, 16).replace("T", " ")}Z`);
+const pad = (n: number) => String(n).padStart(2, "0");
+// node-ical places a whole day at midnight on the process's own clock.
+const when = (d: Date, fullDay: boolean, zone: string) => (fullDay ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : wallClock(zone, d.getTime()));
+
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/;
+/** A date or a time with no offset is read on the user's clock; `end` makes a bare date mean through that day. */
+function momentOf(s: string, zone: string, end: boolean): number {
+  const m = LOCAL.exec(s.trim());
+  if (!m) return Date.parse(s);
+  const [y, mo, d, h, mi] = m.slice(1).map((x) => (x === undefined ? undefined : Number(x)));
+  if (h === undefined) return end ? fromWallClock(zone, y!, mo!, d! + 1) - 1 : fromWallClock(zone, y!, mo!, d!);
+  return fromWallClock(zone, y!, mo!, d!, h, mi);
+}
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 
-/** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. */
-export function calendar(o: { guard: Guard; maxBytes: () => number }): Connections {
+/** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. `timeZone`: the user's, which dates are read and times written in. */
+export function calendar(o: { guard: Guard; maxBytes: () => number; timeZone: () => string }): Connections {
   const fetchFor = (t: ConnectionTarget) => guardedFetch(t.allowHost ? allowingHost(t.allowHost, async (u) => (await o.guard(u)) as URL) : o.guard);
 
   /** The link is the credential, so no error repeats it. */
@@ -55,9 +67,9 @@ export function calendar(o: { guard: Guard; maxBytes: () => number }): Connectio
     },
     async call(t, tool, args, signal): Promise<CallResult> {
       if (tool !== "events") return { ok: false, output: `The calendar connection has no ${tool} tool.` };
-      const from = typeof args.from === "string" ? new Date(args.from) : new Date();
-      // A bare date as the end means through that day.
-      const to = typeof args.to === "string" ? new Date(new Date(args.to).getTime() + (/^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) ? DAY_MS - 1 : 0)) : new Date(from.getTime() + 7 * DAY_MS);
+      const zone = o.timeZone();
+      const from = new Date(typeof args.from === "string" ? momentOf(args.from, zone, false) : Date.now());
+      const to = new Date(typeof args.to === "string" ? momentOf(args.to, zone, true) : from.getTime() + 7 * DAY_MS);
       if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return { ok: false, output: "from and to take a date, such as 2026-03-01." };
       if (to < from || to.getTime() - from.getTime() > MAX_DAYS * DAY_MS) return { ok: false, output: "to must be after from, and at most a year later." };
       const words = typeof args.text === "string" ? args.text.toLowerCase().trim() : "";
@@ -68,11 +80,14 @@ export function calendar(o: { guard: Guard; maxBytes: () => number }): Connectio
         .filter(({ e, i }) => !words || [i.summary, e.location, e.description].some((v) => plain(v).toLowerCase().includes(words)))
         .sort((a, b) => a.i.start.getTime() - b.i.start.getTime());
       if (!found.length) return { ok: true, output: "No events in that range." };
-      const lines = found.slice(0, MAX_EVENTS).map(({ i, e }) => {
+      const shown = found.slice(0, MAX_EVENTS).map(({ i, e }) => {
         const place = plain(e.location);
-        return `${when(i.start, i.isFullDay)} to ${when(i.end, i.isFullDay)} | ${plain(i.summary) || "(no title)"}${place ? ` | ${place}` : ""}`;
+        const text = `${when(i.start, i.isFullDay, zone)} to ${when(i.end, i.isFullDay, zone)} | ${plain(i.summary) || "(no title)"}${place ? ` | ${place}` : ""}`;
+        // Each occurrence is its own item to a watch, so a new or moved event counts as new.
+        return { id: `id:${plain(e.uid)}@${i.start.getTime()}`, text };
       });
-      return { ok: true, output: `${found.length} events (start to end | title | place)${found.length > MAX_EVENTS ? `, the first ${MAX_EVENTS} shown` : ""}:\n${lines.join("\n")}` };
+      const head = `${found.length} events (start to end | title | place), times in ${zone}${found.length > MAX_EVENTS ? `, the first ${MAX_EVENTS} shown` : ""}:`;
+      return { ok: true, output: [head, ...shown.map((x) => x.text)].join("\n"), items: shown };
     },
     authorize: async () => {
       throw new NeedsAuth("A calendar link needs no sign-in.");

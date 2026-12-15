@@ -6,7 +6,7 @@ import { compose, parse } from "../src/adapters/mail/message.ts";
 import { imapSession, type Account, type ImapClient, type MailSession } from "../src/adapters/mail/session.ts";
 import type { Envelope, SmtpAccount } from "../src/adapters/mail/smtp.ts";
 import { byKind, type ConnectionTarget } from "../src/ports/connections.ts";
-import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
 
 type Msg = { uid: number; raw: Uint8Array; from: string; subject: string; flags: Set<string> };
 
@@ -398,7 +398,8 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     fetch: (req) => (new URL(req.url).pathname === "/secret-abc/basic.ics" ? new Response(ICS, { headers: { "content-type": "text/calendar" } }) : new Response("no", { status: 404 })),
   });
   const link = `http://127.0.0.1:${server.port}/secret-abc/basic.ics`;
-  const port = calendar({ guard: async () => {}, maxBytes: () => 1024 ** 2 });
+  let zone = "America/Chicago";
+  const port = calendar({ guard: async () => {}, maxBytes: () => 1024 ** 2, timeZone: () => zone });
   const a = await account();
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: port }) });
   try {
@@ -411,19 +412,43 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     const out = await port.call(t, "events", { from: "2026-03-02", to: "2026-03-04" }, none);
     expect(out.output).toBe(
       [
-        "4 events (start to end | title | place):",
-        "2026-03-02 09:00Z to 2026-03-02 09:30Z | Standup | Room 2",
+        "4 events (start to end | title | place), times in America/Chicago:",
+        "2026-03-02 03:00 to 2026-03-02 03:30 | Standup | Room 2",
         "2026-03-03 to 2026-03-04 | Dentist",
-        "2026-03-03 09:00Z to 2026-03-03 09:30Z | Standup | Room 2",
-        "2026-03-04 09:00Z to 2026-03-04 09:30Z | Standup | Room 2",
+        "2026-03-03 03:00 to 2026-03-03 03:30 | Standup | Room 2",
+        "2026-03-04 03:00 to 2026-03-04 03:30 | Standup | Room 2",
       ].join("\n"),
     );
+    // A bare date is a day on the user's clock: in Honolulu, 2 March holds the standup at 09:00 UTC on 3 March, and each occurrence is its own item.
+    zone = "Pacific/Honolulu";
+    const day = await port.call(t, "events", { from: "2026-03-02", to: "2026-03-02", text: "standup" }, none);
+    expect(day.output).toEndWith(":\n2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2");
+    expect(day.items).toEqual([{ id: `id:1@example.com@${Date.parse("2026-03-03T09:00:00Z")}`, text: "2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2" }]);
     expect((await port.call(t, "events", { from: "2026-03-02", to: "2026-03-04", text: "dentist" }, none)).output).toContain("1 events");
     await expect(port.listTools({ url: c.url, secret: `http://127.0.0.1:${server.port}/other.ics` })).rejects.toThrow("answered 404");
   } finally {
     r.close();
     await server.stop(true);
   }
+});
+
+test("a watch on unread mail sees each message once: a new message is new, and reading an old one changes nothing", async () => {
+  const a = await account();
+  await a.put("INBOX", "ann@example.com", "Lunch?", "Noon?");
+  await a.put("INBOX", "bob@example.com", "Offsite", "Look before Thursday.");
+  const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
+  await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", auth: "token", token: "app-pw", mailboxes: ["INBOX"] });
+  const w = r.schedules.create({ title: "Unread", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__search", args: { unread: true } } }, { createdBy: "user" });
+  const posted = () => view(r.store, r.store.homeTask().id).items.flatMap((i) => (i.kind === "post" ? [i.items?.map((x) => x.split(" | ")[2])] : []));
+
+  await r.schedules.runNow(w.id);
+  expect(posted()).toEqual([["bob@example.com", "ann@example.com"]]);
+  const ann = a.boxes.get("INBOX")!.find((m) => m.from === "ann@example.com")!;
+  ann.flags.add("\\Seen");
+  await a.put("INBOX", "cy@example.com", "Rent", "Due Friday.");
+  await r.schedules.runNow(w.id);
+  expect(posted()).toEqual([["bob@example.com", "ann@example.com"], ["cy@example.com"]]);
+  r.close();
 });
 
 /** A client that answers as imapflow does for a German Gmail account: `[Gmail]` holds folders only, and a move or a flag change on a missing message is still OK. */

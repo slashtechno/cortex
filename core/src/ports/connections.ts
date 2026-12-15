@@ -25,7 +25,8 @@ export type ConnectionTarget = { url: string; headers?: Record<string, string>; 
 
 export type Mailbox = { path: string; all: boolean };
 
-export type CallResult = { ok: boolean; output: string };
+/** `items`: the result as separate items with stable ids, when it is a list, for a watch to see each one once. */
+export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
 
 /** The server wants (new) authorization: the user must authorize the connection in Settings. */
 export class NeedsAuth extends Error {}

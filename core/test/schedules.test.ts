@@ -241,6 +241,17 @@ test("a routine run that finds nothing worth reporting posts nothing, and its ro
   r.close();
 });
 
+test("a small model's way of writing the quiet reply is quiet too, and the token beside other words never reaches Home", async () => {
+  const r = rig([{ text: "Nothing to report." }, { text: "Two events overlap on Friday.\n\nNOTHING_TO_REPORT" }]);
+  const w = r.schedules.create({ title: "Clash check", instruction: "Tell me if Friday has a clash.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
+  for (let i = 0; i < 2; i++) {
+    await r.schedules.runNow(w.id);
+    await settled(r.store, r.schedules.get(w.id)!.lastTaskId!);
+  }
+  expect(posts(r).map((p) => p.text)).toEqual(["Two events overlap on Friday."]);
+  r.close();
+});
+
 test("Home's feed takes posts only: a message to its task is refused and starts no run", async () => {
   const r = rig([{ text: "never" }]);
   const call = await signIn(r);

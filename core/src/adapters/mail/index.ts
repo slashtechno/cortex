@@ -227,8 +227,12 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
             [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
           ].join(" | "),
         );
-        // The first line never changes, so a watch on this search sees only new messages as new.
-        return { ok: true, output: `${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}` };
+        // Each message is its own item to a watch, keyed by its id, so only a new message counts as new.
+        return {
+          ok: true,
+          output: `${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}`,
+          items: found.map((m, i) => ({ id: `id:${idOf(mailbox, m.uid)}`, text: lines[i]! })),
+        };
       }
       case "read": {
         const at = await target();

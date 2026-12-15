@@ -1,7 +1,7 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
-import { isQuietReply, scheduleKind, type Run } from "../store/index.ts";
+import { isQuietReply, scheduleKind, withoutQuietToken, type Run } from "../store/index.ts";
 import { clockLine, withClock, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
@@ -100,9 +100,10 @@ function postResult(deps: LoopDeps, task: Task, run: Run) {
   const events = deps.store.events(task.id);
   const start = events.findLastIndex((e) => e.type === "run.started" && e.data.runId === run.id);
   const last = events.slice(start + 1).findLast((e) => e.type === "message.assistant" && e.data.text.trim());
-  const text = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
+  const reply = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
   const w = task.scheduleId ? deps.store.schedule(task.scheduleId) : null;
-  if (isQuietReply(text)) {
+  const text = withoutQuietToken(reply);
+  if (!text || isQuietReply(reply)) {
     if (w) deps.store.setScheduleResult(w.id, "quiet", "Nothing to report.", task.id);
     return;
   }
