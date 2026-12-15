@@ -16,6 +16,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Safe and polished like a SaaS.** Fully responsive (390 px up), lucide icons never emoji, shared UI primitives, every error visible and input kept. Fix the root cause: never call a failing test pre-existing or environmental before finding why.
 - **No invisible limits.** A limit the user can run into is a setting in Settings, Limits with a recommended value; a fixed constant is only for what the user never meets (a page size, a timer that frees resources) and is named with its reason.
 - **Finish the scope.** Small adjacent work belongs in the current change; defer only what is large and orthogonal.
+- **Derive, don't store.** A view that can be computed from rows (a list, a count, a label) is computed where it is shown, never kept as a second copy that can drift.
 - **Comments are one terse line** explaining a non-obvious why, never history or a restatement of the code.
 - **Never personify the agent**, in prompts or UI copy: no "You are...", no first person, no avatar.
 
@@ -25,21 +26,11 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Ports at the edges.** Models, the reviewer, the box, connections, web, browser, push, skills and Tailscale are interfaces in `core/src/ports/`, so each can be swapped and faked in tests; `core/src/main.ts` is the only file that imports adapters. `core/test/boundaries.test.ts` enforces the module map.
 - **Durable runs.** A laptop sleeps and core restarts mid-run, so a run is claimed by boot id; a restart takes over orphans. `tool.started` precedes every effect; a cut-off call reruns only with `replay: "safe"`, otherwise it is "may have run". A parked approval holds nothing in memory.
 - **One box.** Files and commands live in the box container, reached through the `Box` port. Core never mounts the workspace and there is no Docker socket. The box holds only the workspace, so its network can stay open: a hijacked command finds nothing else to take.
-- **Approvals are Strict or Auto, per task.** Strict asks before every command, file change, connection write, message to another task and browser step that may change a site: a guarantee. Auto goes through rules, the read-only command reader, connection annotations and the reviewer (an Ollama decision model such as `tev1` or `clef`, local or on Ollama Cloud; a chat model's bare yes or no missed too many dangerous calls on small models): a filter, not a boundary; any failure asks. Notes, skills, schedules and sending mail always ask, except a one-off follow-up in the agent's own task. Unattended runs stage.
+- **Approvals are Strict or Auto, per task.** Strict asks before every command, file change, connection write, message to another task and browser step that may change a site: a guarantee. Auto goes through rules, the read-only command reader, connection annotations and a reviewer decision model (a chat model's bare yes or no missed too many dangerous calls on small models): a filter, not a boundary; any failure asks. Notes, skills, schedules and sending mail always ask, except a one-off follow-up in the agent's own task. An unattended run changes nothing on its own: what would ask waits for the user.
 - **Secrets stay in core.** Provider keys and connection tokens never reach the box. A shell secret reaches a command only when the `bash` call names it, and each use is recorded. There is no scrubber, so never claim output is redacted.
 - **The browser is in core, behind a proxy.** In the box, any command could read its sign-ins or drive it over CDP, around the `browser` gate. Core can reach the box, Ollama and the host's networks, and opening or reading a page never asks, so Chromium reaches the network only through `adapters/browser/egressProxy.ts`, which connects to checked public addresses only, like `web_fetch`.
-- **Proactivity is visible rows.** Schedules ("Scheduled" in the UI) are rows: a follow-up runs in its own task, a routine runs in a new task whose reply is posted to Home, a watch posts its matches to Home or runs on them. No model reads Home or runs in it, so a run sees only its own task, never every watch's untrusted content at once. No text reaches a prompt prefix without a user tap.
+- **Proactivity is ordinary tasks.** A schedule is a row the user can see, pause and delete; each run is a task the user can open and answer, and Home is derived from tasks. A run sees only its own task, never every schedule's untrusted content at once. No text reaches a prompt prefix without a user tap.
 - **A small, stable system prompt** (`core/src/loop/context.ts`), so the prefix stays byte-stable and local servers reuse their cache; changed notes or skills reach a running task after the conversation, never by rewriting the prefix. Capabilities are described by tool descriptions; a capability that wants a paragraph is the sign to find a smaller version.
-
-## Patterns
-
-**Adding a built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `connection`) or null for a read. Update the tool list in `core/test/tasks.test.ts` and run `bun run docs:gen`.
-
-**Adding a port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
-
-**Schema changes**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
-
-**Environment variables**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.
 
 ## UI copy: no self-justification
 
@@ -57,6 +48,10 @@ When a user points out a problem on N things, check every other instance of that
 
 - **Ask first:** redeploying the live stack (compose project `cortex` from this checkout, `localhost:8791`, the user's real daily agent), any commit or push the task did not ask for, a new dependency, a destructive data or volume operation.
 - **Never:** `docker exec` into the live containers (use a throwaway container on the volume while the stack is stopped); a compose command without an explicit `-p` for a test stack; attribution lines in commits or PRs; a pinned-version bypass (`--minimum-release-age=0`) for any package except `ai`; claiming output is redacted.
+
+## Extending
+
+Adding a built-in tool, a port, a migration or an environment variable: follow [architecture, Extending](docs/architecture.md#extending).
 
 ## Gotchas
 

@@ -44,7 +44,7 @@ Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter 
 
 ## The event log
 
-Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, another task's message, a schedule) is an input appended through `tasks.submit`.
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, another task's message, a schedule) is an input appended through `tasks.submit`.
 
 One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
 
@@ -62,9 +62,13 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 ## Home and schedules
 
-- Home's feed is the log of one task of kind `home` that holds only `post` events. It takes no messages and no model runs in it or reads it.
-- A schedule is a row in `schedules`; its kind is derived from it (`scheduleKind`): a target task makes a follow-up, which is in that task's project and moves with it; a source makes a watch; anything else is a routine. A follow-up reads no source. Where a run goes follows (`deliveryOf` in `core/src/schedules/index.ts`): a follow-up sends its task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `scheduled` task, whose reply is posted to Home when the run ends. A reply of only `NOTHING_TO_REPORT` (`isQuietReply`, which reads it in any case and spacing, as small models write it), which the run's notice offers, posts nothing; beside other words the token is dropped and the words are posted (`withoutQuietToken`) and records the run as quiet, so a routine that checks something speaks only when it finds something; the run and its row stay visible.
-- Reply on a post starts a normal task seeded with the post.
+- Home is derived from tasks, never stored (`core/src/http/home.ts`): `/needs` groups the waiting `actions` by task and adds failed runs and failing schedules; `/updates` lists `scheduled` tasks newest first with their last reply (`store.updates`), leaving out a run still going and a quiet one.
+- A schedule is a row in `schedules`. Only a one-off may name a target task (`validate` refuses a repeat), and it sends that task a notice. Every other fire creates a `scheduled` task (`dispatch` in `core/src/schedules/index.ts`): with a source and no instruction it holds a notice listing the matches and runs no model; otherwise a run starts there. Its kind for the model (`scheduleKind`: follow-up, watch, routine) is derived from those columns.
+- A reply of only `NOTHING_TO_REPORT` (`isQuietReply`, in any case and spacing, as small models write it) records the run as quiet: no update, no notification. Beside other words the token is dropped (`withoutQuietToken`, `runReply`).
+- A scheduled task stays out of the task lists until the user writes in it (`userWrote` on the task summary, `listed` in `web/src/lib/ownership.ts`); the Tasks page shows it while it waits.
+- Runs are unattended, so writes are held as `stage` actions. The task shows its held calls as one checklist (`WaitingList`), approved oldest first through one path with asked calls (`runner.decide`, `decideAll`). A user message in the task expires them (`tasks.submit`), so the list is always the calls since the user last wrote, and a reply such as "all but that one" gets a fresh set.
+- A held mail move or flag is named by the sender and subject in the same connection's search result earlier in the task (`web/src/lib/waiting.ts`), beside its id; the mail adapter collapses whitespace and `|` in those fields so a message cannot forge a result line.
+- Notifications: a scheduled run's reply, or a sourced task's matches, when the schedule notifies, tagged `run:<taskId>`; a waiting call tagged `action:<taskId>:<actionId>`, which any page closes once its task no longer waits.
 - One time zone places cron schedules, Home's times, the clock line each request carries, the dates a calendar is read by and the times it lists, and every time the web app shows: the one chosen in Settings, General, else the server's (`TZ`, or the machine's zone outside Docker), else UTC. While it is UTC by default, the first signed-in browser saves its own zone. Choosing another moves each cron schedule's next run to it.
 
 ## Memory
@@ -95,9 +99,16 @@ Core serves everything on one port (`core/src/http/front.ts`): the web app and `
 
 One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 
+## Extending
+
+- **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `connection`) or null for a read. Update the tool list in `core/test/tasks.test.ts` and run `bun run docs:gen`.
+- **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
+- **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
+- **An environment variable**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.
+
 ## Design decisions
 
-- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs, child tasks and Home's feed; `actions` holds both asked and staged calls, so Approve and Apply are one path; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
+- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
 - Models are provider-agnostic: the model port has `list`, `stream` and `object`. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
 - The prompt prefix is byte-stable and append-only, so local servers reuse their cache: `context.set` is the only way it changes: its system text is fixed when the task starts, and a run appends a new one only when the tools changed. It holds no time: every input from the log starts with its event's time in UTC, and each request's last message ends with the time now on the user's clock, so a long task reads the time it is in rather than the time its prefix was written.
 - No text reaches a prompt prefix without a user tap: `remember`, `forget` and `skill_write` always ask. Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
