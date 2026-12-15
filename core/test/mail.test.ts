@@ -423,6 +423,11 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     zone = "Pacific/Honolulu";
     const day = await port.call(t, "events", { from: "2026-03-02", to: "2026-03-02", text: "standup" }, none);
     expect(day.output).toEndWith(":\n2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2");
+    // A whole day is its date on the user's clock, whatever the server's zone, and an event's end is not part of it.
+    zone = "Asia/Tokyo";
+    expect((await port.call(t, "events", { from: "2026-03-03", to: "2026-03-03", text: "dentist" }, none)).output).toContain("2026-03-03 to 2026-03-04 | Dentist");
+    expect((await port.call(t, "events", { from: "2026-03-04", to: "2026-03-04", text: "dentist" }, none)).output).toBe("No events in that range.");
+    zone = "Pacific/Honolulu";
     expect(day.items).toEqual([{ id: `id:1@example.com@${Date.parse("2026-03-03T09:00:00Z")}`, text: "2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2" }]);
     expect((await port.call(t, "events", { from: "2026-03-02", to: "2026-03-04", text: "dentist" }, none)).output).toContain("1 events");
     await expect(port.listTools({ url: c.url, secret: `http://127.0.0.1:${server.port}/other.ics` })).rejects.toThrow("answered 404");

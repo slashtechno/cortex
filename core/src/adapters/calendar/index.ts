@@ -29,8 +29,11 @@ const TOOLS: RemoteTool[] = [
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");
-// node-ical places a whole day at midnight on the process's own clock.
-const when = (d: Date, fullDay: boolean, zone: string) => (fullDay ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : wallClock(zone, d.getTime()));
+// node-ical places a whole day at midnight on the process's own clock, which need not be the user's.
+const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** When an occurrence starts or ends on the user's clock: a whole day by its date, so it is the same day whatever the process's zone. */
+const instantOf = (d: Date, fullDay: boolean, zone: string) => (fullDay ? fromWallClock(zone, d.getFullYear(), d.getMonth() + 1, d.getDate()) : d.getTime());
+const when = (d: Date, fullDay: boolean, zone: string) => (fullDay ? day(d) : wallClock(zone, d.getTime()));
 
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/;
 /** A date or a time with no offset is read on the user's clock; `end` makes a bare date mean through that day. */
@@ -76,15 +79,18 @@ export function calendar(o: { guard: Guard; maxBytes: () => number; timeZone: ()
       const data = await load(t, signal);
       const found = Object.values(data)
         .filter((e) => e?.type === "VEVENT")
-        .flatMap((e) => ical.expandRecurringEvent(e, { from, to, expandOngoing: true }).map((i) => ({ i, e })))
+        // A day either side, since a whole day is expanded on the process's clock; the window is then applied on the user's, its end exclusive.
+        .flatMap((e) => ical.expandRecurringEvent(e, { from: new Date(from.getTime() - DAY_MS), to: new Date(to.getTime() + DAY_MS), expandOngoing: true }).map((i) => ({ i, e })))
+        .map((x) => ({ ...x, start: instantOf(x.i.start, x.i.isFullDay, zone), end: instantOf(x.i.end, x.i.isFullDay, zone) }))
+        .filter(({ start, end }) => start <= to.getTime() && Math.max(end, start + 1) > from.getTime())
         .filter(({ e, i }) => !words || [i.summary, e.location, e.description].some((v) => plain(v).toLowerCase().includes(words)))
-        .sort((a, b) => a.i.start.getTime() - b.i.start.getTime());
+        .sort((a, b) => a.start - b.start);
       if (!found.length) return { ok: true, output: "No events in that range." };
-      const shown = found.slice(0, MAX_EVENTS).map(({ i, e }) => {
+      const shown = found.slice(0, MAX_EVENTS).map(({ i, e, start }) => {
         const place = plain(e.location);
         const text = `${when(i.start, i.isFullDay, zone)} to ${when(i.end, i.isFullDay, zone)} | ${plain(i.summary) || "(no title)"}${place ? ` | ${place}` : ""}`;
         // Each occurrence is its own item to a watch, so a new or moved event counts as new.
-        return { id: `id:${plain(e.uid)}@${i.start.getTime()}`, text };
+        return { id: `id:${plain(e.uid)}@${start}`, text };
       });
       const head = `${found.length} events (start to end | title | place), times in ${zone}${found.length > MAX_EVENTS ? `, the first ${MAX_EVENTS} shown` : ""}:`;
       return { ok: true, output: [head, ...shown.map((x) => x.text)].join("\n"), items: shown };
