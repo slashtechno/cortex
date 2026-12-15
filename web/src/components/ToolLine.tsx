@@ -14,6 +14,7 @@ import { FileLink } from "./FileLink.tsx";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { hm, useZone } from "../lib/time.ts";
+import { CopyButton } from "./CopyButton.tsx";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -150,10 +151,14 @@ const prefix = (p: string, text: string) =>
     .map((l) => p + l)
     .join("\n");
 
+/** Text in a box with its label; plain text gets Copy, since selecting all of a long scrolled box is hard on a phone. */
 export function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="mt-2">
-      <p className="text-2 text-ink-3 first-letter:uppercase">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-2 break-words text-ink-3 first-letter:uppercase">{label}</p>
+        {typeof children === "string" && children && <CopyButton text={children} label={`Copy ${label.split(" · ")[0]}`} className="-my-1.5 -mr-2 shrink-0" />}
+      </div>
       <Pre>{children}</Pre>
     </div>
   );

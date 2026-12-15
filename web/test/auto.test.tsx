@@ -87,7 +87,7 @@ test("an open tool line says who decided and why", () => {
       item: { kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "ls" }, state: "ok", output: "a", gate: { verdict: "run", by: "parser", reason: "A read-only command." } },
     }),
   );
-  rtl.fireEvent.click(r.getByRole("button"));
+  rtl.fireEvent.click(r.getByRole("button", { expanded: false }));
   expect(r.container.textContent).toContain("ran · read-only list");
   expect(r.container.textContent).toContain("A read-only command.");
   r.unmount();

@@ -14,6 +14,7 @@ let Composer: typeof import("../src/components/Composer.tsx").Composer;
 let Markdown: typeof import("../src/components/Markdown.tsx").Markdown;
 let UserEntry: typeof import("../src/components/UserEntry.tsx").UserEntry;
 let links: typeof import("../src/lib/taskLink.ts");
+let Toast: typeof import("@base-ui/react/toast").Toast;
 
 beforeAll(async () => {
   dom = installDom();
@@ -26,6 +27,7 @@ beforeAll(async () => {
   ({ Composer } = await import("../src/components/Composer.tsx"));
   ({ Markdown } = await import("../src/components/Markdown.tsx"));
   ({ UserEntry } = await import("../src/components/UserEntry.tsx"));
+  ({ Toast } = await import("@base-ui/react/toast"));
   links = await import("../src/lib/taskLink.ts");
 });
 const realFetch = globalThis.fetch;
@@ -119,7 +121,8 @@ test("an @ after a space or at the start is a mention; a picked task becomes a M
   expect(links.markedTask("https://evil.example/t/t_1")).toBeNull();
 });
 
-const routed = (node: React.ReactNode) => rtl.render(React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient() }, React.createElement(Router.MemoryRouter, null, node)));
+const routed = (node: React.ReactNode) =>
+  rtl.render(React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient() }, React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node))));
 
 test("a task link opens in the app, in a reply and in the user's own message", async () => {
   const reply = routed(React.createElement(Markdown, { text: "From [Tomatoes](/t/t_1#4), and [a page](https://example.com)." }));

@@ -9,7 +9,7 @@ import { isImageName } from "../tools/image.ts";
 import { readTask } from "../tools/search.ts";
 
 const INSTRUCTION =
-  "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Keep every time and deadline as it was written, with its UTC stamp, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
+  "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Quote every instruction and limit the user gave that still holds, such as what not to do or what to ask first, word for word. Keep every time and deadline as it was written, with its UTC stamp, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
 
 const said = (e: TaskEvent) => e.type === "message.user" || e.type === "message.assistant";
 // The kept part's size, without the context.set events that would restart the rendering.

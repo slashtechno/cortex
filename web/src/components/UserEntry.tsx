@@ -9,6 +9,7 @@ import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
 import { errorText } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
+import { CopyButton } from "./CopyButton.tsx";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
@@ -105,6 +106,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
           )}
         </div>
         {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
+        {text && <CopyButton text={text} label="Copy message" className={cn("mt-1 shrink-0", HOVER_REVEAL)} />}
         {onRetry && (
           <button
             type="button"
