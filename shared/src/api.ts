@@ -18,6 +18,8 @@ export type TaskSummary = {
   mode: Mode;
   providerId: string | null;
   model: string;
+  /** Whether the user has written in it; a scheduled run they never answered is listed only on Home. */
+  userWrote: boolean;
 };
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */

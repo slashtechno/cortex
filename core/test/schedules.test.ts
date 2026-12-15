@@ -159,7 +159,7 @@ test("a watch with nothing to do lists its matches in a task of its own that Hom
   expect(r.model.requests).toHaveLength(0);
   expect(r.store.events(run.id).some((e) => e.type === "run.started")).toBe(false);
   // Until the user writes in it, a run is one of Home's updates, not a task in the list.
-  expect(r.store.tasks().some((t) => t.id === run.id)).toBe(false);
+  expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(false);
   r.close();
 });
 
@@ -230,11 +230,11 @@ test("a routine runs in a task of its own that Home shows with its reply; once t
   expect(run.title).toStartWith("Weekly report · ");
   await settled(r.store, run.id);
   expect(await updatesOf(call)).toEqual([expect.objectContaining({ taskId: run.id, text: "Report written." })]);
-  expect(r.store.tasks().some((t) => t.id === run.id)).toBe(false);
+  expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(false);
   r.send(run.id, "make it shorter");
   await settled(r.store, run.id);
   expect((await updatesOf(call)).map((u) => u.text)).toEqual(["Shorter now."]);
-  expect(r.store.tasks().some((t) => t.id === run.id)).toBe(true);
+  expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(true);
   // Deleting the routine keeps its results.
   r.schedules.remove(w.id);
   expect(r.store.task(run.id)!.scheduleId).toBeNull();

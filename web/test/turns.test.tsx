@@ -239,7 +239,7 @@ test("Needs you has one row per waiting task, linking to it with its project and
   const [waiting, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
   expect(waiting!.getAttribute("href")).toBe("/t/t_a");
   expect(waiting!.textContent).toContain("Clean the build folder");
-  expect(waiting!.textContent).toContain("2 decisions");
+  expect(waiting!.textContent).toContain("2 waiting");
   expect(r.container.textContent).toContain("Website · ");
   expect(failed!.getAttribute("href")).toBe("/t/t_f");
   expect(failed!.textContent).toBe("FromUntitled");
@@ -288,7 +288,19 @@ test("a new time zone refreshes the zone every tab shows and the schedule texts 
   expect(hooks.TOUCHES.zone).toEqual(expect.arrayContaining(["timezone", "schedules"]));
 });
 
-const summary = (id: string): TaskSummary => ({ id, projectId: "p_home", kind: "chat", parentId: null, title: "", status: "idle", updatedAt: 1, mode: "strict", providerId: null, model: "m" });
+const summary = (id: string): TaskSummary => ({
+  id,
+  projectId: "p_home",
+  kind: "chat",
+  parentId: null,
+  title: "",
+  status: "idle",
+  updatedAt: 1,
+  mode: "strict",
+  providerId: null,
+  model: "m",
+  userWrote: false,
+});
 
 test("a task missing from a stale list is looked up again before it is called gone", async () => {
   let lists = 0;

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { count, type FailedRun, type FailedSchedule, type NeedsYou as Needs, type WaitingTask } from "@cortex/shared";
+import type { FailedRun, FailedSchedule, NeedsYou as Needs, WaitingTask } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { useModelLists } from "./ModelPicker.tsx";
@@ -39,7 +39,7 @@ function WaitingRow({ t, project }: { t: WaitingTask; project: string | null }) 
         <Link to={`/t/${t.taskId}`} className="press -mx-1.5 flex items-center gap-2 rounded-1 px-1.5 py-1 text-3">
           <StatusGlyph state="waiting" className="shrink-0" />
           <span className="min-w-0 flex-1 truncate text-ink">{t.title || "Untitled"}</span>
-          <span className="shrink-0 font-mono text-2 text-signal-ink tabular-nums">{count(t.count, "decision")}</span>
+          <span className="shrink-0 font-mono text-2 text-signal-ink tabular-nums">{t.count} waiting</span>
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
         </Link>
         <p className="pl-6 text-2 text-ink-3">

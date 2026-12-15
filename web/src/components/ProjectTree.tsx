@@ -10,7 +10,7 @@ import { ProjectModel } from "./ProjectModel.tsx";
 import { runState, STATE_WORD, type Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
+import { listed, ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
 import { StatusGlyph } from "./Status.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -44,7 +44,7 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
   const [model, setModel] = useState(false);
   const [folded, setFolded] = useStored(STORED.foldedProjects);
   const open = !folded.includes(p.id);
-  const mine = tasks.filter((t) => t.projectId === p.id);
+  const mine = tasks.filter((t) => t.projectId === p.id && listed(t));
   const top = mine.filter((t) => !t.parentId);
   const section = useRef<HTMLElement>(null);
   useEffect(() => {

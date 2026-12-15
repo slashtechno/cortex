@@ -35,6 +35,9 @@ export function useProjects() {
   return useQuery({ queryKey: ["projects"], queryFn: api.projects });
 }
 
+/** Whether a task shows in the task lists: a scheduled run shows on Home until the user writes in it. */
+export const listed = (t: TaskSummary) => t.kind !== "scheduled" || t.userWrote;
+
 export function useTasks() {
   return useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
 }

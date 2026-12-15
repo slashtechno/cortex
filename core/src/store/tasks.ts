@@ -146,10 +146,10 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
     tasks(): TaskSummary[] {
       return db
-        .query<TaskRow & { status: string | null }, []>(
-          `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status
-           FROM tasks t WHERE kind != 'scheduled' OR EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user')
-           ORDER BY updated_at DESC`,
+        .query<TaskRow & { status: string | null; user_wrote: number }, []>(
+          `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
+             EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote
+           FROM tasks t ORDER BY updated_at DESC`,
         )
         .all()
         .map((t) => ({
@@ -163,6 +163,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           mode: t.mode,
           providerId: t.provider_id,
           model: t.model,
+          userWrote: t.user_wrote === 1,
         }));
     },
 

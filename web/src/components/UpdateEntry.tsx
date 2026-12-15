@@ -2,7 +2,7 @@
 import type { MouseEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowUpRight } from "lucide-react";
-import { count, type Update } from "@cortex/shared";
+import type { Update } from "@cortex/shared";
 import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { CopyButton } from "./CopyButton.tsx";
@@ -32,7 +32,7 @@ export function UpdateEntry({ update: u }: { update: Update }) {
           </Link>
           {u.waiting > 0 && (
             <Link to={to} className="shrink-0 rounded-1 bg-signal-wash px-1.5 font-mono text-1 text-signal-ink tabular-nums">
-              {count(u.waiting, "change")} waiting
+              {u.waiting} waiting
             </Link>
           )}
         </p>
