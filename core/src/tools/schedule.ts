@@ -1,6 +1,6 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
-import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type ScheduleInput, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, reportsHere, runsOnce, type ScheduleInput, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
 import { defineTool } from "./spec.ts";
 
@@ -16,7 +16,7 @@ const Schema = z.object({
     .optional()
     .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
   filter: z.string().max(MAX_FILTER).optional().describe("For a watch: which new items to report, in plain words"),
-  report_to: z.enum(["this_task", "new_task"]).optional().describe("This task (default for a one-off) or a new task each run, posted to Home (default otherwise)"),
+  report_to: z.enum(["this_task", "new_task"]).optional().describe("this_task (one-off default): runs continue here, unposted; new_task: each reply posts to Home"),
 });
 
 // A time with no offset would be read on the server's clock, which need not be the user's.
@@ -48,15 +48,10 @@ function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): Sc
     filter: a.filter ?? "",
     timing,
     source: a.source ?? null,
-    ...(runsHere(a) ? { targetTaskId: task.id } : {}),
+    ...(reportsHere(a) ? { targetTaskId: task.id } : {}),
     projectId: task.projectId,
   };
 }
-
-/** A single run: a start time and no repeat, which wins when both are given. */
-const once = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined || a.at !== undefined) && a.every_minutes === undefined && a.cron === undefined;
-/** Whether it runs in this task: the tool's default for a one-off with no source. */
-const runsHere = (a: z.infer<typeof Schema>) => (a.report_to ? a.report_to === "this_task" : once(a) && !a.source);
 
 const when = (a: z.infer<typeof Schema>) =>
   a.every_minutes !== undefined ? `every ${a.every_minutes} min` : a.cron !== undefined ? `cron ${a.cron}` : a.in_minutes !== undefined ? `in ${a.in_minutes} min` : String(a.at);
@@ -69,7 +64,7 @@ export const schedule = defineTool({
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],
   // A follow-up only wakes this task, whose gate still weighs everything the woken run does.
-  gate: (a) => ({ kind: runsHere(a) && once(a) && !a.source ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
+  gate: (a) => ({ kind: reportsHere(a) && runsOnce(a) && !a.source ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
   check(a, ctx) {
     const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
     return typeof i === "string" ? i : ctx.services.schedules.check(i);

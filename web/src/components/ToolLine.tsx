@@ -3,7 +3,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { STATE_WORD, describeTiming, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
+import { STATE_WORD, describeTiming, reportsHere, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
@@ -181,7 +181,11 @@ function scheduleWhen(a: Record<string, unknown>, zone: string): string {
 /** A schedule call: when it runs, then what it does; the title is the card's own. */
 function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
   const zone = useZone();
-  return <Block label={scheduleWhen(a, zone)}>{[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}</Block>;
+  return (
+    <Block label={`${scheduleWhen(a, zone)} · ${reportsHere(a) ? "Continues this task" : "Posts to Home"}`}>
+      {[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}
+    </Block>
+  );
 }
 
 const MAX_FILES = 3;
