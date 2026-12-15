@@ -97,7 +97,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `remember` | no | Save a short note that tasks load from their next turn; nothing else carries over between tasks. Call it when the user states a lasting preference or asks to remember something. The user approves each note. At most 300 characters; keep detail in a file. |
 | `forget` | no | Delete a note so tasks no longer load it from their next turn. The user approves it. Find the note's id with memory_search. |
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
-| `search_tasks` | yes | Search the user's other tasks: messages and final replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task. |
+| `search_tasks` | yes | Search other tasks: messages and replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
 | `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. It arrives as a notice from this task, and that task runs on it with its own approval mode. One message per task until the user writes again. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work that every task lists by name and description. The user approves it. |

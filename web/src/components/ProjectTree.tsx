@@ -1,5 +1,5 @@
 // Projects with their tasks beneath, child tasks indented under their parent; create and rename in place, delete with a confirmation.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
@@ -35,7 +35,8 @@ function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "t
   );
 }
 
-function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
+/** `focused`: the project opened from search, unfolded and scrolled into view. */
+function ProjectSection({ project: p, tasks, projects, focused = false }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[]; focused?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [renaming, setRenaming] = useState(false);
@@ -45,8 +46,14 @@ function ProjectSection({ project: p, tasks, projects }: { project: ProjectSumma
   const open = !folded.includes(p.id);
   const mine = tasks.filter((t) => t.projectId === p.id);
   const top = mine.filter((t) => !t.parentId);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focused) return;
+    setFolded((f) => (f.includes(p.id) ? f.filter((id) => id !== p.id) : f));
+    section.current?.scrollIntoView({ block: "start" });
+  }, [focused, p.id, setFolded]);
   return (
-    <section aria-label={p.name} className="mt-2">
+    <section ref={section} aria-label={p.name} className="mt-2 scroll-mt-4">
       {renaming ? (
         <InlineName
           label="Project name"
@@ -143,7 +150,8 @@ function ProjectSection({ project: p, tasks, projects }: { project: ProjectSumma
   );
 }
 
-export function ProjectTree({ className }: { className?: string }) {
+/** `focus`: a project to unfold and scroll to. */
+export function ProjectTree({ className, focus }: { className?: string; focus?: string | null }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const tasks = useTasks();
@@ -170,7 +178,7 @@ export function ProjectTree({ className }: { className?: string }) {
       )}
       <FormError error={error} className="px-3 py-2" />
       {projects.data?.map((p) => (
-        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} />
+        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} focused={p.id === focus} />
       ))}
     </nav>
   );

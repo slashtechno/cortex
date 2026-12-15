@@ -60,9 +60,14 @@ const hit = (o: Partial<TaskHit>): TaskHit => ({
   ...o,
 });
 
-test("the palette searches once typing pauses, scopes to the project, and Enter opens the highlighted task at its message", async () => {
+test("the palette lists projects, searches once typing pauses, scopes to the project, and Enter opens the highlighted task at its message or the project", async () => {
   const asked: string[] = [];
+  const projects = [
+    { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null },
+    { id: "p_garden", slug: "garden", name: "Garden", isHome: false, mode: "strict", model: null },
+  ];
   globalThis.fetch = (async (url: string) => {
+    if (String(url) === "/api/projects") return new Response(JSON.stringify(projects), { headers: { "content-type": "application/json" } });
     asked.push(String(url));
     const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", seq: null, role: null, snippet: "" })], semantic: "off" };
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -70,7 +75,7 @@ test("the palette searches once typing pauses, scopes to the project, and Enter 
   const qc = new Query.QueryClient();
   const Where = () => {
     const l = Router.useLocation();
-    return React.createElement("output", { "aria-label": "Where" }, l.pathname + l.hash);
+    return React.createElement("output", { "aria-label": "Where" }, l.pathname + l.search + l.hash);
   };
   const view = rtl.render(
     React.createElement(
@@ -84,8 +89,8 @@ test("the palette searches once typing pauses, scopes to the project, and Enter 
       ),
     ),
   );
-  const input = await view.findByRole("combobox", { name: "Search tasks" });
-  expect(view.getByText("Messages and replies in every project.")).toBeTruthy();
+  const input = await view.findByRole("combobox", { name: "Search tasks and projects" });
+  await rtl.waitFor(() => expect(view.getAllByRole("option").map((o) => o.textContent)).toEqual(["GeneralProject", "GardenProject"]));
   rtl.fireEvent.change(input, { target: { value: "tomatoes" } });
   expect(asked).toEqual([]);
   await view.findByText("Tomatoes");
@@ -103,6 +108,11 @@ test("the palette searches once typing pauses, scopes to the project, and Enter 
   rtl.fireEvent.keyDown(input, { key: "ArrowUp" });
   rtl.fireEvent.keyDown(input, { key: "Enter" });
   expect(view.getByLabelText("Where").textContent).toBe("/t/t_1#4");
+
+  rtl.fireEvent.change(input, { target: { value: "gard" } });
+  await rtl.waitFor(() => expect(view.getAllByRole("option")[0]!.textContent).toBe("GardenProject"));
+  rtl.fireEvent.keyDown(input, { key: "Enter" });
+  expect(view.getByLabelText("Where").textContent).toBe("/tasks?by=project&project=p_garden");
   view.unmount();
 });
 

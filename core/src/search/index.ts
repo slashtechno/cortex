@@ -12,7 +12,7 @@ export const MAX_HITS = 20;
 export const MAX_QUERY = 300;
 export type { ChatScope } from "../store/index.ts";
 
-type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project">;
+type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project" | "projects">;
 
 /** `meaning`: search by embeddings, when a search model is set. */
 export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
@@ -38,6 +38,14 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
       const order = fuse(lists.map(([, list]) => list.map((m) => m.taskId)));
       return { hits: order.slice(0, limit).map((id) => best.get(id)!), semantic };
     },
+
+    /** The project a name or slug names, case aside; null when none does. */
+    projectNamed(name: string) {
+      const n = name.trim().toLowerCase();
+      return store.projects().find((p) => p.name.toLowerCase() === n || p.slug === n) ?? null;
+    },
+
+    projectNames: () => store.projects().map((p) => p.name),
 
     /** How far the search model has got through the tasks. */
     status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },

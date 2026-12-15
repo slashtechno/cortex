@@ -73,6 +73,18 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   r.close();
 }, 20_000);
 
+test("projects list Home first, then by their latest task, so the one in use is near the top", () => {
+  let at = Date.now();
+  const r = rig([], { now: () => (at += 1000) });
+  const a = r.store.createProject({ slug: "alpha", name: "Alpha" });
+  const b = r.store.createProject({ slug: "beta", name: "Beta" });
+  r.store.createTask({ model: "fake", projectId: a.id });
+  expect(r.store.projects().map((x) => x.slug)).toEqual(["home", "alpha", "beta"]);
+  r.store.createTask({ model: "fake", projectId: b.id });
+  expect(r.store.projects().map((x) => x.slug)).toEqual(["home", "beta", "alpha"]);
+  r.close();
+});
+
 test("the Home project cannot be deleted", async () => {
   const r = rig([]);
   await expect(r.projects.delete("p_home")).rejects.toThrow("cannot be deleted");

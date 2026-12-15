@@ -168,7 +168,7 @@ export function Tasks() {
             ]}
           />
         </div>
-        {by === "state" ? <ByState /> : <ProjectTree className="-mx-3 pb-6" />}
+        {by === "state" ? <ByState /> : <ProjectTree className="-mx-3 pb-6" focus={params.get("project")} />}
       </PageBody>
     </div>
   );

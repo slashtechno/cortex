@@ -11,16 +11,19 @@ const line = (h: TaskHit) =>
 
 export const searchTasks = defineTool({
   name: "search_tasks",
-  description:
-    "Search the user's other tasks: messages and final replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task.",
+  description: "Search other tasks: messages and replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task.",
   schema: z.object({
     query: z.string().min(1).max(MAX_QUERY),
-    project: z.enum(["this", "all"]).default("all"),
+    project: z.string().optional().describe('"this", a project name, or all (default)'),
   }),
   replay: "safe",
   gate: () => null,
   async run(a, ctx) {
-    const scope = { projectId: a.project === "this" ? ctx.task.projectId : null, excludeTaskId: ctx.task.id };
+    // The words "this" and "all" win over a project of that name.
+    const where = a.project ?? "all";
+    const named = where === "this" || where === "all" ? null : ctx.services.search.projectNamed(where);
+    if (where !== "this" && where !== "all" && !named) return { ok: false, output: `There is no project "${where}". Projects: ${ctx.services.search.projectNames().join(", ")}.` };
+    const scope = { projectId: where === "this" ? ctx.task.projectId : (named?.id ?? null), excludeTaskId: ctx.task.id };
     const { hits } = await ctx.services.search.search(a.query, scope, MAX_HITS);
     if (!hits.length) return { ok: true, output: "No other task matches." };
     // As many of the best as one result holds.

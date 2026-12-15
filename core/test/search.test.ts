@@ -60,10 +60,12 @@ test("one hit per chat, in scope, from the lists that found it; Home's feed and 
   r.close();
 });
 
-test("search_tasks looks everywhere by default and read_task pages a task by id or link", async () => {
+test("search_tasks looks everywhere by default, in its own project or in one it names, and read_task pages a task by id or link", async () => {
   const r = rig([
     { text: "", calls: [{ tool: "search_tasks", args: { query: "frost" } }] },
     { text: "", calls: [{ tool: "search_tasks", args: { query: "frost", project: "this" } }] },
+    { text: "", calls: [{ tool: "search_tasks", args: { query: "frost", project: "garden" } }] },
+    { text: "", calls: [{ tool: "search_tasks", args: { query: "frost", project: "Orchard" } }] },
     { text: "done" },
   ]);
   const garden = r.store.createProject({ slug: "garden", name: "Garden" });
@@ -77,6 +79,8 @@ test("search_tasks looks everywhere by default and read_task pages a task by id 
   expect(outputs[0]).toContain(`(/t/${a.id}#`);
   expect(outputs[0]).toContain("[frost]");
   expect(outputs[1]).toBe("No other task matches.");
+  expect(outputs[2]).toContain(`(/t/${a.id}#`);
+  expect(outputs[3]).toStartWith('There is no project "Orchard". Projects: ');
 
   const read = builtinTools().get("read_task")!;
   const ctx = { task: t, resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];

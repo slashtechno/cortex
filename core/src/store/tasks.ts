@@ -87,8 +87,12 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     task,
     project,
 
+    /** Home first, then the project with the latest task activity, so the one in use is near the top. */
     projects(): Project[] {
-      return db.query<ProjectRow, []>(`${PROJECT} ORDER BY is_home DESC, name COLLATE NOCASE`).all().map(toProject);
+      return db
+        .query<ProjectRow, []>(`${PROJECT} p ORDER BY is_home DESC, COALESCE((SELECT MAX(updated_at) FROM tasks t WHERE t.project_id = p.id), p.created_at) DESC, name COLLATE NOCASE`)
+        .all()
+        .map(toProject);
     },
 
     slugTaken(slug: string): boolean {
