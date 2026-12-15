@@ -25,14 +25,20 @@ export function messageNames(items: TaskItem[]): Map<string, string> {
 
 const FLAGS: Record<string, [string, string]> = { read: ["Mark read", "Mark unread"], starred: ["Star", "Unstar"] };
 
-/** "Move to Archive in mail" and "Ann · Lunch? · 12@INBOX" for a move or flag on a message; else the call's ask and its subject. */
-export function waitingLine(t: ToolItem, names: Map<string, string>): { action: string; subject: string } {
+/**
+ * "Move to Archive in mail" and "Ann · Lunch? · 12@INBOX" for a move or flag on a message; else the call's ask and its subject.
+ * `whole`: the line says everything the call does, so its arguments need not show.
+ */
+export function waitingLine(t: ToolItem, names: Map<string, string>): { action: string; subject: string; whole: boolean } {
   const m = MCP.exec(t.tool);
   const id = typeof t.args.id === "string" ? t.args.id : null;
-  if (!m || !id || (m[2] !== "move" && m[2] !== "flag")) return { action: askOf(t).title, subject: toolSubject(t) };
+  if (!m || !id || (m[2] !== "move" && m[2] !== "flag")) return { action: askOf(t).title, subject: toolSubject(t), whole: false };
   const [, connection, op] = m;
   const flags = Object.entries(FLAGS).flatMap(([k, [on, off]]) => (typeof t.args[k] === "boolean" ? [t.args[k] ? on : off] : []));
-  const words = op === "move" && typeof t.args.to === "string" ? `Move to ${t.args.to}` : op === "flag" && flags.length ? flags.join(", ") : askOf(t).title.replace(/ in \S+$/, "");
+  const moves = op === "move" && typeof t.args.to === "string";
+  const words = moves ? `Move to ${t.args.to}` : op === "flag" && flags.length ? flags.join(", ") : askOf(t).title.replace(/ in \S+$/, "");
   const name = names.get(`${connection}:${id}`);
-  return { action: `${words} in ${connection}`, subject: name ? `${name} · ${id}` : id };
+  // Any argument the line does not name could change what the call does.
+  const named = new Set(["id", ...(moves ? ["to"] : []), ...(op === "flag" ? Object.keys(FLAGS) : [])]);
+  return { action: `${words} in ${connection}`, subject: name ? `${name} · ${id}` : id, whole: Object.keys(t.args).every((k) => named.has(k)) };
 }

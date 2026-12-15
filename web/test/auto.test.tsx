@@ -81,7 +81,8 @@ test("held calls are one checklist: a message is named by the search that found 
   expect(r.container.textContent).toContain("3 waiting for you");
   expect(r.container.textContent).toContain("Move to Archive in mail Ann <ann@example.com> · Lunch? · 12@INBOX");
   expect(r.container.textContent).toContain("Mark read in mail 9@INBOX");
-  rtl.fireEvent.click(r.getByText("Run this command"));
+  // A command opens on its details; a move or flag the line spells out in full does not.
+  expect([...r.container.querySelectorAll("button[aria-expanded]")].map((b) => b.getAttribute("aria-expanded"))).toEqual(["true", "false", "false"]);
   expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
   rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read in mail: 9@INBOX" }));
@@ -120,7 +121,7 @@ test("a held email shows every recipient, the subject and the whole body", () =>
   const body = "Line one.\nLine two.";
   const item = { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } };
   const r = wrap(React.createElement(WaitingList, { items: [item], names: new Map() }));
-  rtl.fireEvent.click(r.getByText("Send this email"));
+  // Its recipients and body show without a tap.
   for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getAllByText(text).length).toBeGreaterThan(0);
   expect(r.container.querySelector("pre")?.textContent).toBe(body);
   expect(r.getByText("Approve")).toBeTruthy();

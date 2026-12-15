@@ -222,7 +222,8 @@ export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: F
 export type Update = { taskId: string; title: string; at: number; text: string; waiting: number };
 
 /** A page of updates, newest first; `earlier` is the cursor for the next page, or null at the end. */
-export type Updates = { updates: Update[]; earlier: number | null };
+/** `earlier`: the cursor of the next page, or null on the last. */
+export type Updates = { updates: Update[]; earlier: string | null };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };

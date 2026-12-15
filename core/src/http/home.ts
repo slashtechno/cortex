@@ -31,13 +31,15 @@ export function homeRoutes(o: ApiDeps) {
 
   // A run still going (its text is null) or one that found nothing worth the user's time is not an update.
   app.get("/updates", (c) => {
-    const before = Number(c.req.query("before")) || Number.MAX_SAFE_INTEGER;
-    const rows = store.updates(before, PAGE);
+    // The cursor is "<created_at>:<id>" of the last row shown; ids order with time, so a tie at a page's edge is not lost.
+    const [at, id] = (c.req.query("before") ?? "").split(":");
+    const rows = store.updates(PAGE, at && id ? { at: Number(at), id } : undefined);
     const waiting = Map.groupBy(store.allPending(), (a) => a.taskId);
     const updates = rows.flatMap((r) =>
       r.text === null || isQuietReply(r.text) ? [] : [{ taskId: r.id, title: r.title, at: r.at, text: withoutQuietToken(r.text), waiting: waiting.get(r.id)?.length ?? 0 }],
     );
-    return c.json({ updates, earlier: rows.length === PAGE ? rows.at(-1)!.at : null } satisfies Updates);
+    const last = rows.at(-1);
+    return c.json({ updates, earlier: rows.length === PAGE && last ? `${last.at}:${last.id}` : null } satisfies Updates);
   });
 
   return app;

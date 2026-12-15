@@ -176,7 +176,7 @@ export const api = {
   retry: (id: string, seq: number, text: string, requestId: string) => call<void>("POST", `/tasks/${id}/retry`, { seq, text, requestId }),
   compact: (id: string) => call<CompactResult>("POST", `/tasks/${id}/compact`),
   needs: () => call<NeedsYou>("GET", "/needs"),
-  updates: (before?: number) => call<Updates>("GET", `/updates${before ? `?before=${before}` : ""}`),
+  updates: (before?: string) => call<Updates>("GET", `/updates${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   itemsBefore: (taskId: string, before: number) => call<ItemsPage>("GET", `/tasks/${taskId}/items?before=${before}`),
   schedules: () => call<ScheduleSummary[]>("GET", "/schedules"),
   createSchedule: (w: ScheduleInput) => call<ScheduleSummary>("POST", "/schedules", w),

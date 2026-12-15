@@ -18,7 +18,7 @@ function Updates() {
   const q = useInfiniteQuery({
     queryKey: ["updates"],
     queryFn: ({ pageParam }) => api.updates(pageParam),
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.earlier ?? undefined,
   });
   if (q.error) return <FormError error={q.error} />;

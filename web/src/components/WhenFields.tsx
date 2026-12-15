@@ -27,11 +27,11 @@ function Preview({ timing }: { timing: Timing | null }) {
   );
 }
 
-/** `repeatOnly`: a watch, which has no one-off run. */
-export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: WhenState; onChange: (w: WhenState) => void; repeatOnly?: boolean }) {
+/** `only`: a source is re-read on a repeat; a schedule that continues a task runs once. */
+export function WhenFields({ value: w, onChange: setW, only }: { value: WhenState; onChange: (w: WhenState) => void; only?: "repeat" | "once" }) {
   const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
   // A preset shorter than Settings, Limits allows would only fail on save.
-  const options = WHEN_OPTIONS.filter((o) => (!repeatOnly || o.value !== "once") && (o.value === w.when || !(Number(o.value) < every)));
+  const options = WHEN_OPTIONS.filter((o) => (only === "once" ? o.value === "once" : (only !== "repeat" || o.value !== "once") && (o.value === w.when || !(Number(o.value) < every))));
   const once = w.when === "once";
   const zone = useZone();
   return (

@@ -7,7 +7,7 @@ import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
-import { closeStale } from "../lib/push.ts";
+import { closeRun, closeStale } from "../lib/push.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError } from "./Form.tsx";
@@ -159,6 +159,9 @@ export function Shell() {
   const gone = useTaskGone(taskId);
   // A task page streams its task; every page streams the changes that refresh its lists.
   const live = useLive(gone ? null : taskId);
+  useEffect(() => {
+    if (taskId) void closeRun(taskId).catch(() => {});
+  }, [taskId]);
   return (
     <LiveContext value={live}>
       <ZoneContext value={zone.data?.zone ?? null}>

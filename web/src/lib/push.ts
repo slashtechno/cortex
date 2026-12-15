@@ -46,3 +46,10 @@ export async function closeStale(waiting: Set<string>) {
   if (!reg) return;
   for (const n of await reg.getNotifications()) if (n.tag.startsWith("action:") && !waiting.has(n.tag.split(":")[1]!)) n.close();
 }
+
+/** Closes this device's notifications for a task's run once the task is open; Apple devices get no clear pushes, so the page does it. */
+export async function closeRun(taskId: string) {
+  if (!("serviceWorker" in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  for (const n of (await reg?.getNotifications({ tag: `run:${taskId}` })) ?? []) n.close();
+}

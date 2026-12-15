@@ -137,7 +137,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           </Field>
         </>
       )}
-      <WhenFields value={w} onChange={setW} repeatOnly={watch} />
+      <WhenFields value={w} onChange={setW} {...(schedule?.targetTaskId ? { only: "once" as const } : watch ? { only: "repeat" as const } : {})} />
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">
         Send a notification with each update

@@ -44,7 +44,7 @@ Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter 
 
 ## The event log
 
-Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, another task's message, a schedule) is an input appended through `tasks.submit`.
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, run starts and ends. Every reason a task runs is an input appended through `core/src/tasks/`: the user's message through `submit`, a job ending, a child finishing, another task's message or a schedule through `notify`.
 
 One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
 
@@ -62,7 +62,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 ## Home and schedules
 
-- Home is derived from tasks, never stored (`core/src/http/home.ts`): `/needs` groups the waiting `actions` by task and adds failed runs and failing schedules; `/updates` lists `scheduled` tasks newest first with their last reply (`store.updates`), leaving out a run still going and a quiet one.
+- Home is derived from tasks, never stored (`core/src/http/home.ts`): `/needs` groups the waiting `actions` by task and adds failed runs and failing schedules; `/updates` lists `scheduled` tasks newest first with the last reply of their scheduled runs (`store.updates`; a conversation the user has there later stays in the task), leaving out a run still going and a quiet one; it pages by creation time and id.
 - A schedule is a row in `schedules`. Only a one-off may name a target task (`validate` refuses a repeat), and it sends that task a notice. Every other fire creates a `scheduled` task (`dispatch` in `core/src/schedules/index.ts`): with a source and no instruction it holds a notice listing the matches and runs no model; otherwise a run starts there. Its kind for the model (`scheduleKind`: follow-up, watch, routine) is derived from those columns.
 - A reply of only `NOTHING_TO_REPORT` (`isQuietReply`, in any case and spacing, as small models write it) records the run as quiet: no update, no notification. Beside other words the token is dropped (`withoutQuietToken`, `runReply`).
 - A scheduled task stays out of the task lists until the user writes in it (`userWrote` on the task summary, `listed` in `web/src/lib/ownership.ts`); the Tasks page shows it while it waits.

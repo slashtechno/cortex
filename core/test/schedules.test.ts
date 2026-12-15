@@ -14,7 +14,7 @@ import { pendingAction, rig, settled, signIn, texts, view, waiting } from "./hel
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
-const runsOf = (r: Rig, scheduleId: string) => r.store.updates(Number.MAX_SAFE_INTEGER, 100).filter((t) => t.scheduleId === scheduleId);
+const runsOf = (r: Rig, scheduleId: string) => r.store.updates(100).filter((t) => t.scheduleId === scheduleId);
 type Call = Awaited<ReturnType<typeof signIn>>;
 const updatesOf = async (call: Call): Promise<Update[]> => (await (await call("GET", "/updates")).json()).updates;
 
@@ -221,7 +221,7 @@ test("a watch with something to do runs in its own task, stages a reply, and App
   r.close();
 });
 
-test("a routine runs in a task of its own that Home shows with its reply; once the user writes in it, it is a task in the list", async () => {
+test("a routine runs in a task of its own that Home shows with its reply; once the user writes in it, it is a task in the list and Home keeps the run's report", async () => {
   const r = rig([{ text: "Report written." }, { text: "Shorter now." }]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Weekly report", instruction: "Write the weekly report.", timing: { kind: "cron", expr: "0 9 * * 1" }, notify: false }, { createdBy: "user" });
@@ -233,7 +233,7 @@ test("a routine runs in a task of its own that Home shows with its reply; once t
   expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(false);
   r.send(run.id, "make it shorter");
   await settled(r.store, run.id);
-  expect((await updatesOf(call)).map((u) => u.text)).toEqual(["Shorter now."]);
+  expect((await updatesOf(call)).map((u) => u.text)).toEqual(["Report written."]);
   expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(true);
   // Deleting the routine keeps its results.
   r.schedules.remove(w.id);

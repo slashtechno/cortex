@@ -12,8 +12,9 @@ import { Button, FormError } from "./Form.tsx";
 
 type Decide = typeof api.decideAll;
 
-function Row({ item, line, ticked, onTick, disabled }: { item: ToolItem; line: { action: string; subject: string }; ticked: boolean; onTick: () => void; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
+/** A row opens on its details unless its line says everything the call does, so a recipient or a secret is never approved unseen. */
+function Row({ item, line, ticked, onTick, disabled }: { item: ToolItem; line: ReturnType<typeof waitingLine>; ticked: boolean; onTick: () => void; disabled: boolean }) {
+  const [open, setOpen] = useState(!line.whole);
   const id = `waiting-${item.callId}`;
   return (
     <li className="border-t border-rule py-1.5 first:border-t-0">

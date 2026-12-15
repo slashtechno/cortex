@@ -450,7 +450,7 @@ test("a watch on unread mail sees each message once: a new message is new, and r
   // Each fire lists its matches, one "- " line each, in a task of its own.
   const posted = () =>
     r.store
-      .updates(Number.MAX_SAFE_INTEGER, 10)
+      .updates(10)
       .reverse()
       .map((u) =>
         (u.text ?? "")
