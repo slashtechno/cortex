@@ -64,6 +64,28 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
 /** An input from the log says when its event happened, in UTC, so it renders the same bytes however old it is. Replies and results go unstamped, or models copy the stamp into replies. */
 const stamped = (at: number, text: string) => (text ? `[${instant(at)}]\n${text}` : "");
 
+/** The images an event brings: a user message's attachments or an image a tool read. */
+export const imagesOf = (e: TaskEvent) => (e.type === "message.user" ? (e.data.attachments ?? []).filter(isImageName) : e.type === "tool.finished" && e.data.image ? [e.data.image] : []);
+
+/**
+ * Whether an event's images are attached: the user's latest message keeps its images for the whole turn, and every other image
+ * reaches only the steps until one has looked at it, so a task that views many screenshots never resends them all.
+ * A step that only thought did not look; after a server's 413 (an `oversize` notice) everything before it is named instead.
+ */
+function imageRule(events: TaskEvent[]): (e: TaskEvent) => boolean {
+  const looked = events.findLast((e) => e.type === "message.assistant" && (!!e.data.text.trim() || e.data.toolCalls.length > 0));
+  const oversize = events.findLast((e) => e.type === "notice" && !!e.data.oversize)?.seq ?? -1;
+  const seen = Math.max(looked?.type === "message.assistant" ? (looked.data.readSeq ?? looked.seq - 1) : -1, oversize);
+  const turn = events.findLast((e) => e.type === "message.user")?.seq;
+  return (e) => e.seq > seen || (e.seq === turn && e.seq > oversize);
+}
+
+/** How many images the next request attaches. */
+export function attachedImages(events: TaskEvent[]): number {
+  const attached = imageRule(events);
+  return events.reduce((n, e) => n + (attached(e) ? imagesOf(e).length : 0), 0);
+}
+
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const ctx = events.findLast((e) => e.type === "context.set");
   const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
@@ -79,19 +101,18 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const open = new Set<string>();
   let held: ChatMessage[] = [];
   const input = (m: ChatMessage) => (open.size ? held.push(m) : out.push(m));
-  const lastStep = events.findLast((e) => e.type === "message.assistant")?.seq ?? -1;
-  // Images reach only the step after they arrive; before that step they are attached, after it they are named.
-  const withImages = (seq: number, text: string, paths: string[]): ChatMessage =>
+  const attached = imageRule(events);
+  const withImages = (e: TaskEvent, text: string, paths: string[]): ChatMessage =>
     !paths.length
       ? { role: "user", text }
-      : seq > lastStep
+      : attached(e)
         ? { role: "user", text, images: paths.map((path) => ({ name: path.split("/").at(-1)!, path })) }
         : { role: "user", text: [text, ...paths.map(shownImage)].join("\n") };
   for (const e of events) {
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") {
-      input(withImages(e.seq, stamped(e.at, e.data.text), (e.data.attachments ?? []).filter(isImageName)));
+      input(withImages(e, stamped(e.at, e.data.text), (e.data.attachments ?? []).filter(isImageName)));
     } else if (e.type === "context.updated") {
       // A compaction after it put the change in the prefix.
       if (e.seq > (compacted?.seq ?? -1)) input({ role: "user", text: stamped(e.at, `[system] ${e.data.text}`) });
@@ -108,7 +129,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text });
       open.delete(e.data.callId);
       // Tool results cannot carry images everywhere, so an image read follows the step's results as a user message.
-      if (e.type === "tool.finished" && e.data.image) input(withImages(e.seq, `[${call?.tool ?? "tool"}] ${e.data.image}`, [e.data.image]));
+      if (e.type === "tool.finished" && e.data.image) input(withImages(e, `[${call?.tool ?? "tool"}] ${e.data.image}`, [e.data.image]));
       if (!open.size) out.push(...held.splice(0));
     } else if (e.type === "action.settled" && e.data.staged && e.data.decision !== "approved") {
       const call = callOf.get(e.data.callId);

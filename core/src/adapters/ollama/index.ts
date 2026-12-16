@@ -33,7 +33,7 @@ export function toOllamaMessages(messages: ChatMessage[]): Message[] {
 const describe = (e: unknown) => {
   const status = (e as { status_code?: number }).status_code;
   const text = e instanceof Error ? e.message : String(e);
-  return status === 413 ? TOO_LARGE : status ? `Ollama ${status}: ${text}` : text;
+  return status === 413 ? `${TOO_LARGE} ${text}` : status ? `Ollama ${status}: ${text}` : text;
 };
 
 export function ollama(config: OllamaConfig): ModelProvider {

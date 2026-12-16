@@ -29,7 +29,7 @@ function toModelMessage(m: Exclude<ChatMessage, { role: "system" }>): ModelMessa
 const describe = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e);
   if (!APICallError.isInstance(e) || !e.statusCode) return text;
-  return e.statusCode === 413 ? TOO_LARGE : `The server answered ${e.statusCode}: ${text}`;
+  return e.statusCode === 413 ? `${TOO_LARGE} ${text}` : `The server answered ${e.statusCode}: ${text}`;
 };
 
 // The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.

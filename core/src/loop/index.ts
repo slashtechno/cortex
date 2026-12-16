@@ -2,11 +2,11 @@
 import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import { runReply, type Run } from "../store/index.ts";
-import { clockLine, withClock, type ModelChunk, type ModelProvider } from "../ports/model.ts";
+import { clockLine, isTooLarge, withClock, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { givenSystem, messagesTokens, systemText, toMessages, updateText } from "./context.ts";
+import { attachedImages, givenSystem, messagesTokens, systemText, toMessages, updateText } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
@@ -44,6 +44,7 @@ export type LoopDeps = CallDeps & {
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
+const OVERSIZE = "The images were too large to send together (HTTP 413), so they are named instead. Read them one at a time to view them.";
 
 // A thinking-only step is nudged once per run: a nudge notice after this run started means it already was.
 function nudged(events: TaskEvent[], runId: string): boolean {
@@ -178,7 +179,15 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
           if (c.type !== "done") deps.onDelta(task.id, { ...live });
         }
       } catch (e) {
-        if (signal.aborted || !isContextError(e)) throw e;
+        if (signal.aborted) throw e;
+        // Too many bytes: send the step once more with its images named, and say so in the task.
+        if (isTooLarge(e) && attachedImages(events) > 0) {
+          deps.onDelta(task.id, null);
+          store.append(task.id, "notice", { source: "system", text: OVERSIZE, oversize: true }, run.id);
+          steps--;
+          continue;
+        }
+        if (!isContextError(e)) throw e;
         // The server refused the length: compact once and send the step again, else fail plainly.
         deps.onDelta(task.id, null);
         if (!compactedSinceStep(events) && (await autoCompact())) {

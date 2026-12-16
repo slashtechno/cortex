@@ -5,8 +5,8 @@ import type { ChatMessage, ImagePart } from "../ports/model.ts";
 
 export const isImageName = (name: string) => /\.(png|jpe?g|webp|gif)$/i.test(name);
 
-/** An image is sent once, with the step after it arrives; later requests name it, so a long task does not resend every image. */
-export const shownImage = (path: string) => `[image: ${path}, viewed in an earlier step; read it to view it again]`;
+/** An image no longer attached: the history names it, and reading it shows it again. */
+export const shownImage = (path: string) => `[image: ${path}; read it to view it]`;
 
 /** A rough token figure per image, for the context estimate. */
 export const IMAGE_TOKENS = 1600;

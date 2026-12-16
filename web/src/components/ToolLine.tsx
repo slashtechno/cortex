@@ -1,5 +1,5 @@
 // One tool call as one mono line; the chevron opens its arguments and output.
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { shortNames } from "../lib/files.ts";
@@ -222,7 +222,7 @@ function taskLink(item: ToolItem): { id: string; seq: number | null; verb: strin
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
   const [allFiles, setAllFiles] = useState(false);
-  const names = shortNames(files);
+  const names = useMemo(() => shortNames(item.filesChanged ?? []), [item.filesChanged]);
   const tasks = useTasks();
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const links = useFileLinks();
@@ -249,25 +249,25 @@ export function Refs({ item }: { item: ToolItem }) {
         </Link>
       )}
       {files.length > 0 && (
-        <p className={allFiles ? "min-w-0 break-words" : "min-w-0 truncate"}>
-          {count(files.length, "file")} changed ·{" "}
-          {(allFiles ? files : files.slice(0, MAX_FILES)).map((f, i) => (
-            <span key={f}>
-              {i > 0 && ", "}
-              <FileLink path={f} className="underline-offset-2 hover:underline">
-                {names.get(f)}
-              </FileLink>
-            </span>
-          ))}
-          {!allFiles && files.length > MAX_FILES && (
-            <>
-              {", "}
-              <button type="button" onClick={() => setAllFiles(true)} className="underline-offset-2 hover:underline">
-                {files.length - MAX_FILES} more
-              </button>
-            </>
+        // The toggle sits outside the truncated names, so a narrow screen never hides it.
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <p className={allFiles ? "min-w-0 break-words" : "min-w-0 truncate"}>
+            {count(files.length, "file")} changed ·{" "}
+            {(allFiles ? files : files.slice(0, MAX_FILES)).map((f, i) => (
+              <span key={f}>
+                {i > 0 && ", "}
+                <FileLink path={f} className="underline-offset-2 hover:underline">
+                  {names.get(f)}
+                </FileLink>
+              </span>
+            ))}
+          </p>
+          {files.length > MAX_FILES && (
+            <button type="button" aria-expanded={allFiles} onClick={() => setAllFiles(!allFiles)} className="shrink-0 underline-offset-2 hover:underline">
+              {allFiles ? "Fewer" : `${files.length - MAX_FILES} more`}
+            </button>
           )}
-        </p>
+        </div>
       )}
     </div>
   );

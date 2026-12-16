@@ -3,9 +3,8 @@ import type { CompactResult, Settings, TaskEvent, ToolDef } from "@cortex/shared
 import type { Store, Task } from "../store/index.ts";
 import { withClock, type ChatMessage } from "../ports/model.ts";
 import { resultLimit } from "./cap.ts";
-import { messagesTokens, toMessages } from "./context.ts";
+import { imagesOf, messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
-import { isImageName } from "../tools/image.ts";
 import { readTask } from "../tools/search.ts";
 
 const INSTRUCTION =
@@ -81,11 +80,8 @@ export async function compact(
 
   const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
   // From the whole log: an earlier compaction's kept part starts after older images.
-  const images = [
-    ...new Set(
-      events.flatMap((e) => (e.seq >= cut ? [] : e.type === "message.user" ? (e.data.attachments ?? []).filter(isImageName) : e.type === "tool.finished" && e.data.image ? [e.data.image] : [])),
-    ),
-  ];
+  // Browser screenshots under .cortex/ are left out: read_task finds them, and one per step would crowd the summary.
+  const images = [...new Set(events.filter((e) => e.seq < cut).flatMap(imagesOf))].filter((p) => !p.startsWith(".cortex/"));
   const messages = rendered.map(clip(resultLimit(await deps.backgroundWindow(task), deps.limits())));
   messages.push(...withClock([{ role: "user", text: INSTRUCTION }], deps.clockNow()));
   let summary = "";

@@ -63,15 +63,14 @@ export { baseName, parent };
 
 /** Each path's shortest ending of whole folders that no other path in the list shares, so two index.html files read apart. */
 export function shortNames(paths: string[]): Map<string, string> {
-  const parts = paths.map((p) => p.split("/"));
-  const end = (p: string[], n: number) => p.slice(-n).join("/");
-  return new Map(
-    parts.map((p, i) => {
-      let n = 1;
-      while (n < p.length && parts.some((q, j) => j !== i && end(q, n) === end(p, n))) n++;
-      return [paths[i]!, end(p, n)];
-    }),
-  );
+  const endings = (path: string) =>
+    path
+      .split("/")
+      .map((_, i, p) => p.slice(i).join("/"))
+      .reverse();
+  const uses = new Map<string, number>();
+  for (const path of new Set(paths)) for (const e of endings(path)) uses.set(e, (uses.get(e) ?? 0) + 1);
+  return new Map(paths.map((path) => [path, endings(path).find((e) => uses.get(e) === 1) ?? path]));
 }
 
 /** Where a file may be put: inside shared, a task's folder or another folder of a project. A project stands for its shared folder. */

@@ -89,7 +89,7 @@ With a search model (Settings, Models, Search: any model listed with the `embedd
 - The log holds only names. Before each request the loop reads the images (PNG, JPEG, WebP, GIF) through the box (`core/src/tools/image.ts`) and sends them as image parts: `image_url` data URLs on OpenAI-compatible servers, `images` on Ollama. Anything over 1568 px on its longest side, and every WebP or GIF, is scaled and re-encoded with `Bun.Image`; files over 64 MB or 64 megapixels are not read.
 - `read` of an image returns its format and size; the image follows the step's tool results as a user message, since tool results cannot carry images on every server.
 - Only a model whose server lists the `vision` capability gets images. Any other model, or a file that is gone, gets a line in place of each image.
-- An image, attached or read, is sent only with the step after it arrives; later requests name its path (`shownImage`), so a task that reads many screenshots does not resend them all, and a server's 413 is reported as too many images in one message.
+- The user's latest message keeps its images for the whole turn; any other image is sent until a step has looked at it (`readSeq`), then named by path (`shownImage`), so a task that reads many screenshots does not resend them all. A server's 413 sends the step once more with its images named, after an `oversize` notice the task shows.
 - Each image counts about 1,600 tokens toward the context estimate. Compaction names the images it summarizes, and the summary lists them so they can be read again.
 
 ## One live connection
