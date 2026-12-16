@@ -38,10 +38,13 @@ const TOKEN = new RegExp(`[*\`]*\\b${QUIET_REPLY}\\b[*\`]*\\.?`, "gi");
 /** A reply that also has other words shows them, without the token. */
 export const withoutQuietToken = (text: string) => text.replace(TOKEN, "").trim();
 
+/** What a scheduled run that ended without text reports. */
+export const NO_REPLY = "Finished without a reply.";
+
 /** What a run said to the user: its last reply without the quiet token, or null when it found nothing worth their time. */
 export function runReply(events: TaskEvent[], runId: string): string | null {
   const last = events.findLast((e) => e.type === "message.assistant" && e.data.runId === runId && e.data.text.trim());
-  const reply = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
+  const reply = last?.type === "message.assistant" ? last.data.text.trim() : NO_REPLY;
   return isQuietReply(reply) ? null : withoutQuietToken(reply) || null;
 }
 

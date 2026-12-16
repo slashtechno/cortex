@@ -37,7 +37,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     fields: [{ key: "jobRunsInARow", label: "Runs from jobs and other tasks, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
   },
   {
-    title: "Schedules and watches",
+    title: "Schedules",
     fields: [
       { key: "everyMinutes", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
       { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },

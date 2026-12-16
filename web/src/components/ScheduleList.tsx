@@ -25,8 +25,11 @@ function source(w: ScheduleSummary): string | null {
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
 }
 
-/** The task the last run's result is in. */
-const resultLink = (w: ScheduleSummary): string | null => (w.lastTaskId ? `/t/${w.lastTaskId}` : null);
+/** The task the last run's result is in: its own, or the task a one-off continued. */
+const resultLink = (w: ScheduleSummary): string | null => {
+  const id = w.lastTaskId ?? (w.lastAt ? w.targetTaskId : null);
+  return id ? `/t/${id}` : null;
+};
 
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
   const qc = useQueryClient();

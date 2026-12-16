@@ -19,5 +19,7 @@ ALTER TABLE tasks RENAME COLUMN kind_new TO kind;
 UPDATE schedules SET target_task_id = NULL WHERE target_task_id IS NOT NULL AND json_extract(timing, '$.kind') != 'once';
 
 COMMIT;
+-- Later migrations in the same run expect them off again, as dbmate left them.
+PRAGMA foreign_keys = OFF;
 
 -- migrate:down

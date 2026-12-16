@@ -2,6 +2,7 @@
 import type { Database } from "bun:sqlite";
 import type { ProjectSummary, Resource, TaskKind, TaskSummary } from "@cortex/shared";
 import { HOME_PROJECT, newId } from "./db.ts";
+import { NO_REPLY } from "./schedules.ts";
 
 export type Mode = "strict" | "auto";
 export type Task = {
@@ -209,26 +210,23 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /**
-     * Scheduled runs started before `before`, newest first, each with what it last said: its latest reply, or the notice of a watch
-     * that ran no model; null for a run that has not finished.
+     * Scheduled tasks before the `before` cursor (created_at, then id), newest first, with what their scheduled runs last said:
+     * the latest reply, NO_REPLY for runs with none, or the notice of a watch that ran no model; null while a scheduled run is going. `scheduleId` only while the schedule exists.
      */
-    /** Scheduled tasks before the `before` cursor (created_at, then id), newest first, with what their scheduled runs last said. */
-    updates(
-      limit: number,
-      before: { at: number; id: string } = { at: Number.MAX_SAFE_INTEGER, id: "" },
-    ): { id: string; projectId: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
+    updates(limit: number, before: { at: number; id: string } = { at: Number.MAX_SAFE_INTEGER, id: "" }): { id: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
       return db
-        .query<{ id: string; project_id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [number, number, string, number]>(
-          // A scheduled run still going has said nothing final yet; a conversation the user had there since is not the update.
-          `SELECT t.id, t.project_id, t.title, t.schedule_id, t.created_at, CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' AND r.status IN ('queued','running')) THEN NULL ELSE COALESCE(
+        .query<{ id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [string, number, number, string, number]>(
+          // A conversation the user had in the task since is not the update.
+          `SELECT t.id, t.title, s.id AS schedule_id, t.created_at, CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' AND r.status IN ('queued','running')) THEN NULL ELSE COALESCE(
              (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'message.assistant' AND json_extract(e.data, '$.text') != ''
                 AND json_extract(e.data, '$.runId') IN (SELECT r.id FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') ORDER BY e.seq DESC LIMIT 1),
-             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'notice' AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id) ORDER BY e.seq LIMIT 1)
+             CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') THEN ?1 END,
+             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'notice' ORDER BY e.seq LIMIT 1)
            ) END AS text
-           FROM tasks t WHERE t.kind = 'scheduled' AND (t.created_at < ? OR (t.created_at = ? AND t.id < ?)) ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
+           FROM tasks t LEFT JOIN schedules s ON s.id = t.schedule_id WHERE t.kind = 'scheduled' AND (t.created_at < ?2 OR (t.created_at = ?3 AND t.id < ?4)) ORDER BY t.created_at DESC, t.id DESC LIMIT ?5`,
         )
-        .all(before.at, before.at, before.id, limit)
-        .map((r) => ({ id: r.id, projectId: r.project_id, title: r.title, scheduleId: r.schedule_id, at: r.created_at, text: r.text }));
+        .all(NO_REPLY, before.at, before.at, before.id, limit)
+        .map((r) => ({ id: r.id, title: r.title, scheduleId: r.schedule_id, at: r.created_at, text: r.text }));
     },
 
     setProjectModel(id: string, ref: { providerId: string; model: string } | null) {

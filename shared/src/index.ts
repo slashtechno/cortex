@@ -12,3 +12,5 @@ export * from "./zone.ts";
 export * from "./timeout.ts";
 export * from "./state.ts";
 export * from "./timing.ts";
+export * from "./connectionTool.ts";
+export * from "./mailLine.ts";

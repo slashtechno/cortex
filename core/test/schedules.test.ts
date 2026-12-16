@@ -155,7 +155,7 @@ test("a watch with nothing to do lists its matches in a task of its own that Hom
   await r.schedules.runNow(w.id);
   expect(r.model.objects).toHaveLength(3);
   const run = runsOf(r, w.id)[0]!;
-  expect(await updatesOf(call)).toEqual([expect.objectContaining({ taskId: run.id, title: expect.stringMatching(/^Inbox · /), text: "1 new.\n- The landlord wrote about rent.", waiting: 0 })]);
+  expect(await updatesOf(call)).toEqual([expect.objectContaining({ taskId: run.id, title: expect.stringMatching(/^Inbox · /), text: "1 new.\n- The landlord wrote about rent." })]);
   expect(r.model.requests).toHaveLength(0);
   expect(r.store.events(run.id).some((e) => e.type === "run.started")).toBe(false);
   // Until the user writes in it, a run is one of Home's updates, not a task in the list.
@@ -207,7 +207,7 @@ test("a watch with something to do runs in its own task, stages a reply, and App
   await r.schedules.runNow(w.id);
   expect(runsOf(r, w.id)).toHaveLength(1);
   expect(texts(r.model.requests[0]!).at(-1)).toContain("Q3 numbers today?");
-  expect(await updatesOf(call)).toEqual([expect.objectContaining({ taskId: run.id, text: "A reply is staged.", waiting: 1 })]);
+  expect(await updatesOf(call)).toEqual([expect.objectContaining({ taskId: run.id, text: "A reply is staged." })]);
   expect(f.sent).toHaveLength(0);
 
   expect((await (await call("GET", "/needs")).json()).tasks).toEqual([expect.objectContaining({ taskId: run.id, count: 1 })]);
@@ -250,6 +250,21 @@ test("a routine run that finds nothing worth reporting is no update, and its row
   await settled(r.store, run.id);
   expect(await updatesOf(call)).toEqual([]);
   expect(r.schedules.get(w.id)).toEqual(expect.objectContaining({ lastStatus: "quiet", lastTaskId: run.id }));
+  r.close();
+});
+
+test("a page of Home's updates reads past quiet runs, so an update behind a page of them still shows", async () => {
+  // Home's page size; more quiet runs than that once filled a page with nothing.
+  const PAGE = 20;
+  const r = rig([{ text: "Price dropped." }, ...Array.from({ length: PAGE }, () => ({ text: "NOTHING_TO_REPORT" }))]);
+  const call = await signIn(r);
+  const w = r.schedules.create({ title: "Price check", instruction: "Tell me if the price drops.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
+  for (let i = 0; i <= PAGE; i++) {
+    await r.schedules.runNow(w.id);
+    await settled(r.store, r.schedules.get(w.id)!.lastTaskId!);
+  }
+  const page = await (await call("GET", "/updates")).json();
+  expect(page).toEqual({ updates: [expect.objectContaining({ text: "Price dropped.", scheduleId: w.id })], earlier: null });
   r.close();
 });
 

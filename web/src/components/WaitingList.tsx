@@ -8,7 +8,7 @@ import { cn } from "../lib/cn.ts";
 import { waitingLine } from "../lib/waiting.ts";
 import { Entry } from "./Entry.tsx";
 import { Disclosure, RawArgs, ToolArgs } from "./ToolLine.tsx";
-import { Button, FormError } from "./Form.tsx";
+import { Button, Checkbox, FormError } from "./Form.tsx";
 
 type Decide = typeof api.decideAll;
 
@@ -19,7 +19,7 @@ function Row({ item, line, ticked, onTick, disabled }: { item: ToolItem; line: R
   return (
     <li className="border-t border-rule py-1.5 first:border-t-0">
       <div className="flex items-start gap-2">
-        <input type="checkbox" checked={ticked} onChange={onTick} disabled={disabled} aria-label={`${line.action}: ${line.subject}`} className="mt-1 size-4 shrink-0 accent-[var(--color-ink)]" />
+        <Checkbox checked={ticked} onChange={onTick} disabled={disabled} label={`${line.action}: ${line.subject}`} className="mt-0.5" />
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -my-0.5 flex min-w-0 flex-1 items-start gap-1.5 rounded-1 py-0.5 text-left">
           <span className="min-w-0 flex-1">
             <span className="text-3 text-ink">{line.action}</span> <span className="text-2 break-words text-ink-2">{line.subject}</span>
@@ -43,8 +43,12 @@ export function WaitingList({ items, names, onDecide = api.decideAll }: { items:
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const ids = items.map((t) => t.actionId!);
   const approve = ids.filter((id) => !unticked.has(id));
-  const decision = useMutation({ mutationFn: onDecide });
-  const busy = decision.isPending;
+  const deny = ids.filter((id) => unticked.has(id));
+  // The server answers at once and settles the calls one by one, so the list stays busy until every decided row has left.
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const decision = useMutation({ mutationFn: onDecide, onMutate: (d) => setSent(new Set([...(d.approve ?? []), ...(d.deny ?? [])])), onError: () => setSent(new Set()) });
+  const busy = decision.isPending || ids.some((id) => sent.has(id));
+  const approving = busy && !!decision.variables?.approve;
   const tick = (id: string) => setUnticked((s) => (s.delete(id) ? new Set(s) : new Set(s).add(id)));
   return (
     <Entry label="asks" state="waiting">
@@ -55,13 +59,14 @@ export function WaitingList({ items, names, onDecide = api.decideAll }: { items:
             <Row key={t.callId} item={t} line={waitingLine(t, names)} ticked={!unticked.has(t.actionId!)} onTick={() => tick(t.actionId!)} disabled={busy} />
           ))}
         </ul>
+        <p className="mt-2 text-2 text-ink-3">A new message in this task drops {items.length === 1 ? "it" : "these"}.</p>
         <FormError error={decision.error} className="mt-2" />
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button variant="quiet" disabled={busy} onClick={() => decision.mutate({ deny: ids })}>
-            {busy && !decision.variables?.approve ? "Denying" : items.length === 1 ? "Deny" : "Deny all"}
+            {busy && !approving ? "Denying" : items.length === 1 ? "Deny" : "Deny all"}
           </Button>
-          <Button variant="primary" disabled={busy || !approve.length} onClick={() => decision.mutate({ approve, ...(unticked.size ? { deny: [...unticked].filter((id) => ids.includes(id)) } : {}) })}>
-            {busy && decision.variables?.approve ? "Approving" : items.length === 1 ? "Approve" : `Approve ${approve.length}`}
+          <Button variant="primary" disabled={busy || !approve.length} onClick={() => decision.mutate({ approve, ...(deny.length ? { deny } : {}) })}>
+            {approving ? "Approving" : items.length === 1 ? "Approve" : deny.length ? `Approve ${approve.length}, deny ${deny.length}` : `Approve ${approve.length}`}
           </Button>
         </div>
       </section>

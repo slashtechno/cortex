@@ -19,9 +19,9 @@ export const TOUCHES: Record<string, string[]> = {
   models: ["models", "choices", "setup", "searchIndex"],
   index: ["searchIndex"],
   connection: ["connections"],
-  action: ["needs", "updates"],
-  // A schedule that fails, or succeeds again, changes Needs you.
-  schedule: ["schedules", "needs"],
+  action: ["needs"],
+  // A schedule that fails, or succeeds again, changes Needs you; a deleted one leaves its updates unlinked.
+  schedule: ["schedules", "needs", "updates"],
   note: ["memory"],
   // Schedule texts and previews are written in the zone on the server.
   zone: ["timezone", "schedules", "schedule"],

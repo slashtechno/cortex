@@ -1,13 +1,10 @@
 // The mcp__<service>__<tool> tools a project's tasks are offered, each gated by its connection's live row.
 import { z } from "zod";
-import type { ConnectionToolSummary } from "@cortex/shared";
+import { toolNameOf, type ConnectionToolSummary } from "@cortex/shared";
 import type { ConnectionTool, Store } from "../store/index.ts";
 import { NeedsAuth, alwaysAsks, type Connections as Port } from "../ports/connections.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
 import type { Access } from "./access.ts";
-
-/** A tool name the model can call: [a-zA-Z0-9_-], at most 64 characters. */
-export const toolNameOf = (service: string, tool: string) => `mcp__${service}__${tool.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, 64);
 
 /** What Auto does with a call when the tool has no policy of its own; `always` asks whatever the policy. */
 export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">, always = false): ConnectionToolSummary["gate"] =>

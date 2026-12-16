@@ -52,7 +52,7 @@ const toMatch = (r: Row): ChatMatch => ({
 
 const MARKED = new RegExp(`${MARK.open}([^${MARK.close}]*)${MARK.close}`, "g");
 
-const IN_SCOPE = "t.kind != 'home' AND ($project IS NULL OR t.project_id = $project) AND ($exclude IS NULL OR t.id != $exclude)";
+const IN_SCOPE = "($project IS NULL OR t.project_id = $project) AND ($exclude IS NULL OR t.id != $exclude)";
 // The store opens SQLite in strict mode, so named parameters are bound without their $.
 const scopeParams = (s: ChatScope) => ({ project: s.projectId ?? null, exclude: s.excludeTaskId ?? null });
 

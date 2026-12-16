@@ -25,9 +25,9 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   // Unchosen means Home, which the server also assumes.
   const projectId = chosen ?? projects.data?.find((p) => p.isHome)?.id ?? null;
   const [tool, setTool] = useState(schedule?.source?.tool ?? NONE);
-  const watch = tool !== NONE;
+  const sourced = tool !== NONE;
   const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
-  // A connection watch keeps the arguments it was set with, or its preset.
+  // A connection source keeps the arguments it was set with, or its preset.
   const [args, setArgs] = useState<Record<string, unknown>>(schedule?.source && schedule.source.tool !== WEB ? schedule.source.args : {});
   const zone = useZone();
   const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
@@ -42,7 +42,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       label: c.name,
       options: c.tools
         .filter((t) => t.readOnly && t.gate === "run")
-        // A mail search is offered as a watch on unread mail, with its arguments filled in.
+        // A mail search is offered as a source of unread mail, with its arguments filled in.
         .map((t) => (c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: "Unread mail", args: { unread: true } } : { value: t.toolName, label: t.name, args: {} })),
     }))
     .filter((g) => g.options.length);
@@ -57,13 +57,13 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
     mutationFn: async () => {
       if (!timing) throw new Error("Choose when it runs.");
       let source: ScheduleInput["source"] = null;
-      if (watch) {
+      if (sourced) {
         source = tool === WEB ? { tool: WEB, args: { url: url.trim() } } : { tool, args };
       }
       const input: ScheduleInput = {
         title: title.trim(),
         instruction: instruction.trim(),
-        filter: watch ? filter.trim() : "",
+        filter: sourced ? filter.trim() : "",
         timing,
         source,
         ...(projectId ? { projectId } : {}),
@@ -85,7 +85,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Morning brief" required maxLength={MAX_TITLE} />}
       </Field>
       {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
-      <Field label="What to do" hint={watch ? "Optional. Empty: lists what is new." : undefined}>
+      <Field label="What to do" hint={sourced ? "Optional. Empty: lists what is new." : undefined}>
         {(id, d) => (
           <textarea
             id={id}
@@ -93,7 +93,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder="Summarize my calendar and anything due today"
-            required={!watch}
+            required={!sourced}
             className={area}
             maxLength={MAX_INSTRUCTION}
           />
@@ -101,7 +101,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       </Field>
       {/* A one-off that continues a task reads no source. */}
       {!schedule?.targetTaskId && (
-        <Field label="Source" hint={watch ? (tool === WEB ? "Runs only when the page changes." : "Runs only when the result has a new item.") : "Optional. Runs only when it has something new."}>
+        <Field label="Source" hint={sourced ? (tool === WEB ? "Runs only when the page changes." : "Runs only when the result has a new item.") : "Optional. Runs only when it has something new."}>
           {(id, d) => (
             <Select
               id={id}
@@ -113,7 +113,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           )}
         </Field>
       )}
-      {watch && (
+      {sourced && (
         <>
           {tool === WEB && (
             <Field label="Address">
@@ -137,7 +137,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           </Field>
         </>
       )}
-      <WhenFields value={w} onChange={setW} {...(schedule?.targetTaskId ? { only: "once" as const } : watch ? { only: "repeat" as const } : {})} />
+      <WhenFields value={w} onChange={setW} {...(schedule?.targetTaskId ? { only: "once" as const } : sourced ? { only: "repeat" as const } : {})} />
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">
         Send a notification with each update

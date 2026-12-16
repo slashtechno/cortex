@@ -1,6 +1,6 @@
 // Home, derived from tasks: what waits on the user, task by task, and the updates scheduled runs left, newest first.
 import { Hono } from "hono";
-import { DAY_MS, type NeedsYou, type Updates } from "@cortex/shared";
+import { DAY_MS, type NeedsYou, type Update, type Updates } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { isQuietReply, withoutQuietToken } from "../store/index.ts";
 
@@ -31,15 +31,20 @@ export function homeRoutes(o: ApiDeps) {
 
   // A run still going (its text is null) or one that found nothing worth the user's time is not an update.
   app.get("/updates", (c) => {
-    // The cursor is "<created_at>:<id>" of the last row shown; ids order with time, so a tie at a page's edge is not lost.
+    // The cursor is "<created_at>:<id>" of the last row read; ids order with time, so a tie at a page's edge is not lost.
     const [at, id] = (c.req.query("before") ?? "").split(":");
-    const rows = store.updates(PAGE, at && id ? { at: Number(at), id } : undefined);
-    const waiting = Map.groupBy(store.allPending(), (a) => a.taskId);
-    const updates = rows.flatMap((r) =>
-      r.text === null || isQuietReply(r.text) ? [] : [{ taskId: r.id, title: r.title, at: r.at, text: withoutQuietToken(r.text), waiting: waiting.get(r.id)?.length ?? 0 }],
-    );
-    const last = rows.at(-1);
-    return c.json({ updates, earlier: rows.length === PAGE && last ? `${last.at}:${last.id}` : null } satisfies Updates);
+    let cursor = at && id ? { at: Number(at), id } : undefined;
+    const updates: Update[] = [];
+    // Rows that are not updates are skipped by reading on, so a page is never empty while earlier updates exist.
+    let more = true;
+    while (more && updates.length < PAGE) {
+      const rows = store.updates(PAGE, cursor);
+      for (const r of rows) if (r.text !== null && !isQuietReply(r.text)) updates.push({ taskId: r.id, title: r.title, scheduleId: r.scheduleId, at: r.at, text: withoutQuietToken(r.text) });
+      const last = rows.at(-1);
+      more = rows.length === PAGE;
+      cursor = last && { at: last.at, id: last.id };
+    }
+    return c.json({ updates, earlier: more && cursor ? `${cursor.at}:${cursor.id}` : null } satisfies Updates);
   });
 
   return app;

@@ -3,7 +3,7 @@
 // `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { publicAddress } from "../../net/ssrf.ts";
-import { addressLiteral, addressedTo } from "@cortex/shared";
+import { addressLiteral, addressedTo, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, parse, type Parsed } from "./message.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
 import { sendSmtp, type SendMail, type SmtpAccount } from "./smtp.ts";
@@ -36,8 +36,6 @@ function smtpOf(t: ConnectionTarget, imapHost: string): { host: string; port: nu
 
 /** A message is named by its folder and its number there, so the folder can be checked before anything is read. */
 const idOf = (mailbox: string, uid: number) => `${uid}@${mailbox}`;
-/** A header as one field of a result line: a decoded newline or "|" in a sender's name or a subject cannot start a line or field of its own. */
-const field = (v: string) => v.replace(/[\s|]+/g, " ").trim();
 function parseId(id: unknown): { mailbox: string; uid: number } | null {
   const m = typeof id === "string" ? /^(\d+)@(.+)$/s.exec(id) : null;
   return m ? { mailbox: canonical(m[2]!), uid: Number(m[1]) } : null;
@@ -221,18 +219,18 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         const found = whole ? all : all.filter((x) => addressedTo(rules(t), x.recipients));
         if (!found.length) return { ok: true, output: `No messages match in ${mailbox}.` };
         const lines = found.map((m) =>
-          [
-            idOf(mailbox, m.uid),
-            m.date ? m.date.toISOString().slice(0, 16).replace("T", " ") : "",
-            field(m.from),
-            field(m.subject),
-            [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
-          ].join(" | "),
+          mailLine({
+            id: idOf(mailbox, m.uid),
+            date: m.date ? m.date.toISOString().slice(0, 16).replace("T", " ") : "",
+            from: m.from,
+            subject: m.subject,
+            state: [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
+          }),
         );
         // Each message is its own item to a watch, keyed by its id, so only a new message counts as new.
         return {
           ok: true,
-          output: `${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}`,
+          output: `${mailbox}, newest first (${MAIL_LINE_FIELDS}):\n${lines.join("\n")}`,
           items: found.map((m, i) => ({ id: `id:${idOf(mailbox, m.uid)}`, text: lines[i]! })),
         };
       }

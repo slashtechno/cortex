@@ -86,7 +86,7 @@ test("held calls are one checklist: a message is named by the search that found 
   expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
   rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read in mail: 9@INBOX" }));
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Approve 2")));
+  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Approve 2, deny 1")));
   rtl.fireEvent.click(r.getByText("Approving"));
   expect(calls).toEqual([{ approve: ["a1", "a2"], deny: ["a3"] }]);
   await rtl.act(async () => release());

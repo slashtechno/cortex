@@ -218,11 +218,10 @@ export type FailedSchedule = { id: string; title: string; error: string; at: num
 /** What waits on the user, on Home and in the nav's count. */
 export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[] };
 
-/** A scheduled run as Home lists it: what it last said, and how many of its calls wait for the user. */
-export type Update = { taskId: string; title: string; at: number; text: string; waiting: number };
+/** A scheduled run as Home lists it: what it last said, and the schedule it came from while that exists. */
+export type Update = { taskId: string; title: string; scheduleId: string | null; at: number; text: string };
 
 /** A page of updates, newest first; `earlier` is the cursor for the next page, or null at the end. */
-/** `earlier`: the cursor of the next page, or null on the last. */
 export type Updates = { updates: Update[]; earlier: string | null };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */

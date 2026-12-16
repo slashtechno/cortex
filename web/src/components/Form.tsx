@@ -68,15 +68,30 @@ export function Switch({ checked, onChange, label, disabled, id }: { checked: bo
 }
 
 /** `mixed`: some but not all of a group, shown as a dash. */
-export function Checkbox({ checked, mixed, onChange, label, className }: { checked: boolean; mixed?: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
+export function Checkbox({
+  checked,
+  mixed,
+  onChange,
+  label,
+  disabled,
+  className,
+}: {
+  checked: boolean;
+  mixed?: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  className?: string;
+}) {
   return (
     <BaseCheckbox.Root
       aria-label={label}
       checked={checked}
+      disabled={disabled}
       indeterminate={!!mixed}
       onCheckedChange={(v) => onChange(v)}
       className={cn(
-        "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-1 border border-rule-strong bg-paper text-paper data-[checked]:border-ink data-[checked]:bg-ink data-[indeterminate]:border-ink data-[indeterminate]:bg-ink",
+        "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-1 border border-rule-strong bg-paper text-paper data-[checked]:border-ink data-[checked]:bg-ink data-[indeterminate]:border-ink data-[indeterminate]:bg-ink data-[disabled]:cursor-default data-[disabled]:opacity-50",
         className,
       )}
     >
