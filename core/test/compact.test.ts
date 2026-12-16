@@ -42,7 +42,7 @@ test("a compaction takes the notes the task was last given into its prefix, and 
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
-  r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user" });
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user", kept: true });
   r.send(t.id, "two");
   await settled(r.store, t.id);
   expect(r.model.requests[1]!.messages[0]!.text).not.toContain("Has a cat.");

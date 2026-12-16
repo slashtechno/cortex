@@ -229,11 +229,14 @@ const NEEDS: NeedsYou = {
   tasks: [{ taskId: "t_a", title: "Clean the build folder", count: 2, since: 1 }],
   failed: [{ runId: "r1", taskId: "t_f", taskTitle: "", error: "The model did not answer.", at: 1 }],
   schedules: [{ id: "w_1", title: "Inbox", error: "The connection mail is not connected.", at: 1 }],
+  suggested: { notes: 2, skills: 1, schedules: 0 },
 };
 
-test("Needs you has one row per waiting task, linking to it with its project and count; a failing schedule links to Scheduled", () => {
+test("Needs you has one row per waiting task, linking to it with its project and count; suggestions link to where they are kept; a failing schedule links to Scheduled", () => {
   const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
-  expect(r.getByRole("heading").textContent).toBe("Needs you · 3");
+  expect(r.getByRole("heading").textContent).toBe("Needs you · 4");
+  expect(r.container.querySelector('a[href="/settings/memory"]')?.textContent).toContain("2 notes and 1 skill suggested");
+  expect(r.container.querySelector('a[href="/scheduled"]')).toBeNull();
   expect(r.container.querySelector('a[href="/scheduled#w_1"]')).not.toBeNull();
   expect(r.container.textContent).toContain("The connection mail is not connected.");
   const [waiting, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];

@@ -10,7 +10,7 @@ import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
-import { pendingAction, rig, settled, signIn, texts, view, waiting } from "./helpers.ts";
+import { rig, settled, signIn, texts } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
@@ -298,7 +298,7 @@ test('a message in a run\'s task expires the calls it staged, so a reply such as
   r.close();
 });
 
-test("a one-off follow-up in this chat is set without asking, even in Strict and from a woken run; a routine asks past an allow-everything rule and stages unattended", async () => {
+test("a one-off follow-up in this chat starts without asking, even in Strict and from a woken run; a routine is a suggestion in the task's mode until the user starts it, unattended too", async () => {
   const followUp = { tool: "schedule", args: { title: "Check the PR", instruction: "See if the PR merged.", in_minutes: 60 } };
   const routine = { tool: "schedule", args: { title: "Digest", instruction: "Summarise the news.", every_minutes: 60 } };
   const r = rig([
@@ -309,7 +309,7 @@ test("a one-off follow-up in this chat is set without asking, even in Strict and
     { text: "", calls: [routine] },
     { text: "Set." },
     { text: "", calls: [routine] },
-    { text: "Staged." },
+    { text: "Suggested." },
   ]);
   const agentSet = () => r.schedules.list().filter((w) => w.createdBy === "agent");
   const t = r.store.createTask({ model: "fake", mode: "strict" });
@@ -323,15 +323,15 @@ test("a one-off follow-up in this chat is set without asking, even in Strict and
   expect(agentSet()).toHaveLength(2);
   expect(r.store.stagedActions(t.id)).toHaveLength(0);
 
-  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
   const a = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(a.id, "a daily digest");
-  const v = await waiting(r.store, a.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "waiting", gate: { verdict: "ask", by: "mode" } });
-  r.runner.decide(pendingAction(v), "approve");
-  await settled(r.store, a.id);
-  expect(agentSet().filter((w) => w.kind === "routine")).toHaveLength(1);
+  const v = await settled(r.store, a.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "ok", output: expect.stringContaining("once the user starts it") });
+  const [digest] = agentSet().filter((w) => w.kind === "routine");
+  expect(digest).toMatchObject({ enabled: false, nextAt: null, mode: "auto" });
+  expect(scheduleState(digest!)).toBe("suggested");
   expect(r.reviewer.calls).toHaveLength(0);
+  expect(scheduleState(r.schedules.setEnabled(digest!.id, true))).toBe("active");
 
   const u = r.store.createTask({ model: "fake", mode: "auto" });
   const run = r.store.tx(() => {
@@ -340,7 +340,8 @@ test("a one-off follow-up in this chat is set without asking, even in Strict and
   });
   r.runner.start(run);
   await settled(r.store, u.id);
-  expect(r.store.stagedActions(u.id).map((x) => x.tool)).toEqual(["schedule"]);
+  expect(r.store.stagedActions(u.id)).toEqual([]);
+  expect(agentSet().filter((w) => scheduleState(w) === "suggested")).toHaveLength(1);
   r.close();
 });
 
@@ -359,13 +360,9 @@ test("a cron given with a first run as well is set as the cron; two repeats are 
   const r = rig([{ text: "", calls: [{ tool: "schedule", args: both }] }, { text: "Set." }, { text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
   const t = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(t.id, "every monday");
-  await waiting(r.store, t.id);
-  // It asks as a routine, never set at once as a one-off would be.
-  const v0 = await view(r.store, t.id);
-  expect(v0.items.find((i) => i.kind === "tool")).toMatchObject({ state: "waiting", gate: { verdict: "ask" } });
-  r.runner.decide(pendingAction(v0), "approve");
   await settled(r.store, t.id);
-  expect(r.schedules.list()).toEqual([expect.objectContaining({ kind: "routine", timing: { kind: "cron", expr: "0 8 * * 1" } })]);
+  // A suggested routine, never started at once as a one-off would be.
+  expect(r.schedules.list()).toEqual([expect.objectContaining({ kind: "routine", enabled: false, timing: { kind: "cron", expr: "0 8 * * 1" } })]);
   r.close();
   const two = rig([{ text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
   const u = two.store.createTask({ model: "fake", mode: "strict" });
@@ -422,20 +419,18 @@ test("the user's clock reads as a day, a time and the zone with its offset", () 
   expect(localTime(at, "UTC")).toBe("Sunday, 6 December 2026 at 18:41 (UTC, UTC+00:00)");
 });
 
-test("a repeating follow-up in this chat asks, and a rule that denies schedule holds for a one-off", async () => {
+test("a repeat is never a follow-up in this chat, and a rule that denies schedule holds for a one-off", async () => {
   const repeating = { tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 30, report_to: "this_task" } };
   const once = { tool: "schedule", args: { title: "Later", instruction: "Check.", in_minutes: 5 } };
   const r = rig([{ text: "", calls: [repeating] }, { text: "Asked." }, { text: "", calls: [once] }, { text: "Denied." }]);
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "keep checking");
-  const v = await waiting(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "waiting", gate: { verdict: "ask" } });
-  r.runner.decide(pendingAction(v), "deny");
   await settled(r.store, t.id);
+  expect(r.schedules.list()).toEqual([expect.objectContaining({ kind: "routine", targetTaskId: null, enabled: false })]);
   r.store.createRule({ tool: "schedule", pattern: null, verdict: "deny" });
   r.send(t.id, "once then");
   await settled(r.store, t.id);
-  expect(r.schedules.list().filter((w) => w.createdBy === "agent")).toHaveLength(0);
+  expect(r.schedules.list().filter((w) => w.kind === "follow-up")).toHaveLength(0);
   r.close();
 });
 
@@ -449,8 +444,9 @@ test("bulk pauses, resumes and deletes only the named schedules that change, in 
   expect(r.schedules.list().map(scheduleState)).toEqual(["paused", "paused"]);
   expect(r.schedules.bulk("pause", [a.id])).toBe(0);
   expect(r.schedules.bulk("resume", [a.id])).toBe(1);
-  expect(scheduleState({ enabled: false, nextAt: null, lastAt: 1, timing: { kind: "once", at: 1 } })).toBe("done");
-  expect(scheduleState({ enabled: false, nextAt: null, lastAt: null, timing: { kind: "once", at: 1 } })).toBe("paused");
+  expect(scheduleState({ enabled: false, nextAt: null, lastAt: 1, timing: { kind: "once", at: 1 }, createdBy: "user" })).toBe("done");
+  expect(scheduleState({ enabled: false, nextAt: null, lastAt: null, timing: { kind: "once", at: 1 }, createdBy: "user" })).toBe("paused");
+  expect(scheduleState({ enabled: false, nextAt: null, lastAt: null, timing: { kind: "every", minutes: 60 }, createdBy: "agent" })).toBe("suggested");
   expect(r.schedules.bulk("delete", [a.id, b.id])).toBe(2);
   expect(r.schedules.list()).toEqual([]);
   r.close();

@@ -77,6 +77,7 @@ export function createSchedules(o: {
     lastTaskId: w.lastTaskId,
     notify: w.notify,
     enabled: w.enabled,
+    mode: w.mode,
     lastAt: w.lastAt,
     lastStatus: w.lastStatus,
     lastResult: w.lastResult,
@@ -144,7 +145,7 @@ export function createSchedules(o: {
     return store.tx(() => {
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
-      const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
+      const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, mode: w.mode, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
       // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
       if (!w.instruction) {
         const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "))}`);
@@ -267,9 +268,11 @@ export function createSchedules(o: {
       }
     },
 
+    /** A task's schedule is a suggestion, paused until the user starts it, unless it is a one-off that continues that task. */
     create(i: ScheduleInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): ScheduleSummary {
       const projectId = projectOf(i);
       const clean = validate(i, projectId);
+      const origin = by.originTaskId ? store.task(by.originTaskId) : null;
       const w = store.createSchedule({
         projectId,
         createdBy: by.createdBy,
@@ -280,7 +283,8 @@ export function createSchedules(o: {
         source: i.source ?? null,
         targetTaskId: i.targetTaskId ?? null,
         notify: i.notify ?? true,
-        enabled: true,
+        enabled: by.createdBy === "user" || !!i.targetTaskId,
+        mode: i.mode ?? origin?.mode ?? store.project(projectId)!.mode,
       });
       return summary(w);
     },
@@ -296,6 +300,7 @@ export function createSchedules(o: {
         source: i.source === undefined ? w.source : i.source,
         targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
         notify: i.notify ?? w.notify,
+        mode: i.mode ?? w.mode,
       };
       const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
       const clean = validate(merged, target?.projectId ?? w.projectId);
@@ -306,6 +311,7 @@ export function createSchedules(o: {
         source: merged.source ?? null,
         targetTaskId: merged.targetTaskId ?? null,
         notify: merged.notify ?? true,
+        mode: merged.mode ?? w.mode,
         ...(target ? { projectId: target.projectId } : {}),
         ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), enabled: true } : {}),
       });

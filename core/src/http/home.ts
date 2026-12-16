@@ -1,6 +1,6 @@
 // Home, derived from tasks: what waits on the user, task by task, and the updates scheduled runs left, newest first.
 import { Hono } from "hono";
-import { DAY_MS, type NeedsYou, type Update, type Updates } from "@cortex/shared";
+import { DAY_MS, scheduleState, type NeedsYou, type Update, type Updates } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { isQuietReply, withoutQuietToken } from "../store/index.ts";
 
@@ -10,10 +10,10 @@ const FAILED_FOR_MS = 3 * DAY_MS;
 const PAGE = 20;
 
 export function homeRoutes(o: ApiDeps) {
-  const { store } = o;
+  const { store, skills, schedules: scheduled } = o;
   const app = new Hono();
 
-  app.get("/needs", (c) => {
+  app.get("/needs", async (c) => {
     const byTask = Map.groupBy(store.allPending(), (a) => a.taskId);
     const tasks = [...byTask].map(([taskId, list]) => ({ taskId, title: store.task(taskId)?.title ?? "", count: list.length, since: list[0]!.createdAt }));
     const failed = store.failedRuns(Date.now() - FAILED_FOR_MS).map((f) => {
@@ -26,7 +26,8 @@ export function homeRoutes(o: ApiDeps) {
       .schedules()
       .filter((w) => w.enabled && w.lastStatus === "failed" && !(w.lastTaskId && runs.has(w.lastTaskId)))
       .map((w) => ({ id: w.id, title: w.title, error: w.lastResult ?? "The last run failed.", at: w.lastAt ?? w.createdAt }));
-    return c.json({ tasks, failed, schedules } satisfies NeedsYou);
+    const suggested = { notes: store.suggestedNotes().length, skills: (await skills.suggestions()).length, schedules: scheduled.list().filter((w) => scheduleState(w) === "suggested").length };
+    return c.json({ tasks, failed, schedules, suggested } satisfies NeedsYou);
   });
 
   // A run still going (its text is null) or one that found nothing worth the user's time is not an update.

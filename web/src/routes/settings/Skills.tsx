@@ -1,15 +1,16 @@
-// Settings, Skills: every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
+// Settings, Skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
-import type { SkillDetail, SkillSummary } from "@cortex/shared";
+import { Check, ChevronLeft, ChevronRight, Plus, Save, Search, Trash2 } from "lucide-react";
+import type { SkillDetail, SkillSuggestion, SkillSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { area, control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
-import { Button, Field, FormError } from "../../components/Form.tsx";
+import { Button, errorText, Field, FormError } from "../../components/Form.tsx";
+import { Disclosure } from "../../components/ToolLine.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -62,12 +63,71 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
   );
 }
 
+/** A suggested skill: its name and description, its whole text on demand, Keep and Delete. */
+function SuggestionRow({ s }: { s: SkillSuggestion }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const decide = useMutation({
+    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s.name) : api.discardSkill(s.name)),
+    onSuccess: (_, keep) => {
+      for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
+      if (keep) toast.add({ title: "Skill kept", description: APPLY });
+    },
+    onError: (e) => toast.add({ title: "Not changed", description: errorText(e), type: "error" }),
+  });
+  const id = `suggested-${s.name}`;
+  return (
+    <li className="border-b border-rule py-3">
+      <div className="flex flex-wrap items-start gap-2">
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex min-w-0 flex-1 basis-60 items-start gap-1.5 rounded-1 px-1 text-left">
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("mt-1 shrink-0 text-ink-3 transition-transform", open && "rotate-90")} />
+          <span className="min-w-0">
+            <span className="block font-mono text-2 text-ink">{s.name}</span>
+            <span className="block text-2 text-ink-2">{s.description || "No description"}</span>
+            {s.replaces && <span className="block text-2 text-signal-ink">Replaces the skill of this name</span>}
+          </span>
+        </button>
+        <div className="flex gap-1">
+          <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
+            <Check size={14} strokeWidth={1.75} aria-hidden /> Keep
+          </Button>
+          <Button variant="quiet" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
+            <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
+          </Button>
+        </div>
+      </div>
+      <Disclosure open={open} id={id}>
+        <pre className="mt-2 max-h-80 overflow-auto rounded-1 bg-paper-sunk p-3 font-mono text-1 whitespace-pre-wrap break-words text-ink-2">{s.text}</pre>
+      </Disclosure>
+    </li>
+  );
+}
+
+function SuggestedSkills() {
+  const suggestions = useQuery({ queryKey: ["skillSuggestions"], queryFn: api.skillSuggestions });
+  if (suggestions.error) return <FormError error={suggestions.error} />;
+  if (!suggestions.data?.length) return null;
+  return (
+    <section aria-label="Suggested skills" className="mb-6">
+      <SectionTitle>{`Suggested skills · ${suggestions.data.length}`}</SectionTitle>
+      <p className="mb-2 text-2 text-ink-3">Tasks list a skill once you keep it.</p>
+      <ul>
+        {suggestions.data.map((s) => (
+          <SuggestionRow key={s.name} s={s} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Skills() {
   const [params] = useSearchParams();
   const skills = useQuery({ queryKey: ["skills"], queryFn: api.skills, enabled: !params.has("new") });
   if (params.has("new")) return <SkillEditor />;
   return (
     <>
+      <SuggestedSkills />
       <SectionTitle
         aside={
           <Link to={`${BASE}?new`} className="press inline-flex h-9 items-center gap-1.5 rounded-1 border border-rule-strong px-3 text-3 text-ink">
@@ -79,7 +139,7 @@ export function Skills() {
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Instructions every task lists by name and description. {APPLY}</p>
       <FormError error={skills.error} />
-      {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or approve one a task writes." />}
+      {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or keep one a task suggests." />}
       {skills.data && <SkillList skills={skills.data} />}
     </>
   );

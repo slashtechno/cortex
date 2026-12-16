@@ -13,6 +13,8 @@ export type Note = {
   sourceTaskId: string | null;
   sourceTaskTitle: string | null;
   sourceSeq: number | null;
+  /** Null for a note the agent suggested that the user has not kept: no task loads or finds it. */
+  keptAt: number | null;
   createdAt: number;
 };
 
@@ -25,6 +27,7 @@ type Row = {
   source_task_id: string | null;
   title: string | null;
   source_seq: number | null;
+  kept_at: number | null;
   created_at: number;
 };
 const toNote = (r: Row): Note => ({
@@ -36,9 +39,10 @@ const toNote = (r: Row): Note => ({
   sourceTaskId: r.source_task_id,
   sourceTaskTitle: r.title,
   sourceSeq: r.source_seq,
+  keptAt: r.kept_at,
   createdAt: r.created_at,
 });
-const SELECT = "SELECT n.id, n.project_id, n.kind, n.text, n.origin, n.source_task_id, t.title, n.source_seq, n.created_at FROM notes n LEFT JOIN tasks t ON t.id = n.source_task_id";
+const SELECT = "SELECT n.id, n.project_id, n.kind, n.text, n.origin, n.source_task_id, t.title, n.source_seq, n.kept_at, n.created_at FROM notes n LEFT JOIN tasks t ON t.id = n.source_task_id";
 
 export function createNoteRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
   const note = (id: string): Note | null => {
@@ -48,18 +52,19 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
   return {
     note,
 
-    /** Notes of these projects: instructions first, then facts newest first. */
+    /** Kept notes of these projects: instructions first, then facts newest first. */
     projectNotes(projectIds: string[]): Note[] {
       const marks = projectIds.map(() => "?").join(",");
       return db
-        .query<Row, string[]>(`${SELECT} WHERE n.project_id IN (${marks}) ORDER BY n.kind = 'fact', CASE n.kind WHEN 'fact' THEN -n.n ELSE n.n END`)
+        .query<Row, string[]>(`${SELECT} WHERE n.project_id IN (${marks}) AND n.kept_at IS NOT NULL ORDER BY n.kind = 'fact', CASE n.kind WHEN 'fact' THEN -n.n ELSE n.n END`)
         .all(...projectIds)
         .map(toNote);
     },
 
-    createNote(o: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string | null; sourceSeq?: number | null }): Note {
+    createNote(o: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; kept: boolean; sourceTaskId?: string | null; sourceSeq?: number | null }): Note {
       const id = newId("n");
-      db.run("INSERT INTO notes (id, project_id, kind, text, origin, source_task_id, source_seq, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+      const at = now();
+      db.run("INSERT INTO notes (id, project_id, kind, text, origin, source_task_id, source_seq, kept_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,
         o.projectId,
         o.kind,
@@ -67,10 +72,28 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
         o.origin,
         o.sourceTaskId ?? null,
         o.sourceSeq ?? null,
-        now(),
+        o.kept ? at : null,
+        at,
       ]);
       changed("note", id);
       return note(id)!;
+    },
+
+    /** Keeps these suggested notes, so tasks load them from their next turn. */
+    keepNotes(ids: string[]) {
+      for (const id of ids) if (db.run("UPDATE notes SET kept_at = ? WHERE id = ? AND kept_at IS NULL", [now(), id]).changes) changed("note", id);
+    },
+
+    /** A note with this text in these projects, kept or suggested, so the same suggestion is not saved twice. */
+    noteWithText(text: string, projectIds: string[]): Note | null {
+      const marks = projectIds.map(() => "?").join(",");
+      const r = db.query<Row, string[]>(`${SELECT} WHERE n.text = ? AND n.project_id IN (${marks})`).get(text, ...projectIds);
+      return r ? toNote(r) : null;
+    },
+
+    /** Suggestions in every project, oldest first. */
+    suggestedNotes(): Note[] {
+      return db.query<Row, []>(`${SELECT} WHERE n.kept_at IS NULL ORDER BY n.n`).all().map(toNote);
     },
 
     deleteNote(id: string): boolean {
@@ -93,7 +116,9 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
       if (!match) return [];
       const marks = projectIds.map(() => "?").join(",");
       return db
-        .query<Row, (string | number)[]>(`${SELECT} JOIN notes_fts ON notes_fts.rowid = n.n WHERE notes_fts MATCH ? AND n.project_id IN (${marks}) ORDER BY bm25(notes_fts) LIMIT ?`)
+        .query<Row, (string | number)[]>(
+          `${SELECT} JOIN notes_fts ON notes_fts.rowid = n.n WHERE notes_fts MATCH ? AND n.project_id IN (${marks}) AND n.kept_at IS NOT NULL ORDER BY bm25(notes_fts) LIMIT ?`,
+        )
         .all(match, ...projectIds, limit)
         .map(toNote);
     },

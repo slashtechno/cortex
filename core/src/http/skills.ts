@@ -1,4 +1,4 @@
-// Skills in Settings: list, read, create, edit and delete. The user's own changes need no approval.
+// Skills in Settings: list, read, create, edit and delete, and keep or drop what tasks suggest. The user's own changes need no approval.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
@@ -16,6 +16,24 @@ export function skillRoutes(o: Pick<ApiDeps, "skills">) {
   const { skills } = o;
   const app = new Hono();
   app.get("/skills", async (c) => c.json(await skills.summaries()));
+  // Not under /skills/:name, where a skill may be named "suggestions".
+  app.get("/skill-suggestions", async (c) => c.json(await skills.suggestions()));
+  app.post("/skill-suggestions/:name/keep", async (c) => {
+    try {
+      await skills.keep(c.req.param("name"));
+      return c.body(null, 204);
+    } catch (e) {
+      return refused(c, e);
+    }
+  });
+  app.delete("/skill-suggestions/:name", async (c) => {
+    try {
+      await skills.discard(c.req.param("name"));
+      return c.body(null, 204);
+    } catch (e) {
+      return refused(c, e);
+    }
+  });
   app.get("/skills/:name", async (c) => {
     try {
       const s = await skills.read(c.req.param("name"));

@@ -9,10 +9,10 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
-  /** Memory, skills and schedules other than a one-off follow-up: asks in both modes; allow rules and the reviewer never let it run. */
+  /** Forgetting a note: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
-  /** A one-off follow-up in the agent's own task: runs unless a rule denies or asks. */
-  | { kind: "followUp"; summary: string }
+  /** A note, skill or schedule saved as a suggestion that does nothing until the user keeps it: runs unless a rule denies or asks. */
+  | { kind: "suggest"; summary: string }
   /** A message to another task, which runs on it under its own gate: Strict asks, Auto sends. */
   | { kind: "message"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
@@ -69,8 +69,8 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
-  if (input.kind === "followUp") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A one-off follow-up in this task runs without asking.");
-  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, schedules and sending mail always ask.");
+  if (input.kind === "suggest") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A suggestion does nothing until the user keeps it.");
+  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note and sending mail always ask.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "connection", "Reads through a connection run without asking.");

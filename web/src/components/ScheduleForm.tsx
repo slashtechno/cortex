@@ -1,7 +1,7 @@
 // The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { useProjects } from "../lib/ownership.ts";
@@ -9,6 +9,8 @@ import { ProjectPicker } from "./ProjectPicker.tsx";
 import { initialWhen, toTiming } from "../lib/timing.ts";
 import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
+import { MODES } from "./ModeSwitch.tsx";
+import { Segmented } from "./Segmented.tsx";
 import { Button, Field, Select, Switch, TextInput, FormError } from "./Form.tsx";
 
 const WEB = "web_fetch";
@@ -32,6 +34,9 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const zone = useZone();
   const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
   const [notify, setNotify] = useState(schedule?.notify ?? true);
+  // Unchosen, a new schedule's runs take its project's mode.
+  const [chosenMode, setMode] = useState<Mode | null>(schedule?.mode ?? null);
+  const mode = chosenMode ?? projects.data?.find((p) => p.id === projectId)?.mode ?? "strict";
 
   const timing = toTiming(w, zone);
 
@@ -68,6 +73,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         source,
         ...(projectId ? { projectId } : {}),
         notify,
+        mode,
       };
       if (schedule) await api.updateSchedule(schedule.id, input);
       else await api.createSchedule(input);
@@ -138,6 +144,13 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         </>
       )}
       <WhenFields value={w} onChange={setW} {...(schedule?.targetTaskId ? { only: "once" as const } : sourced ? { only: "repeat" as const } : {})} />
+      {/* A follow-up runs in its task, in that task's mode. */}
+      {!schedule?.targetTaskId && (
+        <div className="flex items-center justify-between gap-3 text-3">
+          Approval mode for its runs
+          <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
+        </div>
+      )}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">
         Send a notification with each update

@@ -219,8 +219,11 @@ export type FailedRun = { runId: string; taskId: string; taskTitle: string; erro
 /** An enabled schedule whose last run failed, kept in Needs you until one succeeds or it is paused. */
 export type FailedSchedule = { id: string; title: string; error: string; at: number };
 
+/** What tasks suggested that the user has not kept or started. */
+export type Suggested = { notes: number; skills: number; schedules: number };
+
 /** What waits on the user, on Home and in the nav's count. */
-export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[] };
+export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[]; suggested: Suggested };
 
 /** A scheduled run as Home lists it: what it last said, and the schedule it came from while that exists. */
 export type Update = { taskId: string; title: string; scheduleId: string | null; at: number; text: string };
@@ -253,6 +256,8 @@ export type ScheduleSummary = {
   targetTaskTitle: string | null;
   notify: boolean;
   enabled: boolean;
+  /** The approval mode its runs work in. */
+  mode: Mode;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
@@ -260,10 +265,11 @@ export type ScheduleSummary = {
   lastTaskId: string | null;
 };
 
-/** Where a schedule stands: due again, a one-off that has run (and so stopped), or paused. */
-export type ScheduleState = "active" | "done" | "paused";
-export const scheduleState = (w: Pick<ScheduleSummary, "enabled" | "nextAt" | "lastAt" | "timing">): ScheduleState =>
-  w.timing.kind === "once" && w.lastAt !== null && !w.nextAt ? "done" : !w.enabled ? "paused" : "active";
+/** Where a schedule stands: one a task suggested that has not started, due again, a one-off that has run (and so stopped), or paused. */
+export type ScheduleState = "suggested" | "active" | "done" | "paused";
+// A task's schedule starts paused until the user starts it, so one that never ran nor started is still a suggestion.
+export const scheduleState = (w: Pick<ScheduleSummary, "enabled" | "nextAt" | "lastAt" | "timing" | "createdBy">): ScheduleState =>
+  w.timing.kind === "once" && w.lastAt !== null && !w.nextAt ? "done" : w.enabled ? "active" : w.createdBy === "agent" && w.lastAt === null ? "suggested" : "paused";
 
 export type ScheduleBulkAction = "pause" | "resume" | "delete";
 
@@ -277,6 +283,8 @@ export type ScheduleInput = {
   targetTaskId?: string | null;
   projectId?: string;
   notify?: boolean;
+  /** The user's choice in the form; a task's schedule takes the task's mode. */
+  mode?: Mode;
 };
 
 /** The next run times of a schedule, for the form. */
@@ -296,13 +304,15 @@ export type NoteSummary = {
   sourceTaskId: string | null;
   sourceTaskTitle: string | null;
   sourceSeq: number | null;
+  /** Null for a suggestion the user has not kept. */
+  keptAt: number | null;
   createdAt: number;
   /** Estimated, at four characters a token. */
   tokens: number;
 };
 
-/** A project's notes and the share of the budget every task's prefix loads; token counts are estimates. */
-export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+/** A project's kept notes, every project's suggestions that no task loads yet, and the share of the budget every task's prefix loads; token counts are estimates. */
+export type MemoryState = { projectId: string; notes: NoteSummary[]; suggested: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
 /** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
 export type PushState = { publicKey: string; subscribed: boolean };
@@ -495,3 +505,6 @@ export type SkillSummary = { name: string; description: string; files: number; b
 export type SkillFile = { path: string; bytes: number; files?: number };
 
 export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };
+
+/** A skill a task suggested: its whole SKILL.md, and whether keeping it replaces a skill of that name. */
+export type SkillSuggestion = { name: string; description: string; text: string; replaces: boolean; updatedAt: number };

@@ -8,6 +8,10 @@ import { checkSkill, SKILL_FRONT, SkillRefused, skillName, type SkillFiles } fro
 
 /** Past this many entries a skill's file list stops; the counts still cover everything. */
 const SHOWN = 300;
+// Not a skill name, so no task lists what is in it.
+const SUGGESTED = ".suggested";
+
+const skillText = (s: SkillInfo & { body: string }) => `---\n${stringify({ name: s.name, description: s.description }).trimEnd()}\n---\n\n${s.body.trim()}\n`;
 
 function description(text: string): string {
   try {
@@ -80,11 +84,38 @@ export function skillsDir(root: string): SkillFiles {
       return out;
     },
 
-    async write(s) {
-      const dir = join(root, skillName(s.name));
+    async suggest(s) {
+      const dir = join(root, SUGGESTED);
       await mkdir(dir, { recursive: true });
-      await writeFileAtomic(join(dir, "SKILL.md"), `---\n${stringify({ name: s.name, description: s.description }).trimEnd()}\n---\n\n${s.body.trim()}\n`);
-      return `skills/${s.name}/SKILL.md`;
+      await writeFileAtomic(join(dir, `${skillName(s.name)}.md`), skillText(s));
+      return `skills/${SUGGESTED}/${s.name}.md`;
+    },
+
+    async suggestions() {
+      const dir = join(root, SUGGESTED);
+      const files = await readdir(dir).catch((e) => (isMissing(e) ? ([] as string[]) : Promise.reject(e)));
+      const out = [];
+      for (const f of files.sort()) {
+        const name = f.replace(/\.md$/, "");
+        if (!f.endsWith(".md") || !SKILL_NAME.test(name)) continue;
+        const full = join(dir, f);
+        const [text, st] = await Promise.all([readFile(full, "utf8"), lstat(full)]);
+        out.push({ name, description: description(text), text, replaces: !!(await locate(name)), updatedAt: Math.round(st.mtimeMs) });
+      }
+      return out;
+    },
+
+    async keep(name) {
+      const file = join(root, SUGGESTED, `${skillName(name)}.md`);
+      const text = await readFile(file, "utf8").catch((e) => Promise.reject(isMissing(e) ? new SkillRefused("No such suggestion.", 404) : e));
+      const dir = join(root, skillName(name));
+      await mkdir(dir, { recursive: true });
+      await writeFileAtomic(join(dir, "SKILL.md"), text);
+      await rm(file, { force: true });
+    },
+
+    async discard(name) {
+      await rm(join(root, SUGGESTED, `${skillName(name)}.md`), { force: true });
     },
 
     async summaries() {

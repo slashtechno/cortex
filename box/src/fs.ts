@@ -31,7 +31,7 @@ async function writeAtomic(p: string, data: Response): Promise<number> {
 // Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too.
 function writable(root: string, abs: string): string {
   const rel = relative(root, abs);
-  if (rel === "skills" || rel.startsWith(`skills${sep}`)) throw new BoxError("permission_denied", "skills/ is read-only here; skills change through the skill_write tool");
+  if (rel === "skills" || rel.startsWith(`skills${sep}`)) throw new BoxError("permission_denied", "skills/ is read-only here; skills are suggested through the skill_write tool");
   return abs;
 }
 

@@ -1,9 +1,10 @@
-// "Needs you": each task with calls waiting for a decision, runs and schedules that failed, and providers that cannot be reached.
+// "Needs you": each task with calls waiting for a decision, what tasks suggested, runs and schedules that failed, and providers that cannot be reached.
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { FailedRun, FailedSchedule, NeedsYou as Needs, WaitingTask } from "@cortex/shared";
+import { count } from "../lib/format.ts";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { useModelLists } from "./ModelPicker.tsx";
@@ -46,6 +47,22 @@ function WaitingRow({ t, project }: { t: WaitingTask; project: string | null }) 
           {project ? `${project} · ` : ""}
           {ago(t.since)}
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** What tasks suggested for one place, "2 notes and 1 skill suggested", linking to where they are kept. */
+function SuggestedRow({ what, to }: { what: string; to: string }) {
+  return (
+    <div className="grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+      <div className="max-md:invisible" />
+      <div className="border-l-2 border-signal pb-3 pl-4">
+        <Link to={to} className="press -mx-1.5 flex items-center gap-2 rounded-1 px-1.5 py-1 text-3">
+          <StatusGlyph state="waiting" className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-ink">{what} suggested</span>
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
+        </Link>
       </div>
     </div>
   );
@@ -105,7 +122,9 @@ function FailedScheduleRow({ w }: { w: FailedSchedule }) {
 }
 
 export function NeedsYouList({ data, projectOf = () => null, providers = [] }: { data: Needs; projectOf?: ProjectOf; providers?: { id: string; name: string; error: string }[] }) {
-  const n = data.tasks.length + data.failed.length + data.schedules.length + providers.length;
+  const { notes, skills, schedules } = data.suggested;
+  const memory = [notes && count(notes, "note"), skills && count(skills, "skill")].filter(Boolean).join(" and ");
+  const n = data.tasks.length + data.failed.length + data.schedules.length + providers.length + (memory ? 1 : 0) + (schedules ? 1 : 0);
   if (!n) return null;
   return (
     <section aria-label="Needs you, across all tasks" className="mb-6">
@@ -116,6 +135,8 @@ export function NeedsYouList({ data, projectOf = () => null, providers = [] }: {
       {data.tasks.map((t) => (
         <WaitingRow key={t.taskId} t={t} project={projectOf(t.taskId)} />
       ))}
+      {memory && <SuggestedRow what={memory} to="/settings/memory" />}
+      {schedules > 0 && <SuggestedRow what={count(schedules, "schedule")} to="/scheduled" />}
       {data.failed.map((f) => (
         <Failed key={f.runId} f={f} project={projectOf(f.taskId)} />
       ))}

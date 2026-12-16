@@ -1,4 +1,4 @@
-// Memory: notes the user approved, rendered into a task's prefix within a token budget, and searched on demand.
+// Memory: notes the user kept, rendered into a task's prefix within a token budget, and searched on demand.
 import { estimateTokens, NOTE_CHARS, type LoadedNote, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { HOME_PROJECT, type Note, type Store } from "../store/index.ts";
 
@@ -9,7 +9,7 @@ export class Invalid extends Error {}
 export { NOTE_CHARS };
 export type Rendered = { text: string; loaded: LoadedNote[]; more: number; tokens: number; budget: number };
 
-const HEAD = "Memory: notes the user approved. Instructions are standing orders; facts may be out of date.";
+const HEAD = "Memory: notes the user kept. Instructions are standing orders; facts may be out of date.";
 const line = (n: Pick<Note, "text">) => `- ${n.text.replace(/\s+/g, " ").trim()}`;
 
 /** Instructions first, then the newest facts, while they fit in `budget` estimated tokens; the rest are named as a count to search. */
@@ -57,19 +57,31 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
       return {
         projectId,
         notes: store.projectNotes([projectId]).map(summary),
+        suggested: store.suggestedNotes().map(summary),
         loaded: { tokens: r.tokens, budget: r.budget, notes: r.loaded.length, more: r.more },
       };
     },
 
-    /** `sourceCallId` finds the step that asked for it, so the row links to that message; `sourceSeq` gives that step directly (Undo). */
-    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string | null; sourceCallId?: string; sourceSeq?: number | null }): Note {
+    /**
+     * `kept` false saves a suggestion no task loads until the user keeps it; the same text in scope returns the note already there.
+     * `sourceCallId` finds the step that asked for it, so the row links to that message; `sourceSeq` gives that step directly (Undo).
+     */
+    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; kept: boolean; sourceTaskId?: string | null; sourceCallId?: string; sourceSeq?: number | null }): Note {
       if (!store.project(i.projectId)) throw new Invalid("No such project.");
+      const text = clean(i.text);
+      const same = store.noteWithText(text, [i.projectId]);
+      if (same) {
+        if (i.kept) store.keepNotes([same.id]);
+        return store.note(same.id)!;
+      }
       // A source task deleted since leaves the note unlinked.
       const taskId = i.sourceTaskId && store.task(i.sourceTaskId) ? i.sourceTaskId : null;
       const seq =
         taskId && i.sourceCallId ? store.events(taskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : taskId ? i.sourceSeq : null;
-      return store.createNote({ projectId: i.projectId, kind: i.kind, text: clean(i.text), origin: i.origin, sourceTaskId: taskId, sourceSeq: seq ?? null });
+      return store.createNote({ projectId: i.projectId, kind: i.kind, text, origin: i.origin, kept: i.kept, sourceTaskId: taskId, sourceSeq: seq ?? null });
     },
+
+    keep: (ids: string[]) => store.keepNotes(ids),
 
     remove: (id: string) => store.deleteNote(id),
 

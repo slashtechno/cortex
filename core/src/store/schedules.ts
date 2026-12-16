@@ -1,6 +1,6 @@
 // Schedule rows: watches, follow-ups and routines, the cursor of source items each has seen, and its last result.
 import type { Database } from "bun:sqlite";
-import type { Resource, ScheduleKind, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
+import type { Mode, Resource, ScheduleKind, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Schedule = {
@@ -18,6 +18,8 @@ export type Schedule = {
   targetTaskId: string | null;
   notify: boolean;
   enabled: boolean;
+  /** The approval mode its runs work in. */
+  mode: Mode;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
@@ -65,6 +67,7 @@ type Row = {
   target_task_id: string | null;
   notify: number;
   enabled: number;
+  mode: Mode;
   last_at: number | null;
   last_status: Schedule["lastStatus"];
   last_result: string | null;
@@ -87,6 +90,7 @@ const toSchedule = (r: Row): Schedule => ({
   targetTaskId: r.target_task_id,
   notify: !!r.notify,
   enabled: !!r.enabled,
+  mode: r.mode,
   lastAt: r.last_at,
   lastStatus: r.last_status,
   lastResult: r.last_result,
@@ -107,6 +111,7 @@ const COLUMNS: Record<keyof ScheduleRow, string> = {
   targetTaskId: "target_task_id",
   notify: "notify",
   enabled: "enabled",
+  mode: "mode",
 };
 const encode = (k: keyof ScheduleRow, v: unknown) => (k === "timing" || (k === "source" && v) ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v ?? null));
 

@@ -1,12 +1,18 @@
 // The skills port: the skill files core writes and the box mounts read-only at /work/skills.
 import { parse } from "yaml";
-import { SKILL_NAME, SKILL_NAME_RULE, type SkillDetail, type SkillInfo, type SkillSummary } from "@cortex/shared";
+import { SKILL_NAME, SKILL_NAME_RULE, type SkillDetail, type SkillInfo, type SkillSuggestion, type SkillSummary } from "@cortex/shared";
 
 export interface SkillFiles {
   /** Every skill's name and description, read from its SKILL.md. */
   list(): Promise<SkillInfo[]>;
-  /** Creates or replaces skills/<name>/SKILL.md. Returns the path relative to the workspace root. */
-  write(skill: SkillInfo & { body: string }): Promise<string>;
+  /** Saves a suggested skill that no task lists until the user keeps it. Returns the path relative to the workspace root. */
+  suggest(skill: SkillInfo & { body: string }): Promise<string>;
+  /** Suggestions not kept yet, with whether keeping one replaces a skill of that name. */
+  suggestions(): Promise<SkillSuggestion[]>;
+  /** Keeps a suggestion: it becomes the skill's SKILL.md, creating or replacing it. */
+  keep(name: string): Promise<void>;
+  /** Drops a suggestion. */
+  discard(name: string): Promise<void>;
   /** Every skill with its file count, size and last change, for Settings. */
   summaries(): Promise<SkillSummary[]>;
   /** One skill's SKILL.md and other files; null when there is none. */

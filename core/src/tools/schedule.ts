@@ -1,4 +1,4 @@
-// Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
+// Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task starts at once; the rest waits for the user to start it.
 import { z } from "zod";
 import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, type ScheduleInput, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
@@ -62,8 +62,8 @@ export const schedule = defineTool({
   schema: Schema,
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],
-  // A follow-up only wakes this task, whose gate still weighs everything the woken run does.
-  gate: (a) => ({ kind: continuesHere(a) ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
+  // A follow-up only wakes this task, whose gate still weighs everything the woken run does; the rest are suggestions.
+  gate: (a) => ({ kind: "suggest", summary: `schedule: ${a.title} (${when(a)})` }),
   check(a, ctx) {
     const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
     return typeof i === "string" ? i : ctx.services.schedules.check(i);
@@ -73,7 +73,12 @@ export const schedule = defineTool({
     if (typeof i === "string") return { ok: false, output: `NOT SET: nothing was scheduled. ${i}` };
     try {
       const w = ctx.services.schedules.create(i, { createdBy: "agent", originTaskId: ctx.task.id });
-      return { ok: true, output: `Set ${w.kind} ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.` };
+      return {
+        ok: true,
+        output: w.enabled
+          ? `Set ${w.kind} ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.`
+          : `Suggested ${w.kind} ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it under Scheduled; carry on.`,
+      };
     } catch (e) {
       return { ok: false, output: `NOT SET: nothing was scheduled. ${e instanceof Error ? e.message : String(e)}` };
     }

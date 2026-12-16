@@ -21,6 +21,7 @@ const Input = z.object({
   targetTaskId: z.string().nullable().optional(),
   projectId: z.string().optional(),
   notify: z.boolean().optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
 });
 const Patch = Input.partial().extend({ enabled: z.boolean().optional() });
 const Bulk = z.object({ action: z.enum(["pause", "resume", "delete"]), ids: Ids });
