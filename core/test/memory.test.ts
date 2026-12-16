@@ -1,4 +1,6 @@
 // Memory: notes and skills need the user's decision, notes load in budget and order, search finds notes and earlier tasks.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { renderNotes } from "../src/notes/index.ts";
 import type { Note } from "../src/store/index.ts";
@@ -8,7 +10,7 @@ const remember = (text: string, extra: object = {}) => ({ tool: "remember", args
 
 test("no note or skill becomes active without the user: in Strict, Auto and an unattended run each is a suggestion no task loads or finds until kept", async () => {
   const r = rig([
-    { text: "", calls: [remember("Prefers metric units."), { tool: "skill_write", args: { name: "weekly", description: "Weekly report", body: "Steps" } }] },
+    { text: "", calls: [remember("Prefers metric units."), { tool: "skill_write", args: { name: "weekly", description: "Weekly report", body: "Steps", files: { "scripts/run.sh": "echo hi" } } }] },
     { text: "Suggested." },
     { text: "", calls: [remember("Prefers metric units."), remember("Nightly note.")] },
     { text: "Suggested." },
@@ -28,8 +30,10 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(note).toMatchObject({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id, keptAt: null });
   // The suggestion links to the step that made it.
   expect(r.store.events(t.id).find((e) => e.seq === note!.sourceSeq)?.type).toBe("message.assistant");
-  const [skill] = await r.skillFiles.suggestions();
-  expect(skill).toMatchObject({ name: "weekly", description: "Weekly report", replaces: false });
+  const [skill] = await r.skillSuggestions.list();
+  expect(skill).toMatchObject({ name: "weekly", description: "Weekly report", files: { "scripts/run.sh": "echo hi" }, replaces: false });
+  // Nothing unkept is in the folder the box reads.
+  expect(existsSync(join(r.dir, "skills"))).toBe(false);
 
   // An unattended run suggests without holding anything, and the same text again is the same suggestion.
   const u = r.store.createTask({ model: "fake", mode: "auto" });
@@ -44,12 +48,13 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
 
   r.notes.keep([note!.id]);
   // Keep takes only the text the user read, never a later suggestion of that name.
-  await expect(r.skillFiles.keep("weekly", "other")).rejects.toThrow("changed since it was shown");
-  await r.skillFiles.keep("weekly", skill!.text);
+  await expect(r.skillSuggestions.keep("weekly", { text: skill!.text, files: {} })).rejects.toThrow("changed since it was shown");
+  await r.skillSuggestions.keep("weekly", skill!);
   expect(r.store.projectNotes(["p_home"]).map((n) => n.text)).toEqual(["Prefers metric units."]);
   expect(r.store.searchNotes("metric", ["p_home"])).toHaveLength(1);
   expect(await r.skillFiles.list()).toEqual([{ name: "weekly", description: "Weekly report" }]);
-  expect(await r.skillFiles.suggestions()).toEqual([]);
+  expect(readFileSync(join(r.dir, "skills/weekly/scripts/run.sh"), "utf8")).toBe("echo hi");
+  expect(await r.skillSuggestions.list()).toEqual([]);
   r.close();
 });
 
@@ -58,7 +63,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "save a skill");
   await settled(r.store, t.id);
-  await r.skillFiles.keep("weekly-report", (await r.skillFiles.suggestions())[0]!.text);
+  await r.skillSuggestions.keep("weekly-report", (await r.skillSuggestions.list())[0]!);
   const n = r.store.createTask({ model: "fake" });
   r.send(n.id, "hi");
   await settled(r.store, n.id);

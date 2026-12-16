@@ -6,6 +6,7 @@ import type { Tasks } from "../tasks/index.ts";
 import type { Runner } from "../runner/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { SkillFiles } from "../ports/skills.ts";
+import type { SkillSuggestions } from "../skills/index.ts";
 import type { Jobs } from "../jobs/index.ts";
 import type { Lifecycle } from "../lifecycle/index.ts";
 import type { Projects } from "../projects/index.ts";
@@ -36,6 +37,7 @@ export type ApiDeps = {
   vault: Vault;
   box: Box;
   skills: SkillFiles;
+  skillSuggestions: SkillSuggestions;
   jobs: Jobs;
   lifecycle: Lifecycle;
   projects: Projects;

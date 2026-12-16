@@ -132,8 +132,12 @@ test("paths outside the root are refused, including through a symlink", async ()
   expect((await exec({ id: "x0", command: "pwd", cwd: "../..", owner })).error).toMatchObject({ error: { code: "outside_root" } });
 });
 
-test("file operations refuse skills/, which only core writes", async () => {
+test("file operations refuse skills/, which only core writes, through a symlink too", async () => {
+  mkdirSync(join(root, "skills"), { recursive: true });
+  mkdirSync(join(root, "projects/home/t_1"), { recursive: true });
+  symlinkSync("../../../skills", join(root, "projects/home/t_1/lnk"));
   for (const req of [
+    { op: "write", cwd: "projects/home/t_1", path: "lnk/x/SKILL.md", content: "no" },
     { op: "write", cwd: "projects/home/t_1", path: "../../../skills/x/SKILL.md", content: "no" },
     { op: "write", cwd: ".", path: "skills/x/SKILL.md", content: "no" },
     { op: "mkdir", cwd: ".", path: "skills/y" },

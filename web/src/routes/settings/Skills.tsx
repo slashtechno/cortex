@@ -69,7 +69,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const decide = useMutation({
-    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s.name, s.text) : api.discardSkill(s.name)),
+    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s) : api.discardSkill(s.name)),
     onSuccess: (_, keep) => {
       for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
       if (keep) toast.add({ title: "Skill kept", description: APPLY });
@@ -88,7 +88,11 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
           <span className="min-w-0">
             <span className="block font-mono text-2 text-ink">{s.name}</span>
             <span className="block text-2 text-ink-2">{s.description || "No description"}</span>
-            {s.replaces && <span className="block text-2 text-signal-ink">Replaces the skill of this name</span>}
+            {(Object.keys(s.files).length > 0 || s.replaces) && (
+              <span className="block text-2 text-ink-3">
+                {[Object.keys(s.files).length > 0 && `SKILL.md and ${files(Object.keys(s.files).length)}`, s.replaces && "replaces the skill of this name and its files"].filter(Boolean).join(" · ")}
+              </span>
+            )}
           </span>
         </button>
         <div className="flex gap-1">
@@ -101,7 +105,12 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
         </div>
       </div>
       <Disclosure open={open} id={id}>
-        <pre className="mt-2 max-h-80 overflow-auto rounded-1 bg-paper-sunk p-3 font-mono text-1 whitespace-pre-wrap break-words text-ink-2">{s.text}</pre>
+        {[["SKILL.md", s.text] as const, ...Object.entries(s.files)].map(([path, text]) => (
+          <div key={path} className="mt-2">
+            <p className="mb-1 font-mono text-1 text-ink-3">{path}</p>
+            <pre className="max-h-80 overflow-auto rounded-1 bg-paper-sunk p-3 font-mono text-1 whitespace-pre-wrap break-words text-ink-2">{text}</pre>
+          </div>
+        ))}
       </Disclosure>
     </li>
   );

@@ -6,23 +6,25 @@ import { SkillRefused } from "../ports/skills.ts";
 import { body } from "./body.ts";
 
 const Text = z.object({ text: z.string() });
+// The suggestion as the user read it.
+const Seen = z.object({ text: z.string(), files: z.record(z.string(), z.string()) });
 
 const refused = (c: Context, e: unknown) => {
   if (e instanceof SkillRefused) return c.json({ error: e.message }, e.status);
   throw e;
 };
 
-export function skillRoutes(o: Pick<ApiDeps, "skills">) {
-  const { skills } = o;
+export function skillRoutes(o: Pick<ApiDeps, "skills" | "skillSuggestions">) {
+  const { skills, skillSuggestions: suggested } = o;
   const app = new Hono();
   app.get("/skills", async (c) => c.json(await skills.summaries()));
   // Not under /skills/:name, where a skill may be named "suggestions".
-  app.get("/skill-suggestions", async (c) => c.json(await skills.suggestions()));
+  app.get("/skill-suggestions", async (c) => c.json(await suggested.list()));
   app.post("/skill-suggestions/:name/keep", async (c) => {
-    const b = await body(c, Text);
+    const b = await body(c, Seen);
     if (b instanceof Response) return b;
     try {
-      await skills.keep(c.req.param("name"), b.text);
+      await suggested.keep(c.req.param("name"), b);
       return c.body(null, 204);
     } catch (e) {
       return refused(c, e);
@@ -30,7 +32,7 @@ export function skillRoutes(o: Pick<ApiDeps, "skills">) {
   });
   app.delete("/skill-suggestions/:name", async (c) => {
     try {
-      await skills.discard(c.req.param("name"));
+      suggested.discard(c.req.param("name"));
       return c.body(null, 204);
     } catch (e) {
       return refused(c, e);

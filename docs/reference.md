@@ -101,4 +101,4 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `search_tasks` | yes | Search other tasks: messages and replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
 | `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. It arrives as a notice from this task, and that task runs on it with its own approval mode. One message per task until the user writes again. |
-| `skill_write` | no | Create or replace a skill: written instructions for recurring work that every task lists by name and description once the user keeps it under Settings, Skills. |
+| `skill_write` | no | Create or replace a skill: written instructions for recurring work, with any scripts or references beside them, that every task lists by name and description once the user keeps it under Settings, Skills. |

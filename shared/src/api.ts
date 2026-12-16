@@ -524,4 +524,5 @@ export type SkillFile = { path: string; bytes: number; files?: number };
 export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };
 
 /** A skill a task suggested: its whole SKILL.md, and whether keeping it replaces a skill of that name. */
-export type SkillSuggestion = { name: string; description: string; text: string; replaces: boolean; updatedAt: number };
+/** `files`: other files beside SKILL.md, by path inside the skill's folder. */
+export type SkillSuggestion = { name: string; description: string; text: string; files: Record<string, string>; replaces: boolean; updatedAt: number };

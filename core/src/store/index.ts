@@ -13,6 +13,7 @@ import { createProviderRows } from "./providers.ts";
 import { createConnectionRows } from "./connections.ts";
 import { createScheduleRows } from "./schedules.ts";
 import { createNoteRows } from "./notes.ts";
+import { createSkillRows } from "./skills.ts";
 import { createSearchRows } from "./search.ts";
 import { createPasskeyRows } from "./passkeys.ts";
 import { HOME_PROJECT } from "./db.ts";
@@ -61,6 +62,7 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createConnectionRows(db, now, log.changed),
     ...createScheduleRows(db, now, log.changed),
     ...createNoteRows(db, now, log.changed),
+    ...createSkillRows(db, now, log.changed),
     ...createSearchRows(db),
     ...createPasskeyRows(db, now),
     /** A consistent copy of the database, made on the connection that holds the lock. */

@@ -96,5 +96,7 @@ test("paths stay inside the skills folder: escapes, links and odd names are refu
   // Deleting a linked folder removes the link, not what it points at.
   expect((await call("DELETE", "/skills/dirlink")).status).toBe(204);
   expect(readFileSync(join(outside, "x/SKILL.md"), "utf8")).toContain("secret");
+  // A suggested skill's other files stay inside its own folder.
+  for (const path of ["../x.sh", "/etc/x", "a/../../x", "SKILL.md"]) expect(() => r.skillSuggestions.suggest({ name: "s", description: "d", body: "b", files: { [path]: "x" } }, null)).toThrow();
   r.close();
 });

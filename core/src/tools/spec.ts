@@ -10,7 +10,7 @@ import type { Browser } from "../ports/browser.ts";
 import type { GateInput } from "../gate/index.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Schedules } from "../schedules/index.ts";
-import type { SkillFiles } from "../ports/skills.ts";
+import type { SkillSuggestions } from "../skills/index.ts";
 import type { BrowserLive } from "../browser/live.ts";
 import type { Search } from "../search/index.ts";
 
@@ -19,7 +19,7 @@ export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
   schedules: Pick<Schedules, "create" | "check" | "clock">;
-  skills: SkillFiles;
+  skills: Pick<SkillSuggestions, "suggest">;
   search: Search;
   /** Sends text to another task as a notice from `from`; the output says whether it went. */
   tasks: { message: (from: Task, toId: string, text: string) => { ok: boolean; output: string } };

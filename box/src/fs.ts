@@ -4,7 +4,7 @@ import type { Stats } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { pageLines, type FileEntry, type FsRequest, type FsResponse } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
-import { exists, resolveIn, shown, typeOf } from "./paths.ts";
+import { exists, realAncestor, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
 import * as trash from "./trash.ts";
 
@@ -28,10 +28,13 @@ async function writeAtomic(p: string, data: Response): Promise<number> {
   }
 }
 
-// Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too.
+// Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too, through a symlink as well.
 function writable(root: string, abs: string): string {
-  const rel = relative(root, abs);
-  if (rel === "skills" || rel.startsWith(`skills${sep}`)) throw new BoxError("permission_denied", "skills/ is read-only here; skills are suggested through the skill_write tool");
+  const inSkills = (p: string) => {
+    const rel = relative(root, p);
+    return rel === "skills" || rel.startsWith(`skills${sep}`);
+  };
+  if (inSkills(abs) || inSkills(realAncestor(abs))) throw new BoxError("permission_denied", "skills/ is read-only here; skills are suggested through the skill_write tool");
   return abs;
 }
 

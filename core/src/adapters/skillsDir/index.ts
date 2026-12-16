@@ -1,18 +1,13 @@
 // Skills as files in one folder that only core writes; the box sees the same folder read-only at /work/skills.
-import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
-import { parse, stringify } from "yaml";
+import { parse } from "yaml";
 import { SKILL_NAME, type SkillDetail, type SkillFile, type SkillInfo } from "@cortex/shared";
 import { checkSkill, SKILL_FRONT, SkillRefused, skillName, type SkillFiles } from "../../ports/skills.ts";
 
 /** Past this many entries a skill's file list stops; the counts still cover everything. */
 const SHOWN = 300;
-// Not a skill name, so no task lists what is in it.
-const SUGGESTED = ".suggested";
-
-const skillText = (s: SkillInfo & { body: string }) => `---\n${stringify({ name: s.name, description: s.description }).trimEnd()}\n---\n\n${s.body.trim()}\n`;
-
 function description(text: string): string {
   try {
     const m = SKILL_FRONT.exec(text.replace(/\r\n?/g, "\n"));
@@ -84,39 +79,27 @@ export function skillsDir(root: string): SkillFiles {
       return out;
     },
 
-    async suggest(s) {
-      const dir = join(root, SUGGESTED);
-      await mkdir(dir, { recursive: true });
-      await writeFileAtomic(join(dir, `${skillName(s.name)}.md`), skillText(s));
-      return `skills/${SUGGESTED}/${s.name}.md`;
-    },
-
-    async suggestions() {
-      const dir = join(root, SUGGESTED);
-      const files = await readdir(dir).catch((e) => (isMissing(e) ? ([] as string[]) : Promise.reject(e)));
-      const out = [];
-      for (const f of files.sort()) {
-        const name = f.replace(/\.md$/, "");
-        if (!f.endsWith(".md") || !SKILL_NAME.test(name)) continue;
-        const full = join(dir, f);
-        const [text, st] = await Promise.all([readFile(full, "utf8"), lstat(full)]);
-        out.push({ name, description: description(text), text, replaces: !!(await locate(name)), updatedAt: Math.round(st.mtimeMs) });
-      }
-      return out;
-    },
-
-    async keep(name, seen) {
-      const file = join(root, SUGGESTED, `${skillName(name)}.md`);
-      const text = await readFile(file, "utf8").catch((e) => Promise.reject(isMissing(e) ? new SkillRefused("No such suggestion.", 404) : e));
-      if (text !== seen) throw new SkillRefused("This suggestion changed since it was shown. Read it again.", 409);
+    async install(name, text, files) {
       const dir = join(root, skillName(name));
-      await mkdir(dir, { recursive: true });
-      await writeFileAtomic(join(dir, "SKILL.md"), text);
-      await rm(file, { force: true });
-    },
-
-    async discard(name) {
-      await rm(join(root, SUGGESTED, `${skillName(name)}.md`), { force: true });
+      // Dot names fail SKILL_NAME, so neither folder is ever listed.
+      const tmp = join(root, `.new-${name}-${Date.now()}`);
+      const old = join(root, `.old-${name}-${Date.now()}`);
+      await mkdir(tmp, { recursive: true });
+      try {
+        await writeFileAtomic(join(tmp, "SKILL.md"), text);
+        for (const [path, body] of Object.entries(files)) {
+          await mkdir(dirname(join(tmp, path)), { recursive: true });
+          await writeFileAtomic(join(tmp, path), body);
+        }
+        const had = await rename(dir, old).then(
+          () => true,
+          (e) => (isMissing(e) ? false : Promise.reject(e)),
+        );
+        await rename(tmp, dir);
+        if (had) await rm(old, { recursive: true, force: true });
+      } finally {
+        await rm(tmp, { recursive: true, force: true });
+      }
     },
 
     async summaries() {

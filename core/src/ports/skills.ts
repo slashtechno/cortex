@@ -1,18 +1,13 @@
 // The skills port: the skill files core writes and the box mounts read-only at /work/skills.
-import { parse } from "yaml";
-import { SKILL_NAME, SKILL_NAME_RULE, type SkillDetail, type SkillInfo, type SkillSuggestion, type SkillSummary } from "@cortex/shared";
+import { posix } from "node:path";
+import { parse, stringify } from "yaml";
+import { SKILL_NAME, SKILL_NAME_RULE, type SkillDetail, type SkillInfo, type SkillSummary } from "@cortex/shared";
 
 export interface SkillFiles {
   /** Every skill's name and description, read from its SKILL.md. */
   list(): Promise<SkillInfo[]>;
-  /** Saves a suggested skill that no task lists until the user keeps it. Returns the path relative to the workspace root. */
-  suggest(skill: SkillInfo & { body: string }): Promise<string>;
-  /** Suggestions not kept yet, with whether keeping one replaces a skill of that name. */
-  suggestions(): Promise<SkillSuggestion[]>;
-  /** Keeps a suggestion: it becomes the skill's SKILL.md, creating or replacing it. `seen` is the text the user read; a newer suggestion is refused. */
-  keep(name: string, seen: string): Promise<void>;
-  /** Drops a suggestion. */
-  discard(name: string): Promise<void>;
+  /** Writes a whole skill folder, SKILL.md and `files` by relative path, replacing any folder of that name in one step. */
+  install(name: string, text: string, files: Record<string, string>): Promise<void>;
   /** Every skill with its file count, size and last change, for Settings. */
   summaries(): Promise<SkillSummary[]>;
   /** One skill's SKILL.md and other files; null when there is none. */
@@ -37,6 +32,8 @@ export class SkillRefused extends Error {
 
 export const SKILL_FRONT = /^---\n([\s\S]*?)\n---\n?/;
 export const MAX_SKILL_TEXT = 64_000;
+/** Files beside SKILL.md that one skill_write call may carry; only the agent meets it, and the refusal says so. */
+export const MAX_SKILL_FILES = 20;
 const MAX_DESCRIPTION = 1024;
 
 /** The name or refusal for a folder name a user sent. */
@@ -64,4 +61,22 @@ export function checkSkill(raw: string): SkillInfo & { text: string } {
   if (typeof description !== "string" || !description.trim()) throw new SkillRefused("The frontmatter needs a description.");
   if (description.length > MAX_DESCRIPTION) throw new SkillRefused(`The description is over ${MAX_DESCRIPTION} characters.`);
   return { name, description: description.trim(), text };
+}
+
+/** A SKILL.md from its parts. */
+export const skillText = (s: SkillInfo & { body: string }) => `---\n${stringify({ name: s.name, description: s.description }).trimEnd()}\n---\n\n${s.body.trim()}\n`;
+
+/** Other files for a skill, checked: relative paths inside its folder, never SKILL.md, within the count and size. */
+export function checkSkillFiles(files: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const entries = Object.entries(files);
+  if (entries.length > MAX_SKILL_FILES) throw new SkillRefused(`A skill carries at most ${MAX_SKILL_FILES} other files.`);
+  for (const [raw, text] of entries) {
+    const path = posix.normalize(raw.replace(/\\/g, "/"));
+    if (!path || path === "." || posix.isAbsolute(path) || path.split("/").includes("..")) throw new SkillRefused(`${raw}: give a path inside the skill's folder, such as scripts/run.sh.`);
+    if (path.toLowerCase() === "skill.md") throw new SkillRefused("SKILL.md comes from description and body, not files.");
+    if (text.length > MAX_SKILL_TEXT) throw new SkillRefused(`${path} is over ${MAX_SKILL_TEXT / 1000}k characters.`);
+    out[path] = text;
+  }
+  return out;
 }

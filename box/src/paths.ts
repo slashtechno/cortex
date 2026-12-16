@@ -17,7 +17,7 @@ export const exists = (p: string) =>
 const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 
 // The deepest ancestor that exists, resolved through symlinks.
-function realAncestor(p: string): string {
+export function realAncestor(p: string): string {
   for (let cur = p; ; cur = dirname(cur)) {
     try {
       return realpathSync(cur);
