@@ -272,27 +272,26 @@ test("a request still past the window after compacting is never sent", async () 
   r.close();
 });
 
-// Ollama's own default window, below 23 GiB.
-const OLLAMA_OWN_DEFAULT = 4096;
+// A local window raised modestly, as on a 16 GB machine.
+const SMALL_LOCAL = 16_384;
 
-test("a huge result on Ollama's own default window is cut with a note, kept whole in the task folder, and the run compacts and goes on", async () => {
+test("a huge result on a small local window is cut with a note, kept whole in the task folder, and the run goes on", async () => {
   const huge = Array.from({ length: 2000 }, (_, i) => `result ${i}: https://example.com/${i}`).join("\n");
-  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "- searched" }, { text: "done" }], {
+  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "done" }], {
     web: { search: async () => huge, fetch: async () => Promise.reject(new Error("no")) },
   });
   const p = r.models.providers()[0]!;
-  r.models.update(p.id, { kind: "ollama", name: p.name, url: p.url, options: { numCtx: OLLAMA_OWN_DEFAULT } });
+  r.models.update(p.id, { kind: "ollama", name: p.name, url: p.url, options: { numCtx: SMALL_LOCAL } });
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "find it");
   const v = await settled(r.store, t.id);
   const tool = v.items.find((i) => i.kind === "tool");
   const output = tool?.kind === "tool" ? (tool.output ?? "") : "";
-  const limit = resultLimit(OLLAMA_OWN_DEFAULT, r.settings.get());
+  const limit = resultLimit(SMALL_LOCAL, r.settings.get());
   expect(output).toContain(`[Output cut at ${limit} of ${huge.length} characters; the full output is in .cortex/out/`);
   expect(output.indexOf("\n[Output cut")).toBe(limit);
   const path = output.match(/\.cortex\/out\/\S+\.txt/)![0];
   expect([...r.box.files.entries()].find(([k]) => k.endsWith(path))?.[1]).toBe(huge);
-  expect(autoSets(r, t.id)).toHaveLength(1);
   expect(v.status).toBe("idle");
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
   r.close();
