@@ -53,7 +53,7 @@ export function Providers() {
             <p className="text-3 text-ink">
               {p.name} <span className="ml-1 font-mono text-1 text-ink-3">{KIND_LABEL[p.kind]}</span>
             </p>
-            <p className="truncate font-mono text-1 text-ink-3">{p.url}</p>
+            <p className="font-mono text-1 break-all text-ink-3">{p.url}</p>
             <p className="mt-0.5 text-2">
               {!list ? (
                 <span className="text-ink-3">Checking</span>

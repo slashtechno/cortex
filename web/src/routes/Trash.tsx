@@ -11,6 +11,7 @@ import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, SectionTitle } from "../components/Page.tsx";
 import { errorText, FormError } from "../components/Form.tsx";
+import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
 function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
   const qc = useQueryClient();
@@ -32,9 +33,7 @@ function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
           {e.name}
           {e.type === "dir" && <span className="text-ink-3">/</span>}
         </p>
-        <p className="truncate font-mono text-1 text-ink-3" title={path}>
-          {path}
-        </p>
+        <MiddleTruncate text={path} className="font-mono text-1 text-ink-3" />
       </div>
       <span className="font-mono text-1 text-ink-3 tabular-nums">
         {bytes(e.size)} · {ago(e.trashedAt)}

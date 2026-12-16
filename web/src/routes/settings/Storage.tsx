@@ -12,6 +12,7 @@ import { Button, Row, FormError } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { Clamp } from "../../components/Clamp.tsx";
 
 const KIND: Record<BackupKind, string> = { nightly: "nightly", manual: "manual", "pre-restore": "before a restore" };
 
@@ -116,9 +117,11 @@ export function Storage() {
         Restore with Cortex stopped: <code className="font-mono text-1 break-all">docker compose run --rm restore /data/backups/&lt;file&gt;</code>
       </p>
       {s.backupError && (
-        <p role="alert" title={s.backupError} className="mt-2 line-clamp-3 text-2 break-words text-fail">
-          The last backup failed: {s.backupError}
-        </p>
+        <div role="alert" className="mt-2">
+          <Clamp lines={3} className="text-2 break-words text-fail">
+            The last backup failed: {s.backupError}
+          </Clamp>
+        </div>
       )}
       <FormError error={backUp.error} className="mt-2" />
       <ul className="mt-2">

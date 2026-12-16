@@ -15,6 +15,7 @@ import { Confirm } from "./Confirm.tsx";
 import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useToast } from "./Toaster.tsx";
+import { Clamp } from "./Clamp.tsx";
 
 /** Where a run goes: the task a one-off continues, else a new task each time. */
 const to = (w: ScheduleSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : "A new task each time, on Home");
@@ -83,9 +84,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
         {w.instruction && (
           <>
             <dt className="text-ink-3">Does</dt>
-            <dd className={cn("break-words text-ink-2", !suggested && "line-clamp-2")} title={w.instruction}>
-              {w.instruction}
-            </dd>
+            <dd className="min-w-0 break-words text-ink-2">{suggested ? w.instruction : <Clamp lines={2}>{w.instruction}</Clamp>}</dd>
           </>
         )}
         <dt className="text-ink-3">When</dt>
@@ -113,9 +112,9 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
                 </Link>
               )}
               {w.lastResult && (
-                <span title={w.lastResult} className="line-clamp-3 break-words text-ink-3">
+                <Clamp lines={3} className="break-words text-ink-3">
                   {w.lastResult}
-                </span>
+                </Clamp>
               )}
             </dd>
           </>
@@ -123,9 +122,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
         {src && (
           <>
             <dt className="text-ink-3">Source</dt>
-            <dd className="truncate font-mono text-1 leading-5 text-ink-2" title={src}>
-              {src}
-            </dd>
+            <dd className="font-mono text-1 leading-5 break-all text-ink-2">{src}</dd>
           </>
         )}
         {!w.targetTaskId && (

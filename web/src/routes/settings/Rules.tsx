@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import type { RuleVerdict } from "@cortex/shared";
+import { ruleTakesPattern, type RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Dialog, Field, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
@@ -18,9 +18,10 @@ export function Rules() {
   const [tool, setTool] = useState("bash");
   const [pattern, setPattern] = useState("");
   const [adding, setAdding] = useState(false);
+  const takesPattern = ruleTakesPattern(tool);
   const add = useMutation({
     mutationFn: async () => {
-      await api.addRule({ tool: tool.trim(), pattern: pattern.trim() || null, verdict });
+      await api.addRule({ tool: tool.trim(), pattern: (takesPattern && pattern.trim()) || null, verdict });
       setPattern("");
       setAdding(false);
       await qc.invalidateQueries({ queryKey: ["rules"] });
@@ -63,12 +64,18 @@ export function Rules() {
               />
             )}
           </Field>
-          <Field label="Tool">
-            {(id) => <TextInput id={id} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />}
+          <Field label="Tool" hint="File and web reads, searches and agent always run.">
+            {(id, d) => (
+              <TextInput id={id} aria-describedby={d} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />
+            )}
           </Field>
-          <Field label="Command pattern" hint="* matches anything. Empty: any call.">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test*" />}
-          </Field>
+          {takesPattern && (
+            <Field label="Command pattern" hint="* matches anything. Empty: any call.">
+              {(id, d) => (
+                <TextInput id={id} aria-describedby={d} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test*" />
+              )}
+            </Field>
+          )}
           <FormError error={add.error} />
           <div>
             <Button variant="primary" type="submit" disabled={!tool.trim() || add.isPending}>

@@ -3,12 +3,11 @@
 // `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { publicAddress } from "../../net/ssrf.ts";
-import { addressLiteral, addressedTo, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
+import { addressLiteral, addressedTo, EVERY_MAILBOX as EVERY, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, parse, type Parsed } from "./message.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
 import { sendSmtp, type SendMail, type SmtpAccount } from "./smtp.ts";
 
-const EVERY = "*";
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const SMTP_PORT = 587;

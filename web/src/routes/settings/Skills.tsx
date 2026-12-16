@@ -14,6 +14,7 @@ import { Disclosure } from "../../components/ToolLine.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { clampStyle } from "../../components/Clamp.tsx";
 
 const BASE = "/settings/skills";
 // The list lives on Memory & skills; a skill's editor at BASE/<name>.
@@ -51,7 +52,9 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
         <Link key={s.name} to={`${BASE}/${s.name}`} className="press -mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-1 border-b border-rule px-2 py-3">
           <span className="min-w-0 flex-1 basis-60">
             <span className="block font-mono text-2 text-ink">{s.name}</span>
-            <span className="block truncate text-2 text-ink-2">{s.description || "No description"}</span>
+            <span className="text-2 break-words text-ink-2" style={clampStyle(2)}>
+              {s.description || "No description"}
+            </span>
           </span>
           <span className="font-mono text-1 text-ink-3 tabular-nums">
             {files(s.files)} · {bytes(s.bytes)} · {ago(s.updatedAt)}

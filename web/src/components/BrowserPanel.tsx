@@ -8,6 +8,7 @@ import { control as field } from "../lib/control.ts";
 import { addressOf, keyMessage, mouseMessage, toPage, wheelMessage } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
 import { Button, errorText } from "./Form.tsx";
+import { Clamp } from "./Clamp.tsx";
 
 const TAP_SLOP = 8;
 const DOUBLE_MS = 400;
@@ -382,7 +383,11 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             {state.last ? (
               <>
                 <p className="text-ink">The browser closed</p>
-                <p className="max-w-full truncate font-mono text-1 text-ink-3">{state.last.url}</p>
+                <div className="w-full">
+                  <Clamp lines={2} className="font-mono text-1 break-all text-ink-3">
+                    {state.last.url}
+                  </Clamp>
+                </div>
                 <Button
                   variant="primary"
                   onClick={() => {

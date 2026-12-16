@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   MAX_FILTER,
+  clip,
   MAX_INSTRUCTION,
   MAX_TITLE,
   describeTiming,
@@ -33,7 +34,6 @@ const CURSOR_MAX = 500;
 const READ_MS = 5 * 60_000;
 /** Characters of one match a watch with nothing to do lists. */
 const ITEM_CHARS = 300;
-const clip = (s: string) => (s.length > ITEM_CHARS ? `${s.slice(0, ITEM_CHARS)}…` : s);
 
 /** A source read that ran: its output, and how many header lines change on every read. */
 export type SourceRead = { ok: boolean; output: string; skipLines?: number; items?: SourceItem[] };
@@ -103,9 +103,9 @@ export function createSchedules(o: {
   function validate(i: ScheduleInput, projectId: string) {
     const title = i.title.replace(/\s+/g, " ").trim();
     if (!title) throw new Invalid("Give it a title.");
-    if (title.length > MAX_TITLE) throw new Invalid(`Keep the title under ${MAX_TITLE} characters.`);
-    if (i.instruction.length > MAX_INSTRUCTION) throw new Invalid(`Keep the instruction under ${MAX_INSTRUCTION.toLocaleString("en")} characters.`);
-    if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter under ${MAX_FILTER.toLocaleString("en")} characters.`);
+    if (title.length > MAX_TITLE) throw new Invalid(`Keep the title to at most ${MAX_TITLE} characters.`);
+    if (i.instruction.length > MAX_INSTRUCTION) throw new Invalid(`Keep the instruction to at most ${MAX_INSTRUCTION.toLocaleString("en")} characters.`);
+    if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter to at most ${MAX_FILTER.toLocaleString("en")} characters.`);
     if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
     try {
       checkTiming(i.timing, o.timeZone(), o.limits().everyMinutes);
@@ -148,7 +148,7 @@ export function createSchedules(o: {
       const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, mode: w.mode, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
       // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
       if (!w.instruction) {
-        const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "))}`);
+        const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
         tasks.notify(t.id, { source: "schedule", ref: w.id, text: [`${found.length} new.`, ...found].join("\n"), requestId, schedule: ref }, "schedule", false);
         return t.id;
       }

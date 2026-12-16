@@ -22,6 +22,7 @@ import { SignIn } from "../../components/connections/SignIn.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { Clamp } from "../../components/Clamp.tsx";
 
 const STATUS: Record<ConnectionSummary["status"], { word: string; className: string }> = {
   new: { word: "Not listed yet", className: "text-ink-3" },
@@ -90,7 +91,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
           <span className="min-w-0">
             <span className="block font-mono text-2 text-ink">{c.name}</span>
-            <span className="block truncate font-mono text-1 text-ink-3">{whereOf(c)}</span>
+            <span className="block font-mono text-1 break-all text-ink-3">{whereOf(c)}</span>
           </span>
         </button>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -188,7 +189,11 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                   }
                 >
                   <p className="truncate font-mono text-2 text-ink">{t.name}</p>
-                  {t.description && <p className="line-clamp-2 text-2 text-ink-3">{t.description}</p>}
+                  {t.description && (
+                    <Clamp lines={2} className="text-2 text-ink-3">
+                      {t.description}
+                    </Clamp>
+                  )}
                   <p className="text-1 text-ink-3">Auto default · {GATE[t.gate]}</p>
                 </Row>
               ))}

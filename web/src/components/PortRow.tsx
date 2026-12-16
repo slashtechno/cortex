@@ -4,6 +4,7 @@ import { AppAddress } from "./AppRow.tsx";
 import { OpenAsApp } from "./OpenAsApp.tsx";
 import { StopButton } from "./JobLog.tsx";
 import { loopback } from "../lib/ports.ts";
+import { Clamp } from "./Clamp.tsx";
 
 /** A port a task opened in the box, with the address it opens at: its app's, or its own for as long as the process runs. */
 export function PortRow({ l, jobs, apps }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[] }) {
@@ -18,7 +19,11 @@ export function PortRow({ l, jobs, apps }: { l: ListenerSummary; jobs: JobSummar
             {app.name}
           </a>
         ) : (
-          job && <span className="block truncate font-mono text-1 text-ink-2">{job.command}</span>
+          job && (
+            <Clamp lines={2} className="font-mono text-1 break-words text-ink-2">
+              {job.command}
+            </Clamp>
+          )
         )}
         <AppAddress url={app ? app.url : l.url} className="block" />
         {!app && loopback(l) && <span className="block text-2 text-signal-ink">Listens on {l.address} only; listen on 0.0.0.0 to open it.</span>}

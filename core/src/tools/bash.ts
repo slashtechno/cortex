@@ -37,7 +37,7 @@ export const bash = defineTool({
       const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
       if ("refused" in room) return { ok: false, output: `NOT RUN: ${room.refused}` };
       const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
-      const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
+      const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port }, ctx.task.id);
       return {
         ok: true,
         output: `${room.replaced ? `Replaced the earlier ${room.replaced}. ` : ""}Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,

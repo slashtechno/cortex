@@ -34,7 +34,7 @@ export function AddressPicker({ value, onChange, disabled }: { value: string[]; 
         Addresses Cortex can read
       </label>
       <p id={`${id}-hint`} className="text-2 text-ink-3">
-        Mail to these addresses, from any folder. * matches anything.
+        Mail to these addresses, from any folder. *@duck.com matches a whole domain.
       </p>
       {value.length > 0 && (
         <ul aria-label="Allowed addresses" className="flex flex-wrap gap-1.5">

@@ -42,13 +42,13 @@ export function Access() {
     <>
       <SectionTitle>This browser</SectionTitle>
       <Row aside={<span className="font-mono text-1 text-ink-3">{a.cortex.kind === "loopback" ? "this device" : a.cortex.kind === "ip" ? "by address" : "by name"}</span>}>
-        <p className="truncate font-mono text-2 text-ink">{a.cortex.url}</p>
+        <p className="font-mono text-2 break-all text-ink">{a.cortex.url}</p>
       </Row>
       {a.reduced && <Warning>Plain HTTP: no notifications or installing as an app. Use HTTPS for those.</Warning>}
 
       <SectionTitle>App addresses</SectionTitle>
       <Row>
-        {a.portUrl ? <p className="truncate font-mono text-2 text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
+        {a.portUrl ? <p className="font-mono text-2 break-all text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
         {a.portUrl && <p className="text-2 text-ink-3">Apps and open ports have no sign-in of their own.</p>}
       </Row>
 
@@ -76,8 +76,8 @@ export function Access() {
       >
         <p className="text-3 text-ink">{TS_WORD[ts.status]}</p>
         {ts.url && (
-          <a href={ts.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
-            {ts.url} <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
+          <a href={ts.url} target="_blank" rel="noreferrer" className="font-mono text-1 break-all text-ink-2 underline-offset-2 hover:underline">
+            {ts.url} <ExternalLink size={12} strokeWidth={1.75} aria-hidden className="inline align-baseline" />
           </a>
         )}
         {ts.authUrl && (

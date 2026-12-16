@@ -19,6 +19,9 @@ export const WHEN_OPTIONS: { value: When; label: string }[] = [
   { value: "cron", label: "Cron" },
 ];
 
+/** The most frequent repeat Settings, Limits allows, for a form that switches to repeating. */
+export const firstRepeat = (every: number): When => WHEN_OPTIONS.find((o) => Number(o.value) >= every)?.value ?? "daily";
+
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const two = (n: number | string) => String(n).padStart(2, "0");

@@ -10,6 +10,7 @@ import { useTaskSearch } from "../lib/search.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { FormError } from "./Form.tsx";
+import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 export const STOP_RUN_HINT = "Stops this run. Background jobs and schedules keep going.";
 
@@ -25,7 +26,7 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
   return (
     <li className="inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-1 border border-rule pr-0.5 pl-0.5 font-mono text-1 text-ink-2">
       {url ? <img src={url} alt="" className="size-6 shrink-0 rounded-[2px] object-cover" /> : <span className="w-1.5 shrink-0" />}
-      <span className="min-w-0 truncate">{file.name}</span>
+      <MiddleTruncate text={file.name} />
       <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} className="press inline-flex size-6 shrink-0 items-center justify-center rounded-1 text-ink-3">
         <X size={14} strokeWidth={1.75} aria-hidden />
       </button>

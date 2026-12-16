@@ -1,6 +1,6 @@
 // When a scheduled run runs: once or repeating, with the next three runs from the server.
 import { useQuery } from "@tanstack/react-query";
-import { RECOMMENDED_LIMITS, type Timing } from "@cortex/shared";
+import { MAX_EVERY, RECOMMENDED_LIMITS, type Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
 import { useSettings } from "../lib/ownership.ts";
@@ -46,9 +46,20 @@ export function WhenFields({ value: w, onChange: setW, only }: { value: WhenStat
           <Field label="At">{(id) => <TextInput id={id} type="time" value={w.time} onChange={(e) => setW({ ...w, time: e.target.value })} required />}</Field>
         )}
         {w.when === "minutes" && (
-          <Field label="Minutes" hint={`${every} or more.`}>
+          <Field label="Minutes" hint={`From ${every} to ${MAX_EVERY.toLocaleString("en")}.`}>
             {(id, d) => (
-              <TextInput id={id} aria-describedby={d} type="number" min={every} step={1} inputMode="numeric" value={w.minutes} onChange={(e) => setW({ ...w, minutes: e.target.value })} required />
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                type="number"
+                min={every}
+                max={MAX_EVERY}
+                step={1}
+                inputMode="numeric"
+                value={w.minutes}
+                onChange={(e) => setW({ ...w, minutes: e.target.value })}
+                required
+              />
             )}
           </Field>
         )}

@@ -1,8 +1,8 @@
-// A follow-up: what to do in this task later, once or repeating, and the task's other follow-ups.
+// A follow-up: what to do in this task later, once, and the task's other follow-ups.
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { MAX_INSTRUCTION, MAX_TITLE, type ScheduleSummary } from "@cortex/shared";
+import { MAX_INSTRUCTION, MAX_TITLE, clip, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { clock, useZone } from "../lib/time.ts";
@@ -12,8 +12,7 @@ import { WhenFields } from "./WhenFields.tsx";
 
 /** A title from the instruction's first line, as the Scheduled list shows it. */
 const titleOf = (text: string) => {
-  const line = text.trim().split("\n")[0]!.replace(/\s+/g, " ");
-  return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1)}…` : line;
+  return clip(text.trim().split("\n")[0]!.replace(/\s+/g, " "), MAX_TITLE);
 };
 
 export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; schedule?: ScheduleSummary; onDone: () => void }) {
@@ -63,7 +62,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
           />
         )}
       </Field>
-      <WhenFields value={w} onChange={setW} />
+      <WhenFields value={w} onChange={setW} only="once" />
       {others.length > 0 && (
         <section>
           <h3 className="mb-1 text-2 font-medium text-ink-2">Also set for this task</h3>

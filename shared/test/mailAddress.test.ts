@@ -39,6 +39,7 @@ test("a pattern that is not an address, or that matches nearly everything, is re
   expect(badAddressPattern("you+cortex@gmail.com")).toBeNull();
   expect(badAddressPattern("*@duck.com")).toBeNull();
   expect(badAddressPattern("cortex")).toContain("not an address");
+  expect(badAddressPattern("*")).toContain("All mail");
   expect(badAddressPattern("*@*")).toContain("matches too much");
   expect(badAddressPattern("*@*.*")).toContain("matches too much");
   expect(addressLiteral("me+*@gmail.com")).toBe("@gmail.com");

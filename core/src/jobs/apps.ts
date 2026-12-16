@@ -14,17 +14,23 @@ export class AppRefused extends Error {}
 export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "user" | "task") => Promise<Job | null>; shellEnv: ShellEnv; now: () => number }) {
   const { store, box, tracker, now } = o;
 
-  /** Why a name and port cannot be an app's, or null when they can. `taskId`: the task starting it, told how to reuse its own app. */
+  /** Why a name and port cannot be an app's, or null when they can. `taskId`: the task starting it, told how to reuse its own app; none: the user, pointed at Tasks. */
   function checkApp(app: { name: string; port: number }, id?: string, taskId?: string): string | null {
     const name = app.name.trim().toLowerCase();
     if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
     if (!Number.isInteger(app.port) || app.port < 1 || app.port > 65_535 || app.port === BOX_PORT) return `Port ${app.port} cannot be an app's port.`;
     const other = store.appByName(name);
-    if (other && other.id !== id) return `Another task's app is already named ${name}. Delete it with job (app: "${name}"), then start this one; or choose another name.`;
+    if (other && other.id !== id)
+      return taskId
+        ? `Another task's app is already named ${name}. Delete it with job (app: "${name}"), then start this one; or choose another name.`
+        : `An app named ${name} exists. Delete it under Apps in Tasks, or choose another name.`;
     const clash = store.apps().find((a) => a.port === app.port && a.state === "running" && a.id !== id);
     if (clash && clash.taskId === taskId)
       return `This task's app ${clash.name} already uses port ${app.port}. Start it with name ${clash.name} to replace it, stop it with job, or choose another port.`;
-    if (clash) return `App ${clash.name} already uses port ${app.port}. Stop it with job (app: "${clash.name}"), or choose another port.`;
+    if (clash)
+      return taskId
+        ? `App ${clash.name} already uses port ${app.port}. Stop it with job (app: "${clash.name}"), or choose another port.`
+        : `App ${clash.name} already uses port ${app.port}. Stop it under Apps in Tasks.`;
     return null;
   }
 
@@ -63,8 +69,8 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     checkApp,
 
     /** Marks a running job as an app: kept running across exits and box restarts until stopped. */
-    keep(id: string, app: { name: string; port: number }): Job {
-      const refused = checkApp(app, id);
+    keep(id: string, app: { name: string; port: number }, taskId?: string): Job {
+      const refused = checkApp(app, id, taskId);
       if (refused) throw new AppRefused(refused);
       const name = app.name.trim().toLowerCase();
       const j = store.job(id);

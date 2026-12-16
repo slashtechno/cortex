@@ -5,13 +5,15 @@ import type { ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { calendarUrl } from "../../lib/mail.ts";
 import { Button, Field, TextInput, FormError } from "../Form.tsx";
+import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 
 export function CalendarForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("calendar");
   const [link, setLink] = useState("");
+  const [local, setLocal] = useState(false);
   const submit = useMutation({
     mutationFn: async () => {
-      onDone(await api.addConnection({ name, url: calendarUrl(link), auth: "none" }));
+      onDone(await api.addConnection({ name, url: calendarUrl(link), auth: "none", ...(local ? { allowLocal: true } : {}) }));
     },
   });
   return (
@@ -40,6 +42,7 @@ export function CalendarForm({ onDone }: { onDone: (c: ConnectionSummary) => voi
           />
         )}
       </Field>
+      <LocalSwitch name={name} host={hostOf(link.trim())} checked={local && !!hostOf(link.trim())} onChange={setLocal} />
       <FormError error={submit.error} />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p className="min-w-0 flex-1 basis-48 text-2 text-ink-3">Cortex reads events. It cannot change the calendar.</p>

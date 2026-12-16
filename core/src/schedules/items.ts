@@ -1,5 +1,6 @@
 // Splits a source's output into items with stable ids, so a watch sees each one once.
 import { createHash } from "node:crypto";
+import { clip } from "@cortex/shared";
 
 export type SourceItem = { id: string; text: string };
 
@@ -9,12 +10,11 @@ const ID_KEYS = ["id", "uid", "messageId", "message_id", "threadId", "url", "lin
 const LIST_KEYS = ["items", "messages", "results", "data", "entries", "emails", "threads", "events", "pages"];
 
 const hash = (s: string) => createHash("sha256").update(s).digest("base64url").slice(0, 22);
-const clip = (s: string) => (s.length > ITEM_CHARS ? `${s.slice(0, ITEM_CHARS)}…` : s);
 
 function fromValue(v: unknown): SourceItem {
   const text = typeof v === "string" ? v : JSON.stringify(v);
   const key = v && typeof v === "object" ? ID_KEYS.map((k) => (v as Record<string, unknown>)[k]).find((x) => typeof x === "string" || typeof x === "number") : undefined;
-  return { id: key !== undefined ? `id:${key}` : `h:${hash(text)}`, text: clip(text) };
+  return { id: key !== undefined ? `id:${key}` : `h:${hash(text)}`, text: clip(text, ITEM_CHARS) };
 }
 
 function list(v: unknown): unknown[] | null {
@@ -38,5 +38,5 @@ export function itemsOf(output: string, skipLines = 0): SourceItem[] {
     const items = list(JSON.parse(body));
     if (items) return items.map(fromValue);
   } catch {}
-  return [{ id: `h:${hash(body)}`, text: clip(body) }];
+  return [{ id: `h:${hash(body)}`, text: clip(body, ITEM_CHARS) }];
 }

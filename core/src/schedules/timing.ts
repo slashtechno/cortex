@@ -10,7 +10,8 @@ const CRON_SAMPLE = 120;
 /** `minEvery`: the shortest gap between runs in minutes, from Settings, Limits; a cron schedule is held to it too. */
 export function checkTiming(s: Timing, timeZone: string, minEvery: number): void {
   const tooOften = `Repeat every ${minEvery} minutes or more, in whole minutes (Settings, Limits).`;
-  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < minEvery || s.minutes > MAX_EVERY)) throw new BadTiming(tooOften);
+  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < minEvery)) throw new BadTiming(tooOften);
+  if (s.kind === "every" && s.minutes > MAX_EVERY) throw new BadTiming(`Repeat at least once a year (every ${MAX_EVERY.toLocaleString("en")} minutes or fewer).`);
   if (s.kind === "once" && !Number.isFinite(s.at)) throw new BadTiming("Choose when it runs.");
   if (s.kind === "cron") {
     if (s.expr.trim().split(/\s+/).length !== 5) throw new BadTiming("A cron schedule has five fields: minute, hour, day of month, month and day of week.");

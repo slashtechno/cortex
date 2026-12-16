@@ -1,34 +1,22 @@
 // Address rules: which recipients' mail a connection may read, as patterns where * stands for any run of characters.
 // Matching is a plain left-to-right scan, never a regular expression: the text matched comes from headers anyone can write.
 
+import { globMatches } from "./glob.ts";
+
 const MAX = 320;
 
 /** Whether `address` matches `pattern`, ignoring case. Only * is special. */
 export function addressMatches(pattern: string, address: string): boolean {
   const a = address.trim().toLowerCase();
-  if (a.length > MAX) return false;
-  const parts = pattern.trim().toLowerCase().split("*");
-  const first = parts[0]!;
-  const last = parts.at(-1)!;
-  if (parts.length === 1) return a === first;
-  if (a.length < first.length + last.length || !a.startsWith(first) || !a.endsWith(last)) return false;
-  // Each middle piece is found at its earliest place after the one before, which is enough when * is the only wildcard.
-  let at = first.length;
-  const end = a.length - last.length;
-  for (const piece of parts.slice(1, -1)) {
-    const hit = a.indexOf(piece, at);
-    if (hit < 0 || hit + piece.length > end) return false;
-    at = hit + piece.length;
-  }
-  return true;
+  return a.length <= MAX && globMatches(pattern.trim().toLowerCase(), a);
 }
 
-/** Why a pattern is refused, or null. One that would match every address is refused: Everything is the explicit choice for that. */
+/** Why a pattern is refused, or null. One that would match every address is refused: All mail is the explicit choice for that. */
 export function badAddressPattern(pattern: string): string | null {
   const p = pattern.trim();
   if (p.length > MAX) return "An address is at most 320 characters.";
-  if (!p.includes("@") || /\s/.test(p)) return `${p} is not an address. Write one like you+cortex@gmail.com; * matches anything.`;
-  if (p.replace(/[*@.]/g, "").length < 3) return `${p} matches too much. Choose Everything to allow all mail.`;
+  if (p.includes("*") && p.replace(/[*@.]/g, "").length < 3) return `${p} matches too much. Turn on All mail under Folders instead.`;
+  if (!p.includes("@") || /\s/.test(p)) return `${p} is not an address. Write one like you+cortex@gmail.com or *@duck.com.`;
   return null;
 }
 

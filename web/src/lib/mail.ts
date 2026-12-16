@@ -62,6 +62,6 @@ export const calendarUrl = (link: string) => link.trim().replace(/^http/i, "webc
 /** The folders to tick at first: one named Cortex, when the account has it. */
 export const firstChoice = (all: MailboxInfo[]): string[] => all.filter((m) => m.path.toLowerCase() === "cortex").map((m) => m.path);
 
-/** Folders offered one by one; a folder that holds every message is the Everything choice instead. */
+/** Folders offered one by one; a folder that holds every message is the All mail choice instead. */
 export const pickable = (all: MailboxInfo[]) => all.filter((m) => !m.all);
 export const isEverything = (chosen: string[]) => chosen.includes(EVERY_MAILBOX);

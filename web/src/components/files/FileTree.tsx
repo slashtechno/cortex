@@ -10,6 +10,7 @@ import { bytes } from "../../lib/format.ts";
 import { holder, isImage, movable, type Row } from "../../lib/files.ts";
 import { FileMenu } from "./FileActions.tsx";
 import { toggled, useFileRows } from "./useFileRows.ts";
+import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
 const ROW = 36;
 /** What a dragged row carries: its path. */
@@ -92,7 +93,11 @@ function TreeRow({
           <span className="w-3.5 shrink-0" />
         )}
         <RowIcon row={row} open={open} />
-        <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
+        {row.kind === "entry" || row.kind === "shared" ? (
+          <MiddleTruncate text={row.label} className="text-ink-2" />
+        ) : (
+          <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
+        )}
         {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : empty && <span className="text-1 text-ink-3">Empty</span>}
       </button>
       {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}

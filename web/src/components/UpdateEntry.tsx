@@ -6,6 +6,7 @@ import type { Update } from "@cortex/shared";
 import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { CopyButton } from "./CopyButton.tsx";
+import { Clamp } from "./Clamp.tsx";
 
 /** A click on a same-origin link (a task or a file) stays in the app. */
 function useInAppLinks() {
@@ -32,8 +33,10 @@ export function UpdateEntry({ update: u }: { update: Update }) {
           </Link>
         </p>
         {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: catches clicks on the links inside, which keyboards reach and activate themselves */}
-        <div className="mt-1 line-clamp-[12] text-3" onClick={links}>
-          <Markdown text={u.text} />
+        <div className="mt-1" onClick={links}>
+          <Clamp lines={12} className="text-3">
+            <Markdown text={u.text} />
+          </Clamp>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
           <Link to={to} className="press -ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2">

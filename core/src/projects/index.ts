@@ -13,7 +13,7 @@ export class Invalid extends Error {}
 function cleanName(name: string): string {
   const n = name.replace(/\s+/g, " ").trim();
   if (!n) throw new Invalid("Give the project a name.");
-  if (n.length > NAME_MAX) throw new Invalid(`Keep the name under ${NAME_MAX} characters.`);
+  if (n.length > NAME_MAX) throw new Invalid(`Keep the name to at most ${NAME_MAX} characters.`);
   return n;
 }
 

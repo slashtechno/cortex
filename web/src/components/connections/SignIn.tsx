@@ -54,7 +54,7 @@ export function SignInFields({ value, onChange, saved = false, client = false }:
               />
             )}
           </Field>
-          <Field label="Client secret" hint="Optional. Empty keeps a saved one.">
+          <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">
             {(id, d) => (
               <TextInput
                 id={id}

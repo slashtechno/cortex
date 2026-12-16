@@ -11,6 +11,7 @@ import { Markdown } from "../Markdown.tsx";
 import { Empty, Loading } from "../Page.tsx";
 import { FormError } from "../Form.tsx";
 import { FileMenu } from "./FileActions.tsx";
+import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
 function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
   if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
@@ -67,9 +68,7 @@ export function FilePreview({
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-3 font-medium">{name}</p>
-          <p className="truncate font-mono text-1 text-ink-3" title={filePath(path, projects, tasks)}>
-            {filePath(path, projects, tasks)}
-          </p>
+          <MiddleTruncate text={filePath(path, projects, tasks)} className="font-mono text-1 text-ink-3" />
         </div>
         {preview.data && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums max-sm:hidden">{bytes(preview.data.size)}</span>}
         <a href={api.rawUrl(path, true)} download aria-label="Download" className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">

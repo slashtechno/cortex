@@ -1,10 +1,10 @@
 // User rules: allow, ask or deny by tool name and, for bash, a command pattern. * matches anything.
-import type { Rule } from "@cortex/shared";
+import { globMatches, type Rule } from "@cortex/shared";
 import { parseCommand, readsOnly } from "./parse.ts";
 
 const glob = (pattern: string, anchored: boolean) => new RegExp(`${anchored ? "^" : "(?:^|[\\s;&|(])"}${pattern.trim().split("*").map(RegExp.escape).join(".*")}${anchored ? "$" : ""}`, "s");
 
-const forTool = (rules: Rule[], tool: string) => rules.filter((r) => glob(r.tool, true).test(tool));
+const forTool = (rules: Rule[], tool: string) => rules.filter((r) => globMatches(r.tool.trim(), tool));
 
 /** The deny, else the ask rule that matches. A command pattern matches anywhere in the command. */
 export function restrictingRule(rules: Rule[], tool: string, command: string | null): Rule | null {

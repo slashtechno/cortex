@@ -1,5 +1,5 @@
 // Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
-import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+import { clip, STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import { runReply, type Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -33,7 +33,7 @@ const plain = (md: string) => {
     .replace(/[*_`#>]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return t.length > BODY ? `${t.slice(0, BODY - 1)}…` : t;
+  return clip(t, BODY);
 };
 
 /** A waiting call's tag names its task, so a page can close the notifications of a task that no longer waits. */

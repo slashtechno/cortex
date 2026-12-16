@@ -18,6 +18,7 @@ import { FilePreview } from "../components/files/FilePreview.tsx";
 import { FileTree, type Drops } from "../components/files/FileTree.tsx";
 import { UploadList } from "../components/files/UploadList.tsx";
 import { Trash } from "./Trash.tsx";
+import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
 const HOME_SHARED = "projects/home/shared";
 
@@ -73,9 +74,7 @@ export function Files() {
         <div className="flex min-h-0 flex-1">
           <div className={cn("flex min-h-0 w-full flex-col lg:w-[26rem] lg:shrink-0 lg:border-r lg:border-rule", selected && "max-lg:hidden")}>
             <div className="flex flex-wrap items-center gap-2 border-b border-rule px-3 py-2">
-              <p className="min-w-0 flex-1 basis-32 truncate font-mono text-1 text-ink-3" title={where}>
-                {where}
-              </p>
+              <MiddleTruncate text={where} className="flex-1 basis-32 font-mono text-1 text-ink-3" />
               <Button onClick={() => picker.current?.click()} className="h-8 px-2.5 text-2">
                 <Upload size={14} strokeWidth={1.75} aria-hidden /> Upload
               </Button>

@@ -67,7 +67,7 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
 test("names and ports are checked: a short label, unique, never the box's own port", async () => {
   const { r, t } = await withApp();
   const { job: other } = await r.jobs.start(t, { id: "j_app00002", command: "bun serve.ts", cwd: "." });
-  expect(r.jobs.checkApp({ name: "notes", port: 9000 })).toContain("already named notes");
+  expect(r.jobs.checkApp({ name: "notes", port: 9000 })).toContain("Delete it under Apps in Tasks");
   expect(r.jobs.checkApp({ name: "Not_ok", port: 9000 })).toContain("lowercase");
   expect(r.jobs.checkApp({ name: "other", port: 8793 })).toContain("cannot be an app's port");
   expect(r.jobs.checkApp({ name: "other", port: 8000 })).toContain("already uses port 8000");
@@ -194,7 +194,7 @@ test("Keep as app marks a running job, refuses a taken name, and 404s an unknown
   const { job } = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
   const taken = await call("POST", `/jobs/${job.id}/app`, { name: "notes", port: 9000 });
   expect(taken.status).toBe(400);
-  expect((await taken.json()).error).toContain("already named notes");
+  expect((await taken.json()).error).toContain("An app named notes exists");
   expect((await call("POST", "/jobs/j_none/app", { name: "other", port: 9000 })).status).toBe(404);
   const apps = await (await call("POST", `/jobs/${job.id}/app`, { name: "dash", port: 9000 })).json();
   expect(apps.map((a: { name: string }) => a.name).sort()).toEqual(["dash", "notes"]);

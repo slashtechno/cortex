@@ -53,7 +53,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
             save.mutate();
           }}
         >
-          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes.">
+          <Field label="Name" error={error.name} hint="Up to 40 lowercase letters, digits and dashes.">
             {(id, d) => (
               <TextInput
                 id={id}
@@ -67,7 +67,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
               />
             )}
           </Field>
-          <p className="text-2 text-ink-2">It restarts if it exits, and stops after the time set in Settings, Limits.</p>
+          <p className="text-2 text-ink-2">It restarts if it exits, until you stop or delete it.</p>
           {loopback && <p className="text-2 text-signal-ink">It listens on {address} only; listen on 0.0.0.0 to be reachable.</p>}
           <FormError error={error.form} />
           <div className="flex justify-end gap-2">

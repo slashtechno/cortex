@@ -1,12 +1,12 @@
 // The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, RECOMMENDED_LIMITS, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
-import { useProjects } from "../lib/ownership.ts";
+import { useProjects, useSettings } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
-import { initialWhen, toTiming } from "../lib/timing.ts";
+import { firstRepeat, initialWhen, toTiming } from "../lib/timing.ts";
 import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { MODES } from "./ModeSwitch.tsx";
@@ -51,11 +51,12 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         .map((t) => (c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: "Unread mail", args: { unread: true } } : { value: t.toolName, label: t.name, args: {} })),
     }))
     .filter((g) => g.options.length);
-  // A source is re-read on a repeat, so choosing one turns a one-off into every 30 minutes.
+  const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
+  // A source is re-read on a repeat, so choosing one turns a one-off into the first repeat Limits allows.
   const chooseTool = (next: string) => {
     setTool(next);
     setArgs(sources.flatMap((g) => g.options).find((t) => t.value === next)?.args ?? {});
-    if (next !== NONE && w.when === "once") setW({ ...w, when: "30" });
+    if (next !== NONE && w.when === "once") setW({ ...w, when: firstRepeat(every) });
   };
 
   const save = useMutation({

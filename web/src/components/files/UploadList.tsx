@@ -1,6 +1,7 @@
 // Uploads under way: a mono line each with its progress, and the choice to make when the name is taken.
 import { X } from "lucide-react";
 import type { Uploads } from "../../lib/uploads.ts";
+import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
 const act = "press h-7 rounded-1 px-2 text-2 text-ink";
 
@@ -10,7 +11,7 @@ export function UploadList({ uploads }: { uploads: Uploads }) {
     <ul aria-label="Uploads" className="border-b border-rule px-3 py-1.5">
       {uploads.list.map((u) => (
         <li key={u.id} className="flex min-h-8 flex-wrap items-center gap-x-2 font-mono text-1">
-          <span className="min-w-0 flex-1 basis-40 truncate text-ink-2">{u.name}</span>
+          <MiddleTruncate text={u.name} className="flex-1 basis-40 text-ink-2" />
           {u.state === "sending" && <span className="text-ink-3 tabular-nums">{Math.round(u.fraction * 100)}%</span>}
           {u.state === "exists" && (
             <>

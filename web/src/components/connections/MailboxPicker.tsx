@@ -1,4 +1,4 @@
-// Which mail folders a connection may use: a switch per folder, or Everything, which stands for them all.
+// Which mail folders a connection may use: a switch per folder, or All mail, which stands for every message.
 import { TriangleAlert } from "lucide-react";
 import { EVERY_MAILBOX, type MailboxInfo } from "@cortex/shared";
 import { isEverything, pickable } from "../../lib/mail.ts";
@@ -23,8 +23,8 @@ export function MailboxPicker({ all, value, onChange, hint, disabled }: { all: M
         ))}
         {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
         <label className={`${row} border-t border-rule`}>
-          <Switch label="Everything" checked={everything} disabled={!!disabled} onChange={(on) => onChange(on ? [EVERY_MAILBOX] : [])} />
-          <span>Everything</span>
+          <Switch label="All mail" checked={everything} disabled={!!disabled} onChange={(on) => onChange(on ? [EVERY_MAILBOX] : [])} />
+          <span>All mail</span>
         </label>
       </div>
       {everything && (

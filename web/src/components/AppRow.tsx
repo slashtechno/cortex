@@ -13,6 +13,7 @@ import { Confirm } from "./Confirm.tsx";
 import { Button, Checkbox, LinkButton, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { useToast } from "./Toaster.tsx";
+import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle" };
 const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped" };
@@ -55,7 +56,7 @@ export function AppRow({ app, now, path, initiallyOpen = false, selection = null
             <span className="block truncate text-3 text-ink">
               {app.name} <span className="font-mono text-1 text-ink-3">:{app.port}</span>
             </span>
-            <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
+            <MiddleTruncate text={path} className="font-mono text-1 text-ink-3" />
           </span>
         </button>
         <span className="font-mono text-1 text-ink-3 tabular-nums">
@@ -93,7 +94,7 @@ export function AppRow({ app, now, path, initiallyOpen = false, selection = null
       )}
       <Disclosure open={open} id={`${app.id}-log`}>
         <div className="pb-1 pl-6">
-          <p className="truncate font-mono text-1 text-ink-3">{app.command}</p>
+          <p className="font-mono text-1 break-words whitespace-pre-wrap text-ink-3">{app.command}</p>
           {open && <JobLogTail id={app.id} running={live} />}
         </div>
       </Disclosure>

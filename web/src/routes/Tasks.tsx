@@ -17,6 +17,7 @@ import { PortRow } from "../components/PortRow.tsx";
 import { ProjectTree } from "../components/ProjectTree.tsx";
 import { SearchButton } from "../components/Shell.tsx";
 import { StatusGlyph } from "../components/Status.tsx";
+import { Clamp } from "../components/Clamp.tsx";
 
 /** The groups, in the order they are shown; a waiting task is never under Working. */
 const GROUPS: { state: State; title: string }[] = [
@@ -30,9 +31,11 @@ const GROUPS: { state: State; title: string }[] = [
 function JobLine({ job }: { job: JobSummary }) {
   return (
     <li className="flex items-center gap-3 py-1">
-      <span className="min-w-0 flex-1 truncate font-mono text-1 text-ink-2" title={job.command}>
-        {job.command}
-      </span>
+      <div className="min-w-0 flex-1">
+        <Clamp lines={2} className="font-mono text-1 break-words text-ink-2">
+          {job.command}
+        </Clamp>
+      </div>
       <StopButton id={job.id} small />
     </li>
   );

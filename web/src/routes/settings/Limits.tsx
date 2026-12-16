@@ -1,4 +1,4 @@
-// Settings, Limits: runs, context, memory, background work, apps and storage. Each shows its recommended value.
+// Settings, Limits: runs, context, memory, background work and storage. Each shows its recommended value.
 import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, type SettingsState, type Settings as Values } from "@cortex/shared";

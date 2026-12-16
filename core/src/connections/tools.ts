@@ -1,6 +1,6 @@
 // The mcp__<service>__<tool> tools a project's tasks are offered, each gated by its connection's live row.
 import { z } from "zod";
-import { toolNameOf, type ConnectionToolSummary } from "@cortex/shared";
+import { clip, toolNameOf, type ConnectionToolSummary } from "@cortex/shared";
 import type { ConnectionTool, Store } from "../store/index.ts";
 import { NeedsAuth, alwaysAsks, type Connections as Port } from "../ports/connections.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
@@ -10,6 +10,8 @@ import type { Access } from "./access.ts";
 export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">, always = false): ConnectionToolSummary["gate"] =>
   always ? "always" : t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review";
 
+const DESCRIPTION_MAX = 1000;
+
 export function createConnectionTools(o: { store: Store; port: Port; access: Access }) {
   const { store, port, access } = o;
 
@@ -18,7 +20,8 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
     const service = store.connection(connectionId)?.name ?? "connection";
     return defineTool({
       name,
-      description: `${description || tool} (through the ${service} connection)`.slice(0, 1024),
+      // A server's description is capped so one cannot fill the prompt; the cut is marked and the connection still named.
+      description: `${clip(description || tool, DESCRIPTION_MAX)} (through the ${service} connection)`,
       schema: z.record(z.string(), z.unknown()),
       parameters: schema.type === "object" ? schema : { type: "object", properties: {} },
       gate(args) {
