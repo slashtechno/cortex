@@ -9,7 +9,7 @@ export const bash = defineTool({
   description:
     "Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
     "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
-    "A server listening on 0.0.0.0 can be opened by the user from Tasks while it runs; to keep one running as an app, set name and port: it restarts by itself.",
+    "A server on 0.0.0.0 opens for the user from Tasks while it runs; for an app that stays up, set name and port: it restarts by itself, and the same name again replaces it.",
   schema: z.object({
     command: z.string().min(1),
     background: z.boolean().optional().describe("Run as a background job and return at once"),

@@ -61,17 +61,25 @@ test("names and ports are checked: a short label, unique, never the box's own po
   expect(r.jobs.checkApp({ name: "Not_ok", port: 9000 })).toContain("lowercase");
   expect(r.jobs.checkApp({ name: "other", port: 8793 })).toContain("cannot be an app's port");
   expect(r.jobs.checkApp({ name: "other", port: 8000 })).toContain("already uses port 8000");
+  // Its own task is told to reuse the name rather than pick a new port.
+  expect(r.jobs.checkApp({ name: "other", port: 8000 }, undefined, t.id)).toContain("Start it with name notes to replace it");
   expect(r.jobs.keep(other.id, { name: "other", port: 9000 }).name).toBe("other");
   r.close();
 });
 
-test("a task starting its own app's name again replaces it; a port another program listens on is refused", async () => {
+test("a task starting its own app's name again replaces it; a port held elsewhere is refused, naming what the task can stop itself", async () => {
   const { r, t, job } = await withApp();
+  const { job: dev } = await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
+  const own = { projectId: t.projectId, taskId: t.id };
   r.box.listening = [
-    { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
+    { port: 8000, address: "0.0.0.0", pid: 10, owner: { ...own, jobId: job.id } },
     { port: 9000, address: "0.0.0.0", pid: 11, owner: null },
+    { port: 9001, address: "0.0.0.0", pid: 12, owner: { ...own, jobId: dev.id } },
+    { port: 9002, address: "0.0.0.0", pid: 13, owner: { ...own, jobId: "j_ended001" } },
   ];
   expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9000 })).toEqual({ refused: "Port 9000 is already in use by another program. Choose another port." });
+  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9001 })).toMatchObject({ refused: expect.stringContaining(`this task's job ${dev.id}. Stop it with job`) });
+  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9002 })).toMatchObject({ refused: expect.stringContaining("Stop it with kill 13") });
   expect(r.store.job(job.id)?.keep).toBe(true);
   // The old app's own port is free to take over.
   expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 8000 })).toEqual({ replaced: "notes" });
