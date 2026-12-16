@@ -110,7 +110,13 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   });
   runners.set(store, core.runner);
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  // A loop a test left running (a run its last step queued) ends before the store closes, or it throws into whichever test runs next.
+  const close = async () => {
+    for (const end = Date.now() + DRAIN_MS; !core.runner.quiet() && Date.now() < end; ) await Promise.race([core.runner.idle(), Bun.sleep(DRAIN_MS)]);
+    store.close();
+    if (!o.dir) cleanup(dir);
+  };
+  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));
@@ -152,6 +158,9 @@ export async function asked(model: { requests: unknown[] }, n: number): Promise<
   for (let i = 0; i < 400 && model.requests.length < n; i++) await Bun.sleep(5);
   if (model.requests.length < n) throw new Error(`Timed out waiting for model request ${n}; saw ${model.requests.length}.`);
 }
+
+/** How long closing a rig waits for loops still running; past it the store closes anyway. */
+const DRAIN_MS = 2_000;
 
 // Each rig's runner by its store, so `settled` also waits for the loop's own last step.
 const runners = new WeakMap<Store, { busy: (taskId: string) => boolean }>();
