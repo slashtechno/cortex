@@ -5,5 +5,6 @@ export function clip(text: string, max: number): string {
   if (text.length <= max) return text;
   // A code point is at most two code units, so only the start of a long text is split.
   const chars = Array.from(text.slice(0, max * 2));
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
+  // Within max code points only when the slice held the whole text; anything else is cut.
+  return chars.length <= max && text.length <= max * 2 ? text : `${chars.slice(0, max - 1).join("")}…`;
 }
