@@ -35,7 +35,7 @@ test("a kept job restarts after the box restarts, backs off while it keeps crash
 
 test("another task stops and starts an app by name: Strict asks, Auto runs, and the app's own task gets a notice but no run", async () => {
   const app = (action: string) => ({ text: "", calls: [{ tool: "job", args: { action, app: "notes" } }] });
-  const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("start"), { text: "started" }]);
+  const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("read"), app("start"), { text: "started" }]);
   const strict = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(strict.id, "stop the notes app");
   const v = await waiting(r.store, strict.id);
@@ -51,7 +51,9 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   await r.projects.moveTask(t.id, garden.id);
   const auto = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(auto.id, "start it again");
-  await settled(r.store, auto.id);
+  const a = await settled(r.store, auto.id);
+  // Its log may hold what a command given secrets printed, so only its own task reads it.
+  expect(a.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringContaining("only that task reads its output") });
   expect(r.store.job(job.id)?.state).toBe("running");
   expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: `projects/garden/${t.id}`, projectId: garden.id });
 

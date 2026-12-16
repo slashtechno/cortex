@@ -88,7 +88,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `read` | yes | Read a text file or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |
-| `job` | yes | Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; start, stop or delete an app by name, any task's. Deleting an app keeps its files. |
+| `job` | yes | Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; start, stop or delete an app by name, any task's, and read this task's own app. Deleting an app keeps its files. |
 | `agent` | no | Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice. |
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file and return it as plain text, a part at a time (use offset for more). Private and local addresses are refused. |

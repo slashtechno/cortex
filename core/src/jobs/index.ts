@@ -107,12 +107,6 @@ export function createJobs(o: {
     /** The title of the task an app or job belongs to. */
     titleOf: (j: Job) => (j.taskId && store.task(j.taskId)?.title) || "untitled",
 
-    /** A read from `from` that leaves the owner's read position alone: another task reading an app. */
-    async peek(id: string, from: number): Promise<{ job: Job; text: string; from: number; next: number; size: number }> {
-      const j = (await tracker.refresh(id, false))!;
-      return { job: j, ...(await box.jobLog(id, from, READ_BYTES)) };
-    },
-
     /** The model's read: from its own cursor unless `from` is given; advances the cursor. */
     async read(task: Task, id: string, from?: number): Promise<{ job: Job; text: string; from: number; next: number; size: number }> {
       owned(task, id);
