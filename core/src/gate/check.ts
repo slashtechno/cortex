@@ -15,6 +15,8 @@ export type GateInput =
   | { kind: "suggest"; summary: string }
   /** A message to another task, which runs on it under its own gate: Strict asks, Auto sends. */
   | { kind: "message"; summary: string }
+  /** Starting, stopping or deleting an app by name, any task's: Strict asks, Auto runs. Files stay, so it can be started again. */
+  | { kind: "app"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text, a key press, a script or a file moved. Opening and reading pages need no decision. */
@@ -83,7 +85,9 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
             ? "browser step that may change a site"
             : input.kind === "message"
               ? "message to another task"
-              : "change through a connection";
+              : input.kind === "app"
+                ? "change to an app"
+                : "change through a connection";
     return v("ask", "mode", `Strict asks before every ${what}.`);
   }
 
@@ -95,6 +99,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
 
   if (input.kind === "write") return v("run", "mode", "Auto runs file changes in the task's folder.");
   if (input.kind === "message") return v("run", "mode", "Auto sends messages to other tasks.");
+  if (input.kind === "app") return v("run", "mode", "Auto starts, stops and deletes apps.");
   if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");

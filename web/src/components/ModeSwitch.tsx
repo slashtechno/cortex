@@ -6,7 +6,7 @@ import type { Mode } from "@cortex/shared";
 import { FormError } from "./Form.tsx";
 
 export const MODES: Segment<Mode>[] = [
-  { value: "strict", label: "Strict", title: "Strict: asks before every command, file change, connection write, browser step and message to another task" },
+  { value: "strict", label: "Strict", title: "Strict: asks before every command, file change, connection write, app change, browser step and message to another task" },
   { value: "auto", label: "Auto", title: "Auto: rules, read-only commands and the reviewer decide; anything doubtful asks" },
 ];
 

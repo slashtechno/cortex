@@ -4,7 +4,7 @@ import { z } from "zod";
 import { cortexAddress } from "../apps/index.ts";
 import { AppRefused } from "../jobs/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, Ids } from "./body.ts";
 import { requestProto } from "./peer.ts";
 
 const Mark = z.object({ name: z.string().min(1).max(40), port: z.number().int() });
@@ -51,7 +51,11 @@ export function appRoutes(o: ApiDeps) {
     return c.json(await o.apps.list(await addressOf(c, o)));
   });
 
-  app.post("/apps/:id/extend", async (c) => (o.jobs.extendApp(c.req.param("id")) ? c.json(await o.apps.list(await addressOf(c, o))) : missing(c)));
+  app.post("/apps/bulk", async (c) => {
+    const b = await body(c, z.object({ action: z.enum(["stop", "start", "delete"]), ids: Ids }));
+    if (b instanceof Response) return b;
+    return c.json(await o.jobs.bulkApps(b.action, b.ids));
+  });
 
   app.delete("/apps/:id", async (c) => ((await o.jobs.deleteApp(c.req.param("id"))) ? c.body(null, 204) : missing(c)));
 

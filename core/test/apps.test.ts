@@ -1,12 +1,10 @@
-// Apps: kept jobs restart after the box does and stop when they expire; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
+// Apps: kept jobs restart after the box does and run until stopped; any task manages one by name; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
 import { expect, test } from "bun:test";
-import { rig, signIn } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 import { createApi } from "../src/http/index.ts";
 
-const DAY = 86_400_000;
-
-async function withApp(o: { now?: () => number } = {}) {
-  const r = rig([], o);
+async function withApp(o: { now?: () => number } = {}, replies: Parameters<typeof rig>[0] = []) {
+  const r = rig(replies, o);
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
   const { job } = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}` });
@@ -35,22 +33,32 @@ test("a kept job restarts after the box restarts, backs off while it keeps crash
   r.close();
 });
 
-test("an app stops when its time runs out, notes it without a run, and Start gives it a fresh week", async () => {
-  let at = Date.parse("2026-12-05T10:00:00Z");
-  const { r, call, job, t } = await withApp({ now: () => at });
-  expect(r.store.job(job.id)!.expiresAt).toBe(at + 7 * DAY);
-  at += 7 * DAY + 1;
-  expect(await r.jobs.expire()).toBe(1);
-  expect(r.store.job(job.id)).toMatchObject({ state: "stopped", stopReason: "expired", keep: true });
+test("another task stops and starts an app by name: Strict asks, Auto runs, and the app's own task gets a notice but no run", async () => {
+  const app = (action: string) => ({ text: "", calls: [{ tool: "job", args: { action, app: "notes" } }] });
+  const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("start"), { text: "started" }]);
+  const strict = r.store.createTask({ model: "fake", mode: "strict" });
+  r.send(strict.id, "stop the notes app");
+  const v = await waiting(r.store, strict.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ gate: { verdict: "ask", reason: "Strict asks before every change to an app." } });
+  r.runner.decide(pendingAction(v), "approve");
+  await settled(r.store, strict.id);
+  expect(r.store.job(job.id)).toMatchObject({ state: "stopped", stopReason: "task", keep: true });
   expect(r.store.liveRun(t.id)).toBeNull();
-  const apps = await (await call("GET", "/apps")).json();
-  expect(apps).toMatchObject([{ name: "notes", state: "expired", url: "http://p8000.localhost" }]);
+  expect(await (await call("GET", "/apps")).json()).toMatchObject([{ name: "notes", state: "stopped", url: "http://p8000.localhost" }]);
+
   // A stopped app's task may move; Start runs it where the task is now.
   const garden = await r.projects.create("Garden");
   await r.projects.moveTask(t.id, garden.id);
-  const started = await (await call("POST", `/apps/${job.id}/start`)).json();
-  expect(started[0]).toMatchObject({ state: "running", expiresAt: at + 7 * DAY });
+  const auto = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(auto.id, "start it again");
+  await settled(r.store, auto.id);
+  expect(r.store.job(job.id)?.state).toBe("running");
   expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: `projects/garden/${t.id}`, projectId: garden.id });
+
+  // Several at once from Tasks: Stop skips what is stopped, Delete removes each.
+  expect(await (await call("POST", "/apps/bulk", { action: "stop", ids: [job.id, "j_none0001"] })).json()).toEqual({ count: 1, failed: [] });
+  expect(await (await call("POST", "/apps/bulk", { action: "delete", ids: [job.id] })).json()).toEqual({ count: 1, failed: [] });
+  expect(r.store.job(job.id)).toBeNull();
   r.close();
 });
 

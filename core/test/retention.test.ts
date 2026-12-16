@@ -26,30 +26,16 @@ test("an action past its expiry is expired: the call does not run and the run mo
   r.close();
 });
 
-test("finished jobs past their expiry, expired devices and old Trash are removed; running jobs stay", async () => {
+test("expired devices and old Trash are removed", async () => {
   const r = rig([]);
-  const t = r.store.createTask({ model: "fake" });
-  await r.jobs.start(t, { id: "j_old00001", command: "a", cwd: "x" });
-  await r.jobs.start(t, { id: "j_live0001", command: "b", cwd: "x" });
-  r.box.endJob("j_old00001", 0);
-  await r.jobs.sync();
-  r.store.db.run("UPDATE jobs SET expires_at = 1");
   r.store.createDevice({ sessionHash: "h", label: "old", expiresAt: 1 });
   r.box.files.set("projects/home/shared/old.txt", "x");
   await r.box.fs({ op: "trash", cwd: ".", path: "projects/home/shared/old.txt" });
   r.box.trashed[0]!.trashedAt = Date.now() - 31 * 86_400_000;
 
-  expect(await r.lifecycle.retention()).toEqual({ jobs: 1, trash: 1 });
-  expect(r.store.job("j_old00001")).toBeNull();
-  expect(r.store.job("j_live0001")?.state).toBe("running");
+  expect(await r.lifecycle.retention()).toEqual({ trash: 1 });
   expect(r.store.db.query("SELECT * FROM devices").all()).toEqual([]);
   expect(r.box.trashed).toEqual([]);
-  // The ended job's files go at the next reconcile.
-  await r.lifecycle.reconcile();
-  expect(r.box.boxJobs.has("j_old00001")).toBe(false);
-  expect(r.box.boxJobs.has("j_live0001")).toBe(true);
-  // The ended job's notice started a run; it must end before the store closes.
-  await r.runner.idle();
   r.close();
 });
 

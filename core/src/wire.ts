@@ -310,7 +310,6 @@ export function wireCore(o: WireOptions) {
   const fast = guard(() => jobs.sync());
   const slow = guard(async () => {
     tasks.reportChildren();
-    await jobs.expire();
     await lifecycle.reconcile();
     await lifecycle.retention();
     // Keeps the sidecar's name current, which the host check accepts.

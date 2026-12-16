@@ -90,7 +90,6 @@ export const RECOMMENDED_LIMITS = {
   hostedWindow: 128_000,
   memoryTokens: 1500,
   jobRunsInARow: 5,
-  appDays: 7,
   trashDays: 30,
   // A month of a daily schedule's unanswered runs, like Trash.
   runDays: 30,
@@ -418,7 +417,7 @@ export type StreamFrame =
 export const IP_DNS = "sslip.io";
 
 /** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
-export type AppState = "running" | "restarting" | "stopped" | "expired";
+export type AppState = "running" | "restarting" | "stopped";
 
 export type AppSummary = {
   id: string;
@@ -432,8 +431,6 @@ export type AppSummary = {
   /** When the current process started. */
   startedAt: number;
   restarts: number;
-  /** A running app stops at this time. */
-  expiresAt: number | null;
   /** Where its port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
   url: string | null;
   /** Whether something listens on the port, and on which address; null when the box cannot tell. */

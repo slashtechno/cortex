@@ -10,7 +10,7 @@ import { newTaskLink } from "../lib/nav.ts";
 import { listed, projectNameOf, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
 import { byPort } from "../lib/ports.ts";
 import { StopButton } from "../components/JobLog.tsx";
-import { AppRow } from "../components/AppRow.tsx";
+import { AppList } from "../components/AppList.tsx";
 import { FormError } from "../components/Form.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../components/Page.tsx";
 import { PortRow } from "../components/PortRow.tsx";
@@ -104,16 +104,7 @@ function ByState({ schedule }: { schedule: string | null }) {
     <>
       <FormError error={activity.error ?? apps.error} className="mb-4" />
       {activity.data?.listenersError && <FormError error={new Error(`Open ports could not be read: ${activity.data.listenersError}`)} className="mb-4" />}
-      {!!apps.data?.length && (
-        <>
-          <SectionTitle>Apps</SectionTitle>
-          <ul>
-            {apps.data.map((x) => (
-              <AppRow key={x.id} app={x} now={now} path={pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} initiallyOpen={hash === `#${x.id}`} />
-            ))}
-          </ul>
-        </>
-      )}
+      {!!apps.data?.length && <AppList apps={apps.data} now={now} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} linked={hash} />}
       {!rows.length && (schedule ? <Empty title="No runs" detail="Its runs show here once it has run." /> : <Empty title="No tasks yet" detail="Start one from Home or New task." />)}
       {GROUPS.map(({ state, title }) => {
         const group = rows.filter((r) => groupOf(r) === state);

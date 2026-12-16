@@ -22,7 +22,6 @@ export type Job = {
   restarts: number;
   secrets: string[];
   /** A running app is stopped at this time; an ended job's row is deleted at it. */
-  expiresAt: number | null;
 };
 
 type JobRow = {
@@ -44,7 +43,6 @@ type JobRow = {
   keep: number;
   restarts: number;
   secrets: string;
-  expires_at: number | null;
 };
 
 const toJob = (r: JobRow): Job => ({
@@ -66,7 +64,6 @@ const toJob = (r: JobRow): Job => ({
   keep: !!r.keep,
   restarts: r.restarts,
   secrets: JSON.parse(r.secrets),
-  expiresAt: r.expires_at,
 });
 
 export function createJobRows(db: Database, now: () => number, changed: (resource: "job", id: string) => void) {
@@ -126,19 +123,9 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       changed("job", id);
     },
 
-    /** Removes finished jobs past their expiry; their log files go at the next reconcile. */
-    deleteExpiredJobs(): string[] {
-      const ids = db
-        .query<{ id: string }, [number]>("DELETE FROM jobs WHERE state != 'running' AND keep = 0 AND expires_at <= ? RETURNING id")
-        .all(now())
-        .map((r) => r.id);
-      for (const id of ids) changed("job", id);
-      return ids;
-    },
-
     /** Marks a running job as an app; false when it is not running. Throws on a name another app holds. */
-    markApp(id: string, o: { name: string; port: number; expiresAt: number }): boolean {
-      const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, expires_at = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, o.expiresAt, id]).changes;
+    markApp(id: string, o: { name: string; port: number }): boolean {
+      const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, id]).changes;
       if (n) changed("job", id);
       return n === 1;
     },
@@ -160,17 +147,8 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     },
 
     /** Starts a stopped app again under the same row. */
-    reopenApp(id: string, o: { startedAt: number; expiresAt: number }) {
-      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ?, expires_at = ? WHERE id = ? AND keep = 1", [
-        o.startedAt,
-        o.expiresAt,
-        id,
-      ]);
-      changed("job", id);
-    },
-
-    setAppExpiry(id: string, expiresAt: number) {
-      db.run("UPDATE jobs SET expires_at = ? WHERE id = ? AND keep = 1", [expiresAt, id]);
+    reopenApp(id: string, startedAt: number) {
+      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ? WHERE id = ? AND keep = 1", [startedAt, id]);
       changed("job", id);
     },
 
@@ -178,11 +156,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       const n = db.run("DELETE FROM jobs WHERE id = ?", [id]).changes;
       if (n) changed("job", id);
       return n === 1;
-    },
-
-    /** Running apps whose time is up. */
-    expiredApps(): Job[] {
-      return db.query<JobRow, [number]>("SELECT * FROM jobs WHERE keep = 1 AND state = 'running' AND expires_at <= ?").all(now()).map(toJob);
     },
 
     jobIds(): Set<string> {

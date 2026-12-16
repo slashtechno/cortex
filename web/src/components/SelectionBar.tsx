@@ -1,8 +1,9 @@
 // The bar over a list in select mode: a select-all box, the count, quick picks by group, and the actions for what is picked.
 import type { ReactNode } from "react";
+import { ListChecks } from "lucide-react";
 import { count } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
-import { Checkbox } from "./Form.tsx";
+import { Button, Checkbox } from "./Form.tsx";
 import { cn } from "../lib/cn.ts";
 
 /** A named group of rows the user can pick in one tap, such as every paused schedule. Empty groups are hidden. */
@@ -37,5 +38,20 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
       )}
       <div className="ml-auto flex flex-wrap gap-1.5">{children}</div>
     </div>
+  );
+}
+
+/** The button that turns select mode on, and reads Cancel while it is on. */
+export function SelectToggle({ selecting, onChange }: { selecting: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Button variant={selecting ? "outline" : "quiet"} aria-pressed={selecting} onClick={() => onChange(!selecting)}>
+      {selecting ? (
+        "Cancel"
+      ) : (
+        <>
+          <ListChecks size={16} strokeWidth={1.75} aria-hidden /> Select
+        </>
+      )}
+    </Button>
   );
 }

@@ -380,7 +380,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
   const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
   // The task's running apps open by name; a port one of them serves is not listed again.
-  const mine = apps.data?.filter((a) => a.taskId === taskId && a.state !== "stopped" && a.state !== "expired") ?? [];
+  const mine = apps.data?.filter((a) => a.taskId === taskId && a.state !== "stopped") ?? [];
   const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId && !mine.some((a) => a.port === l.port)) ?? []);
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {

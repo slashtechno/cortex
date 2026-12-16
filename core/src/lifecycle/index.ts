@@ -192,16 +192,15 @@ export function createLifecycle(o: {
         return r;
       }),
 
-    /** The one place `expires_at` is acted on: devices, pending actions, finished jobs, unanswered scheduled runs and Trash. */
+    /** The one place retention acts: devices, pending actions, unanswered scheduled runs and Trash. */
     async retention() {
       store.sweepDevices();
       for (const a of store.dueActions()) o.expire(a.id);
-      const jobs = store.deleteExpiredJobs();
       // Notes a run saved stay, unlinked, as when the user deletes a task and keeps its notes.
       for (const id of store.staleRuns(now() - o.runDays() * DAY_MS)) await life.deleteTask(id);
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
-      return { jobs: jobs.length, trash: trash.removed };
+      return { trash: trash.removed };
     },
   };
   return life;

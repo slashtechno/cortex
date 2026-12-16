@@ -27,7 +27,7 @@ export function createJobs(o: {
   store: Store;
   box: Box;
   tasks: Tasks;
-  limits: () => { appDays: number; commandSeconds: number };
+  limits: () => { commandSeconds: number };
   /** The environment for a restarted app's secrets, for those that still exist. */
   shellEnv: ShellEnv;
   now: () => number;
@@ -45,8 +45,8 @@ export function createJobs(o: {
     return j;
   };
 
-  /** Stops a job. `by` "model": the caller tells the model; "user" or "expired": the task gets a notice without starting a run. */
-  async function stop(id: string, by: "model" | "user" | "expired", task?: Task): Promise<Job | null> {
+  /** Stops a job. `by` "model": the caller tells the model; "user" or "task" (another task): its task gets a notice without starting a run. */
+  async function stop(id: string, by: "model" | "user" | "task", task?: Task): Promise<Job | null> {
     const j = task ? owned(task, id) : store.job(id);
     if (j?.state !== "running") return j;
     store.setJob(id, { stopReason: by });
@@ -101,6 +101,18 @@ export function createJobs(o: {
       return store.jobs({ taskId: task.id });
     },
 
+    /** Every app, any task's, newest first. */
+    apps: () => store.apps(),
+    appByName: (name: string) => store.appByName(name.trim().toLowerCase()),
+    /** The title of the task an app or job belongs to. */
+    titleOf: (j: Job) => (j.taskId && store.task(j.taskId)?.title) || "untitled",
+
+    /** A read from `from` that leaves the owner's read position alone: another task reading an app. */
+    async peek(id: string, from: number): Promise<{ job: Job; text: string; from: number; next: number; size: number }> {
+      const j = (await tracker.refresh(id, false))!;
+      return { job: j, ...(await box.jobLog(id, from, READ_BYTES)) };
+    },
+
     /** The model's read: from its own cursor unless `from` is given; advances the cursor. */
     async read(task: Task, id: string, from?: number): Promise<{ job: Job; text: string; from: number; next: number; size: number }> {
       owned(task, id);
@@ -140,7 +152,7 @@ export function createJobs(o: {
       return box.jobLog(id, from, max);
     },
 
-    ...createApps({ store, box, tracker, appDays: () => o.limits().appDays, stop, now, shellEnv }),
+    ...createApps({ store, box, tracker, stop, now, shellEnv }),
 
     activity: (recent?: number) => activity(store, box, recent),
   };

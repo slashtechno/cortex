@@ -21,8 +21,7 @@ export function createApps(o: {
   /** Where a port in the box opens from the address this browser uses; null when no hostname fits. */
   const urlFor = (cortex: CortexAddress | null, port: number) => (cortex ? portUrl(cortex, port, { pattern: o.pattern, ...(o.tailnet ? { tailnet: o.tailnet() } : {}) }) : null);
 
-  const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] =>
-    j.state === "running" ? (running === false ? "restarting" : "running") : j.stopReason === "expired" ? "expired" : "stopped";
+  const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] => (j.state === "running" ? (running === false ? "restarting" : "running") : "stopped");
 
   return {
     urlFor,
@@ -55,7 +54,6 @@ export function createApps(o: {
           state: stateOf(j, procs.get(j.id)),
           startedAt: j.startedAt,
           restarts: j.restarts,
-          expiresAt: j.state === "running" ? j.expiresAt : null,
           url: urlFor(cortex, j.port!),
           listening: j.state !== "running" ? false : l ? { address: l.address } : known ? false : null,
         };

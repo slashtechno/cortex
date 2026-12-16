@@ -19,8 +19,7 @@ export function describe(j: Job, now: number): string {
     case "failed":
       return `Job ${j.id} failed with exit code ${j.exitCode} after ${ran}.`;
     case "stopped":
-      if (j.stopReason === "expired") return `App ${j.name ?? j.id} (job ${j.id}) was stopped when its time ran out, after ${ran}.`;
-      return `Job ${j.id} was stopped ${j.stopReason === "user" ? "by the user" : ""} after ${ran}.`.replace("  ", " ");
+      return `Job ${j.id} was stopped ${j.stopReason === "user" ? "by the user" : j.stopReason === "task" ? "by another task" : ""} after ${ran}.`.replace("  ", " ");
     case "lost":
       return `Job ${j.id} ended after about ${ran} without an exit code (the box restarted, or the process was killed).`;
   }

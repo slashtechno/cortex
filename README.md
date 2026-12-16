@@ -1,6 +1,6 @@
 # Cortex
 
-A self-hosted agent for one person. It triages an inbox, edits Notion, researches, and writes small apps that run for a week, with local models or hosted ones. It runs on a laptop that sleeps, a home server or a VPS.
+A self-hosted agent for one person. It triages an inbox, edits Notion, researches, and writes small apps that run until you stop them, with local models or hosted ones. It runs on a laptop that sleeps, a home server or a VPS.
 
 - **Tasks** run commands and edit files in one sandboxed workspace container. Strict mode asks before every command and change; Auto mode asks only when rules or a reviewer model flag a call.
 - **Scheduled** lists work set for later or on a repeat, optionally only when a page or a connection has something new; edit, pause or delete it there. Each run is a task of its own that Home shows with what it found, and the changes it wants to make wait for your approval.

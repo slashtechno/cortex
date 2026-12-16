@@ -1,20 +1,21 @@
-// An app under Tasks: its name, owner, address and state, with Open, Stop or Start, Extend, Delete and its log.
+// An app under Tasks: its name, owner, address and state, with Open, Stop or Start, Delete and its log; in select mode, a checkbox instead.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
 import { ChevronRight, ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
-import { DAY_MS, type AppState, type AppSummary } from "@cortex/shared";
+import type { AppState, AppSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ago, duration, count } from "../lib/format.ts";
+import { duration, count } from "../lib/format.ts";
+import type { Selection } from "../lib/selection.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
 import { Disclosure } from "./ToolLine.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Button, LinkButton, errorText } from "./Form.tsx";
+import { Button, Checkbox, LinkButton, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { useToast } from "./Toaster.tsx";
 
-const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle", expired: "idle" };
-const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped", expired: "Expired" };
+const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle" };
+const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped" };
 
 /** The address a port opens at, as a link, or why there is none from here. */
 export function AppAddress({ url, className }: { url: string | null; className?: string }) {
@@ -26,7 +27,7 @@ export function AppAddress({ url, className }: { url: string | null; className?:
   );
 }
 
-export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSummary; now: number; path: string; initiallyOpen?: boolean }) {
+export function AppRow({ app, now, path, initiallyOpen = false, selection = null }: { app: AppSummary; now: number; path: string; initiallyOpen?: boolean; selection?: Selection | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
@@ -43,10 +44,10 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
 
   const act = (label: string, fn: () => Promise<unknown>) => action.mutate({ label, fn });
 
-  const left = app.expiresAt ? app.expiresAt - now : null;
   return (
-    <li id={app.id} className="scroll-mt-16 border-b border-rule py-2">
+    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-2", selection?.has(app.id) && "bg-ink-wash")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {selection && <Checkbox label={`Select ${app.name}`} checked={selection.has(app.id)} onChange={() => selection.toggle(app.id)} />}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
           <StatusGlyph state={STATE[app.state]} />
@@ -65,12 +66,12 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6">
         <AppAddress url={app.url} className="min-w-0 flex-1 basis-48" />
-        {live && app.url && (
+        {!selection && live && app.url && (
           <LinkButton variant="primary" className="h-8 px-3 text-2" href={app.url}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
           </LinkButton>
         )}
-        {live ? (
+        {selection ? null : live ? (
           <Button variant="quiet" className="h-8 text-2" disabled={busy !== null} onClick={() => act("Stop", () => api.stopApp(app.id))}>
             <Square size={14} strokeWidth={1.75} aria-hidden /> {busy === "Stop" ? "Stopping" : "Stop"}
           </Button>
@@ -79,21 +80,12 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
             <Play size={14} strokeWidth={1.75} aria-hidden /> {busy === "Start" ? "Starting" : "Start"}
           </Button>
         )}
-        {live && (
-          <Button variant="quiet" className="h-8 text-2" disabled={busy !== null} onClick={() => act("Extend", () => api.extendApp(app.id))}>
-            Extend
+        {!selection && (
+          <Button variant="danger" className="h-8 text-2" disabled={busy !== null} onClick={() => setDeleting(true)}>
+            Delete
           </Button>
         )}
-        <Button variant="danger" className="h-8 text-2" disabled={busy !== null} onClick={() => setDeleting(true)}>
-          Delete
-        </Button>
       </div>
-      {live && left !== null && (
-        <p className={cn("mt-1 pl-6 font-mono text-1 tabular-nums", left < DAY_MS ? "text-signal-ink" : "text-ink-3")}>
-          {left < DAY_MS && <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mr-1 inline align-[-1px]" />}
-          stops {ago(app.expiresAt!, now)}
-        </p>
-      )}
       {live && app.listening === false && (
         <p className="mt-1 flex items-center gap-1.5 pl-6 text-2 text-signal-ink">
           <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Nothing listens on port {app.port} on 0.0.0.0, so the app does not answer.
@@ -110,7 +102,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         onOpenChange={setDeleting}
         title={`Delete ${app.name}?`}
         path={path}
-        detail="The app stops and is not restarted. Its files stay."
+        detail={live ? "It stops. Its files stay." : "Its files stay."}
         action="Delete app"
         onConfirm={async () => {
           await api.deleteApp(app.id);
