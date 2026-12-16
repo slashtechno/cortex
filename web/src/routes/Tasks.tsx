@@ -164,7 +164,7 @@ export function Tasks() {
       <PageBody>
         {schedule ? (
           <p className="mb-4 flex min-w-0 items-baseline gap-2 text-3">
-            <span className="min-w-0 truncate text-ink">Runs of {title ?? "a deleted schedule"}</span>
+            <span className="min-w-0 truncate text-ink">{title ? `Runs of ${title}` : "Runs"}</span>
             <Link to="/tasks" replace className="shrink-0 text-2 text-ink-2 underline underline-offset-2">
               All tasks
             </Link>

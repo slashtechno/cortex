@@ -197,7 +197,7 @@ export function createLifecycle(o: {
       store.sweepDevices();
       for (const a of store.dueActions()) o.expire(a.id);
       const jobs = store.deleteExpiredJobs();
-      // Notes a run saved stay, unlinked: the user approved them.
+      // Notes a run saved stay, unlinked, as when the user deletes a task and keeps its notes.
       for (const id of store.staleRuns(now() - o.runDays() * DAY_MS)) await life.deleteTask(id);
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
