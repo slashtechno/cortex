@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { toOllamaMessages } from "../src/adapters/ollama/index.ts";
 import { compact } from "../src/loop/index.ts";
+import { shownImage } from "../src/tools/image.ts";
 import { rig, sent, settled } from "./helpers.ts";
 
 const DOT = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
@@ -82,13 +83,17 @@ test("an image that is gone or not an image becomes a line, and a binary file st
   r.close();
 });
 
-test("images count toward the estimate, and compaction names them in the summary", async () => {
+test("an image is sent with the next step only, then named; compaction lists it in the summary", async () => {
   const { r, task, folder } = setup([{ text: "seen" }, { text: "- looked at a shot" }, { text: "next" }], true);
   r.box.blobs.set(`${folder}/shot.png`, await png(10, 10));
   r.tasks.submit(task.id, { text: "Look", requestId: crypto.randomUUID(), attachments: ["shot.png"] });
   await settled(r.store, task.id);
   r.send(task.id, "And now?");
   await settled(r.store, task.id);
+  // Sent once, so a task that views many screenshots never resends them all in one request.
+  expect(r.model.requests[0]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(true);
+  expect(r.model.requests[1]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(false);
+  expect(r.model.requests[1]!.messages.some((m) => m.text.includes(shownImage("shot.png")))).toBe(true);
   const summaryRequest =
     (await compact(
       { store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now", backgroundWindow: (t) => r.models.backgroundWindow(t), limits: () => r.settings.get() },
@@ -96,7 +101,7 @@ test("images count toward the estimate, and compaction names them in the summary
       new AbortController().signal,
     ),
     r.model.requests.at(-1)!);
-  expect(summaryRequest.messages.some((m) => m.role === "user" && !m.images && m.text.includes("[image: shot.png]"))).toBe(true);
+  expect(summaryRequest.messages.some((m) => m.role === "user" && !m.images && m.text.includes(shownImage("shot.png")))).toBe(true);
   const ctx = r.store.events(task.id).findLast((e) => e.type === "context.set");
   expect(ctx?.type === "context.set" && ctx.data.summary).toContain("read one to view it again): shot.png");
   r.close();

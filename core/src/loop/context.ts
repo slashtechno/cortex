@@ -2,7 +2,7 @@
 import { estimateTokens, instant, stripHidden, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
 import { staged } from "../gate/index.ts";
-import { IMAGE_TOKENS, isImageName } from "../tools/image.ts";
+import { IMAGE_TOKENS, isImageName, shownImage } from "../tools/image.ts";
 
 export const SYSTEM_TEXT = [
   "Cortex works for one person: it answers, researches and carries out the tasks they ask for, with its tools.",
@@ -79,12 +79,19 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const open = new Set<string>();
   let held: ChatMessage[] = [];
   const input = (m: ChatMessage) => (open.size ? held.push(m) : out.push(m));
+  const lastStep = events.findLast((e) => e.type === "message.assistant")?.seq ?? -1;
+  // Images reach only the step after they arrive; before that step they are attached, after it they are named.
+  const withImages = (seq: number, text: string, paths: string[]): ChatMessage =>
+    !paths.length
+      ? { role: "user", text }
+      : seq > lastStep
+        ? { role: "user", text, images: paths.map((path) => ({ name: path.split("/").at(-1)!, path })) }
+        : { role: "user", text: [text, ...paths.map(shownImage)].join("\n") };
   for (const e of events) {
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") {
-      const images = (e.data.attachments ?? []).filter(isImageName).map((name) => ({ name, path: name }));
-      input({ role: "user", text: stamped(e.at, e.data.text), ...(images.length ? { images } : {}) });
+      input(withImages(e.seq, stamped(e.at, e.data.text), (e.data.attachments ?? []).filter(isImageName)));
     } else if (e.type === "context.updated") {
       // A compaction after it put the change in the prefix.
       if (e.seq > (compacted?.seq ?? -1)) input({ role: "user", text: stamped(e.at, `[system] ${e.data.text}`) });
@@ -101,12 +108,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text });
       open.delete(e.data.callId);
       // Tool results cannot carry images everywhere, so an image read follows the step's results as a user message.
-      if (e.type === "tool.finished" && e.data.image)
-        input({
-          role: "user",
-          text: `[${call?.tool ?? "tool"}] ${e.data.image}`,
-          images: [{ name: e.data.image.split("/").at(-1)!, path: e.data.image }],
-        });
+      if (e.type === "tool.finished" && e.data.image) input(withImages(e.seq, `[${call?.tool ?? "tool"}] ${e.data.image}`, [e.data.image]));
       if (!open.size) out.push(...held.splice(0));
     } else if (e.type === "action.settled" && e.data.staged && e.data.decision !== "approved") {
       const call = callOf.get(e.data.callId);

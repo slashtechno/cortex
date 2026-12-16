@@ -57,7 +57,7 @@ export const browser = defineTool({
     "A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. " +
     "open loads a URL and returns the page's elements with @eN references; read returns them again. " +
     "click, fill, select, check, uncheck, hover, upload and download act on a reference; press sends a key; scroll moves the page; wait waits for text; dialog answers an alert; tab lists or switches tabs; back goes back. " +
-    "Clicks, keys and moves return the page; screenshot shows it as an image. " +
+    "Clicks, keys and moves return the page; screenshot shows it as an image, in the next step only. " +
     "Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in).",
   schema: Schema,
   gate(a) {

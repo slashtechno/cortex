@@ -1,7 +1,7 @@
 // Ollama's native /api/chat and /api/embed behind the model port.
 import { Ollama, type AbortableAsyncIterator, type ChatResponse, type Message, type Tool } from "ollama";
 import type { ToolCall } from "@cortex/shared";
-import { ANSWER_TOOL, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type ModelChunk, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
+import { ANSWER_TOOL, TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type ModelChunk, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
 
 /** `numCtx` and `keepAlive` only for a server the user runs; Ollama Cloud manages loading itself and gets neither. */
 export type OllamaConfig = {
@@ -33,7 +33,7 @@ export function toOllamaMessages(messages: ChatMessage[]): Message[] {
 const describe = (e: unknown) => {
   const status = (e as { status_code?: number }).status_code;
   const text = e instanceof Error ? e.message : String(e);
-  return status ? `Ollama ${status}: ${text}` : text;
+  return status === 413 ? TOO_LARGE : status ? `Ollama ${status}: ${text}` : text;
 };
 
 export function ollama(config: OllamaConfig): ModelProvider {

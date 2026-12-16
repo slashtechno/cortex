@@ -81,7 +81,11 @@ export async function compact(
 
   const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
   // From the whole log: an earlier compaction's kept part starts after older images.
-  const images = [...new Set(events.flatMap((e) => (e.type === "message.user" && e.seq < cut ? (e.data.attachments ?? []).filter(isImageName) : [])))];
+  const images = [
+    ...new Set(
+      events.flatMap((e) => (e.seq >= cut ? [] : e.type === "message.user" ? (e.data.attachments ?? []).filter(isImageName) : e.type === "tool.finished" && e.data.image ? [e.data.image] : [])),
+    ),
+  ];
   const messages = rendered.map(clip(resultLimit(await deps.backgroundWindow(task), deps.limits())));
   messages.push(...withClock([{ role: "user", text: INSTRUCTION }], deps.clockNow()));
   let summary = "";

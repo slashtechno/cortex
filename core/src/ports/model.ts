@@ -90,3 +90,6 @@ export interface ModelProvider {
 export type ProviderConfig = { id: string; kind: ProviderKind; url: string; apiKey?: string; options: ProviderOptions };
 
 export type ModelFactory = (p: ProviderConfig) => ModelProvider;
+
+/** A server's 413: the request's bytes, not its tokens, are past what it accepts; only images are large enough to do that. */
+export const TOO_LARGE = "The model server refused the request as too large (HTTP 413). Send fewer images in one message.";

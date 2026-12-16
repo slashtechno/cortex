@@ -2,7 +2,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, Output, embedMany, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
-import { jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
+import { TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
@@ -28,7 +28,8 @@ function toModelMessage(m: Exclude<ChatMessage, { role: "system" }>): ModelMessa
 
 const describe = (e: unknown) => {
   const text = e instanceof Error ? e.message : String(e);
-  return APICallError.isInstance(e) && e.statusCode ? `The server answered ${e.statusCode}: ${text}` : text;
+  if (!APICallError.isInstance(e) || !e.statusCode) return text;
+  return e.statusCode === 413 ? TOO_LARGE : `The server answered ${e.statusCode}: ${text}`;
 };
 
 // The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
