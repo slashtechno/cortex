@@ -69,12 +69,15 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const decide = useMutation({
-    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s.name) : api.discardSkill(s.name)),
+    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s.name, s.text) : api.discardSkill(s.name)),
     onSuccess: (_, keep) => {
       for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
       if (keep) toast.add({ title: "Skill kept", description: APPLY });
     },
-    onError: (e) => toast.add({ title: "Not changed", description: errorText(e), type: "error" }),
+    onError: (e) => {
+      void qc.invalidateQueries({ queryKey: ["skillSuggestions"] });
+      toast.add({ title: "Not changed", description: errorText(e), type: "error" });
+    },
   });
   const id = `suggested-${s.name}`;
   return (

@@ -57,7 +57,7 @@ export function DeleteConfirm(o: {
         <label className="mt-3 flex items-start gap-2 text-3 text-ink">
           <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
           <span>
-            Also delete the {count(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise later tasks keep loading {notes === 1 ? "it" : "them"}.</span>
+            Also delete the {count(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise {notes === 1 ? "it stays" : "they stay"} in Memory.</span>
           </span>
         </label>
       )}

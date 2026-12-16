@@ -23,6 +23,7 @@ export const TOUCHES: Record<string, string[]> = {
   // A schedule that fails, or succeeds again, changes Needs you; a deleted one leaves its updates unlinked.
   schedule: ["schedules", "needs", "updates"],
   note: ["memory", "needs"],
+  skill: ["skillSuggestions", "skills", "needs"],
   // Schedule texts and previews are written in the zone on the server.
   zone: ["timezone", "schedules", "schedule"],
   backup: ["storage", "about"],

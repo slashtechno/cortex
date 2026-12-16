@@ -28,7 +28,8 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(note).toMatchObject({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id, keptAt: null });
   // The suggestion links to the step that made it.
   expect(r.store.events(t.id).find((e) => e.seq === note!.sourceSeq)?.type).toBe("message.assistant");
-  expect(await r.skillFiles.suggestions()).toEqual([expect.objectContaining({ name: "weekly", description: "Weekly report", replaces: false })]);
+  const [skill] = await r.skillFiles.suggestions();
+  expect(skill).toMatchObject({ name: "weekly", description: "Weekly report", replaces: false });
 
   // An unattended run suggests without holding anything, and the same text again is the same suggestion.
   const u = r.store.createTask({ model: "fake", mode: "auto" });
@@ -42,7 +43,9 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(r.store.suggestedNotes().map((n) => n.text)).toEqual(["Prefers metric units.", "Nightly note."]);
 
   r.notes.keep([note!.id]);
-  await r.skillFiles.keep("weekly");
+  // Keep takes only the text the user read, never a later suggestion of that name.
+  await expect(r.skillFiles.keep("weekly", "other")).rejects.toThrow("changed since it was shown");
+  await r.skillFiles.keep("weekly", skill!.text);
   expect(r.store.projectNotes(["p_home"]).map((n) => n.text)).toEqual(["Prefers metric units."]);
   expect(r.store.searchNotes("metric", ["p_home"])).toHaveLength(1);
   expect(await r.skillFiles.list()).toEqual([{ name: "weekly", description: "Weekly report" }]);
@@ -55,7 +58,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "save a skill");
   await settled(r.store, t.id);
-  await r.skillFiles.keep("weekly-report");
+  await r.skillFiles.keep("weekly-report", (await r.skillFiles.suggestions())[0]!.text);
   const n = r.store.createTask({ model: "fake" });
   r.send(n.id, "hi");
   await settled(r.store, n.id);

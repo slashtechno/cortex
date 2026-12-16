@@ -19,8 +19,10 @@ export function skillRoutes(o: Pick<ApiDeps, "skills">) {
   // Not under /skills/:name, where a skill may be named "suggestions".
   app.get("/skill-suggestions", async (c) => c.json(await skills.suggestions()));
   app.post("/skill-suggestions/:name/keep", async (c) => {
+    const b = await body(c, Text);
+    if (b instanceof Response) return b;
     try {
-      await skills.keep(c.req.param("name"));
+      await skills.keep(c.req.param("name"), b.text);
       return c.body(null, 204);
     } catch (e) {
       return refused(c, e);

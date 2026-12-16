@@ -9,8 +9,8 @@ export interface SkillFiles {
   suggest(skill: SkillInfo & { body: string }): Promise<string>;
   /** Suggestions not kept yet, with whether keeping one replaces a skill of that name. */
   suggestions(): Promise<SkillSuggestion[]>;
-  /** Keeps a suggestion: it becomes the skill's SKILL.md, creating or replacing it. */
-  keep(name: string): Promise<void>;
+  /** Keeps a suggestion: it becomes the skill's SKILL.md, creating or replacing it. `seen` is the text the user read; a newer suggestion is refused. */
+  keep(name: string, seen: string): Promise<void>;
   /** Drops a suggestion. */
   discard(name: string): Promise<void>;
   /** Every skill with its file count, size and last change, for Settings. */

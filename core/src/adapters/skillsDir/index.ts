@@ -105,9 +105,10 @@ export function skillsDir(root: string): SkillFiles {
       return out;
     },
 
-    async keep(name) {
+    async keep(name, seen) {
       const file = join(root, SUGGESTED, `${skillName(name)}.md`);
       const text = await readFile(file, "utf8").catch((e) => Promise.reject(isMissing(e) ? new SkillRefused("No such suggestion.", 404) : e));
+      if (text !== seen) throw new SkillRefused("This suggestion changed since it was shown. Read it again.", 409);
       const dir = join(root, skillName(name));
       await mkdir(dir, { recursive: true });
       await writeFileAtomic(join(dir, "SKILL.md"), text);

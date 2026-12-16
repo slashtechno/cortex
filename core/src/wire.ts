@@ -145,11 +145,28 @@ export function wireCore(o: WireOptions) {
   const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser"), idleMs: () => settings.get().browserIdleMinutes * 60_000 });
   const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
+  // Suggestions are files, so a change event tells open pages (Needs you, Settings, Skills) to read them again.
+  const skills: SkillFiles = {
+    ...o.skills,
+    suggest: async (s) => {
+      const path = await o.skills.suggest(s);
+      store.changed("skill", s.name);
+      return path;
+    },
+    keep: async (name, seen) => {
+      await o.skills.keep(name, seen);
+      store.changed("skill", name);
+    },
+    discard: async (name) => {
+      await o.skills.discard(name);
+      store.changed("skill", name);
+    },
+  };
   const services: ToolServices = {
     browser: live,
     notes,
     schedules: { create: (i, by) => schedulesRef!.create(i, by), check: (i) => schedulesRef!.check(i), clock: (at) => schedulesRef!.clock(at) },
-    skills: o.skills,
+    skills,
     search,
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },
   };
@@ -347,7 +364,7 @@ export function wireCore(o: WireOptions) {
     about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),
     services,
     live,
-    skills: o.skills,
+    skills,
     modelFor,
     /** Web search's optional key, opened from the home row. */
     searchKey: (): string | null => {

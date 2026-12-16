@@ -9,7 +9,7 @@ const ASKS: Record<string, Ask> = {
   write: { title: "Write this file", verb: "Write" },
   edit: { title: "Edit this file", verb: "Edit" },
   forget: { title: "Forget this note", verb: "Forget" },
-  skill_write: { title: "Save this skill", verb: "Save" },
+  skill_write: { title: "Suggest this skill", verb: "Suggest" },
   schedule: { title: "Schedule this", verb: "Schedule" },
   message_task: { title: "Message another task", verb: "Send" },
   browser: { title: "Take this browser step", verb: "Allow" },
@@ -23,8 +23,8 @@ const MAIL: Record<MailVerb, Ask> = {
 export function askOf(t: Pick<ToolItem, "tool" | "args">): Ask {
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
-  // Where a note loads is part of what is approved; unset means every task, as the tool defaults.
-  if (t.tool === "remember") return { title: t.args.scope === "project" ? "Remember this for this project" : "Remember this for every task", verb: "Remember" };
+  // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
+  if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };
   // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in notion".
   const c = connectionTool(t.tool);
   if (c) {
