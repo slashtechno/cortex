@@ -76,8 +76,10 @@ test("files a call changed are listed under it, linking into Files", () => {
   const files = ["projects/home/t_1/a.csv", "projects/home/t_1/b.csv", "projects/home/t_1/c.csv", "projects/home/t_1/d.csv"];
   const r = wrap(React.createElement(ToolLine, { item: item({ args: { command: "unzip x" }, filesChanged: files }) }));
   expect(r.container.textContent).toContain("4 files changed");
-  expect(r.container.textContent).toContain("+1");
   expect(r.getByText("a.csv").getAttribute("href")).toBe(`/files?file=${encodeURIComponent(files[0]!)}`);
+  // The rest are one tap away, not a bare count.
+  rtl.fireEvent.click(r.getByText("1 more"));
+  expect(r.getByText("d.csv").getAttribute("href")).toBe(`/files?file=${encodeURIComponent(files[3]!)}`);
   r.unmount();
 });
 

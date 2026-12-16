@@ -2,6 +2,7 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
+import { shortNames } from "../lib/files.ts";
 import { cn } from "../lib/cn.ts";
 import { STATE_WORD, continuesHere, describeTiming, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
@@ -186,6 +187,7 @@ function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
   );
 }
 
+// Names shown on the line before "N more", which lists the rest.
 const MAX_FILES = 3;
 
 /** The job a call started: its state, Stop while it runs, and its output on demand. */
@@ -219,6 +221,8 @@ function taskLink(item: ToolItem): { id: string; seq: number | null; verb: strin
 /** What a call left behind, under its line: the job it started, the child task, the files it changed. */
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
+  const [allFiles, setAllFiles] = useState(false);
+  const names = shortNames(files);
   const tasks = useTasks();
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const links = useFileLinks();
@@ -245,17 +249,24 @@ export function Refs({ item }: { item: ToolItem }) {
         </Link>
       )}
       {files.length > 0 && (
-        <p className="min-w-0 truncate">
+        <p className={allFiles ? "min-w-0 break-words" : "min-w-0 truncate"}>
           {count(files.length, "file")} changed ·{" "}
-          {files.slice(0, MAX_FILES).map((f, i) => (
+          {(allFiles ? files : files.slice(0, MAX_FILES)).map((f, i) => (
             <span key={f}>
               {i > 0 && ", "}
               <FileLink path={f} className="underline-offset-2 hover:underline">
-                {f.split("/").at(-1)}
+                {names.get(f)}
               </FileLink>
             </span>
           ))}
-          {files.length > MAX_FILES && ` +${files.length - MAX_FILES}`}
+          {!allFiles && files.length > MAX_FILES && (
+            <>
+              {", "}
+              <button type="button" onClick={() => setAllFiles(true)} className="underline-offset-2 hover:underline">
+                {files.length - MAX_FILES} more
+              </button>
+            </>
+          )}
         </p>
       )}
     </div>
