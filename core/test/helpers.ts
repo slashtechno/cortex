@@ -108,6 +108,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     passwordFile: join(dir, "initial-password"),
     sleep: o.sleep ?? (async () => {}),
   });
+  runners.set(store, core.runner);
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
   return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
@@ -152,7 +153,9 @@ export async function asked(model: { requests: unknown[] }, n: number): Promise<
   if (model.requests.length < n) throw new Error(`Timed out waiting for model request ${n}; saw ${model.requests.length}.`);
 }
 
-export const settled = (store: Store, taskId: string) => until(store, taskId, (v) => !store.liveRun(taskId) && v.status !== "running", "the run to end");
+// Each rig's runner by its store, so `settled` also waits for the loop's own last step.
+const runners = new WeakMap<Store, { busy: (taskId: string) => boolean }>();
+export const settled = (store: Store, taskId: string) => until(store, taskId, (v) => !store.liveRun(taskId) && v.status !== "running" && !runners.get(store)?.busy(taskId), "the run to end");
 export const waiting = (store: Store, taskId: string) => until(store, taskId, (v) => v.status === "waiting", "an approval");
 
 export const pendingAction = (v: TaskView) => {

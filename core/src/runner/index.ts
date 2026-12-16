@@ -25,9 +25,13 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
 
   const drive = (run: Run) => {
     const ctl = new AbortController();
+    // The loop counts as live until afterRun is done with the store, so a waiter on `busy` sees the whole run.
     const done = runLoop(deps, run, ctl.signal).finally(() => {
-      if (live.get(run.taskId)?.ctl === ctl) live.delete(run.taskId);
-      if (store.task(run.taskId)) afterRun?.(run.taskId);
+      try {
+        if (store.task(run.taskId)) afterRun?.(run.taskId);
+      } finally {
+        if (live.get(run.taskId)?.ctl === ctl) live.delete(run.taskId);
+      }
     });
     live.set(run.taskId, { ctl, done });
   };
@@ -68,6 +72,9 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
   const runner = {
     /** True when no loop or compaction runs here. */
     quiet: () => live.size === 0 && compacting.size === 0,
+
+    /** Whether a loop for this task still runs here. */
+    busy: (taskId: string) => live.has(taskId),
 
     start(run: Run) {
       if (store.claimRun(run.id, bootId)) drive(run);
