@@ -28,6 +28,7 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
   projectId: "p_home",
   kind: "chat",
   parentId: null,
+  scheduleId: null,
   title: id,
   status: "done",
   updatedAt: 1,

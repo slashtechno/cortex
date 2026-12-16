@@ -70,7 +70,7 @@ export type EventData = {
     child?: ChildStatus;
     image?: string;
   };
-  /** `staged`: the action was staged, so approved means Apply and denied means Discard. */
+  /** `staged`: the action was staged, so approving ran it later with no run, and denying dropped it. */
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };

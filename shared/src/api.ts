@@ -12,13 +12,15 @@ export type TaskSummary = {
   projectId: string;
   kind: TaskKind;
   parentId: string | null;
+  /** The schedule a scheduled run came from, while that schedule exists. */
+  scheduleId: string | null;
   title: string;
   status: string;
   updatedAt: number;
   mode: Mode;
   providerId: string | null;
   model: string;
-  /** Whether the user has written in it; a scheduled run they never answered is listed only on Home. */
+  /** Whether the user has written in it; a scheduled run they never answered is listed only on Home and under its schedule's runs. */
   userWrote: boolean;
 };
 
@@ -90,6 +92,8 @@ export const RECOMMENDED_LIMITS = {
   jobRunsInARow: 5,
   appDays: 7,
   trashDays: 30,
+  // A month of a daily schedule's unanswered runs, like Trash.
+  runDays: 30,
   backupsKept: 7,
   volumeWarnPct: 80,
   // ChatGPT takes 512 MB a file and Claude 500 MB; a self-hosted disk can take more.

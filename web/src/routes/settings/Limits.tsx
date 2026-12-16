@@ -42,6 +42,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "everyMinutes", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
       { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
       { key: "calendarMb", label: "Calendar file size", unit: "MB", detail: "Of a calendar link's .ics file." },
+      { key: "runDays", label: "Keep unanswered runs for", unit: "days", detail: "A run you never wrote in is then deleted." },
     ],
   },
   {

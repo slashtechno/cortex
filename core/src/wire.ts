@@ -279,7 +279,15 @@ export function wireCore(o: WireOptions) {
     store,
     now,
   });
-  const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
+  const lifecycle = createLifecycle({
+    store,
+    box,
+    trashDays: () => settings.get().trashDays,
+    runDays: () => settings.get().runDays,
+    halt: (ids) => r.halt(ids),
+    expire: (id) => void r.expire(id),
+    now,
+  });
   const projects = createProjects({ store, box, lifecycle });
 
   const logError = (e: unknown) => console.error(`core: ${e instanceof Error ? e.message : e}`);

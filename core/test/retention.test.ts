@@ -53,6 +53,19 @@ test("finished jobs past their expiry, expired devices and old Trash are removed
   r.close();
 });
 
+test("a scheduled run the user never wrote in goes after the kept days; one they answered, a recent one and a chat stay", async () => {
+  const r = rig([]);
+  const old = Date.now() - 31 * 86_400_000;
+  const run = (title: string) => r.store.createTask({ model: "fake", kind: "scheduled", title }).id;
+  const [unanswered, answered, recent] = [run("unanswered"), run("answered"), run("recent")];
+  const chat = r.store.createTask({ model: "fake" }).id;
+  r.store.append(answered, "message.user", { text: "thanks", requestId: "q1" });
+  r.store.db.run("UPDATE tasks SET created_at = ? WHERE id != ?", [old, recent]);
+  await r.lifecycle.retention();
+  expect([unanswered, answered, recent, chat].map((id) => !!r.store.task(id))).toEqual([false, true, true, true]);
+  r.close();
+});
+
 test("a denied call's result says plainly that it did not run", async () => {
   const r = rig([{ text: "", calls: [{ tool: "write", args: { path: "a.txt", content: "x" } }] }, { text: "ok" }]);
   const t = r.store.createTask({ model: "fake" });

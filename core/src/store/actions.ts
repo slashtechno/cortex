@@ -50,7 +50,7 @@ const toAction = (r: ActionRow): Action => ({
 
 export function createActionRows(db: Database, now: () => number) {
   return {
-    /** A staged action waits for Apply or Discard; an asked one waits until a decision or until the task moves on. */
+    /** A staged action waits for Approve or Deny; an asked one waits until a decision or until the task moves on. */
     createAction(o: { taskId: string; runId: string; callId: string; tool: string; args: Record<string, unknown>; seq: number; reason: string; waits?: "ask" | "stage"; expiresAt?: number }): string {
       const id = newId("a");
       db.run("INSERT INTO actions (id, task_id, run_id, call_id, tool, args, seq, verdict, waits, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
@@ -79,7 +79,7 @@ export function createActionRows(db: Database, now: () => number) {
       return db.query<ActionRow, [string]>("SELECT * FROM actions WHERE task_id = ? AND state = 'pending' AND waits = 'ask' ORDER BY seq").all(taskId).map(toAction);
     },
 
-    /** Staged actions still waiting for Apply or Discard, oldest first. */
+    /** Held actions still waiting for Approve or Deny, oldest first. */
     stagedActions(taskId?: string): Action[] {
       return (
         taskId
@@ -93,7 +93,7 @@ export function createActionRows(db: Database, now: () => number) {
       return db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'pending' ORDER BY created_at").all().map(toAction);
     },
 
-    /** Staged actions claimed for Apply whose result never landed: core stopped while applying. */
+    /** Staged actions approved whose result never landed: core stopped while applying. */
     unfinishedApplies(): Action[] {
       return db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'approved' AND waits = 'stage' AND applied_at IS NULL").all().map(toAction);
     },

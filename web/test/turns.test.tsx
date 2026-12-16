@@ -293,6 +293,7 @@ const summary = (id: string): TaskSummary => ({
   projectId: "p_home",
   kind: "chat",
   parentId: null,
+  scheduleId: null,
   title: "",
   status: "idle",
   updatedAt: 1,

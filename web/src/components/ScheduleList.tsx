@@ -91,6 +91,11 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
                   Open
                 </Link>
               )}
+              {!w.targetTaskId && (
+                <Link to={`/tasks?schedule=${w.id}`} className="ml-2 text-ink-2 underline underline-offset-2">
+                  All runs
+                </Link>
+              )}
               {w.lastResult && (
                 <span title={w.lastResult} className="line-clamp-3 break-words text-ink-3">
                   {w.lastResult}

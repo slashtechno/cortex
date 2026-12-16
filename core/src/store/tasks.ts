@@ -147,8 +147,9 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
     tasks(): TaskSummary[] {
       return db
-        .query<TaskRow & { status: string | null; user_wrote: number }, []>(
-          `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
+        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number }, []>(
+          `SELECT t.*, (SELECT s.id FROM schedules s WHERE s.id = t.schedule_id) AS live_schedule_id,
+             (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
              EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote
            FROM tasks t ORDER BY updated_at DESC`,
         )
@@ -158,6 +159,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           projectId: t.project_id,
           kind: t.kind,
           parentId: t.parent_id,
+          scheduleId: t.live_schedule_id,
           title: t.title,
           status: t.status ?? "idle",
           updatedAt: t.updated_at,
@@ -227,6 +229,19 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
         )
         .all(NO_REPLY, before.at, before.at, before.id, limit)
         .map((r) => ({ id: r.id, title: r.title, scheduleId: r.schedule_id, at: r.created_at, text: r.text }));
+    },
+
+    /** Scheduled tasks started before `before` that the user never wrote in, with nothing waiting and no run live: retention's to delete. */
+    staleRuns(before: number): string[] {
+      return db
+        .query<{ id: string }, [number]>(
+          `SELECT t.id FROM tasks t WHERE t.kind = 'scheduled' AND t.created_at < ?
+             AND NOT EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user')
+             AND NOT EXISTS (SELECT 1 FROM actions a WHERE a.task_id = t.id AND a.state = 'pending')
+             AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued','running','parked'))`,
+        )
+        .all(before)
+        .map((r) => r.id);
     },
 
     setProjectModel(id: string, ref: { providerId: string; model: string } | null) {

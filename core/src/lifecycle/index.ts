@@ -19,6 +19,8 @@ export function createLifecycle(o: {
   store: Store;
   box: Box;
   trashDays: () => number;
+  /** Days a scheduled run the user never wrote in is kept. */
+  runDays: () => number;
   /** Aborts live loops of these tasks and waits for them. */
   halt: (taskIds: string[]) => Promise<void>;
   /** Expires a pending action through the gate, so its run moves on. */
@@ -190,11 +192,13 @@ export function createLifecycle(o: {
         return r;
       }),
 
-    /** The one place `expires_at` is acted on: devices, pending actions, finished jobs and Trash. */
+    /** The one place `expires_at` is acted on: devices, pending actions, finished jobs, unanswered scheduled runs and Trash. */
     async retention() {
       store.sweepDevices();
       for (const a of store.dueActions()) o.expire(a.id);
       const jobs = store.deleteExpiredJobs();
+      // Notes a run saved stay, unlinked: the user approved them.
+      for (const id of store.staleRuns(now() - o.runDays() * DAY_MS)) await life.deleteTask(id);
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
       return { jobs: jobs.length, trash: trash.removed };

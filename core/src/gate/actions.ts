@@ -4,7 +4,7 @@ import type { Action, Run, Store } from "../store/index.ts";
 import { openCalls } from "./calls.ts";
 import type { GateVerdict } from "./check.ts";
 
-/** Records the action and its verdict in one transaction. An asked one parks the run; a staged one lets it go on without the call, waiting for Apply or Discard. */
+/** Records the action and its verdict in one transaction. An asked one parks the run; a staged one lets it go on without the call, waiting for Approve or Deny. */
 export function hold(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; waits: "ask" | "stage" }): string {
   return store.tx(() => {
     const seq = store.task(o.run.taskId)!.seq + 1;
@@ -40,7 +40,7 @@ export function settle(store: Store, actionId: string, decision: Decision): Sett
     const action = store.action(actionId);
     if (!action || !store.claimAction(actionId, decision)) return { ok: false, action };
     if (action.waits === "stage") {
-      // A staged call already has its place in the log; Apply runs it with no run, and nothing is re-queued.
+      // A staged call already has its place in the log; approving runs it with no run, and nothing is re-queued.
       store.append(action.taskId, "action.settled", { actionId, callId: action.callId, decision, staged: true });
       store.changed("action", actionId);
       return { ok: true, action: { ...action, state: decision }, requeue: null };

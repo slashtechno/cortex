@@ -63,7 +63,8 @@ function TaskRow({ row: { task: t, ports, jobs, waiting }, project, activity, ap
   );
 }
 
-function ByState() {
+/** `schedule`: only that schedule's runs, answered or not. */
+function ByState({ schedule }: { schedule: string | null }) {
   const tasks = useTasks();
   const projects = useProjects();
   // Ports and jobs change without a task event, so they are read again while the page is open.
@@ -91,7 +92,7 @@ function ByState() {
   const running = (activity.data?.jobs ?? []).filter((j) => j.state === "running" && !j.name && !listening.has(j.id));
   const waiting = new Set((needs.data?.tasks ?? []).map((w) => rootOf(w.taskId)));
   const rows: Row[] = tasks.data
-    .filter((t) => !t.parentId && (listed(t) || waiting.has(t.id)))
+    .filter((t) => !t.parentId && (schedule ? t.scheduleId === schedule : listed(t) || waiting.has(t.id)))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((t) => ({ task: t, ports: listeners.filter((l) => rootOf(l.taskId) === t.id), jobs: running.filter((j) => rootOf(j.taskId) === t.id), waiting: waiting.has(t.id) }));
   // A task with calls waiting for the user needs them, whatever its last run did; done and idle share Recent.
@@ -113,7 +114,7 @@ function ByState() {
           </ul>
         </>
       )}
-      {!rows.length && <Empty title="No tasks yet" detail="Start one from Home or New task." />}
+      {!rows.length && (schedule ? <Empty title="No runs" detail="Its runs show here once it has run." /> : <Empty title="No tasks yet" detail="Start one from Home or New task." />)}
       {GROUPS.map(({ state, title }) => {
         const group = rows.filter((r) => groupOf(r) === state);
         return group.length ? (
@@ -149,6 +150,9 @@ function ByState() {
 export function Tasks() {
   const [params, setParams] = useSearchParams();
   const by = params.get("by") === "project" ? "project" : "state";
+  const schedule = params.get("schedule");
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: !!schedule });
+  const title = schedules.data?.find((w) => w.id === schedule)?.title;
   return (
     <div className="flex flex-col">
       <PageHeader title="Tasks">
@@ -158,17 +162,26 @@ export function Tasks() {
         </Link>
       </PageHeader>
       <PageBody>
-        <div className="mb-4">
-          <Tabs
-            value={by}
-            onChange={(v) => setParams(v === "project" ? { by: "project" } : {}, { replace: true })}
-            options={[
-              { value: "state", label: "By state" },
-              { value: "project", label: "By project" },
-            ]}
-          />
-        </div>
-        {by === "state" ? <ByState /> : <ProjectTree className="-mx-3 pb-6" focus={params.get("project")} />}
+        {schedule ? (
+          <p className="mb-4 flex min-w-0 items-baseline gap-2 text-3">
+            <span className="min-w-0 truncate text-ink">Runs of {title ?? "a deleted schedule"}</span>
+            <Link to="/tasks" replace className="shrink-0 text-2 text-ink-2 underline underline-offset-2">
+              All tasks
+            </Link>
+          </p>
+        ) : (
+          <div className="mb-4">
+            <Tabs
+              value={by}
+              onChange={(v) => setParams(v === "project" ? { by: "project" } : {}, { replace: true })}
+              options={[
+                { value: "state", label: "By state" },
+                { value: "project", label: "By project" },
+              ]}
+            />
+          </div>
+        )}
+        {schedule || by === "state" ? <ByState schedule={schedule} /> : <ProjectTree className="-mx-3 pb-6" focus={params.get("project")} />}
       </PageBody>
     </div>
   );

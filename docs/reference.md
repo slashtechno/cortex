@@ -68,6 +68,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job, child and other-task notices in a row before the task waits for a reply |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |
 | `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
+| `runDays` | 30 | 1 to 36500 | Days a scheduled run the user never wrote in is kept |
 | `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
 | `volumeWarnPct` | 80 | 1 to 100 | Percent of the disk used past which Storage warns |
 | `uploadMb` | 2048 | 10 to 10240 | Megabytes one uploaded or downloaded file may take |
