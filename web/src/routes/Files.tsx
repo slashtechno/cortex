@@ -1,4 +1,5 @@
 // Files: one tree per project and task with a preview beside it (in place of it on narrow screens), uploads and new folders, and Trash.
+import { lineNumber } from "../lib/panel.ts";
 import { STORED, useStored, writeStored } from "../lib/stored.ts";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -26,6 +27,7 @@ export function Files() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "trash" ? "trash" : "files";
   const selected = params.get("file");
+  const line = lineNumber(params.get("line"));
   // `open` names a folder to show expanded, such as a task's.
   const open = params.get("open");
   const projects = useProjects();
@@ -109,7 +111,15 @@ export function Files() {
             />
           </div>
           {selected ? (
-            <FilePreview key={selected} path={selected} projects={projects.data ?? []} tasks={tasks.data ?? []} onClose={() => select(null)} onMoved={select} />
+            <FilePreview
+              key={`${selected}:${line ?? ""}`}
+              path={selected}
+              {...(line ? { line } : {})}
+              projects={projects.data ?? []}
+              tasks={tasks.data ?? []}
+              onClose={() => select(null)}
+              onMoved={select}
+            />
           ) : (
             <div className="hidden flex-1 lg:flex">
               <Empty title="Choose a file" detail="Its contents show here." />

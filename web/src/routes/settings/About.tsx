@@ -19,6 +19,7 @@ export function About() {
     // Names and statuses only: no addresses, keys or file contents.
     const text = [
       `Cortex ${a.version}`,
+      // biome-ignore lint/plugin: a bug report quotes the browser as it names itself.
       `Browser: ${navigator.userAgent}`,
       ...a.checks.map((c) => `${c.name}: ${c.ok ? "ok" : "failing"}`),
       ...a.databases.map((d) => `${d.name}: ${bytes(d.bytes)}`),

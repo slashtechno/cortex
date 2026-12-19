@@ -14,7 +14,7 @@ import { messageTask } from "./message.ts";
 import { browser } from "./browser.ts";
 import type { ToolSpec } from "./spec.ts";
 
-export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices } from "./spec.ts";
+export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices, ContinuedChild, ChildOrder } from "./spec.ts";
 export { toToolDef, defineTool } from "./spec.ts";
 
 export const builtinTools = (): Map<string, ToolSpec> =>

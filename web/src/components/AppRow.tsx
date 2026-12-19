@@ -2,13 +2,14 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { ChevronRight, ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
+import { ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
+import { Chevron } from "./Fold.tsx";
 import type { AppState, AppSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { duration, count } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
-import { Disclosure } from "./ToolLine.tsx";
+import { Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Button, Checkbox, LinkButton, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
@@ -50,7 +51,7 @@ export function AppRow({ app, now, path, initiallyOpen = false, selection = null
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {selection && <Checkbox label={`Select ${app.name}`} checked={selection.has(app.id)} onChange={() => selection.toggle(app.id)} />}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
-          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+          <Chevron open={open} className="text-ink-3" />
           <StatusGlyph state={STATE[app.state]} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-3 text-ink">

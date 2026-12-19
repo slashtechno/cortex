@@ -3,7 +3,7 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Check, Minus, X } from "lucide-react";
+import { Check, Minus, X, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { backdrop, control } from "../lib/control.ts";
 import { errorText } from "../lib/format.ts";
@@ -60,7 +60,7 @@ export function Switch({ checked, onChange, label, disabled, id }: { checked: bo
       checked={checked}
       disabled={disabled}
       onCheckedChange={(v) => onChange(v)}
-      className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-rule-strong bg-paper-sunk p-0.5 transition-colors duration-[var(--dur-fast)] data-[checked]:border-ink data-[checked]:bg-ink data-[disabled]:opacity-50"
+      className="hit relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-rule-strong bg-paper-sunk p-0.5 transition-colors duration-[var(--dur-fast)] data-[checked]:border-ink data-[checked]:bg-ink data-[disabled]:opacity-50"
     >
       <BaseSwitch.Thumb className="block size-3.5 rounded-full bg-ink-3 transition-[translate,background-color] duration-[var(--dur-fast)] ease-[var(--ease-out)] data-[checked]:translate-x-4 data-[checked]:bg-paper" />
     </BaseSwitch.Root>
@@ -91,7 +91,7 @@ export function Checkbox({
       indeterminate={!!mixed}
       onCheckedChange={(v) => onChange(v)}
       className={cn(
-        "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-1 border border-rule-strong bg-paper text-paper data-[checked]:border-ink data-[checked]:bg-ink data-[indeterminate]:border-ink data-[indeterminate]:bg-ink data-[disabled]:cursor-default data-[disabled]:opacity-50",
+        "hit flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-1 border border-rule-strong bg-paper text-paper data-[checked]:border-ink data-[checked]:bg-ink data-[indeterminate]:border-ink data-[indeterminate]:bg-ink data-[disabled]:cursor-default data-[disabled]:opacity-50",
         className,
       )}
     >
@@ -118,6 +118,20 @@ export const quietChipClass = cn(chipClass, "border-transparent hover:bg-ink-was
 
 export function Button({ variant = "outline", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BUTTON }) {
   return <button type="button" className={cn(buttonClass(variant), className)} {...p} />;
+}
+
+const ICON = { xs: ["size-6", 12], sm: ["size-7", 14], md: ["size-8", 16], lg: ["size-9", 18] } as const;
+
+/** A square icon-only control's look, for a router link or a Base UI part that acts as one. */
+export const iconClass = (size: keyof typeof ICON = "md") => cn("press hit inline-flex shrink-0 items-center justify-center rounded-1 text-ink-2 disabled:opacity-40", ICON[size][0]);
+
+/** An icon-only button; `label` names it for screen readers and on hover. */
+export function IconButton({ icon: Icon, label, size = "md", className, ...p }: Omit<ComponentProps<"button">, "children"> & { icon: LucideIcon; label: string; size?: keyof typeof ICON }) {
+  return (
+    <button type="button" aria-label={label} title={label} className={cn(iconClass(size), className)} {...p}>
+      <Icon size={ICON[size][1]} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
 }
 
 /** A button that is a link to another site: a new tab that gets no handle on this one. */

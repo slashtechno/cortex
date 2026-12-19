@@ -1,4 +1,6 @@
 // The API: the Host and Origin checks, the session gate, then the route groups.
+import { compress } from "hono/compress";
+import { MIMEType } from "node:util";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { isIP } from "node:net";
@@ -44,10 +46,20 @@ export const servesHost = (o: Pick<ApiDeps, "hosts" | "apps" | "access">) => (ho
   return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
 };
 
+const isJson = (type: string) => {
+  try {
+    return new MIMEType(type).essence === "application/json";
+  } catch {
+    return false;
+  }
+};
+
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
 
   app.onError((err, c) => c.json({ error: err.message }, 500));
+  // JSON only: a raw file may answer a byte range, and the stream must not wait on a compressor.
+  app.use(compress({ contentTypeFilter: isJson }));
 
   // A state-changing request must also come from an origin Cortex serves.
   const allowed = servesHost(o);

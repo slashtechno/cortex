@@ -91,7 +91,7 @@ test("the log is one turn per message: the message set apart, its files as chips
   expect(r.getByText("Summarize these").textContent).toBe("Summarize these");
   const chips = [...turns[0]!.querySelectorAll('[aria-label="Attached files"] a')];
   expect(chips.map((a) => a.textContent?.trim())).toEqual(["a.pdf", "notes (2).md"]);
-  expect(chips[1]!.getAttribute("href")).toBe(`/files?file=${encodeURIComponent("projects/home/t_1/notes (2).md")}`);
+  expect(new URLSearchParams(chips[1]!.getAttribute("href")!.split("?")[1]).get("file")).toBe("projects/home/t_1/notes (2).md");
   // Each turn: `you` and the message's time, then one label where the reply starts with the final reply's time, and none on the entries after it.
   const times = [
     ["09:00", "09:01"],
@@ -164,22 +164,22 @@ test("a finished turn folds its calls and the reasoning between them into one li
       .getAllByRole("button", { expanded: false })
       .filter((b) => !b.closest("[inert]"))
       .map((b) => b.textContent),
-  ).toEqual(["2 steps · bash, write"]);
+  ).toEqual(["Wrote 1 file and ran 1 command"]);
   expect(r.getByText("Done.")).toBeTruthy();
   // Opened, each step and each piece of reasoning opens on its own.
-  rtl.fireEvent.click(r.getByRole("button", { name: /2 steps/ }));
+  rtl.fireEvent.click(r.getByRole("button", { name: /Wrote 1 file/ }));
   const reasoning = r.getAllByRole("button", { name: "Reasoning" });
   expect(reasoning).toHaveLength(2);
   for (const b of reasoning) rtl.fireEvent.click(b);
   expect(reasoning.every((b) => b.getAttribute("aria-expanded") === "true")).toBe(true);
   expect(r.getByText("List first.")).toBeTruthy();
   expect(r.getByText("Say so.")).toBeTruthy();
-  expect(r.getAllByRole("button", { name: /^bash|^write/ }).length).toBe(2);
+  expect(r.getAllByRole("button", { name: /^(Ran|Wrote)$/ }).length).toBe(2);
   r.unmount();
 
   const waiting: TaskView = { ...view, items: [...view.items.slice(0, 4), { kind: "tool", seq: 5, callId: "c3", tool: "bash", args: { command: "rm a" }, state: "waiting", output: "" }] };
   const w = rtl.render(within(client())(React.createElement(Log, { view: waiting })));
-  expect(w.container.textContent).toContain("2 steps · bash, write");
+  expect(w.container.textContent).toContain("Wrote 1 file and ran 1 command");
   expect(w.container.textContent).toContain("rm a");
   w.unmount();
 });
@@ -196,7 +196,7 @@ test("a refused call the same tool then gets right reads as retried; a command t
     ],
   };
   const r = rtl.render(within(client())(React.createElement(Log, { view })));
-  expect(r.container.textContent).toContain("2 steps · 1 retried · schedule");
+  expect(r.container.textContent).toContain("Scheduled 1 schedule · 1 retried");
   expect(r.container.textContent).not.toContain("failed");
   r.unmount();
   const ran: TaskView = {
@@ -209,7 +209,7 @@ test("a refused call the same tool then gets right reads as retried; a command t
     ],
   };
   const b = rtl.render(within(client())(React.createElement(Log, { view: ran })));
-  expect(b.container.textContent).toContain("2 steps · 1 failed · bash");
+  expect(b.container.textContent).toContain("Ran 2 commands · 1 failed");
   b.unmount();
 });
 
@@ -320,4 +320,44 @@ test("a task missing from a stale list is looked up again before it is called go
   const deleted = rtl.renderHook(() => hooks.useTaskGone("t_old"), { wrapper: ({ children }) => within(qc)(children) });
   await rtl.waitFor(() => expect(deleted.result.current).toBe(true));
   deleted.unmount();
+});
+
+test("children started together read as one block with a tally, and children that end together as one entry, each reply behind its own Show", () => {
+  const qc = client();
+  // The child that waits on the user is the one Needs you names.
+  qc.setQueryData(["needs"], { tasks: [{ taskId: "t_c3" }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } } as unknown as NeedsYou);
+  const agent = (n: number, state: "running" | "done") => ({
+    kind: "tool" as const,
+    seq: n + 1,
+    callId: `a${n}`,
+    tool: "agent",
+    args: { title: `Part ${n}` },
+    state: "ok" as const,
+    output: "",
+    child: { id: `t_c${n}`, state },
+  });
+  const notice = (n: number) => ({
+    kind: "notice" as const,
+    seq: 10 + n,
+    at: TODAY,
+    source: "child" as const,
+    ref: `t_c${n}`,
+    text: `Child task "Part ${n}" finished:\nReply ${n}.`,
+    child: { id: `t_c${n}`, state: "done" as const },
+  });
+  const view: TaskView = {
+    ...base,
+    status: "running",
+    seq: 20,
+    items: [{ kind: "user", seq: 1, at: TODAY, text: "Split it" }, agent(1, "done"), agent(2, "running"), agent(3, "running"), notice(4), notice(5)],
+  };
+  const r = rtl.render(within(qc)(React.createElement(Log, { view })));
+  expect(r.getByText(/^3 child tasks · /).textContent).toBe("3 child tasks · 1 needs you, 1 working, 1 done");
+  expect(r.getByText("2 child tasks ended")).toBeTruthy();
+  // Opening one reply leaves the other closed.
+  const shows = r.getAllByRole("button", { name: "Show reply" });
+  expect(shows).toHaveLength(2);
+  rtl.fireEvent.click(shows[0]!);
+  expect(r.getAllByRole("button", { name: "Show reply" })).toHaveLength(1);
+  r.unmount();
 });

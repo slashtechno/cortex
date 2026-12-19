@@ -1,4 +1,5 @@
 // Tasks: every task by state (with the apps, ports and jobs each one runs, and any no task owns) or by project.
+import { cn } from "../lib/cn.ts";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -7,11 +8,11 @@ import { runState, STATE_WORD, type Activity, type AppSummary, type JobSummary, 
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { newTaskLink } from "../lib/nav.ts";
-import { listed, projectNameOf, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
+import { listed, projectNameOf, rootOf, useNeeds, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
 import { byPort } from "../lib/ports.ts";
 import { StopButton } from "../components/JobLog.tsx";
 import { AppList } from "../components/AppList.tsx";
-import { FormError } from "../components/Form.tsx";
+import { FormError, iconClass } from "../components/Form.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../components/Page.tsx";
 import { PortRow } from "../components/PortRow.tsx";
 import { ProjectTree } from "../components/ProjectTree.tsx";
@@ -45,13 +46,13 @@ type Row = { task: TaskSummary; ports: ListenerSummary[]; jobs: JobSummary[]; wa
 
 function TaskRow({ row: { task: t, ports, jobs, waiting }, project, activity, apps, now }: { row: Row; project: string | null; activity: Activity | undefined; apps: AppSummary[]; now: number }) {
   return (
-    <li className="border-b border-rule py-1.5">
-      <Link to={`/t/${t.id}`} className="press -mx-1.5 flex min-w-0 items-center gap-2 rounded-1 px-1.5 py-1">
+    <li className="border-b border-rule py-0.5">
+      <Link to={`/t/${t.id}`} className="press -mx-1.5 flex min-h-[var(--row)] min-w-0 items-center gap-2 rounded-1 px-1.5 py-1">
         <StatusGlyph state={waiting ? "waiting" : runState(t.status)} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-3 text-ink">{t.title || "Untitled"}</span>
         <span className="shrink-0 text-2 text-ink-3 tabular-nums">{ago(t.updatedAt, now)}</span>
       </Link>
-      {project && <p className="truncate pl-6 text-2 text-ink-3">{project}</p>}
+      {project && <p className="truncate pb-1 pl-6 text-2 text-ink-3">{project}</p>}
       {ports.length + jobs.length > 0 && (
         <ul className="pl-6">
           {ports.map((l) => (
@@ -73,7 +74,7 @@ function ByState({ schedule }: { schedule: string | null }) {
   // Ports and jobs change without a task event, so they are read again while the page is open.
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
   const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
-  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
+  const needs = useNeeds();
   const pathOf = useOwnership();
   const { hash } = useLocation();
   const now = Date.now();
@@ -84,24 +85,19 @@ function ByState({ schedule }: { schedule: string | null }) {
   if (!tasks.data) return <Loading />;
 
   // Children show inside their parent's task, so their ports, jobs and waiting calls count on the parent's row.
-  const byId = new Map(tasks.data.map((t) => [t.id, t]));
-  const rootOf = (id: string | null) => {
-    let t = id ? byId.get(id) : undefined;
-    while (t?.parentId && byId.has(t.parentId)) t = byId.get(t.parentId);
-    return t?.id ?? null;
-  };
+  const root = rootOf(tasks.data);
   const listeners = byPort(activity.data?.listeners ?? []);
   const listening = new Set(listeners.map((l) => l.jobId));
   const running = (activity.data?.jobs ?? []).filter((j) => j.state === "running" && !j.name && !listening.has(j.id));
-  const waiting = new Set((needs.data?.tasks ?? []).map((w) => rootOf(w.taskId)));
+  const waiting = new Set((needs.data?.tasks ?? []).map((w) => root(w.taskId)));
   const rows: Row[] = tasks.data
     .filter((t) => !t.parentId && (schedule ? t.scheduleId === schedule : listed(t) || waiting.has(t.id)))
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((t) => ({ task: t, ports: listeners.filter((l) => rootOf(l.taskId) === t.id), jobs: running.filter((j) => rootOf(j.taskId) === t.id), waiting: waiting.has(t.id) }));
+    .map((t) => ({ task: t, ports: listeners.filter((l) => root(l.taskId) === t.id), jobs: running.filter((j) => root(j.taskId) === t.id), waiting: waiting.has(t.id) }));
   // A task with calls waiting for the user needs them, whatever its last run did; done and idle share Recent.
   const groupOf = (r: Row): State => (r.waiting ? "waiting" : runState(r.task.status) === "idle" ? "done" : runState(r.task.status));
-  const loose = listeners.filter((l) => !rootOf(l.taskId));
-  const looseJobs = running.filter((j) => !rootOf(j.taskId));
+  const loose = listeners.filter((l) => !root(l.taskId));
+  const looseJobs = running.filter((j) => !root(j.taskId));
 
   return (
     <>
@@ -151,7 +147,7 @@ export function Tasks() {
     <div className="flex flex-col">
       <PageHeader title="Tasks">
         <SearchButton />
-        <Link {...newTaskLink()} aria-label="New task" className="press inline-flex size-9 items-center justify-center rounded-1 border border-rule-strong bg-raised text-ink">
+        <Link {...newTaskLink()} aria-label="New task" className={cn(iconClass("lg"), "border border-rule-strong bg-raised text-ink")}>
           <SquarePen size={16} strokeWidth={1.75} aria-hidden />
         </Link>
       </PageHeader>

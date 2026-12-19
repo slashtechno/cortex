@@ -5,9 +5,13 @@
   "dependencies": {
     "@cortex/shared": "workspace:*",
     "hono": "4.13.12",
+    "range-parser": "1.2.1",
     "zod": "4.6.5"
   },
   "scripts": {
     "dev": "bun --watch src/main.ts"
+  },
+  "devDependencies": {
+    "@types/range-parser": "1.2.7"
   }
 }

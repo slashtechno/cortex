@@ -7,7 +7,7 @@ import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
-import { errorText } from "./Form.tsx";
+import { errorText, iconClass } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
@@ -73,7 +73,8 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
 
   return (
     <Entry label="you" rail={false} {...(at !== undefined ? { time: at } : {})} className="group [&>div:last-child]:pb-3">
-      <div className="flex items-start gap-1">
+      {/* On phones a message too wide to share its line puts the time and actions under it. */}
+      <div className="flex items-start gap-1 max-md:flex-wrap">
         <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
           {text && (
             <p className="text-4 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-3">
@@ -106,21 +107,23 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
             </ul>
           )}
         </div>
-        {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
-        {text && <CopyButton text={text} label="Copy message" className={cn("mt-1 shrink-0", HOVER_REVEAL)} />}
-        {onRetry && (
-          <button
-            type="button"
-            aria-label="Edit and retry"
-            onClick={() => {
-              setDraft(text);
-              setEditing(true);
-            }}
-            className={cn("press mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3", HOVER_REVEAL)}
-          >
-            <Pencil size={14} strokeWidth={1.75} aria-hidden />
-          </button>
-        )}
+        <div className="flex shrink-0 items-start gap-1">
+          {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
+          {text && <CopyButton text={text} label="Copy message" className={cn("mt-1 shrink-0", HOVER_REVEAL)} />}
+          {onRetry && (
+            <button
+              type="button"
+              aria-label="Edit and retry"
+              onClick={() => {
+                setDraft(text);
+                setEditing(true);
+              }}
+              className={cn(iconClass("md"), "mt-1 text-ink-3", HOVER_REVEAL)}
+            >
+              <Pencil size={14} strokeWidth={1.75} aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
     </Entry>
   );

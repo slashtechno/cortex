@@ -1,4 +1,5 @@
 // A follow-up: what to do in this task later, once, and the task's other follow-ups.
+import { cn } from "../lib/cn.ts";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
@@ -7,7 +8,7 @@ import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { initialWhen, toTiming } from "../lib/timing.ts";
-import { Button, Field, FormError } from "./Form.tsx";
+import { Button, Field, FormError, iconClass } from "./Form.tsx";
 import { WhenFields } from "./WhenFields.tsx";
 
 /** A title from the instruction's first line, as the Scheduled list shows it. */
@@ -73,7 +74,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
                   {x.title}
                 </span>
                 <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt, zone) : x.timingText}</span>
-                <button type="button" aria-label={`Delete ${x.title}`} onClick={() => remove.mutate(x.id)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-3">
+                <button type="button" aria-label={`Delete ${x.title}`} onClick={() => remove.mutate(x.id)} className={cn(iconClass("sm"), "text-ink-3")}>
                   <Trash2 size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               </li>

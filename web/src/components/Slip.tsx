@@ -28,7 +28,7 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
     return (await api.decide(actionId, d)).state as Decided;
   } catch (e) {
     // Another device settled it first: show what happened instead of an error.
-    if (e instanceof ApiError && e.status === 409) return (e.message.match(/approved|denied|expired/)?.[0] ?? "expired") as Decided;
+    if (e instanceof ApiError && e.status === 409) return e.data.state === "approved" || e.data.state === "denied" ? e.data.state : "expired";
     throw e;
   }
 };

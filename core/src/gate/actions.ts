@@ -1,5 +1,5 @@
 // The ask and stage flows over the `actions` table: park on a pending action or stage one, settle it once, close what a task moved on from.
-import type { Decision, ToolCall } from "@cortex/shared";
+import { NOT_RUN, type Decision, type ToolCall } from "@cortex/shared";
 import type { Action, Run, Store } from "../store/index.ts";
 import { openCalls } from "./calls.ts";
 import type { GateVerdict } from "./check.ts";
@@ -23,7 +23,7 @@ const subject = (c: Pick<ToolCall, "tool" | "args">) => {
 
 /** The result a call gets when it did not run: said plainly, so a model cannot read it as done. */
 export const notRun = (c: Pick<ToolCall, "tool" | "args">, why: string) =>
-  `NOT RUN: ${subject(c)} did not run, so nothing changed. Reason: ${why.replace(/\.$/, "")}. Do not say it ran or describe a result.`;
+  `${NOT_RUN} ${subject(c)} did not run, so nothing changed. Reason: ${why.replace(/\.$/, "")}. Do not say it ran or describe a result.`;
 
 /** What the model reads for a staged call: it did not run, and the user may apply it later. */
 export const staged = (c: Pick<ToolCall, "tool" | "args">, why: string) =>

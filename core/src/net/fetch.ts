@@ -4,6 +4,9 @@ export type Guard = (url: string) => Promise<unknown>;
 
 const MAX_REDIRECTS = 5;
 
+// Only headers that carry no credential follow a redirect to another origin, whatever a connection names its secret.
+const CROSS_ORIGIN_SAFE = new Set(["accept", "accept-language", "content-type", "user-agent", "cache-control", "pragma"]);
+
 export function guardedFetch(guard: Guard): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     let url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -18,8 +21,7 @@ export function guardedFetch(guard: Guard): typeof fetch {
       // Like fetch's own redirects: credentials never follow to another origin.
       if (next.origin !== new URL(url).origin && req.headers) {
         const h = new Headers(req.headers);
-        for (const k of ["authorization", "cookie", "proxy-authorization"]) h.delete(k);
-        for (const k of [...h.keys()]) if (/key|token/i.test(k)) h.delete(k);
+        for (const k of [...h.keys()]) if (!CROSS_ORIGIN_SAFE.has(k)) h.delete(k);
         req = { ...req, headers: h };
       }
       url = next.href;

@@ -9,7 +9,7 @@ import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
-import { FormError } from "./Form.tsx";
+import { FormError, IconButton, iconClass } from "./Form.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 export const STOP_RUN_HINT = "Stops this run. Background jobs and schedules keep going.";
@@ -27,7 +27,7 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
     <li className="inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-1 border border-rule pr-0.5 pl-0.5 font-mono text-1 text-ink-2">
       {url ? <img src={url} alt="" className="size-6 shrink-0 rounded-[2px] object-cover" /> : <span className="w-1.5 shrink-0" />}
       <MiddleTruncate text={file.name} />
-      <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} className="press inline-flex size-6 shrink-0 items-center justify-center rounded-1 text-ink-3">
+      <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} className={cn(iconClass("xs"), "text-ink-3")}>
         <X size={14} strokeWidth={1.75} aria-hidden />
       </button>
     </li>
@@ -232,16 +232,7 @@ export function Composer(o: {
       <div className="flex items-center gap-1 px-2 pb-2">
         {o.attach && (
           <>
-            <button
-              type="button"
-              aria-label="Attach files"
-              title="Attach files"
-              disabled={busy}
-              onClick={() => picker.current?.click()}
-              className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2 disabled:opacity-30"
-            >
-              <Paperclip size={16} strokeWidth={1.75} aria-hidden />
-            </button>
+            <IconButton icon={Paperclip} label="Attach files" disabled={busy} onClick={() => picker.current?.click()} />
             <input
               ref={picker}
               type="file"
@@ -258,7 +249,7 @@ export function Composer(o: {
         <div className="flex shrink-0 gap-1">
           {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
           {o.running && o.onStop && !text.trim() && !files.length ? (
-            <button type="button" onClick={o.onStop} aria-label="Stop run" title={STOP_RUN_HINT} className="press inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper">
+            <button type="button" onClick={o.onStop} aria-label="Stop run" title={STOP_RUN_HINT} className={cn(iconClass("md"), "bg-ink text-paper")}>
               <Square size={12} strokeWidth={2} fill="currentColor" aria-hidden />
             </button>
           ) : (

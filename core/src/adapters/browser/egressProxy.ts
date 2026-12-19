@@ -26,10 +26,14 @@ export type EgressProxy = { port: number; close(): Promise<void> };
 const REFUSED = "Cortex refused this address: the browser may not reach private or local addresses.";
 const PROXY_HEADERS = ["proxy-connection", "proxy-authorization"];
 
-/** host:port from a CONNECT target, with IPv6 brackets removed. */
+/** host:port from a CONNECT target, parsed as an address: an IPv6 host must be bracketed, and its brackets are removed. */
 function splitTarget(target: string): { host: string; port: number } | null {
-  const m = /^\[?([^\]]+?)\]?:(\d{1,5})$/.exec(target);
-  return m ? { host: m[1]!, port: Number(m[2]) } : null;
+  const u = URL.canParse(`http://${target}`) ? new URL(`http://${target}`) : null;
+  // A target is only host and port; the parser would also take a path or user name, and it drops http's default port.
+  if (!u || u.username || u.password || u.pathname !== "/" || u.search || u.hash || target.endsWith("/")) return null;
+  const port = u.port || (target.endsWith(":80") ? "80" : "");
+  if (!port) return null;
+  return { host: u.hostname.startsWith("[") ? u.hostname.slice(1, -1) : u.hostname, port: Number(port) };
 }
 
 export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {

@@ -1,11 +1,11 @@
 // A scripted model for tests: each call takes the next reply; a reply can call tools, or wait on a gate to simulate a slow stream.
 import type { Usage } from "@cortex/shared";
-import { jsonSchemaOf, readAnswer, type EmbedRequest, type ModelChunk, type ModelInfo, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
+import { ServerError, jsonSchemaOf, readAnswer, type EmbedRequest, type ModelChunk, type ModelInfo, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
 
 const SENDABLE = new Set(["image/png", "image/jpeg"]);
 
-/** `usage` overrides the reported tokens; `error` makes the request fail with that message. */
-export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void>; usage?: Partial<Usage>; error?: string };
+/** `usage` overrides the reported tokens; `error` makes the request fail with that message, and `status` as that HTTP status. */
+export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void>; usage?: Partial<Usage>; error?: string; status?: number };
 
 /**
  * Replies in order, or chosen per request (for tasks that run side by side). `object` gives the answer tool's arguments for
@@ -64,7 +64,7 @@ export function fakeModel(
       requests.push(r);
       for (const m of r.messages) for (const i of m.role === "user" ? (m.images ?? []) : []) if (!i.data?.length || !SENDABLE.has(i.mime ?? "")) throw new Error(`The image ${i.name} was not read in`);
       const reply = (typeof replies === "function" ? replies(r) : replies.shift()) ?? { text: "ok" };
-      if (reply.error) throw new Error(reply.error);
+      if (reply.error) throw new ServerError(reply.error, reply.status);
       if (reply.thinking) yield { type: "thinking", delta: reply.thinking };
       const words = reply.text.split(/(?<= )/);
       if (words[0]) yield { type: "text", delta: words[0] };

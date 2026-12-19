@@ -25,6 +25,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh && mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
+# There is no pip; a pip command says what to run instead, so the agent learns it where it fails.
+RUN printf '#!/bin/sh\necho "pip is not installed. Use uv: uv run --with <package> python script.py for a script, or uv init then uv add <package> for a project." >&2\nexit 127\n' > /usr/local/bin/pip \
+ && chmod +x /usr/local/bin/pip && ln -s pip /usr/local/bin/pip3
 RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 python ps chromium tini; do \
       command -v "$t" >/dev/null || { echo "tool missing: $t" >&2; exit 1; }; done
 RUN git config --system user.name "Cortex" && git config --system user.email "cortex@localhost" \

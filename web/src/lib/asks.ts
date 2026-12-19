@@ -1,6 +1,6 @@
 // What an approval card asks and the verb on its button, by the kind of call, and the rule it may offer.
 import { connectionTool, type ToolItem } from "@cortex/shared";
-import { mailCall, type MailVerb } from "./mailCall.ts";
+import { mailCall, type MailVerb } from "@cortex/shared";
 
 export type Ask = { title: string; verb: string };
 

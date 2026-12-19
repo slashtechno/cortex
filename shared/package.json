@@ -4,5 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "cron-parser": "5.10.1",
+    "cronstrue": "3.67.0"
   }
 }

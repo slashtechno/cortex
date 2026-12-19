@@ -202,6 +202,9 @@ export function wireCore(o: WireOptions) {
           spawnChild: () => {
             throw new Error("A watch's source cannot start tasks.");
           },
+          steerChild: () => {
+            throw new Error("A watch's source cannot start tasks.");
+          },
         },
       ),
     );
@@ -251,6 +254,14 @@ export function wireCore(o: WireOptions) {
     reviewer: () => models.reviewer(),
     now,
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
+    steerChild: (parent, c) => {
+      if ("prompt" in c) return tasks.continueChild(parent, c.task, c.prompt, c.callId);
+      const child = tasks.ownChild(parent, c.task);
+      if (!child) return { ok: false, output: `NOT STOPPED: ${c.task} is not a child task of this one.` };
+      if (!store.liveRun(child.id)) return { ok: false, output: `"${child.title}" is not running.` };
+      runner?.stop(child.id);
+      return { ok: true, task: child };
+    },
     afterRun: (taskId) => {
       tasks.reportChildren(taskId);
       void titler(taskId);

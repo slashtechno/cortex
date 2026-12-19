@@ -2,12 +2,26 @@
 import type { Connections } from "../../ports/connections.ts";
 import type { FetchedPage, Web } from "../../ports/web.ts";
 import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
+import { MIMEType } from "node:util";
 import { htmlText } from "../../net/html.ts";
 
 const EXA_MCP = "https://mcp.exa.ai/mcp";
 // Reading HTML as text takes about 90 times the page in memory; 5 MB still pages out over a million characters.
 const MAX_BYTES = 5_000_000;
 const FETCH_MS = 20_000;
+const TEXT_TYPES = new Set(["application/json", "application/xml", "application/javascript", "application/ecmascript", "application/xhtml+xml"]);
+
+/** A Content-Type's essence, such as "text/html", or "" when it is missing or malformed. */
+const essence = (h: string | null) => {
+  try {
+    return h ? new MIMEType(h).essence : "";
+  } catch {
+    return "";
+  }
+};
+
+/** Whether a type is text: text/*, JSON or XML by name or by +json and +xml suffix; an Office file is a zip, not XML. */
+const isText = (t: string) => !t || t.startsWith("text/") || TEXT_TYPES.has(t) || t.endsWith("+json") || t.endsWith("+xml");
 
 export function web(o: { guard: Guard; connections: Connections; searchKey: () => string | null }): Web {
   const get = guardedFetch(o.guard);
@@ -24,13 +38,12 @@ export function web(o: { guard: Guard; connections: Connections; searchKey: () =
         signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]),
         headers: { "user-agent": "Mozilla/5.0 (compatible; Cortex)", accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5" },
       });
-      const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-      const textual = !type || type.startsWith("text/") || /json|xml|javascript/.test(type);
-      if (!textual)
+      const type = essence(res.headers.get("content-type"));
+      if (!isText(type))
         return { url: res.url || url, status: res.status, contentType: type, text: `[${type} content, ${res.headers.get("content-length") ?? "unknown"} bytes: not text]`, truncated: false };
       const { bytes, cut } = await readCapped(res, MAX_BYTES);
       const raw = new TextDecoder().decode(bytes);
-      const text = type.includes("html") || (!type && /^\s*<(!doctype|html)/i.test(raw)) ? htmlText(raw) : raw;
+      const text = type === "text/html" || type === "application/xhtml+xml" || (!type && /^\s*<(!doctype|html)/i.test(raw)) ? htmlText(raw) : raw;
       return { url: res.url || url, status: res.status, contentType: type, text: text.slice(0, maxChars), truncated: text.length > maxChars, ...(cut ? { cutAt: MAX_BYTES } : {}) };
     },
   };

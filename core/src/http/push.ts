@@ -33,7 +33,9 @@ export function pushRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   });
   app.post("/push/test", async (c) => {
     if (!o.store.devicePush(device(c)!.id)) return c.json({ error: "Turn on notifications on this device first." }, 409);
-    await push.test(device(c)!.id);
+    const r = await push.test(device(c)!.id);
+    if (r === "gone") return c.json({ error: "The browser's push service dropped this device. Turn notifications on again." }, 410);
+    if (r === "failed") return c.json({ error: "The browser's push service did not take the test. Try again shortly." }, 502);
     return c.body(null, 204);
   });
   return app;

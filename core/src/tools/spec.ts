@@ -14,6 +14,11 @@ import type { SkillSuggestions } from "../skills/index.ts";
 import type { BrowserLive } from "../browser/live.ts";
 import type { Search } from "../search/index.ts";
 
+/** A parent's order to one of its children: its next instructions, or stop. */
+export type ChildOrder = { task: string; prompt: string } | { task: string; stop: true };
+/** What the order did. */
+export type ContinuedChild = { ok: true; task: Task } | { ok: false; output: string };
+
 /** The live browser view, memory, schedules, skills, task search and messages to other tasks, for the tools that use them. */
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
@@ -42,6 +47,8 @@ export type ToolContext = {
   jobs: Jobs;
   /** Starts a child task with these instructions. */
   spawnChild: (o: { title: string; prompt: string }) => Task;
+  /** Sends one of this task's children its next instructions, or stops it. */
+  steerChild: (o: ChildOrder) => ContinuedChild;
   secrets: Pick<Secrets, "forShell" | "recordUse">;
   web: Web;
   browser: Browser;

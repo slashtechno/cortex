@@ -1,4 +1,5 @@
 // Page furniture shared by the top-level pages and Settings: the header, segmented tabs, section titles and empty states.
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 
@@ -11,25 +12,22 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   );
 }
 
+/** Segmented tabs on Base UI's, which move between tabs with the arrow keys. */
 export function Tabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
-    <div role="tablist" className="flex w-fit rounded-2 border border-rule bg-paper-sunk p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          aria-selected={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "h-7 rounded-1 px-3 text-2 transition-colors duration-[var(--dur-instant)]",
-            value === o.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-2 hover:text-ink",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <BaseTabs.Root value={value} onValueChange={(v) => onChange(v as T)}>
+      <BaseTabs.List className="flex w-fit rounded-2 border border-rule bg-paper-sunk p-0.5">
+        {options.map((o) => (
+          <BaseTabs.Tab
+            key={o.value}
+            value={o.value}
+            className="hit h-7 rounded-1 px-3 text-2 text-ink-2 transition-colors duration-[var(--dur-instant)] hover:text-ink data-[active]:bg-raised data-[active]:text-ink data-[active]:shadow-[0_0_0_1px_var(--rule)]"
+          >
+            {o.label}
+          </BaseTabs.Tab>
+        ))}
+      </BaseTabs.List>
+    </BaseTabs.Root>
   );
 }
 

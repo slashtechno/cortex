@@ -1,4 +1,5 @@
 // At most three toasts in a polite live region, bottom of the screen; they fade and rise 4px.
+import { iconClass } from "./Form.tsx";
 import { Toast } from "@base-ui/react/toast";
 import { CircleX, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
@@ -21,8 +22,8 @@ function List() {
         <Toast.Title className="text-3 text-ink" />
         <Toast.Description className="text-2 text-ink-2" />
       </div>
-      {t.actionProps && <Toast.Action className="press -my-1 inline-flex h-7 shrink-0 items-center rounded-1 bg-ink px-2.5 text-2 font-medium text-paper" />}
-      <Toast.Close aria-label="Dismiss" className="press -m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-3">
+      {t.actionProps && <Toast.Action className="press -my-1 inline-flex h-7 pointer-coarse:h-8 shrink-0 items-center rounded-1 bg-ink px-2.5 text-2 font-medium text-paper" />}
+      <Toast.Close aria-label="Dismiss" className={cn(iconClass("sm"), "-m-1 text-ink-3")}>
         <X size={14} strokeWidth={1.75} aria-hidden />
       </Toast.Close>
     </Toast.Root>

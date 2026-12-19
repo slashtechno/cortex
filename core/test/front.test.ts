@@ -42,6 +42,7 @@ test("Cortex's session cookie is taken off under either name, and the app's own 
   // Two Cookie headers joined into one.
   expect(withoutSession("theme=dark, cortex_session=abc")).toBe("theme=dark");
   expect(withoutSession("theme=dark; my_cortex_session_note=1")).toBe("theme=dark; my_cortex_session_note=1");
+  expect(withoutSession('prefs={"a":1,"b":2}; cortex_session=abc')).toBe('prefs={"a":1,"b":2}');
 });
 
 // A stand-in for an app in the box: it echoes what it was sent, redirects, gzips, and echoes WebSocket messages.

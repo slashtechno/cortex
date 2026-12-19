@@ -22,10 +22,13 @@ function declarations(style: string): Map<string, string> {
   return out;
 }
 
-// Zero in any unit, or at most one pixel.
+/** A length that is zero in any unit, or at most one pixel, read by css-tree. */
 const tiny = (v: string | undefined) => {
-  const m = v?.match(/^(\d*\.?\d+)([a-z%]*)$/);
-  return !!m && (Number(m[1]) === 0 || (m[2] === "px" && Number(m[1]) <= 1));
+  if (!v) return false;
+  const value = parse(v, { context: "value" });
+  const n = value.type === "Value" && value.children.size === 1 ? value.children.first : null;
+  if (n?.type === "Number" || n?.type === "Percentage") return Number(n.value) === 0;
+  return n?.type === "Dimension" && (Number(n.value) === 0 || (n.unit.toLowerCase() === "px" && Number(n.value) <= 1));
 };
 
 // Inline styles only: a class hidden by a stylesheet still reads, so this is a filter, not a guarantee.

@@ -36,18 +36,24 @@ export const MAIL_PRESETS: MailPreset[] = [
   { id: "other", label: "Other", host: "", hint: "The password your mail app uses for IMAP and SMTP.", folders: RULE },
 ];
 
+/** A server typed with or without a scheme, parsed as an address. */
+const serverOf = (v: string, scheme: string) => {
+  const t = v.trim();
+  const s = t.includes("://") ? t : `${scheme}://${t}`;
+  return URL.canParse(s) ? new URL(s) : null;
+};
+
 /**
  * `host` may carry a port (993 otherwise), and `imap://` in front for a local server without TLS. An @ in the user name is encoded so the address still parses.
  * `smtp`, host with an optional port (587 otherwise), rides on the address as `?smtp=`.
  */
 export function mailUrl(user: string, host: string, smtp = ""): string {
-  const plain = /^imap:\/\//i.test(host.trim());
-  const [name, port] = host
-    .trim()
-    .replace(/^imaps?:\/\//i, "")
-    .split(":") as [string, string | undefined];
-  const send = smtp.trim().replace(/^smtps?:\/\//i, "");
-  return `${plain ? "imap" : "imaps"}://${encodeURIComponent(user.trim())}@${name}:${port || (plain ? 143 : 993)}${send ? `?${new URLSearchParams({ smtp: send })}` : ""}`;
+  const h = serverOf(host, "imaps");
+  const send = smtp.trim() ? serverOf(smtp, "smtp") : null;
+  // An address still being typed, or another scheme, makes no URL yet.
+  if (!h?.hostname || (h.protocol !== "imap:" && h.protocol !== "imaps:") || (smtp.trim() && !send?.hostname)) return "";
+  const plain = h.protocol === "imap:";
+  return `${h.protocol}//${encodeURIComponent(user.trim())}@${h.hostname}:${h.port || (plain ? 143 : 993)}${send ? `?${new URLSearchParams({ smtp: send.host })}` : ""}`;
 }
 
 /** The account and server of a saved mail connection, for showing. */

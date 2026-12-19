@@ -7,7 +7,7 @@ const LISTEN = "0A";
 // /proc/net/tcp6 stores each 32-bit word of the address in host (little-endian) byte order.
 /** A /proc/net address in hex as an IP. */
 export function address(hex: string): string {
-  const bytes = hex.match(/../g)!.map((b) => parseInt(b, 16));
+  const bytes = [...Buffer.from(hex, "hex")];
   const words: number[][] = [];
   for (let i = 0; i < bytes.length; i += 4) words.push(bytes.slice(i, i + 4).reverse());
   const flat = words.flat();

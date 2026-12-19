@@ -1,7 +1,9 @@
 // Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
-import { clip, STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { toString as textOf } from "mdast-util-to-string";
+import { clip, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import { runReply, type Store } from "../store/index.ts";
-import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
+import type { Notifier, PushMessage, PushResult, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
 
 export class BadEndpoint extends Error {}
@@ -26,27 +28,21 @@ const silentForbidden = (endpoint: string) => URL.canParse(endpoint) && new URL(
 const BODY = 180;
 const TAGS_KEPT = 50;
 
-/** Plain text for a notification body: links keep their text, emphasis marks go. */
+/** Plain text for a notification body, by parsing the Markdown: links keep their text, marks go, code keeps its characters. */
 const plain = (md: string) => {
-  const t = md
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`#>]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return clip(t, BODY);
+  const blocks = fromMarkdown(md).children.map((b) => textOf(b));
+  return clip(blocks.join(" ").split(/\s+/).filter(Boolean).join(" "), BODY);
 };
 
 /** A waiting call's tag names its task, so a page can close the notifications of a task that no longer waits. */
 const actionTag = (taskId: string, actionId: string) => `action:${taskId}:${actionId}`;
-
-const subject = (args: Record<string, unknown>) => String(args.command ?? args.path ?? args.title ?? args.text ?? "").slice(0, 120);
 
 /** The notification a log event starts or ends, if any. Pure, so the tags can be tested. */
 export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool?: { tool: string; args: Record<string, unknown> }): PushMessage | null {
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
     // A hand-over opens straight to the task's browser, in the agent's words.
     const handover = tool?.tool === "browser" && tool.args.action === "handover";
-    const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
+    const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${clip(toolSubject(tool), 120)}`.trim() : "A call";
     return {
       kind: "show",
       tag: actionTag(taskId, e.data.actionId),
@@ -83,18 +79,23 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     })().catch((e) => ((keys = null), Promise.reject(e))));
 
   /** Sends to every subscribed device; a clear only to devices that were shown the tag, and never to Apple's service, which revokes a subscription whose pushes show nothing. */
-  async function deliver(m: PushMessage, o2: { only?: string; except?: string } = {}) {
+  async function deliver(m: PushMessage, o2: { only?: string; except?: string } = {}): Promise<(PushResult | null)[]> {
     const devices = store.pushDevices();
-    if (!devices.length) return;
+    if (!devices.length) return [];
     const k = await vapid();
-    await Promise.all(
-      devices.map(async (d) => {
-        if ((o2.only && d.id !== o2.only) || d.id === o2.except) return;
-        if (m.kind === "clear" && (!d.tags.includes(m.tag) || silentForbidden(d.subscription.endpoint))) return;
+    return Promise.all(
+      devices.map(async (d): Promise<PushResult | null> => {
+        if ((o2.only && d.id !== o2.only) || d.id === o2.except) return null;
+        if (m.kind === "clear" && (!d.tags.includes(m.tag) || silentForbidden(d.subscription.endpoint))) return null;
         const r = await notifier.send(d.subscription, m, k);
-        if (r === "gone") return store.setDevicePush(d.id, null);
+        if (r === "gone") {
+          console.warn(`core: push service forgot a device's subscription; notifications are off there until it turns them on again`);
+          store.setDevicePush(d.id, null);
+          return r;
+        }
         const tags = m.kind === "show" ? [...d.tags.filter((t) => t !== m.tag), m.tag].slice(-TAGS_KEPT) : d.tags.filter((t) => t !== m.tag);
         store.setDeviceTags(d.id, tags);
+        return r;
       }),
     );
   }
@@ -110,7 +111,9 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       store.setDevicePush(deviceId, s);
     },
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
-    test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId }),
+    /** What the push service said to this device's test: a gone subscription has already been forgotten. */
+    test: async (deviceId: string): Promise<PushResult> =>
+      (await deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId })).find((r) => r !== null) ?? "gone",
 
     /** The task was opened: its failure notification closes on every device. */
     opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
@@ -123,10 +126,17 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         const w = n?.type === "notice" && n.data.ref ? store.schedule(n.data.ref) : null;
         return w?.notify ? w : null;
       };
+      /** A child task reads as "Parent / Child", since its own title alone says little on a lock screen. */
+      const titleOf = (t: ReturnType<typeof store.task>) => {
+        const parent = t?.parentId ? store.task(t.parentId) : null;
+        return parent ? `${parent.title || "Untitled"} / ${t!.title || "Untitled"}` : (t?.title ?? "");
+      };
       return store.onEvent((taskId, e) => {
+        // Most events never notify; only these read the task.
+        if (e.type !== "run.finished" && e.type !== "notice" && e.type !== "tool.gated" && e.type !== "action.settled") return;
         const task = store.task(taskId);
         if (e.type === "run.finished") {
-          const m = runMessage(taskId, task?.title ?? "", e);
+          const m = runMessage(taskId, titleOf(task), e);
           if (m) return send(m);
           const reply = e.data.status === "done" && store.run(e.data.runId)?.trigger === "schedule" ? runReply(store.events(taskId), e.data.runId) : null;
           const w = reply && notifying(taskId, e.seq);
@@ -142,7 +152,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         if (e.type !== "tool.gated" && e.type !== "action.settled") return;
         if (!task) return;
         const action = e.type === "tool.gated" && e.data.actionId ? store.action(e.data.actionId) : null;
-        const m = messageFor(taskId, task.title, e, action ?? undefined);
+        const m = messageFor(taskId, titleOf(task), e, action ?? undefined);
         if (!m) return;
         send(m);
       });

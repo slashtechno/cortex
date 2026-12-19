@@ -39,6 +39,9 @@ test("files are listed and served so a browser never runs them, and only under p
   expect(html.headers.get("x-content-type-options")).toBe("nosniff");
   expect(html.headers.get("content-security-policy")).toStartWith("sandbox");
   expect((await call("GET", "/files/raw?path=projects/home/shared/pic.png")).headers.get("content-type")).toBe("image/png");
+  // HTML renders only when a preview asks for it, still sandboxed.
+  const shown = await call("GET", "/files/raw?path=projects/home/shared/page.html&render=1");
+  expect([shown.headers.get("content-type"), shown.headers.get("content-security-policy")?.split(";")[0]]).toEqual(["text/html; charset=utf-8", "sandbox"]);
   expect((await call("GET", "/files/raw?path=projects/home/shared/page.html&download=1")).headers.get("content-disposition")).toStartWith("attachment");
   expect(html.headers.get("content-disposition")).toBe("inline; filename=page.html");
   // A name with a quote, a space and letters outside ASCII is quoted, with the full name in the extended form.

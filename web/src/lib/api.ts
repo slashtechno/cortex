@@ -64,6 +64,8 @@ export class ApiError extends Error {
     readonly status = 0,
     /** The form field the error is about, when the server names one. */
     readonly field?: string,
+    /** The rest of the server's error body, such as the state a settled action is in. */
+    readonly data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -82,8 +84,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (res.status === 401 && path !== "/auth/login" && path !== "/auth/passkey/login") unauthorized.forEach((fn) => void fn());
   if (!res.ok) {
-    const b = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
-    throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field);
+    const b = (await res.json().catch(() => null)) as ({ error?: string; field?: string } & Record<string, unknown>) | null;
+    throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field, b ?? {});
   }
   return (res.status === 204 || (res.status === 202 && !res.headers.get("content-type")?.includes("json")) ? undefined : await res.json()) as T;
 }

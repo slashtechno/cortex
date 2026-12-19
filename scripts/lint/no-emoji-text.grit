@@ -1,0 +1,6 @@
+language js
+
+or {
+  JsxText() as $t,
+  JsStringLiteralExpression() as $t
+} where { $t <: r".*[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}].*", register_diagnostic(span=$t, message="Use a lucide-react icon, not an emoji.") }

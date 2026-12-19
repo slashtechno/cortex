@@ -1,6 +1,7 @@
 // A folders-only tree for choosing where something goes; a project only opens, since files live in its folders.
 import { useState } from "react";
-import { ChevronRight, Folder, FolderOpen } from "lucide-react";
+import { Folder, FolderOpen } from "lucide-react";
+import { Chevron } from "../Fold.tsx";
 import { cn } from "../../lib/cn.ts";
 import { holder } from "../../lib/files.ts";
 import { toggled, useFileRows } from "./useFileRows.ts";
@@ -30,7 +31,7 @@ export function FolderPicker({ value, onChange, exclude }: { value: string | nul
               className="press inline-flex size-[var(--row)] shrink-0 items-center justify-center rounded-1 text-ink-3"
               style={{ marginLeft: r.depth * 16 }}
             >
-              <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+              <Chevron open={open} />
             </button>
             <button
               type="button"

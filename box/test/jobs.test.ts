@@ -107,10 +107,14 @@ test("Trash keeps where an item came from; restore puts it back and refuses to o
   expect((await post("/fs", { op: "trashList" })).entries).toEqual([]);
 });
 
-test("raw serves a file's bytes and refuses folders", async () => {
+test("raw serves a file's bytes, one range of them for seeking media, and refuses folders", async () => {
   await Bun.write(join(root, "r/a.bin"), new Uint8Array([0, 1, 2]));
   const res = await app.request("/raw?path=r/a.bin", { headers: H });
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2]));
+  const part = await app.request("/raw?path=r/a.bin", { headers: { ...H, range: "bytes=1-" } });
+  expect([part.status, part.headers.get("content-range"), [...new Uint8Array(await part.arrayBuffer())]]).toEqual([206, "bytes 1-2/3", [1, 2]]);
+  // A range past the end gets the whole file, which a server may always send.
+  expect((await app.request("/raw?path=r/a.bin", { headers: { ...H, range: "bytes=9-" } })).status).toBe(200);
   expect((await app.request("/raw?path=r", { headers: H })).status).toBe(409);
   expect((await app.request("/raw?path=../x", { headers: H })).status).toBe(400);
 });

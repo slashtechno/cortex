@@ -9,7 +9,7 @@ import { dateTime, useZone } from "../../lib/time.ts";
 import { Button, Dialog, Field, Row, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Disclosure } from "../../components/ToolLine.tsx";
+import { Disclosure } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void }) {

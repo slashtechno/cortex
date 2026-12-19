@@ -15,9 +15,10 @@ function cut(text: string): number {
 export function MiddleTruncate({ text, className }: { text: string; className?: string }) {
   const at = cut(text);
   return (
+    // `truncate` would set nowrap, which drops the space before the cut.
     <span className={cn("flex min-w-0 whitespace-pre", className)} title={text}>
-      {at > 0 && <span className="min-w-[2ch] truncate">{text.slice(0, at)}</span>}
-      <span className="max-w-full shrink-0 truncate">{text.slice(at)}</span>
+      {at > 0 && <span className="min-w-[2ch] overflow-hidden text-ellipsis">{text.slice(0, at)}</span>}
+      <span className="max-w-full shrink-0 overflow-hidden text-ellipsis">{text.slice(at)}</span>
     </span>
   );
 }

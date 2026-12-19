@@ -1,8 +1,48 @@
 // A schedule's timing in words, for its row and for the call that sets it.
+import { CronExpressionParser } from "cron-parser";
+import cronstrue from "cronstrue";
 import type { Timing } from "./api.ts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const two = (n: string) => n.padStart(2, "0");
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** The common shapes a cron expression may have, which the schedule form edits and its row names in words; null for any other. */
+export type CronShape = { kind: "hourly"; minute: number } | { kind: "daily" | "weekdays"; hour: number; minute: number } | { kind: "weekly"; day: number; hour: number; minute: number };
+
+export function cronShape(expr: string): CronShape | null {
+  let f: ReturnType<typeof CronExpressionParser.parse>["fields"];
+  try {
+    f = CronExpressionParser.parse(expr).fields;
+  } catch {
+    return null;
+  }
+  const [minute, ...more] = f.minute.values;
+  if (minute === undefined || more.length || !f.dayOfMonth.isWildcard || !f.month.isWildcard || f.second.values.join() !== "0") return null;
+  if (f.hour.isWildcard) return f.dayOfWeek.isWildcard ? { kind: "hourly", minute } : null;
+  if (f.hour.values.length !== 1) return null;
+  const hour = f.hour.values[0]!;
+  // A day may be "L", the last of its kind in the month, which no common shape has.
+  const days = f.dayOfWeek.values.map(Number);
+  if (f.dayOfWeek.isWildcard) return { kind: "daily", hour, minute };
+  if (days.join() === "1,2,3,4,5") return { kind: "weekdays", hour, minute };
+  return days.length === 1 && Number.isInteger(days[0]) ? { kind: "weekly", day: days[0]! % 7, hour, minute } : null;
+}
+
+/** A cron expression in words, by its shape or else by cronstrue; one cron cannot read still shows itself. */
+function cronWords(expr: string): string {
+  const s = cronShape(expr);
+  if (s?.kind === "hourly") return `Every hour at :${two(s.minute)}`;
+  if (s) {
+    const time = `${two(s.hour)}:${two(s.minute)}`;
+    if (s.kind === "weekly") return `Every ${DAYS[s.day]} at ${time}`;
+    return s.kind === "daily" ? `Every day at ${time}` : `Weekdays at ${time}`;
+  }
+  try {
+    return cronstrue.toString(expr, { use24HourTimeFormat: true, throwExceptionOnParseError: true });
+  } catch {
+    return `Cron ${expr}`;
+  }
+}
 
 /** Words for common schedules; anything else shows the cron expression itself. */
 export function describeTiming(s: Timing, timeZone: string): string {
@@ -14,16 +54,7 @@ export function describeTiming(s: Timing, timeZone: string): string {
   }
   if (s.kind === "once")
     return `Once, ${new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(s.at)}`;
-  const [min, hour, dom, mon, dow] = s.expr.trim().split(/\s+/) as [string, string, string, string, string];
-  const plain = (x: string) => /^\d+$/.test(x);
-  if (plain(min) && hour === "*" && dom === "*" && mon === "*" && dow === "*") return `Every hour at :${two(min)}`;
-  if (plain(min) && plain(hour) && dom === "*" && mon === "*") {
-    const time = `${two(hour)}:${two(min)}`;
-    if (dow === "*") return `Every day at ${time}`;
-    if (dow === "1-5") return `Weekdays at ${time}`;
-    if (plain(dow) && Number(dow) < 7) return `Every ${DAYS[Number(dow)]} at ${time}`;
-  }
-  return `Cron ${s.expr.trim()}`;
+  return cronWords(s.expr.trim());
 }
 
 type ScheduleArgs = { in_minutes?: unknown; at?: unknown; every_minutes?: unknown; cron?: unknown; source?: unknown };

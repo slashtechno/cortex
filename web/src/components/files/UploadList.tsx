@@ -1,9 +1,11 @@
 // Uploads under way: a mono line each with its progress, and the choice to make when the name is taken.
+import { cn } from "../../lib/cn.ts";
+import { iconClass } from "../Form.tsx";
 import { X } from "lucide-react";
 import type { Uploads } from "../../lib/uploads.ts";
 import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
-const act = "press h-7 rounded-1 px-2 text-2 text-ink";
+const act = "press h-7 pointer-coarse:h-8 rounded-1 px-2 text-2 text-ink";
 
 export function UploadList({ uploads }: { uploads: Uploads }) {
   if (!uploads.list.length) return null;
@@ -30,7 +32,7 @@ export function UploadList({ uploads }: { uploads: Uploads }) {
             </span>
           )}
           {u.state !== "sending" && (
-            <button type="button" aria-label={`Dismiss ${u.name}`} onClick={() => uploads.dismiss(u)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-3">
+            <button type="button" aria-label={`Dismiss ${u.name}`} onClick={() => uploads.dismiss(u)} className={cn(iconClass("sm"), "text-ink-3")}>
               <X size={14} strokeWidth={1.75} aria-hidden />
             </button>
           )}

@@ -1,7 +1,7 @@
 // The file tree as rows: every expanded folder's listing, loaded on demand and flattened under its project.
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { api } from "../../lib/api.ts";
+import { api, ApiError } from "../../lib/api.ts";
 import { flatten } from "../../lib/files.ts";
 import { useProjects, useTasks } from "../../lib/ownership.ts";
 
@@ -16,7 +16,7 @@ export function useFileRows(expanded: Set<string>) {
     // Listings are read through byPath; the joined update times change when any of them loads.
     [projects.data, tasks.data, expanded, lists.map((l) => l.dataUpdatedAt).join()],
   );
-  const errors = lists.flatMap((l, i) => (l.error && l.error instanceof Error && !/not.found|no such/i.test(l.error.message) ? [`${open[i]}: ${l.error.message}`] : []));
+  const errors = lists.flatMap((l, i) => (l.error instanceof Error && !(l.error instanceof ApiError && l.error.status === 404) ? [`${open[i]}: ${l.error.message}`] : []));
   const isEmpty = (path: string) => byPath.get(path)?.data?.entries.length === 0;
   return { rows, errors, isEmpty, projects: projects.data ?? [], tasks: tasks.data ?? [] };
 }

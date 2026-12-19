@@ -1,22 +1,23 @@
 // Projects with their tasks beneath, child tasks indented under their parent; create and rename in place, delete with a confirmation.
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useMatch } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { Check, ChevronRight, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Chevron } from "./Fold.tsx";
 import { STORED, useStored } from "../lib/stored.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
 import { runState, STATE_WORD, type Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { listed, ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
+import { listed, ownershipPath, projectLabel, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
 import { StatusGlyph } from "./Status.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
-import { errorText, FormError } from "./Form.tsx";
+import { errorText, FormError, iconClass } from "./Form.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
 function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
@@ -46,6 +47,12 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
   const open = !folded.includes(p.id);
   const mine = tasks.filter((t) => t.projectId === p.id && listed(t));
   const top = mine.filter((t) => !t.parentId);
+  const needs = useNeeds();
+  const openTask = useMatch("/t/:taskId")?.params.taskId;
+  const waiting = new Set((needs.data?.tasks ?? []).map((w) => w.taskId));
+  // A child shows while it runs or waits for the user, and all of a family's children show while the parent or one of them is open.
+  const openFamily = tasks.find((t) => t.id === openTask)?.parentId ?? openTask;
+  const shown = (c: TaskSummary) => ["running", "waiting"].includes(runState(c.status)) || waiting.has(c.id) || c.parentId === openFamily;
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!focused) return;
@@ -71,14 +78,14 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
               type="button"
               aria-expanded={open}
               onClick={() => setFolded((f) => (open ? [...f, p.id] : f.filter((id) => id !== p.id)))}
-              className="press -ml-1.5 flex h-7 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
+              className="press -ml-1.5 flex h-7 pointer-coarse:h-8 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
             >
-              <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("shrink-0 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+              <Chevron open={open} size={12} />
               <span className="truncate">{projectLabel(p)}</span>
               {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
             </button>
           </h2>
-          <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className="press inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-2">
+          <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={cn(iconClass("sm"), "text-ink-2")}>
             <Plus size={16} strokeWidth={1.75} aria-hidden />
           </Link>
           <MenuButton label={`${projectLabel(p)} menu`} size="sm">
@@ -125,7 +132,7 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
           <div key={t.id}>
             <TaskRow task={t} />
             {mine
-              .filter((c) => c.parentId === t.id)
+              .filter((c) => c.parentId === t.id && shown(c))
               .map((c) => (
                 <TaskRow key={c.id} task={c} child />
               ))}
@@ -161,7 +168,7 @@ export function ProjectTree({ className, focus }: { className?: string; focus?: 
     <nav aria-label="Projects and tasks" className={cn("flex flex-col", className)}>
       <div className="flex h-8 items-center pr-1 pl-3">
         <span className="flex-1 text-2 font-medium text-ink-3">Projects</span>
-        <button type="button" aria-label="New project" onClick={() => setCreating(true)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-2">
+        <button type="button" aria-label="New project" onClick={() => setCreating(true)} className={cn(iconClass("sm"), "text-ink-2")}>
           <FolderPlus size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </div>

@@ -1,4 +1,5 @@
 // The task's browser, live: watch the agent's steps, take control to click and type (a captcha, a sign-in), and hand it back.
+import { Tabs } from "@base-ui/react/tabs";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X } from "lucide-react";
 import type { TaskItem, ToolItem } from "@cortex/shared";
@@ -7,7 +8,7 @@ import { cn } from "../lib/cn.ts";
 import { control as field } from "../lib/control.ts";
 import { addressOf, keyMessage, mouseMessage, toPage, wheelMessage } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
-import { Button, errorText } from "./Form.tsx";
+import { Button, IconButton, errorText, iconClass } from "./Form.tsx";
 import { Clamp } from "./Clamp.tsx";
 
 const TAP_SLOP = 8;
@@ -200,9 +201,6 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-rule px-[var(--gutter)]">
-        <button type="button" onClick={onClose} aria-label="Close" className="press -ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-1 text-ink-2">
-          <X size={18} strokeWidth={1.75} aria-hidden />
-        </button>
         {(
           [
             ["back", ArrowLeft, "Back"],
@@ -210,17 +208,15 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             ["reload", RotateCw, "Reload"],
           ] as const
         ).map(([kind, Icon, label]) => (
-          <button
+          <IconButton
             key={kind}
-            type="button"
-            aria-label={label}
+            icon={Icon}
+            label={label}
             title={mine ? label : "Take control to use the page"}
             disabled={!mine}
             onClick={() => send({ type: "step", step: { kind } })}
-            className={cn("press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2 disabled:opacity-40", kind === "forward" && "max-sm:hidden")}
-          >
-            <Icon size={16} strokeWidth={1.75} aria-hidden />
-          </button>
+            className={cn(kind === "forward" && "max-sm:hidden")}
+          />
         ))}
         <form onSubmit={go} className="ml-1 min-w-0 flex-1">
           <input
@@ -230,7 +226,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             onFocus={(e) => (setTyped(address), e.currentTarget.select())}
             onBlur={() => setTyped(null)}
             readOnly={open && !mine}
-            placeholder="Search or enter an address"
+            placeholder="Search or address"
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
@@ -238,25 +234,25 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             className={cn(field, "h-8 font-mono text-2", open && !mine && "text-ink-2")}
           />
         </form>
+        <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />
       </div>
 
       {tabs.length > 1 && (
-        <div role="tablist" aria-label="Tabs" className="flex shrink-0 gap-1 overflow-x-auto border-b border-rule px-[var(--gutter)] py-1.5">
-          {tabs.map((t) => (
-            <button
-              key={t.tabId}
-              type="button"
-              role="tab"
-              aria-selected={t.active}
-              disabled={!mine && !t.active}
-              title={t.url}
-              onClick={() => !t.active && send({ type: "step", step: { kind: "tab", id: t.tabId } })}
-              className={cn("press h-7 max-w-48 shrink-0 truncate rounded-1 px-2.5 text-2", t.active ? "bg-ink-wash text-ink" : "text-ink-2 disabled:opacity-50")}
-            >
-              {t.title || t.url || "New tab"}
-            </button>
-          ))}
-        </div>
+        <Tabs.Root value={tabs.find((t) => t.active)?.tabId ?? null} onValueChange={(id) => send({ type: "step", step: { kind: "tab", id: id as (typeof tabs)[number]["tabId"] } })}>
+          <Tabs.List aria-label="Tabs" className="flex shrink-0 gap-1 overflow-x-auto border-b border-rule px-[var(--gutter)] py-1.5">
+            {tabs.map((t) => (
+              <Tabs.Tab
+                key={t.tabId}
+                value={t.tabId}
+                disabled={!mine && !t.active}
+                title={t.url}
+                className="press h-7 max-w-48 shrink-0 truncate pointer-coarse:h-8 rounded-1 px-2.5 text-2 text-ink-2 data-[active]:bg-ink-wash data-[active]:text-ink data-[disabled]:opacity-50"
+              >
+                {t.title || t.url || "New tab"}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs.Root>
       )}
 
       <div
@@ -319,7 +315,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
         {error && (
           <p role="alert" className="flex w-full items-center gap-2 text-fail">
             <span className="min-w-0 flex-1">{error}</span>
-            <button type="button" aria-label="Dismiss" onClick={dismiss} className="press inline-flex size-6 items-center justify-center rounded-1">
+            <button type="button" aria-label="Dismiss" onClick={dismiss} className={cn(iconClass("xs"))}>
               <X size={13} strokeWidth={1.75} aria-hidden />
             </button>
           </p>

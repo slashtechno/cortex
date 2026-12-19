@@ -23,13 +23,3 @@ export function wallClock(timeZone: string, at: number): string {
   const p = wallParts(timeZone, at);
   return `${p.y}-${p.mo}-${p.d} ${p.h}:${p.mi}`;
 }
-
-/** The moment a wall-clock time in a zone names; the offset is checked twice so a daylight-saving change is honoured, and a time in its gap moves forward. */
-export function fromWallClock(timeZone: string, y: number, mo: number, d: number, h = 0, mi = 0): number {
-  const naive = Date.UTC(y, mo - 1, d, h, mi);
-  const offset = (at: number) => {
-    const p = wallParts(timeZone, at);
-    return Date.UTC(+p.y, +p.mo - 1, +p.d, +p.h, +p.mi) - Math.floor(at / 60_000) * 60_000;
-  };
-  return naive - offset(naive - offset(naive));
-}

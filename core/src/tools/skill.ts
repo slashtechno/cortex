@@ -1,6 +1,6 @@
 // Suggests a skill, saved as a row the user keeps or deletes; the box mounts kept skills read-only, so this is the agent's only way to add one.
 import { z } from "zod";
-import { SKILL_NAME, SKILL_NAME_RULE } from "@cortex/shared";
+import { NOT_RUN, SKILL_NAME, SKILL_NAME_RULE } from "@cortex/shared";
 import { MAX_SKILL_TEXT, SkillRefused } from "../ports/skills.ts";
 import { defineTool } from "./spec.ts";
 
@@ -20,7 +20,7 @@ export const skillWrite = defineTool({
     try {
       ctx.services.skills.suggest(a, ctx.task.id);
     } catch (e) {
-      if (e instanceof SkillRefused) return { ok: false, output: `NOT RUN: ${e.message}` };
+      if (e instanceof SkillRefused) return { ok: false, output: `${NOT_RUN} ${e.message}` };
       throw e;
     }
     return { ok: true, output: `Suggested skill ${a.name}. No task lists it until the user keeps it under Settings, Skills; carry on.` };

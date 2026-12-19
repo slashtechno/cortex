@@ -60,7 +60,8 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
         <span className={TONE[tone]}>
           <Ring percent={percent} />
         </span>
-        <span className="tabular-nums">{used === null ? "Context" : w.size ? `${percent}%` : formatTokens(used)}</span>
+        {/* On phones the ring alone, so the model chip keeps its name. */}
+        <span className="tabular-nums max-sm:hidden">{used === null ? "Context" : w.size ? `${percent}%` : formatTokens(used)}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="end" collisionPadding={8} className="z-40 outline-none">

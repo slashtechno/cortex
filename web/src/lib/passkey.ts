@@ -9,10 +9,11 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
+import ipaddr from "ipaddr.js";
 import { api } from "./api.ts";
 import { errorText } from "./format.ts";
 
-const isIpHost = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.startsWith("[");
+const isIpHost = (h: string) => ipaddr.isValid(h.startsWith("[") ? h.slice(1, -1) : h);
 
 /** Why passkeys cannot be used at this address, or null when they can. */
 export function passkeyBlocked(): string | null {

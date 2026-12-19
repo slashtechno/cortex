@@ -1,4 +1,5 @@
 // Settings: a grouped section list beside the open section; on narrow screens the list is its own page that drills in.
+import { iconClass } from "../components/Form.tsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { cn } from "../lib/cn.ts";
@@ -77,7 +78,7 @@ export function Settings() {
         <PageHeader title="Settings" />
       ) : (
         <header className="flex h-14 shrink-0 items-center gap-1 border-b border-rule px-[var(--gutter)]">
-          <Link to="/settings" aria-label="Settings" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2">
+          <Link to="/settings" aria-label="Settings" className={cn(iconClass("lg"), "-ml-2 text-ink-2")}>
             <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
           </Link>
           <h1 className="flex-1 text-4 font-semibold tracking-tight">{title}</h1>

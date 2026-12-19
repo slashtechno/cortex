@@ -145,7 +145,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
           <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popup, "flex w-[max(var(--anchor-width),18rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-rule px-3 text-ink-3 sm:h-10">
               <Search size={14} strokeWidth={1.75} aria-hidden />
-              <Combobox.Input placeholder="Search" aria-label="Search" className="h-full min-w-0 flex-1 bg-transparent text-3 text-ink outline-none placeholder:text-ink-3 max-sm:text-[16px]" />
+              <Combobox.Input placeholder="Search" aria-label="Search" className="h-full min-w-0 flex-1 bg-transparent text-3 text-ink outline-none placeholder:text-ink-3" />
             </div>
             {chips.length > 0 && (
               <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-rule px-2.5 py-2">
@@ -157,7 +157,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
                     // The search field keeps focus, so typing and arrow keys go on working.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => toggle(t)}
-                    className="press h-7 rounded-full border border-rule-strong px-2.5 font-mono text-1 text-ink-2 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper"
+                    className="press h-7 rounded-full border pointer-coarse:h-8 border-rule-strong px-2.5 font-mono text-1 text-ink-2 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper"
                   >
                     {t}
                   </button>

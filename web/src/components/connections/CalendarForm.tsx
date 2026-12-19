@@ -7,6 +7,9 @@ import { calendarUrl } from "../../lib/mail.ts";
 import { Button, Field, TextInput, FormError } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 
+const CALENDAR_SCHEMES = new Set(["http:", "https:", "webcal:", "webcals:"]);
+const isCalendarLink = (v: string) => URL.canParse(v.trim()) && CALENDAR_SCHEMES.has(new URL(v.trim()).protocol) && !!new URL(v.trim()).host;
+
 export function CalendarForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("calendar");
   const [link, setLink] = useState("");
@@ -46,7 +49,7 @@ export function CalendarForm({ onDone }: { onDone: (c: ConnectionSummary) => voi
       <FormError error={submit.error} />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p className="min-w-0 flex-1 basis-48 text-2 text-ink-3">Cortex reads events. It cannot change the calendar.</p>
-        <Button variant="primary" type="submit" disabled={submit.isPending || !name || !/^(https?|webcals?):\/\/\S+/i.test(link.trim())}>
+        <Button variant="primary" type="submit" disabled={submit.isPending || !name || !isCalendarLink(link)}>
           {submit.isPending ? "Connecting" : "Add calendar"}
         </Button>
       </div>

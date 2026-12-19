@@ -93,4 +93,14 @@ export type ModelFactory = (p: ProviderConfig) => ModelProvider;
 
 /** A server's 413: the request's bytes, not its tokens, are past what it accepts. The server's own text follows it. */
 export const TOO_LARGE = "The model server refused the request as too large (HTTP 413).";
-export const isTooLarge = (e: unknown) => e instanceof Error && e.message.startsWith(TOO_LARGE);
+/** A model server's error, with its HTTP status when it answered with one. */
+export class ServerError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | undefined,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
+export const isTooLarge = (e: unknown) => e instanceof ServerError && e.status === 413;

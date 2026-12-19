@@ -2,7 +2,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, Output, embedMany, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
-import { TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
+import { ServerError, TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
@@ -56,7 +56,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       try {
         return (await embedMany({ model: provider.embeddingModel(r.model), values: r.input, abortSignal: r.signal, maxRetries: RETRIES })).embeddings;
       } catch (e) {
-        throw new Error(describe(e), { cause: e });
+        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
       }
     },
 
@@ -73,7 +73,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         });
         return readAnswer(r.schema, { args: out.output });
       } catch (e) {
-        throw new Error(describe(e), { cause: e });
+        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
       }
     },
 
@@ -106,7 +106,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         }
       } catch (e) {
         if (r.signal.aborted) throw new Error("Stopped");
-        throw new Error(describe(e), { cause: e });
+        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
       }
       throw new Error("The server ended the stream early");
     },

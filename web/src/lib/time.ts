@@ -1,4 +1,5 @@
 // Times and days as the user's clock shows them: in the server's time zone (Settings, General), on a 24-hour clock like its schedule text.
+import { parseDateTime, toZoned } from "@internationalized/date";
 import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DAY_MS } from "@cortex/shared";
@@ -67,12 +68,13 @@ export function wallTime(at: number, zone: string): string {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
-/** The moment a datetime-local value names in a zone; NaN when it is not one. Twice, since the offset may differ at the guess (a DST change). */
+/** The moment a datetime-local value names in a zone; NaN when it is not one. A time in a DST gap moves forward. */
 export function fromWallTime(value: string, zone: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
-  if (!m) return Number.NaN;
-  const wall = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
-  const offsetAt = (at: number) => Date.parse(`${wallTime(at, zone)}Z`) - at;
-  const guess = wall - offsetAt(wall);
-  return wall - offsetAt(guess);
+  // A date alone also parses, as midnight; a datetime-local value always has its time.
+  if (!value.includes("T")) return Number.NaN;
+  try {
+    return toZoned(parseDateTime(value), zone).toDate().getTime();
+  } catch {
+    return Number.NaN;
+  }
 }

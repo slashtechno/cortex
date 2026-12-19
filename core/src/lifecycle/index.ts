@@ -1,7 +1,7 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
 import { DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
-import type { Box } from "../ports/box.ts";
+import { numbered, type Box } from "../ports/box.ts";
 import { createMutex } from "./mutex.ts";
 import { confine, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
@@ -173,7 +173,7 @@ export function createLifecycle(o: {
         if (!e) throw new Refused("That item is no longer in Trash.");
         const target = restoreTarget(e.path, e.name);
         for (let n = 1; n <= RESTORE_NAMES; n++) {
-          const to = n === 1 ? target : target.replace(/(\.[^./]+)?$/, ` (${n})$1`);
+          const to = numbered(target, n);
           try {
             const r = await box.fs({ op: "restore", id, to });
             fileChanged(r.path);

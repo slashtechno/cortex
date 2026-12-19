@@ -29,7 +29,7 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
                 type="button"
                 aria-pressed={same(p.ids)}
                 onClick={() => selection.set(p.ids)}
-                className={cn("press h-7 rounded-full border px-2.5 text-2", same(p.ids) ? "border-ink bg-ink-wash font-medium text-ink" : "border-rule-strong text-ink-2")}
+                className={cn("press h-7 rounded-full pointer-coarse:h-8 border px-2.5 text-2", same(p.ids) ? "border-ink bg-ink-wash font-medium text-ink" : "border-rule-strong text-ink-2")}
               >
                 {p.label} <span className="tabular-nums opacity-70">{p.ids.length}</span>
               </button>

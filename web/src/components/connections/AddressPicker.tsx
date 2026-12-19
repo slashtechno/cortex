@@ -1,8 +1,9 @@
 // Which recipients' mail a connection may read, in any folder: address patterns as chips, added by Enter, a comma or a new line.
+import { cn } from "../../lib/cn.ts";
 import { useId, useState } from "react";
 import { X } from "lucide-react";
 import { badAddressPattern } from "@cortex/shared";
-import { TextInput, FormError } from "../Form.tsx";
+import { TextInput, FormError, iconClass } from "../Form.tsx";
 
 export function AddressPicker({ value, onChange, disabled }: { value: string[]; onChange: (next: string[]) => void; disabled?: boolean }) {
   const id = useId();
@@ -41,13 +42,7 @@ export function AddressPicker({ value, onChange, disabled }: { value: string[]; 
           {value.map((a) => (
             <li key={a} className="inline-flex h-7 max-w-full items-center gap-1 rounded-1 border border-rule pr-0.5 pl-2 font-mono text-1 text-ink-2">
               <span className="truncate">{a}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${a}`}
-                disabled={disabled}
-                onClick={() => onChange(value.filter((v) => v !== a))}
-                className="press inline-flex size-6 shrink-0 items-center justify-center rounded-1 text-ink-3"
-              >
+              <button type="button" aria-label={`Remove ${a}`} disabled={disabled} onClick={() => onChange(value.filter((v) => v !== a))} className={cn(iconClass("xs"), "text-ink-3")}>
                 <X size={14} strokeWidth={1.75} aria-hidden />
               </button>
             </li>

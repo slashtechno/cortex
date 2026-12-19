@@ -116,8 +116,11 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     } else if (e.type === "context.updated") {
       // A compaction after it put the change in the prefix.
       if (e.seq > (compacted?.seq ?? -1)) input({ role: "user", text: stamped(e.at, `[system] ${e.data.text}`) });
-    } else if (e.type === "notice") input({ role: "user", text: stamped(e.at, `[${e.data.schedule?.kind ?? e.data.source}] ${stripHidden(e.data.text)}`) });
-    else if (e.type === "message.assistant") {
+    } else if (e.type === "notice") {
+      // A child's notice names its task, so the model can read or continue it by id.
+      const tag = e.data.child ? `child /t/${e.data.child.id}` : (e.data.schedule?.kind ?? e.data.source);
+      input({ role: "user", text: stamped(e.at, `[${tag}] ${stripHidden(e.data.text)}`) });
+    } else if (e.type === "message.assistant") {
       out.push(...held);
       held = [];
       open.clear();

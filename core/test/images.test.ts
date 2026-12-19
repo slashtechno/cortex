@@ -152,7 +152,7 @@ test("an image sent while a step streamed is still shown, and the latest message
 });
 
 test("a server's 413 sends the step once more with its images named, and says so in the task", async () => {
-  const { r, task, folder } = setup([{ text: "", calls: [{ tool: "read", args: { path: "a.png" } }] }, { text: "", error: `${TOO_LARGE} body too big` }, { text: "done" }], true);
+  const { r, task, folder } = setup([{ text: "", calls: [{ tool: "read", args: { path: "a.png" } }] }, { text: "", error: `${TOO_LARGE} body too big`, status: 413 }, { text: "done" }], true);
   r.box.blobs.set(`${folder}/a.png`, await png(10, 10));
   r.send(task.id, "Look at a.png");
   const v = await settled(r.store, task.id);

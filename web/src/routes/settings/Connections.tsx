@@ -20,7 +20,7 @@ import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
 import { SignIn } from "../../components/connections/SignIn.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Disclosure } from "../../components/ToolLine.tsx";
+import { Disclosure } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { Clamp } from "../../components/Clamp.tsx";
 

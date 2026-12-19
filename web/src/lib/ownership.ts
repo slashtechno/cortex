@@ -7,7 +7,6 @@ import { settingsQuery } from "./queries.ts";
 /** A project's shown name; the default project is General whatever its row says. */
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
 
-/** Where every ownership path starts. */
 /** A project's name for a list row; Home goes unnamed there. */
 export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string) => {
   const p = projects?.find((x) => x.id === id);
@@ -27,7 +26,8 @@ export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], 
   if (parent) parts.push(parent.title || "Untitled");
   if (o.taskId) parts.push(task ? task.title || "Untitled" : o.taskId);
   if (o.jobId) parts.push(o.jobId);
-  if (o.file) parts.push(o.file);
+  // The file's own folders read like the owners before them.
+  if (o.file) parts.push(...o.file.split("/").filter(Boolean));
   return parts.join(" / ");
 }
 
@@ -37,6 +37,21 @@ export function useProjects() {
 
 /** Whether a task shows in the task lists: a scheduled run shows on Home until the user writes in it. */
 export const listed = (t: TaskSummary) => t.kind !== "scheduled" || t.userWrote;
+
+/** The top task above a task, so a child's ports, jobs, waiting calls and runs count on its parent. */
+export function rootOf(tasks: readonly TaskSummary[]): (id: string | null) => string | null {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return (id) => {
+    let t = id ? byId.get(id) : undefined;
+    while (t?.parentId && byId.has(t.parentId)) t = byId.get(t.parentId);
+    return t?.id ?? null;
+  };
+}
+
+/** Tasks whose calls wait for the user, which a list keeps in view whatever their run did. */
+export function useNeeds(enabled = true) {
+  return useQuery({ queryKey: ["needs"], queryFn: api.needs, enabled });
+}
 
 export function useTasks() {
   return useQuery({ queryKey: ["tasks"], queryFn: api.tasks });

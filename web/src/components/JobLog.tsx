@@ -18,13 +18,14 @@ export function JobLogTail({ id, running }: { id: string; running: boolean }) {
   return <Block label={log.data.from > 0 ? `log · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "log"}>{log.data.text || "(no output yet)"}</Block>;
 }
 
-export function StopButton({ id, small }: { id: string; small?: boolean }) {
+/** Stops a job, or with `task`, a task's run, such as a child task's. */
+export function StopButton({ id, small, task }: { id: string; small?: boolean; task?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const stop = useMutation({
     mutationFn: async () => {
-      await api.stopJob(id);
-      await qc.invalidateQueries({ queryKey: ["activity"] });
+      await (task ? api.stop(id) : api.stopJob(id));
+      await qc.invalidateQueries({ queryKey: [task ? "tasks" : "activity"] });
     },
     onError: (e) => toast.add({ title: "Stop failed", description: errorText(e), type: "error" }),
   });
@@ -33,7 +34,7 @@ export function StopButton({ id, small }: { id: string; small?: boolean }) {
       type="button"
       disabled={stop.isPending}
       onClick={() => stop.mutate()}
-      className={cn("press inline-flex shrink-0 items-center gap-1.5 rounded-1 text-ink-2 disabled:opacity-50", small ? "h-6 px-1.5 text-1" : "h-8 px-2.5 text-2")}
+      className={cn("press inline-flex shrink-0 items-center gap-1.5 rounded-1 text-ink-2 disabled:opacity-50", small ? "h-6 px-1.5 text-1 pointer-coarse:h-8" : "h-8 px-2.5 text-2")}
     >
       <Square size={14} strokeWidth={1.75} aria-hidden /> {stop.isPending ? "Stopping" : "Stop"}
     </button>

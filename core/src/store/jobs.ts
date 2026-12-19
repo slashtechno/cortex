@@ -21,7 +21,6 @@ export type Job = {
   keep: boolean;
   restarts: number;
   secrets: string[];
-  /** A running app is stopped at this time; an ended job's row is deleted at it. */
 };
 
 type JobRow = {

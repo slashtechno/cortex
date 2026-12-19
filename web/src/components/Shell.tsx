@@ -1,16 +1,16 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useParams, useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
 import { closeRun, closeStale } from "../lib/push.ts";
-import { useProjects, useTasks } from "../lib/ownership.ts";
+import { useProjects, useTasks, useNeeds } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
-import { FormError } from "./Form.tsx";
+import { FormError, iconClass } from "./Form.tsx";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 
@@ -21,8 +21,9 @@ const SearchContext = createContext<() => void>(() => {});
 /** Opens the task search palette. */
 export const useOpenSearch = () => useContext(SearchContext);
 
-// Apple platforms name the shortcut with Command; the rest with Ctrl.
-const SEARCH_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
+// Apple platforms name the shortcut with Command; the rest with Ctrl. Safari has no userAgentData, and iPadOS reports MacIntel.
+const platform = typeof navigator === "undefined" ? "" : ((navigator as { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.platform);
+const SEARCH_KEY = ["mac", "iphone", "ipad", "ios"].some((p) => platform.toLowerCase().startsWith(p)) ? "⌘K" : "Ctrl K";
 
 /** The palette, opened by Cmd/Ctrl+K anywhere; it offers the project of the open task or project view as a narrower scope. */
 function SearchHost({ taskId, children }: { taskId: string | null; children: ReactNode }) {
@@ -53,7 +54,7 @@ function SearchHost({ taskId, children }: { taskId: string | null; children: Rea
 export function SearchButton() {
   const open = useOpenSearch();
   return (
-    <button type="button" onClick={open} aria-label="Search" className="press inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
+    <button type="button" onClick={open} aria-label="Search" className={cn(iconClass("lg"), "text-ink-2 md:hidden")}>
       <Search size={18} strokeWidth={1.75} aria-hidden />
     </button>
   );
@@ -95,7 +96,7 @@ const DESTINATIONS: Destination[] = [
 
 /** How many things wait for a decision, beside Home; this device's notifications for tasks that no longer wait close. */
 function Waiting() {
-  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
+  const needs = useNeeds();
   const n = needs.data?.tasks.reduce((sum, t) => sum + t.count, 0) ?? 0;
   const key = needs.data?.tasks.map((t) => t.taskId).join(",");
   useEffect(() => {
@@ -188,7 +189,8 @@ export function Shell() {
                 <SignOut />
               </div>
             </aside>
-            <main className={cn("min-w-0 flex-1", !taskId && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
+            {/* A task page fills the screen below the Reconnecting line, so the composer stays in view. */}
+            <main className={cn("min-w-0 flex-1", taskId ? "flex h-dvh flex-col" : "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
               {!live.connected && taskId && !gone && (
                 <div role="status" className="flex items-center gap-2 border-b border-rule bg-signal-wash px-4 py-2 text-2 text-signal-ink">
                   <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting

@@ -1,52 +1,112 @@
 // The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>` or `browser`): Back closes it, reload keeps it.
-import { createContext, useContext } from "react";
+import { createContext, useContext, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import type { TaskItem } from "@cortex/shared";
 import { marker } from "./marker.ts";
+import { parent } from "./files.ts";
 
-export type Panel = { kind: "file" | "folder"; path: string } | { kind: "browser" };
+/** `line`: a file's line to show, from a link such as app.py:12. */
+export type Panel = { kind: "file"; path: string; line?: number } | { kind: "folder"; path: string } | { kind: "browser" };
 
-export function parsePanel(v: string | null): Panel | null {
+/** A positive line number from text, or undefined. */
+export const lineNumber = (v: string | null | undefined) => {
+  const n = v ? Number(v) : Number.NaN;
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+export function parsePanel(v: string | null, line?: string | null): Panel | null {
   if (v === "browser") return { kind: "browser" };
-  const m = v ? /^(file|folder):(.+)$/.exec(v) : null;
-  return m ? { kind: m[1] as "file" | "folder", path: m[2]! } : null;
+  const at = v ? v.indexOf(":") : -1;
+  const kind = at > 0 ? v!.slice(0, at) : "";
+  const path = at > 0 ? v!.slice(at + 1) : "";
+  if (!path) return null;
+  const n = lineNumber(line);
+  if (kind === "file") return n ? { kind, path, line: n } : { kind, path };
+  return kind === "folder" ? { kind, path } : null;
 }
 
 export const panelParam = (p: Panel) => (p.kind === "browser" ? "browser" : `${p.kind}:${p.path}`);
 
-/** The panel and its controls. Opening adds a history entry only when none is open, so Back always closes it in one step. */
+/** The panel and its controls. A file opened from the folder view is its own history entry, so Back returns to the tree; any other change replaces the entry, and Close goes back past every entry the panel added. */
 export function usePanel() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const panel = parsePanel(params.get("panel"));
-  const opened = (location.state as { panel?: boolean } | null)?.panel === true;
+  const panel = parsePanel(params.get("panel"), params.get("line"));
+  // How many history entries this page's panel added (a panel that arrived in a link added none), and whether the entry before is the tree.
+  const state = location.state as { panel?: number; fromTree?: boolean } | null;
+  const depth = state?.panel ?? 0;
   const withPanel = (p: Panel | null) => {
     const next = new URLSearchParams(params);
     if (p) next.set("panel", panelParam(p));
     else next.delete("panel");
+    if (p?.kind === "file" && p.line) next.set("line", String(p.line));
+    else next.delete("line");
     const q = next.toString();
     return `${location.pathname}${q ? `?${q}` : ""}`;
   };
+  const go = (p: Panel, push: boolean, fromTree = false) => navigate(withPanel(p), { replace: !push, state: { panel: depth + (push ? 1 : 0), fromTree } });
   return {
     panel,
-    // A replace keeps whether this entry was pushed, so Close still knows whether Back leaves the task.
-    open: (p: Panel) => navigate(withPanel(p), { replace: !!panel, state: { panel: panel ? opened : true } }),
-    // A panel this page opened goes back; one that arrived in a link is removed in place.
-    close: () => (opened ? navigate(-1) : navigate(withPanel(null), { replace: true })),
+    open: (p: Panel) => {
+      const fromTree = panel?.kind === "folder" && p.kind === "file";
+      go(p, !panel || fromTree, fromTree);
+    },
+    /** From a file to the folder that holds it: back when the tree is the entry before, else the tree in place. */
+    up: (path: string) => (state?.fromTree ? navigate(-1) : go({ kind: "folder", path: parent(path) }, false)),
+    close: () => (depth ? navigate(-depth) : navigate(withPanel(null), { replace: true })),
   };
 }
 
-/** Inside a task: its folder, and opening a workspace path or the live browser in the panel. Outside one, file links go to Files. */
-export const FileLinks = createContext<{ folder: string; open: (path: string) => void; browser: () => void } | null>(null);
+/** Inside a task: its folder, the files its log names, and opening a workspace path or the live browser in the panel. Outside one, file links go to Files. */
+export const FileLinks = createContext<{ folder: string; known: ReadonlySet<string>; open: (path: string, line?: number) => void; browser: () => void } | null>(null);
+
+/** Every workspace file a task's log names: what its calls changed, read or wrote, and what its messages attached. */
+export function knownFiles(items: readonly TaskItem[], folder: string): Set<string> {
+  const out = new Set<string>();
+  const add = (p: unknown) => {
+    const w = typeof p === "string" ? workspacePath(p, folder) : null;
+    if (w) out.add(w);
+  };
+  for (const i of items) {
+    if (i.kind === "tool") {
+      for (const f of i.filesChanged ?? []) out.add(f);
+      if (i.state === "ok" && (i.tool === "read" || i.tool === "write" || i.tool === "edit")) add(i.args.path);
+    } else if (i.kind === "user") for (const a of i.attachments ?? []) add(a);
+  }
+  return out;
+}
+/** The task's known files, as the same set until one is added, so replies are not parsed again on every event. */
+export function useKnownFiles(items: readonly TaskItem[] | undefined, folder: string | null | undefined): ReadonlySet<string> {
+  const last = useRef<ReadonlySet<string>>(new Set());
+  const next = folder ? knownFiles(items ?? [], folder) : new Set<string>();
+  if (next.size !== last.current.size || [...next].some((f) => !last.current.has(f))) last.current = next;
+  return last.current;
+}
+
 export const useFileLinks = () => useContext(FileLinks);
 
 const FILE = marker("file");
-export const fileHref = FILE.mark;
 
-/** The workspace path a marked link names; a malformed or hand-written one that leaves projects/ is null. */
-export function fileOf(href: unknown): string | null {
-  const path = FILE.read(href);
-  return path !== null && workspacePath(path, "") === path ? path : null;
+/** A marked link to a workspace file, and to one of its lines. */
+export const fileHref = (path: string, line?: number) => FILE.mark(new URLSearchParams(line ? { path, line: String(line) } : { path }).toString());
+
+/** The workspace file and line a marked link names; a malformed or hand-written one that leaves projects/ is null. */
+export function fileTarget(href: unknown): { path: string; line?: number } | null {
+  const value = FILE.read(href);
+  const q = value === null ? null : new URLSearchParams(value);
+  const path = q?.get("path");
+  if (!path || workspacePath(path, "") !== path) return null;
+  const line = lineNumber(q!.get("line"));
+  return line ? { path, line } : { path };
+}
+
+export const fileOf = (href: unknown) => fileTarget(href)?.path ?? null;
+
+/** The line a hand-written link names after its path: app.py#L12, or #L12-L20 for its first line. */
+export function linkLine(href: string): number | undefined {
+  const hash = href.includes("#") ? href.slice(href.indexOf("#") + 1) : "";
+  return hash.startsWith("L") ? lineNumber(hash.slice(1).split("-")[0]) : undefined;
 }
 
 /** A link in a reply as a workspace path: relative to the task's folder, or absolute under /work. Null for web links and anchors. */

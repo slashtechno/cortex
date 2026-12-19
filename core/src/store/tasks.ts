@@ -1,8 +1,11 @@
 // Projects, tasks and the request ids that make a resent message or notice a no-op.
 import type { Database } from "bun:sqlite";
-import type { ProjectSummary, Resource, TaskKind, TaskSummary } from "@cortex/shared";
+import { clip, runState, toolSubject, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
 import { HOME_PROJECT, newId } from "./db.ts";
 import { NO_REPLY } from "./schedules.ts";
+
+/** A call as a running child's latest step, short enough for its parent's line. */
+const stepOf = (c: ToolCall) => ({ tool: c.tool, subject: clip(toolSubject(c), 120) });
 
 export type Mode = "strict" | "auto";
 export type Task = {
@@ -147,10 +150,13 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
     tasks(): TaskSummary[] {
       return db
-        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number }, []>(
+        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number; last_call: string | null }, []>(
           `SELECT t.*, (SELECT s.id FROM schedules s WHERE s.id = t.schedule_id) AS live_schedule_id,
              (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
-             EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote
+             EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote,
+             CASE WHEN t.kind = 'child' AND EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued', 'running'))
+               THEN (SELECT json_extract(e.data, '$.toolCalls[#-1]') FROM events e
+               WHERE e.task_id = t.id AND e.type = 'message.assistant' ORDER BY e.seq DESC LIMIT 1) END AS last_call
            FROM tasks t ORDER BY updated_at DESC`,
         )
         .all()
@@ -167,10 +173,22 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           providerId: t.provider_id,
           model: t.model,
           userWrote: t.user_wrote === 1,
+          ...(t.last_call && runState(t.status ?? "") === "running" ? { step: stepOf(JSON.parse(t.last_call) as ToolCall) } : {}),
         }));
     },
 
     family,
+
+    /** A task's children, oldest first, each with how its latest run went. */
+    children(parentId: string): { id: string; title: string; status: string }[] {
+      return db
+        .query<{ id: string; title: string; status: string | null }, [string]>(
+          `SELECT t.id, t.title, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status
+           FROM tasks t WHERE t.parent_id = ? ORDER BY t.created_at`,
+        )
+        .all(parentId)
+        .map((t) => ({ id: t.id, title: t.title, status: t.status ?? "idle" }));
+    },
 
     taskIdsIn(projectId: string): string[] {
       return db

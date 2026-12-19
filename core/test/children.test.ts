@@ -1,7 +1,7 @@
 // Child tasks: the agent tool starts one in the same project and folder, and its result reaches the parent as a notice, once.
 import { expect, test } from "bun:test";
 import type { StreamRequest } from "../src/ports/model.ts";
-import { rig, settled, texts, until } from "./helpers.ts";
+import { rig, settled, texts, until, users } from "./helpers.ts";
 
 const isChild = (r: StreamRequest) => texts(r).includes("Count the files.");
 
@@ -66,4 +66,55 @@ test("a child's result that was not delivered before a restart is delivered afte
   const v = await settled(second.store, parent.id);
   expect(v.items.filter((i) => i.kind === "notice")).toMatchObject([{ source: "child", text: expect.stringContaining("child answer") }]);
   second.close();
+});
+
+test("a parent continues its own child by the id its notice names; the child reports again and read_task lists it", async () => {
+  let step = 0;
+  const r = rig((req) => {
+    const t = texts(req).join("\n");
+    if (t.includes("Count the files.")) return { text: t.includes("Now the folders.") ? "2 folders." : "3 files." };
+    const named = users(req).find((u) => u.startsWith("[child /t/"));
+    const id = named?.slice("[child /t/".length, named.indexOf("]"));
+    return (
+      [
+        { text: "", calls: [{ tool: "agent", args: { title: "Count", prompt: "Count the files." } }] },
+        { text: "Started." },
+        { text: "", calls: [{ tool: "agent", args: { task: id, prompt: "Now the folders." } }] },
+        { text: "Sent." },
+        { text: "Done." },
+      ][step++] ?? { text: "?" }
+    );
+  });
+  const parent = r.store.createTask({ model: "fake" });
+  r.send(parent.id, "go");
+  const v = await until(r.store, parent.id, (x) => x.items.filter((i) => i.kind === "notice").length === 2 && !r.store.liveRun(parent.id) && x.items.at(-1)?.kind === "assistant");
+  const child = r.store.tasks().find((t) => t.kind === "child")!;
+  expect(v.items.filter((i) => i.kind === "notice").map((i) => i.kind === "notice" && i.text)).toEqual([expect.stringContaining("3 files."), expect.stringContaining("2 folders.")]);
+  // Each call's line ends with its own run.
+  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && i.child?.state)).toEqual(["done", "done"]);
+  expect(r.search.read(parent.id)?.children).toEqual([{ id: child.id, title: "Count", status: "done" }]);
+
+  // Only the parent reaches it, and never another task's child.
+  const other = r.store.createTask({ model: "fake" });
+  expect(r.tasks.continueChild(other, child.id, "x", "c9")).toEqual({ ok: false, output: `NOT SENT: ${child.id} is not a child task of this one.` });
+  expect(r.tasks.message(parent, child.id, "x").ok).toBe(false);
+  r.close();
+});
+
+test("stopping a task stops its children, and a stopped child's report does not start the parent", async () => {
+  // In Strict the child's command asks, so it parks waiting for the user.
+  const r = rig((req) => (texts(req).join("\n").includes("Tidy up.") ? { text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] } : { text: "?" }));
+  const parent = r.store.createTask({ model: "fake", mode: "strict" });
+  r.store.append(parent.id, "message.user", { text: "x", requestId: "r1" });
+  const child = r.tasks.spawnChild(parent, { title: "Tidy", prompt: "Tidy up." });
+  await until(r.store, child.id, () => r.store.liveRun(child.id)?.status === "parked");
+
+  r.runner.stop(parent.id);
+  await r.runner.idle();
+  expect(r.store.liveRun(child.id)).toBeNull();
+  // The stop itself reports, with no wait for the next tick.
+  const notices = r.store.events(parent.id).filter((e) => e.type === "notice");
+  expect(notices).toMatchObject([{ data: { source: "child", child: { id: child.id, state: "stopped" } } }]);
+  expect(r.store.liveRun(parent.id)).toBeNull();
+  r.close();
 });

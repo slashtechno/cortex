@@ -23,6 +23,7 @@ function setup(box: FakeBox = fakeBox()) {
     onOutput: () => {},
     jobs: r.jobs,
     spawnChild: (o) => r.tasks.spawnChild(task, o),
+    steerChild: (o) => ("prompt" in o ? r.tasks.continueChild(task, o.task, o.prompt, "c1") : { ok: false, output: "not here" }),
     secrets: r.secrets,
     web: r.web,
     browser: r.browser,

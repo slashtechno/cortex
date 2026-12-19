@@ -1,19 +1,13 @@
 // "Keep as app" on a running job's port: names the app, which then restarts when it exits or the box restarts.
+import slugify from "@sindresorhus/slugify";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppWindow } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { Button, Dialog, Field, TextInput, FormError } from "./Form.tsx";
 
-/** A hostname label from a title: lowercase letters, digits and dashes. */
-const suggest = (title: string) =>
-  title
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 30)
-    .replace(/-+$/, "");
+/** A hostname label from a title: lowercase letters, digits and dashes, at most 30. */
+const suggest = (title: string) => slugify(title).slice(0, 30).split("-").filter(Boolean).join("-");
 
 export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port: number; address: string; title: string }) {
   const qc = useQueryClient();

@@ -27,7 +27,13 @@ export function Clamp({ lines, children, className }: { lines: number; children:
         {children}
       </div>
       {(over || open) && (
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press mt-0.5 rounded-1 text-2 text-ink-2 underline underline-offset-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="press mt-0.5 rounded-1 text-2 pointer-coarse:min-h-8 text-ink-2 underline underline-offset-2"
+        >
           {open ? "Show less" : "Show more"}
         </button>
       )}

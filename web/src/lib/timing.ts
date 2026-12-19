@@ -1,5 +1,5 @@
 // The schedule choices of the Scheduled form, to and from the stored schedule (once, every N minutes, or cron).
-import { HOUR_MS, type Timing } from "@cortex/shared";
+import { cronShape, HOUR_MS, type Timing } from "@cortex/shared";
 import { fromWallTime, wallTime } from "./time.ts";
 
 export type When = "once" | "15" | "30" | "60" | "daily" | "weekdays" | "weekly" | "minutes" | "cron";
@@ -32,12 +32,11 @@ export function initialWhen(s: Timing | undefined, fallback: When, zone: string,
   if (!s) return base;
   if (s.kind === "once") return { ...base, when: "once", at: wallTime(s.at, zone) };
   if (s.kind === "every") return s.minutes === 15 || s.minutes === 30 || s.minutes === 60 ? { ...base, when: String(s.minutes) as When } : { ...base, when: "minutes", minutes: String(s.minutes) };
-  const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(s.expr.trim());
-  if (!m) return { ...base, when: "cron", cron: s.expr };
-  const time = `${two(m[2]!)}:${two(m[1]!)}`;
-  if (m[3] === "*") return { ...base, when: "daily", time, cron: s.expr };
-  if (m[3] === "1-5") return { ...base, when: "weekdays", time, cron: s.expr };
-  return { ...base, when: "weekly", time, weekday: m[3]!, cron: s.expr };
+  const c = cronShape(s.expr);
+  if (!c || c.kind === "hourly") return { ...base, when: "cron", cron: s.expr };
+  const time = `${two(c.hour)}:${two(c.minute)}`;
+  if (c.kind === "weekly") return { ...base, when: "weekly", time, weekday: String(c.day), cron: s.expr };
+  return { ...base, when: c.kind, time, cron: s.expr };
 }
 
 /** The schedule to store, or null while a needed field is empty or invalid. */

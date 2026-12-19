@@ -57,10 +57,18 @@ export function keyMessage(eventType: "keyDown" | "keyUp", e: Mods & { key: stri
   };
 }
 
-/** What the address field holds, as an address: a bare name gets https, anything else is a search. */
+/** A host typed without a scheme names a site: one with a dot, localhost, an IP address, or any host with a port. */
+function looksLikeHost(v: string): boolean {
+  if (v.includes(" ") || !URL.canParse(`https://${v}`)) return false;
+  const u = new URL(`https://${v}`);
+  return u.hostname.includes(".") || u.hostname === "localhost" || u.hostname.startsWith("[") || u.port !== "";
+}
+
+/** What the address field holds, as an address: http and https pass, a bare host gets https, anything else is a search. */
 export function addressOf(input: string): string {
   const v = input.trim();
-  if (/^https?:\/\//i.test(v)) return v;
-  if (!/\s/.test(v) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(v)) return `https://${v}`;
+  const u = URL.canParse(v) ? new URL(v) : null;
+  if (u && (u.protocol === "http:" || u.protocol === "https:")) return v;
+  if (looksLikeHost(v)) return `https://${v}`;
   return `https://duckduckgo.com/?q=${encodeURIComponent(v)}`;
 }

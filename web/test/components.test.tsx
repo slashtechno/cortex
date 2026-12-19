@@ -192,7 +192,7 @@ test("hiding steps leaves the messages, the replies and a call waiting on the us
     ],
   };
   const full = wrap(React.createElement(Log, { view }));
-  expect(full.container.textContent).toContain("2 steps");
+  expect(full.container.textContent).toContain("Ran 2 commands");
   expect(full.container.textContent).toContain("Reasoning");
   full.unmount();
 
@@ -201,7 +201,7 @@ test("hiding steps leaves the messages, the replies and a call waiting on the us
   expect(text).toContain("Tidy the inbox");
   expect(text).toContain("Twelve messages");
   expect(text).toContain("mv mail/1 archive/");
-  expect(text).not.toContain("steps");
+  expect(text).not.toContain("Ran 2 commands");
   expect(text).not.toContain("ls mail");
   expect(text).not.toContain("Reasoning");
   zen.unmount();
@@ -211,7 +211,7 @@ test("a hand-over asks in the agent's words, opens the browser, and answers Done
   let opened = 0;
   const decided: string[] = [];
   const handover = item({ tool: "browser", args: { action: "handover", reason: "Solve the captcha" }, state: "waiting", actionId: "act_9", output: undefined });
-  const links = { folder: "projects/home/t_1", open: () => {}, browser: () => void opened++ };
+  const links = { folder: "projects/home/t_1", known: new Set<string>(), open: () => {}, browser: () => void opened++ };
   const view = wrap(
     React.createElement(
       FileLinks.Provider,

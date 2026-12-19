@@ -6,20 +6,22 @@ import { useStickToBottom } from "use-stick-to-bottom";
 import { AppWindow, ArrowDown, ChevronLeft, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
-import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
+import { count, parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
-import { chipClass, FormError } from "../components/Form.tsx";
+import { chipClass, FormError, iconClass } from "../components/Form.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../components/Entry.tsx";
 import { dayLabel, dayNumber, useZone } from "../lib/time.ts";
 import { Markdown } from "../components/Markdown.tsx";
 import { TaskLink } from "../components/TaskLink.tsx";
 import { StatusGlyph } from "../components/Status.tsx";
-import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
+import { Block, ToolLine, settledTool } from "../components/ToolLine.tsx";
+import { Disclosure } from "../components/Fold.tsx";
+import { ChildGroup } from "../components/ChildGroup.tsx";
 import { Reasoning, Steps, type Step } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
 import { WaitingList } from "../components/WaitingList.tsx";
@@ -35,7 +37,7 @@ import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
-import { FileLinks, usePanel } from "../lib/panel.ts";
+import { FileLinks, useKnownFiles, usePanel } from "../lib/panel.ts";
 import { STORED, useStored } from "../lib/stored.ts";
 import { useKeepPlace, useScrollToSeq } from "../lib/threadScroll.ts";
 import { Loading } from "../components/Page.tsx";
@@ -93,10 +95,38 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
         </div>
       </Entry>
     );
+  return (
+    <Entry label={item.source} {...(startsTurn(item) ? { time: item.at } : {})}>
+      <NoticeBody item={item} open={open} onToggle={() => setOpen(!open)} />
+    </Entry>
+  );
+}
+
+type Notice = Extract<TaskItem, { kind: "notice" }>;
+
+/** Several child tasks that ended together, as one entry with a line for each. */
+function ChildNotices({ items }: { items: Notice[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <Entry label="child" time={items[0]!.at}>
+      <p className="text-2 text-ink-3">{count(items.length, "child task")} ended</p>
+      <ul className="mt-1 grid gap-1.5">
+        {items.map((n) => (
+          <li key={n.seq}>
+            <NoticeBody item={n} open={open === n.seq} onToggle={() => setOpen(open === n.seq ? null : n.seq)} />
+          </li>
+        ))}
+      </ul>
+    </Entry>
+  );
+}
+
+/** A notice's first line, its link, and the rest behind Show. */
+function NoticeBody({ item, open, onToggle }: { item: Notice; open: boolean; onToggle: () => void }) {
   const [first, ...rest] = item.text.split("\n");
   const more = rest.join("\n").trim();
   return (
-    <Entry label={item.source} {...(startsTurn(item) ? { time: item.at } : {})}>
+    <>
       <p className="text-2 text-ink-2">
         {first}
         {item.ref && item.source === "child" && (
@@ -108,7 +138,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
       </p>
       {more && (
         <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3">
+          <button type="button" aria-expanded={open} onClick={onToggle} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3 pointer-coarse:min-h-8">
             {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "schedule" ? "details" : "output"}
           </button>
           <Disclosure open={open} id={`notice-${item.seq}`}>
@@ -122,7 +152,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
           </Disclosure>
         </>
       )}
-    </Entry>
+    </>
   );
 }
 
@@ -135,8 +165,11 @@ export function LogItem({
   noReply,
   folder,
   hideReasoning,
+  final = true,
 }: {
   item: Exclude<TaskItem, ToolItem>;
+  /** A reply that ends its turn, which offers Copy. */
+  final?: boolean;
   onRetry?: Retry;
   noReply?: { retry?: () => Promise<void> };
   folder?: string;
@@ -156,12 +189,12 @@ export function LogItem({
     case "assistant":
       return (
         // A step that only reasoned sits close to the calls it led to.
-        <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : {})}>
+        <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : !final ? { className: "[&>div:last-child]:pb-2" } : {})}>
           {!hideReasoning && item.thinking?.trim() && <Reasoning text={item.thinking} />}
           {item.text.trim() && (
             <div className="group">
               <Markdown text={item.text} />
-              <CopyButton text={item.text} label="Copy reply" className={cn("-mb-2 -ml-2", HOVER_REVEAL)} />
+              {final && <CopyButton text={item.text} label="Copy reply" className={cn("-mb-2 -ml-2", HOVER_REVEAL)} />}
             </div>
           )}
           {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
@@ -232,11 +265,25 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
         continue;
       }
     }
+    // Children that ended one after another read as one entry.
+    if (item.kind === "notice" && item.source === "child" && !item.nudge) {
+      let j = i;
+      while (j < items.length && items[j]!.kind === "notice" && (items[j] as Notice).source === "child" && !(items[j] as Notice).nudge) j++;
+      if (j - i > 1) {
+        const run = items.slice(i, j) as Notice[];
+        out.push({ key: `children:${item.seq}`, input: startsTurn(item), seq: item.seq, at: item.at, node: <ChildNotices items={run} /> });
+        i = j;
+        continue;
+      }
+    }
     if (item.kind !== "tool") {
       // The run ended on a step with only reasoning: offer to retry the last message.
       const lastUser = items.findLast((x) => x.kind === "user");
       const noReply = item.kind === "assistant" && i === items.length - 1 && !view.run && !item.text.trim() && !!item.thinking?.trim();
       const retry = onRetry && lastUser?.kind === "user" ? () => onRetry(lastUser.seq, lastUser.text) : undefined;
+      // The turn's last word, after the run ends: narration between steps gets no Copy, so it takes no room.
+      const next = items.slice(i + 1).find((x) => x.kind === "user" || x.kind === "tool" || (x.kind === "assistant" && x.text.trim()));
+      const final = item.kind === "assistant" && next?.kind !== "tool" && next?.kind !== "assistant" && !(view.run && !next);
       i++;
       if (zen && ((item.kind === "assistant" && !item.text.trim() && !noReply) || item.kind === "context")) continue;
       out.push({
@@ -245,7 +292,9 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
         seq: item.seq,
         ...(startsTurn(item) || item.kind === "assistant" ? { at: (item as { at: number }).at } : {}),
         ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
-        node: <LogItem item={item} onRetry={onRetry} hideReasoning={zen || folded.has(item.seq)} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
+        node: (
+          <LogItem item={item} onRetry={onRetry} final={final} hideReasoning={zen || folded.has(item.seq)} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />
+        ),
       });
       continue;
     }
@@ -253,9 +302,19 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
     while (j < items.length && items[j]!.kind === "tool") j++;
     const all = items.slice(i, j) as ToolItem[];
     const group = zen ? all.filter((t) => t.state === "waiting") : all;
-    for (const t of group) {
+    for (let k = 0; k < group.length; ) {
+      const t = group[k]!;
+      // Child tasks started together read as one block while they work.
+      let end = k;
+      while (end < group.length && group[end]!.child && !group[end]!.actionId) end++;
+      if (end - k > 1) {
+        out.push({ key: `children:${t.callId}`, node: <ChildGroup items={group.slice(k, end)} /> });
+        k = end;
+        continue;
+      }
       const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
       out.push({ key: t.callId, node: t.actionId && t.state !== "staged" ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
+      k++;
     }
     i = j;
   }
@@ -402,6 +461,7 @@ function TaskPage({ taskId }: { taskId: string }) {
 
   // A child task works in its parent's folder.
   const slug = projects.data?.find((p) => p.id === task?.projectId)?.slug;
+  const parent = task?.parentId ? (tasks.data?.find((t) => t.id === task.parentId) ?? { id: task.parentId, title: "" }) : null;
   const folder = task && slug ? `projects/${slug}/${task.parentId ?? task.id}` : null;
 
   async function move(projectId: string) {
@@ -413,25 +473,37 @@ function TaskPage({ taskId }: { taskId: string }) {
   const browsed = view?.items.some((i) => i.kind === "tool" && i.tool === "browser");
   const handingOver = view?.items.some((i) => i.kind === "tool" && i.tool === "browser" && i.args.action === "handover" && i.state === "waiting");
 
+  const known = useKnownFiles(view?.items, folder);
+  const links = folder ? { folder, known, open: (path: string, line?: number) => side.open(line ? { kind: "file", path, line } : { kind: "file", path }), browser: openBrowser } : null;
+
   if (gone) return <TaskGone />;
 
   return (
-    <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }), browser: openBrowser } : null}>
-      <div className="relative flex h-dvh">
+    <FileLinks.Provider value={links}>
+      <div className="relative flex min-h-0 flex-1">
         <div className="@container relative flex min-w-0 flex-1 flex-col">
           {/* Sized by the conversation's width, which the side panel narrows, not the screen's. */}
           <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule px-[var(--gutter)] py-2 @3xl:h-14 @3xl:flex-nowrap @3xl:py-0">
-            <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
+            <Link to="/tasks" aria-label="Tasks" className={cn(iconClass("lg"), "-ml-2 text-ink-2 md:hidden")}>
               <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
             </Link>
-            {task?.parentId && (
-              <Link to={`/t/${task.parentId}`} aria-label="Parent task" title="Parent task" className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2">
-                <CornerLeftUp size={16} strokeWidth={1.75} aria-hidden />
-              </Link>
-            )}
-            <p className="min-w-0 flex-1 truncate text-3" title={path}>
-              <span className="font-medium text-ink">{task?.title || "Untitled"}</span>
-              {project && <span className="text-ink-3 @max-3xl:hidden"> · {project}</span>}
+            <p className="flex min-w-0 flex-1 items-center text-3" title={path}>
+              {parent && (
+                // A child's parent, as a crumb before its own title; a phone keeps only the arrow.
+                <Link
+                  to={`/t/${parent.id}`}
+                  title={`Parent task: ${parent.title || "Untitled"}`}
+                  className="press -ml-1 inline-flex min-w-0 shrink items-center gap-1 rounded-1 px-1 py-0.5 text-ink-2"
+                >
+                  <CornerLeftUp size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
+                  <span className="max-w-48 truncate @max-xl:sr-only">{parent.title || "Untitled"}</span>
+                  <span aria-hidden className="text-ink-3 @max-xl:hidden">
+                    /
+                  </span>
+                </Link>
+              )}
+              <span className="min-w-0 truncate font-medium text-ink">{task?.title || "Untitled"}</span>
+              {project && !parent && <span className="shrink-0 text-ink-3 @max-3xl:hidden">&nbsp;· {project}</span>}
             </p>
             {state && <StatusGlyph state={state} withWord className="shrink-0" />}
             <div className="@3xl:order-last">
@@ -530,7 +602,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             />
           </div>
         </div>
-        {side.panel && <TaskPanel taskId={taskId} items={view?.items ?? []} panel={side.panel} onOpen={side.open} onClose={side.close} />}
+        {side.panel && <TaskPanel taskId={taskId} items={view?.items ?? []} panel={side.panel} onOpen={side.open} onUp={side.up} onClose={side.close} />}
       </div>
     </FileLinks.Provider>
   );

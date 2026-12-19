@@ -61,6 +61,10 @@ test("a bad name or frontmatter is refused with its reason", async () => {
   expect(await create(md("a".repeat(49)))).toEqual([400, expect.stringContaining("at most 48")]);
   expect(await create(md("../escape"))).toEqual([400, expect.stringContaining("Lowercase")]);
   expect(await create("no frontmatter")).toEqual([400, expect.stringContaining("frontmatter")]);
+  // A fence naming another language is not frontmatter: it is never run as code.
+  const g = globalThis as { ran?: boolean };
+  expect(await create("---js\n{ name: (globalThis.ran = true, 'ok'), description: 'x' }\n---\n")).toEqual([400, expect.stringContaining("frontmatter")]);
+  expect(g.ran).toBeUndefined();
   expect(await create("---\nname: [x\n---\n")).toEqual([400, expect.stringContaining("not valid YAML")]);
   expect(await create("---\nname: ok\n---\n")).toEqual([400, "The frontmatter needs a description."]);
   expect(await create(md("ok", "x".repeat(1025)))).toEqual([400, expect.stringContaining("over 1024")]);

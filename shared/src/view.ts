@@ -21,8 +21,9 @@ export type ToolItem = {
   filesChanged?: string[];
   /** The background job this call started, kept current by later notices and `job` calls. */
   job?: JobStatus;
-  /** The child task this call started. */
+  /** The child task this call started, and when its last run ended, from the notice that said so. */
   child?: ChildStatus;
+  childEndedAt?: number;
   startedAt?: number;
   finishedAt?: number;
 };
@@ -99,7 +100,9 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   const tool = (callId: string, patch: (t: ToolItem) => Partial<ToolItem>) => (v.items = v.items.map((i) => (i.kind === "tool" && i.callId === callId ? { ...i, ...patch(i) } : i)));
   // An end reported later updates the line that started the job or child.
   const jobEnd = (j: JobStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.job?.id === j.id ? { ...i, job: { ...i.job, ...j } } : i)));
-  const childEnd = (c: ChildStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.child?.id === c.id ? { ...i, child: c } : i)));
+  // A continued child has a line per call: only the one still running ends.
+  const childEnd = (c: ChildStatus, at: number) =>
+    (v.items = v.items.map((i) => (i.kind === "tool" && i.child?.id === c.id && i.child.state === "running" ? { ...i, child: c, childEndedAt: at } : i)));
   switch (e.type) {
     case "context.set":
       if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary, ...(e.data.auto ? { auto: true } : {}) });
@@ -117,7 +120,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
     case "notice":
       push({ kind: "notice", seq: e.seq, at: e.at, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
       if (e.data.job) jobEnd(e.data.job);
-      if (e.data.child) childEnd(e.data.child);
+      if (e.data.child) childEnd(e.data.child, e.at);
       break;
     case "run.started":
       v.run = { id: e.data.runId, trigger: e.data.trigger, model: e.data.model };

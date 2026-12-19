@@ -87,6 +87,3 @@ export function numbered(name: string, n: number): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
 }
-
-export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(name);
-export const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);

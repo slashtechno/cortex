@@ -62,7 +62,11 @@ export function TaskHits({
           <MessageSquare size={14} strokeWidth={1.75} aria-hidden className="mt-[3px] text-ink-3" />
           <div className="min-w-0">
             <div className="flex items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate text-3 text-ink">{h.taskTitle || "Untitled"}</span>
+              <span className="min-w-0 flex-1 truncate text-3 text-ink">
+                {/* A child names its parent first, as its own title is often generic. */}
+                {h.parentTitle && <span className="text-ink-3">{h.parentTitle} / </span>}
+                {h.taskTitle || "Untitled"}
+              </span>
               <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{ago(h.at)}</span>
             </div>
             <p className="truncate font-mono text-1 text-ink-3">

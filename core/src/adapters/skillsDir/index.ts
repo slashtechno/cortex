@@ -2,16 +2,14 @@
 import { lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
-import { parse } from "yaml";
 import { SKILL_NAME, type SkillDetail, type SkillFile, type SkillInfo } from "@cortex/shared";
-import { checkSkill, SKILL_FRONT, SkillRefused, skillName, type SkillFiles } from "../../ports/skills.ts";
+import { checkSkill, frontmatter, SkillRefused, skillName, type SkillFiles } from "../../ports/skills.ts";
 
 /** Past this many entries a skill's file list stops; the counts still cover everything. */
 const SHOWN = 300;
 function description(text: string): string {
   try {
-    const m = SKILL_FRONT.exec(text.replace(/\r\n?/g, "\n"));
-    const meta = m ? (parse(m[1]!) as Record<string, unknown> | null) : null;
+    const meta = frontmatter(text) as Record<string, unknown> | null;
     return typeof meta?.description === "string" ? meta.description : "";
   } catch {
     return "";

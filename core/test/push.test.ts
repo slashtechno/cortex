@@ -68,7 +68,7 @@ test("a scheduled run's reply and a watch's matches notify when their schedule a
   const t = r.store.createTask({ model: "fake", kind: "scheduled", scheduleId: w.id, title: "Inbox · 1 Jan" });
   r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { id: w.id, kind: "watch", title: "Inbox", instruction: "" } });
   await flush();
-  expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. - Rent is due.", url: `/t/${t.id}` });
+  expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. Rent is due.", url: `/t/${t.id}` });
 
   expect((await a("POST", "/auth/logout")).status).toBeLessThan(300);
   expect(r.store.pushDevices()).toEqual([]);
@@ -96,7 +96,7 @@ test("messages carry the tag a later clear names, and the request asks the push 
   expect([seen[0]!.headers.get("urgency"), seen[1]!.headers.get("urgency")]).toEqual(["high", "low"]);
 });
 
-test("only https endpoints on a known push service are stored, and a 410 forgets the subscription", async () => {
+test("only https endpoints on a known push service are stored, and a 410 forgets the subscription and fails the test", async () => {
   for (const bad of [
     "http://fcm.googleapis.com/fcm/send/1",
     "https://169.254.169.254/latest",
@@ -133,9 +133,8 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   });
   const c2 = await signIn(r2);
   await c2("PUT", "/push", sub(2));
-  const failing = r2.store.createTask({ model: "fake", title: "W" });
-  r2.store.append(failing.id, "run.finished", { runId: "r", status: "error", error: "x", usage: { input: 0, cached: 0, output: 0 } });
-  for (let i = 0; i < 100 && r2.store.pushDevices().length; i++) await Bun.sleep(5);
+  // A test that meets a gone subscription says so, so the device does not read as on.
+  expect((await c2("POST", "/push/test")).status).toBe(410);
   expect(seen[0]!.redirect).toBe("manual");
   expect(r2.store.pushDevices()).toEqual([]);
   r2.close();

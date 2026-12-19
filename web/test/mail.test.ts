@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { calendarUrl, firstChoice, mailAccount, mailUrl, pickable } from "../src/lib/mail.ts";
-import { mailCall } from "../src/lib/mailCall.ts";
+import { mailCall } from "@cortex/shared";
 import { toolSubject } from "../src/lib/format.ts";
 
 test("an SMTP server rides on the address, and a mail call reads back as a message", () => {

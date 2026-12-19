@@ -1,11 +1,11 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
-import type { Delta, Settings } from "@cortex/shared";
+import { NOT_RUN, type Delta, type Settings } from "@cortex/shared";
 import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
-import type { ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
+import type { ChildOrder, ContinuedChild, ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
 import { check, hold, notRun, type OpenCall } from "../gate/index.ts";
 import { capResult, resultLimit } from "./cap.ts";
 
@@ -17,6 +17,7 @@ export type CallDeps = {
   onDelta: (taskId: string, d: Delta | null) => void;
   jobs: ToolContext["jobs"];
   spawnChild: (parent: Task, o: { title: string; prompt: string }) => Task;
+  steerChild: (parent: Task, o: ChildOrder & { callId: string }) => ContinuedChild;
   secrets: ToolContext["secrets"];
   web: Web;
   browser: Browser;
@@ -29,15 +30,15 @@ export type CallDeps = {
   limits: () => Settings;
 };
 
-/** A task's folder; a child works in its parent's. */
 import { folderOf } from "../store/index.ts";
+/** A task's folder; a child works in its parent's. */
 export { folderOf };
 
 /** The ports every call's context carries, from the loop or from a watch's source read. */
 export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "secrets" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
 
 /** A call's context: the ports, the task's folder and owner, and the call's own fields. */
-export const toolContext = (p: ToolPorts, task: Task, call: Pick<ToolContext, "callId" | "executionId" | "signal" | "resultChars" | "onOutput" | "spawnChild">): ToolContext => ({
+export const toolContext = (p: ToolPorts, task: Task, call: Pick<ToolContext, "callId" | "executionId" | "signal" | "resultChars" | "onOutput" | "spawnChild" | "steerChild">): ToolContext => ({
   box: p.box,
   jobs: p.jobs,
   secrets: p.secrets,
@@ -92,6 +93,7 @@ export async function runTool(
         resultChars: limit,
         signal: o.signal,
         spawnChild: (c) => deps.spawnChild(task, c),
+        steerChild: (c) => deps.steerChild(task, { ...c, callId: o.callId }),
         onOutput: (text) => {
           tail = (tail + text).slice(-LIVE_TAIL);
           deps.onDelta(task.id, { ...live, tool: { callId: o.callId, output: tail } });
@@ -123,12 +125,12 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;
-  if (!spec) return (finish(false, `NOT RUN: this task has no tool named ${c.call.tool}. Its tools are: ${[...offered].join(", ")}.`), "done");
+  if (!spec) return (finish(false, `${NOT_RUN} this task has no tool named ${c.call.tool}. Its tools are: ${[...offered].join(", ")}.`), "done");
   const parsed = spec.schema.safeParse(c.call.args);
-  if (!parsed.success) return (finish(false, `NOT RUN: invalid arguments. ${parsed.error.issues.map(issueText).join("; ")}. Call ${c.call.tool} again with them corrected.`), "done");
+  if (!parsed.success) return (finish(false, `${NOT_RUN} invalid arguments. ${parsed.error.issues.map(issueText).join("; ")}. Call ${c.call.tool} again with them corrected.`), "done");
   const args = parsed.data;
   const refused = spec.check?.(args, { task, services: deps.services });
-  if (refused) return (finish(false, `NOT RUN: ${refused}`), "done");
+  if (refused) return (finish(false, `${NOT_RUN} ${refused}`), "done");
 
   const execute = async () => {
     const executionId = newId("x");

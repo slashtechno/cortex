@@ -22,6 +22,8 @@ export type TaskSummary = {
   model: string;
   /** Whether the user has written in it; a scheduled run they never answered is listed only on Home and under its schedule's runs. */
   userWrote: boolean;
+  /** A running child task's latest call, which its parent's line shows. */
+  step?: { tool: string; subject: string };
 };
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
@@ -359,6 +361,8 @@ export const byMeaningOnly = (h: { via: readonly SearchVia[] }) => h.via.length 
 export type TaskHit = {
   taskId: string;
   taskTitle: string;
+  /** A child task's parent, whose title reads before its own. */
+  parentTitle?: string;
   projectId: string;
   projectName: string;
   seq: number | null;

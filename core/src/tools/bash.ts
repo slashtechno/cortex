@@ -1,4 +1,5 @@
 // Runs a shell command in the task's folder. Long output keeps its end; a command still running after the time in Settings, Limits, or one asked to run in the background, becomes a job.
+import { NOT_RUN } from "@cortex/shared";
 import { z } from "zod";
 import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 import { defineTool } from "./spec.ts";
@@ -7,7 +8,7 @@ import { SecretRefused } from "../vault/index.ts";
 export const bash = defineTool({
   name: "bash",
   description:
-    "Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
+    "Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
     "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
     "A server listening on 0.0.0.0 can be opened by the user from Tasks while it runs; to keep one running as an app, set name and port: it restarts by itself, and starting it again with the same name replaces it, to run changed code.",
   schema: z.object({
@@ -27,15 +28,15 @@ export const bash = defineTool({
         env = s.env;
         ctx.secrets.recordUse(s.ids, { taskId: ctx.task.id, tool: "bash", callId: ctx.callId });
       } catch (e) {
-        if (e instanceof SecretRefused) return { ok: false, output: `NOT RUN: the command did not run. ${e.message}` };
+        if (e instanceof SecretRefused) return { ok: false, output: `${NOT_RUN} the command did not run. ${e.message}` };
         throw e;
       }
     }
     const id = ctx.jobs.newId();
-    if ((a.name === undefined) !== (a.port === undefined)) return { ok: false, output: "NOT RUN: an app needs both name and port." };
+    if ((a.name === undefined) !== (a.port === undefined)) return { ok: false, output: `${NOT_RUN} an app needs both name and port.` };
     if (a.name !== undefined && a.port !== undefined) {
       const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
-      if ("refused" in room) return { ok: false, output: `NOT RUN: ${room.refused}` };
+      if ("refused" in room) return { ok: false, output: `${NOT_RUN} ${room.refused}` };
       const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port }, ctx.task.id);
       return {

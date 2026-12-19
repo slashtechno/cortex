@@ -1,4 +1,5 @@
 // Trash: what was deleted, where it came from, restore or remove it, and Empty Trash.
+import { cn } from "../lib/cn.ts";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Trash2 } from "lucide-react";
@@ -10,7 +11,7 @@ import { useProjects, useTasks, useSettings } from "../lib/ownership.ts";
 import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, SectionTitle } from "../components/Page.tsx";
-import { errorText, FormError } from "../components/Form.tsx";
+import { errorText, FormError, iconClass } from "../components/Form.tsx";
 import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
 function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
@@ -47,7 +48,7 @@ function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
         >
           <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> Restore
         </button>
-        <button type="button" aria-label={`Delete ${e.name} now`} onClick={() => setRemoving(true)} className="press inline-flex size-8 items-center justify-center rounded-1 text-fail">
+        <button type="button" aria-label={`Delete ${e.name} now`} onClick={() => setRemoving(true)} className={cn(iconClass("md"), "text-fail")}>
           <Trash2 size={14} strokeWidth={1.75} aria-hidden />
         </button>
       </div>

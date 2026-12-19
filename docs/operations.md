@@ -86,6 +86,17 @@ Added, renamed and removed in Settings, Account. Each works only on the address 
 docker compose exec core cortex passkeys clear   # removes every passkey; the password still signs in
 ```
 
+## Notifications
+
+Turned on per device in Settings, Notifications, over HTTPS or localhost. iPhone and iPad deliver them only to Cortex added to the Home Screen.
+
+"This browser's push service is off or missing" means the browser has no push service to subscribe with:
+
+- Brave: turn on Use Google services for push messaging in `brave://settings/privacy`, then relaunch.
+- Chromium builds without Google services, such as ungoogled-chromium and plain Chromium: no push service; use Chrome, Edge, Firefox or Safari.
+
+"The browser's push service dropped this device" after Send a test: turn notifications off and on again on that device.
+
 ## Shell in the box
 
 The box holds the workspace and runs every command a task starts. To look around or fix something by hand:

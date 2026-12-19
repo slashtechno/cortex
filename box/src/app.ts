@@ -1,5 +1,6 @@
 // The box daemon's HTTP surface. Every route but /health needs the shared token core generated.
 import { Hono } from "hono";
+import rangeParser from "range-parser";
 import { streamSSE } from "hono/streaming";
 import { timingSafeEqual } from "node:crypto";
 import { lstat, statfs } from "node:fs/promises";
@@ -96,7 +97,14 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
     const p = resolveIn(root, ".", c.req.query("path") ?? "");
     const s = await lstat(p);
     if (!s.isFile()) throw new BoxError("is_directory", `${c.req.query("path")} is not a file`);
-    return new Response(Bun.file(p), { headers: { "content-length": String(s.size), "content-type": "application/octet-stream" } });
+    const headers = { "accept-ranges": "bytes", "content-type": "application/octet-stream" };
+    // One byte range, for seeking in media; anything else, an unsatisfiable range included, gets the whole file, which a server may always send.
+    const r = c.req.header("range") ? rangeParser(s.size, c.req.header("range")!, { combine: true }) : -2;
+    if (Array.isArray(r) && r.length === 1 && r.type === "bytes") {
+      const { start, end } = r[0]!;
+      return new Response(Bun.file(p).slice(start, end + 1), { status: 206, headers: { ...headers, "content-length": String(end - start + 1), "content-range": `bytes ${start}-${end}/${s.size}` } });
+    }
+    return new Response(Bun.file(p), { headers: { ...headers, "content-length": String(s.size) } });
   });
 
   // A file's bytes written from the request body as they arrive; `overwrite=1` replaces an existing file.

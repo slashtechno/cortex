@@ -1,0 +1,3 @@
+language js
+
+`navigator.userAgent` as $ua where { register_diagnostic(span=$ua, message="Detect a capability (\"PushManager\" in window) or use navigator.userAgentData, not the user agent string.") }

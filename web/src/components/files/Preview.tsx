@@ -1,0 +1,114 @@
+// A file's contents by kind: media and documents from their bytes, everything else from core's text preview, with Source beside a rendered view.
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import Papa from "papaparse";
+import type { FilePreview as PreviewData } from "@cortex/shared";
+import { api } from "../../lib/api.ts";
+import { bytes } from "../../lib/format.ts";
+import { baseName } from "../../lib/files.ts";
+import { fileKind, fromBytes, type FileKind } from "../../lib/fileKind.ts";
+import { Markdown } from "../Markdown.tsx";
+import { Empty, Loading } from "../Page.tsx";
+import { FormError } from "../Form.tsx";
+import { Segmented } from "../Segmented.tsx";
+import { Code } from "../code/Code.tsx";
+import { Table } from "./previews/Table.tsx";
+
+const Pdf = lazy(() => import("./previews/Pdf.tsx"));
+const Docx = lazy(() => import("./previews/Docx.tsx"));
+const Sheets = lazy(() => import("./previews/Sheets.tsx"));
+
+/** Past this, the source draws only the rows in view. */
+const TALL_BYTES = 200 * 1024;
+
+/** Kinds with a rendered view and their source. */
+const RENDERED: FileKind[] = ["markdown", "html", "table"];
+
+/** The preview core sends: text, or that the file is binary. */
+export const usePreviewText = (path: string, enabled: boolean) => useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled, retry: false });
+
+function useBytes(path: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["bytes", path],
+    enabled,
+    retry: false,
+    queryFn: async () => {
+      const r = await fetch(api.rawUrl(path));
+      if (!r.ok) throw new Error(`Could not read ${baseName(path)}: HTTP ${r.status}`);
+      return r.arrayBuffer();
+    },
+  });
+}
+
+function Rendered({ kind, path, text }: { kind: FileKind; path: string; text: string }) {
+  if (kind === "markdown")
+    return (
+      <div className="max-w-[var(--measure)] text-3">
+        <Markdown text={text} />
+      </div>
+    );
+  if (kind === "table") {
+    const rows = Papa.parse<string[]>(text.trimEnd(), { skipEmptyLines: true }).data;
+    return <Table sheets={[{ name: baseName(path), rows }]} />;
+  }
+  // No scripts and an opaque origin, from the response's sandbox CSP and this attribute alike.
+  return <iframe title={baseName(path)} src={`${api.rawUrl(path)}&render=1`} sandbox="" className="h-[70dvh] w-full rounded-1 border border-rule bg-white" />;
+}
+
+function FromText({ kind, path, data, line }: { kind: FileKind; path: string; data: PreviewData; line?: number }) {
+  // A link to a line shows the source, where lines are.
+  const [view, setView] = useState<"rendered" | "source">(line ? "source" : "rendered");
+  const name = baseName(path);
+  if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
+  const at = line ? { line } : {};
+  const source = <Code name={name} text={data.text} {...at} {...(data.text.length > TALL_BYTES ? { tall: true } : {})} />;
+  return (
+    <>
+      {RENDERED.includes(kind) && (
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "rendered", label: kind === "table" ? "Table" : "Rendered" },
+            { value: "source", label: "Source" },
+          ]}
+          className="mb-3 w-fit"
+        />
+      )}
+      {RENDERED.includes(kind) && view === "rendered" ? <Rendered kind={kind} path={path} text={data.text} /> : source}
+      {data.truncated && <p className="mt-3 text-2 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
+    </>
+  );
+}
+
+function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
+  const raw = useBytes(path, kind === "docx" || kind === "sheet");
+  const name = baseName(path);
+  const src = api.rawUrl(path);
+  if (kind === "image") return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
+  // biome-ignore lint/a11y/useMediaCaption: workspace media has no caption track
+  if (kind === "video") return <video src={src} controls playsInline preload="metadata" className="max-h-[70dvh] w-full rounded-1 bg-black" />;
+  // biome-ignore lint/a11y/useMediaCaption: as above
+  if (kind === "audio") return <audio src={src} controls preload="metadata" className="w-full" />;
+  if (kind === "pdf")
+    return (
+      <Suspense fallback={<Loading />}>
+        <Pdf url={src} />
+      </Suspense>
+    );
+  if (raw.error) return <FormError error={raw.error} />;
+  if (!raw.data) return <Loading />;
+  const view: ReactNode = kind === "docx" ? <Docx path={path} data={raw.data} /> : <Sheets path={path} data={raw.data} />;
+  return <Suspense fallback={<Loading />}>{view}</Suspense>;
+}
+
+/** `line`: a line of a text file to show, from a link such as app.py:12. */
+export function Preview({ path, line }: { path: string; line?: number }) {
+  const kind = fileKind(path);
+  const text = usePreviewText(path, !fromBytes(kind));
+  if (fromBytes(kind)) return <FromBytes kind={kind} path={path} />;
+  if (text.error) return <FormError error={text.error} />;
+  if (!text.data) return <Loading />;
+  return <FromText kind={kind} path={path} data={text.data} {...(line ? { line } : {})} />;
+}

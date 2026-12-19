@@ -12,7 +12,7 @@ export const MAX_HITS = 20;
 export const MAX_QUERY = 300;
 export type { ChatScope } from "../store/index.ts";
 
-type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project" | "projects">;
+type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project" | "projects" | "children">;
 
 /** `meaning`: search by embeddings, when a search model is set. */
 export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
@@ -36,7 +36,13 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
           else if (!hit.via.includes(via)) hit.via.push(via);
         }
       const order = fuse(lists.map(([, list]) => list.map((m) => m.taskId)));
-      return { hits: order.slice(0, limit).map((id) => best.get(id)!), semantic };
+      // Only the hits shown are looked up for a parent.
+      const withParent = (h: TaskHit): TaskHit => {
+        const parentId = store.task(h.taskId)?.parentId;
+        const parent = parentId ? store.task(parentId) : null;
+        return parent ? { ...h, parentTitle: parent.title || "Untitled" } : h;
+      };
+      return { hits: order.slice(0, limit).map((id) => withParent(best.get(id)!)), semantic };
     },
 
     /** The project a name or slug names, case aside; null when none does. */
@@ -50,11 +56,11 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
     /** How far the search model has got through the tasks. */
     status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },
 
-    /** A task's title, project and log as the view folds it; null when there is no such task. */
+    /** A task's title, project, children and log as the view folds it; null when there is no such task. */
     read(taskId: string) {
       const task = store.task(taskId);
       if (!task) return null;
-      return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", items: replay(store.events(taskId)).items };
+      return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", children: store.children(taskId), items: replay(store.events(taskId)).items };
     },
   };
 }

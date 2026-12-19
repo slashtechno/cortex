@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
-import { BoxError } from "../ports/box.ts";
+import { BoxError, numbered } from "../ports/box.ts";
 import type { AgentStep, BrowserPage } from "../ports/browser.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
 
@@ -217,11 +217,9 @@ const fileName = (name: string | null) =>
 
 /** Saves into the task's folder under the first free name: "report.pdf", then "report (2).pdf" and on. */
 async function saveFree(ctx: ToolContext, name: string, file: Blob) {
-  const dot = name.lastIndexOf(".");
-  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let n = 1; ; n++) {
     try {
-      return await ctx.box.put(posix.join(ctx.cwd, n === 1 ? name : `${stem} (${n})${ext}`), file.stream(), { overwrite: false });
+      return await ctx.box.put(numbered(posix.join(ctx.cwd, name), n), file.stream(), { overwrite: false });
     } catch (e) {
       if (!(e instanceof BoxError && e.code === "exists")) throw e;
     }

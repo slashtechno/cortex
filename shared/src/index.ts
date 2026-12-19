@@ -16,3 +16,4 @@ export * from "./connectionTool.ts";
 export * from "./mailLine.ts";
 export * from "./clip.ts";
 export * from "./glob.ts";
+export * from "./toolSubject.ts";

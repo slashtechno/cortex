@@ -1,4 +1,5 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task starts at once; the rest waits for the user to start it.
+import { parseAbsolute } from "@internationalized/date";
 import { z } from "zod";
 import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, type ScheduleInput, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
@@ -18,8 +19,14 @@ const Schema = z.object({
   filter: z.string().max(MAX_FILTER).optional().describe("For a watch: which new items to report, in plain words"),
 });
 
-// A time with no offset would be read on the server's clock, which need not be the user's.
-const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i;
+/** An ISO time with Z or an offset; NaN without one, which would be read on the server's clock, not the user's. */
+const instant = (s: string) => {
+  try {
+    return parseAbsolute(s.trim().replace(" ", "T"), "UTC").toDate().getTime();
+  } catch {
+    return Number.NaN;
+  }
+};
 
 /** `clock`: the time now on the user's clock, quoted back when a time cannot be read. */
 function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): Timing | string {
@@ -30,7 +37,7 @@ function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): 
   if (repeats) return a.every_minutes !== undefined ? { kind: "every", minutes: a.every_minutes } : { kind: "cron", expr: a.cron! };
   if (a.in_minutes !== undefined) return { kind: "once", at: now + a.in_minutes * 60_000 };
   if (a.at !== undefined) {
-    const t = OFFSET.test(a.at.trim()) ? Date.parse(a.at.trim()) : Number.NaN;
+    const t = instant(a.at);
     if (!Number.isFinite(t)) return `at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
     return { kind: "once", at: t };
   }

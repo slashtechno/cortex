@@ -1,5 +1,5 @@
 // Finds earlier tasks, in this project or all, and reads one, instead of loading them into every task.
-import { MARK, byMeaningOnly, count, startsTurn, taskRef, taskSeq, type TaskHit, type TaskItem } from "@cortex/shared";
+import { describeChildren, MARK, byMeaningOnly, count, startsTurn, taskRef, taskSeq, type TaskHit, type TaskItem } from "@cortex/shared";
 import { z } from "zod";
 import { MAX_HITS, MAX_QUERY } from "../search/index.ts";
 import { defineTool } from "./spec.ts";
@@ -7,7 +7,7 @@ import { defineTool } from "./spec.ts";
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const marked = (s: string) => s.replaceAll(MARK.open, "[").replaceAll(MARK.close, "]").replace(/\s+/g, " ").trim();
 const line = (h: TaskHit) =>
-  `- "${h.taskTitle || "Untitled"}" in ${h.projectName}, ${day(h.at)} (/t/${h.taskId}${h.seq === null ? "" : `#${h.seq}`}${h.role ? `, ${h.role === "user" ? "the user wrote" : "reply"}` : ", title"}${byMeaningOnly(h) ? ", close in meaning" : ""})${h.snippet ? `: ${marked(h.snippet)}` : ""}`;
+  `- "${h.taskTitle || "Untitled"}"${h.parentTitle ? `, a child of "${h.parentTitle}",` : ""} in ${h.projectName}, ${day(h.at)} (/t/${h.taskId}${h.seq === null ? "" : `#${h.seq}`}${h.role ? `, ${h.role === "user" ? "the user wrote" : "reply"}` : ", title"}${byMeaningOnly(h) ? ", close in meaning" : ""})${h.snippet ? `: ${marked(h.snippet)}` : ""}`;
 
 export const searchTasks = defineTool({
   name: "search_tasks",
@@ -90,7 +90,8 @@ export const readTask = defineTool({
     const head = `"${task.title || "Untitled"}" in ${task.projectName} (/t/${id})`;
     const steps = a.steps ? " and steps true" : "";
     const prev = starts.findLast((s) => s < start);
-    const top = [head, ...(prev === undefined ? [] : [`[Earlier: read_task with from ${prev}${steps}]`]), ""];
+    const kids = describeChildren(task.children, id);
+    const top = [head, ...(kids ? [kids] : []), ...(prev === undefined ? [] : [`[Earlier: read_task with from ${prev}${steps}]`]), ""];
     if (!lines.length) return { ok: true, output: `${top.join("\n")}\nNo messages${start ? ` from ${start} on` : ""}.` };
     // A page fits one result; a single longer entry is spilled to the task's folder like any long result.
     const more = (seq: number) => `[More follows: read_task with from ${seq}${steps}]`;

@@ -1,5 +1,5 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import { MAX_TITLE, count, taskMessage, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
+import { MAX_TITLE, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen, settle } from "../gate/index.ts";
 
@@ -12,7 +12,7 @@ const RESULT_CHARS = 4000;
 export const titleOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
 
 /** The text a child's run ended with, for its parent. */
-function childResult(events: TaskEvent[], status: string): string {
+function childResult(taskId: string, events: TaskEvent[], status: string): string {
   const last = events.findLast((e) => e.type === "message.assistant" && e.data.text.trim());
   const text = last?.type === "message.assistant" ? last.data.text.trim() : "";
   if (status === "error") {
@@ -21,7 +21,7 @@ function childResult(events: TaskEvent[], status: string): string {
   }
   if (status === "aborted") return `Stopped before finishing.${text ? `\nLast reply:\n${text}` : ""}`;
   if (!text) return "Finished with no reply.";
-  return text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS)}\n[Cut at ${RESULT_CHARS} characters; the child task has the rest.]` : text;
+  return text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS)}\n[Cut at ${RESULT_CHARS} characters; read_task /t/${taskId} has the rest.]` : text;
 }
 
 export function createTasks(o: { store: Store; onQueued: (run: Run) => void; noticeRunLimit: () => number }) {
@@ -84,7 +84,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
       const to = store.task(toId);
       if (!to) return { ok: false, output: `NOT SENT: there is no task ${toId}.` };
       if (to.id === from.id) return { ok: false, output: "NOT SENT: this is the task itself." };
-      if (to.kind === "child") return { ok: false, output: "NOT SENT: a child task hears only from its parent." };
+      if (to.kind === "child") return { ok: false, output: "NOT SENT: a child task hears only from its parent, through agent with its task id." };
       const sender = store.task(from.id) ?? from;
       const asked = store.events(from.id).findLast((e) => e.type === "message.user")?.seq ?? 0;
       const sent = tasks.notify(to.id, { source: "task", ref: from.id, requestId: `task:${from.id}:${asked}:${to.id}`, text: taskMessage(sender.title, from.id, text) }, "task");
@@ -107,6 +107,22 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
       return child;
     },
 
+    /** The child a parent names, by id or /t/ link; null when it is not one of its own. */
+    ownChild(parent: Task, ref: string): Task | null {
+      const child = store.task(taskRef(ref));
+      return child?.parentId === parent.id ? child : null;
+    },
+
+    /** A parent's next instructions to one of its own children, which runs on them and reports back as before; `callId` makes a rerun call send once. */
+    continueChild(parent: Task, childId: string, prompt: string, callId: string) {
+      const child = tasks.ownChild(parent, childId);
+      if (!child) return { ok: false as const, output: `NOT SENT: ${childId} is not a child task of this one.` };
+      // A new message would close the approval the child waits on.
+      if (store.liveRun(child.id)?.status === "parked") return { ok: false as const, output: `NOT SENT: "${child.title}" waits for the user to approve a step; it reports back once they answer.` };
+      tasks.submit(child.id, { text: prompt, requestId: `child-start:${child.id}:${callId}` });
+      return { ok: true as const, task: child };
+    },
+
     /** Tells each parent how its children's latest runs ended, once per run. Safe to call any time. */
     reportChildren(only?: string) {
       for (const c of store.finishedChildren()) {
@@ -121,9 +137,11 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
             ref: c.taskId,
             requestId: `child:${c.runId}`,
             child: { id: c.taskId, state },
-            text: `Child task "${child.title}" ${state === "done" ? "finished" : state}:\n${childResult(store.events(c.taskId), c.status)}`,
+            text: `Child task "${child.title}" ${state === "done" ? "finished" : state}:\n${childResult(c.taskId, store.events(c.taskId), c.status)}`,
           },
           "child",
+          // Whoever stopped it decides what comes next, so a stop never starts the parent.
+          state !== "stopped",
         );
       }
     },

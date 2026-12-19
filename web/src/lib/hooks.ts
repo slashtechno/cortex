@@ -126,3 +126,15 @@ export function useMedia(query: string): boolean {
   }, [query]);
   return on;
 }
+
+/** The time now, renewed every second while `live`, for a running line's elapsed time. */
+export function useNow(live: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!live) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+  return now;
+}

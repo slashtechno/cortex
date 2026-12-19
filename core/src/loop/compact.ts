@@ -1,5 +1,5 @@
 // Compaction: the history before a cut becomes a summary in a new context.set; everything from the cut is sent as it was.
-import type { CompactResult, Settings, TaskEvent, ToolDef } from "@cortex/shared";
+import { CHILDREN_NAMED, describeChildren, type CompactResult, type Settings, type TaskEvent, type ToolDef } from "@cortex/shared";
 import type { Store, Task } from "../store/index.ts";
 import { withClock, type ChatMessage } from "../ports/model.ts";
 import { resultLimit } from "./cap.ts";
@@ -39,8 +39,17 @@ export const KEEP_AT = 0.3;
 
 export const CONTEXT_FULL = "The context is too long for this model's window. Start a new task, or choose a model with a larger window.";
 
-/** A model server's refusal of a request longer than its window. */
+/** An API error's own code, as OpenAI-style servers send it: `{ error: { code: "context_length_exceeded" } }`. */
+/** The provider's error code, on the error or the one it wraps. */
+const errorCode = (e: unknown): string | null => {
+  const d = (e as { data?: { error?: { code?: unknown } } })?.data;
+  if (typeof d?.error?.code === "string") return d.error.code;
+  return e instanceof Error && e.cause ? errorCode(e.cause) : null;
+};
+
+/** A model server's refusal of a request longer than its window: by code where the server sends one, else by its wording, which is all Ollama, llama.cpp and Anthropic give. */
 export const isContextError = (e: unknown) =>
+  errorCode(e) === "context_length_exceeded" ||
   /context[ _-]?(length|window)|maximum context|too many tokens|prompt is too long|exceeds? the (model'?s? )?(context|maximum)|input length/i.test(e instanceof Error ? e.message : String(e));
 
 /** No second compaction before a step has run on the first: a takeover or a retry can never compact in a loop. */
@@ -93,6 +102,9 @@ export async function compact(
   const latest = events.findLast((e) => e.type === "message.user");
   if (latest?.type === "message.user" && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
   if (images.length) summary += `\n\nImages from the earlier conversation, in the task's folder (read one to view it again): ${images.join(", ")}`;
+  // Children started before the cut keep their ids, so the model can still read or continue them.
+  const kids = describeChildren(store.children(taskId), taskId, CHILDREN_NAMED);
+  if (kids) summary += `\n\n${kids}`;
   if (ctx.data.tools.some((t) => t.name === readTask.name)) summary += `\n\nEarlier log, before [${cut}]: read_task /t/${taskId} (steps true adds tool output).`;
   // The prefix changes here anyway, so it takes the notes, skills and project the task was last given.
   const { auto: _auto, ...base } = ctx.data;

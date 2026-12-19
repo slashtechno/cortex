@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Chevron } from "../../components/Fold.tsx";
 import type { SkillDetail, SkillSuggestion, SkillSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { area, control } from "../../lib/control.ts";
@@ -10,7 +11,7 @@ import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
 import { Button, errorText, Field, FormError } from "../../components/Form.tsx";
-import { Disclosure } from "../../components/ToolLine.tsx";
+import { Disclosure } from "../../components/Fold.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -44,7 +45,7 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-3 max-sm:text-[16px]"
+            className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-3"
           />
         </div>
       )}
@@ -87,7 +88,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
     <li className="border-b border-rule py-3">
       <div className="flex flex-wrap items-start gap-2">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex min-w-0 flex-1 basis-60 items-start gap-1.5 rounded-1 px-1 text-left">
-          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("mt-1 shrink-0 text-ink-3 transition-transform", open && "rotate-90")} />
+          <Chevron open={open} className="mt-1 text-ink-3" />
           <span className="min-w-0">
             <span className="block font-mono text-2 text-ink">{s.name}</span>
             <span className="block text-2 text-ink-2">{s.description || "No description"}</span>
@@ -240,7 +241,7 @@ export function SkillEditor() {
                 }
               }}
               spellCheck={false}
-              className={cn(area, "min-h-[55dvh] resize-y font-mono text-2 leading-relaxed aria-[invalid=true]:border-fail max-sm:text-[16px]")}
+              className={cn(area, "min-h-[55dvh] resize-y font-mono text-2 leading-relaxed aria-[invalid=true]:border-fail")}
             />
           )}
         </Field>

@@ -9,28 +9,31 @@ import { promoteSingleDollarMath } from "../lib/dollarMath.ts";
 import { inlineImage } from "../lib/images.ts";
 import { api } from "../lib/api.ts";
 import { useMemo } from "react";
-import { fileHref, fileOf, useFileLinks, workspacePath } from "../lib/panel.ts";
+import { fileHref, fileOf, fileTarget, linkLine, useFileLinks, workspacePath } from "../lib/panel.ts";
 import { FileLink } from "./FileLink.tsx";
+import type { Nodes } from "mdast";
+import { linkMentions } from "../lib/autoLinks.ts";
 import { TaskLink } from "./TaskLink.tsx";
 import { taskPath, markTask, markedTask } from "../lib/taskLink.ts";
+
+type MdNode = { type: string; url?: string; children?: MdNode[] };
 
 // Both props replace Streamdown's defaults (GFM, sanitize, harden), so those are passed back in. KaTeX runs after sanitize so its markup survives.
 const rehype = [...Object.values(defaultRehypePlugins), [rehypeKatex, { strict: "ignore" }]] as never;
 const remarkBase = [...Object.values(defaultRemarkPlugins), [remarkMath, { singleDollarTextMath: false }]];
 
-type MdNode = { type: string; url?: string; children?: MdNode[] };
-
-/** Marks links to tasks, and links and images to workspace files, before the sanitizer, which blocks a relative address and any unknown scheme. */
-const remarkLinks = (folder?: string) => () => (tree: MdNode) => {
+/** Marks links to tasks, and links and images to workspace files, before the sanitizer, which blocks a relative address and any unknown scheme; then links the task's files wherever they are named. */
+const remarkLinks = (folder?: string, known?: ReadonlySet<string>) => () => (tree: MdNode) => {
   const walk = (n: MdNode) => {
     if (n.type === "link" && taskPath(n.url)) n.url = markTask(n.url!);
     else if ((n.type === "link" || n.type === "image") && n.url && folder) {
       const path = workspacePath(n.url, folder);
-      if (path) n.url = fileHref(path);
+      if (path) n.url = fileHref(path, n.type === "link" ? linkLine(n.url) : undefined);
     }
     n.children?.forEach(walk);
   };
   walk(tree);
+  if (folder && known) linkMentions(tree as Nodes, folder, known);
 };
 
 const DefaultImage = defaultComponents.img;
@@ -41,10 +44,10 @@ const components: Components = {
   a: (props) => {
     const task = markedTask(props.href);
     if (task) return <TaskLink path={task}>{props.children}</TaskLink>;
-    const path = fileOf(props.href);
-    if (!path) return <Link {...props} />;
+    const target = fileTarget(props.href);
+    if (!target) return <Link {...props} />;
     return (
-      <FileLink path={path} className="underline underline-offset-2">
+      <FileLink path={target.path} {...(target.line ? { line: target.line } : {})} className="underline underline-offset-2">
         {props.children}
       </FileLink>
     );
@@ -64,8 +67,10 @@ const components: Components = {
 };
 
 export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const folder = useFileLinks()?.folder;
-  const remark = useMemo(() => [...remarkBase, remarkLinks(folder)] as never, [folder]);
+  const links = useFileLinks();
+  const folder = links?.folder;
+  const known = links?.known;
+  const remark = useMemo(() => [...remarkBase, remarkLinks(folder, known)] as never, [folder, known]);
   return (
     <Streamdown
       className="prose-log"

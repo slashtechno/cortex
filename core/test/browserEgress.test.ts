@@ -73,6 +73,8 @@ test("the proxy forwards an allowed host to its checked address and refuses the 
   expect(await tunnel(`127.0.0.1:${B}`)).toStartWith("HTTP/1.1 403");
   expect(await tunnel(`rebind.test:${B}`)).toStartWith("HTTP/1.1 403");
   expect(await tunnel(`site.test:${A}`)).toContain(`hello from site.test`);
+  // A target is only host and port: an allowed host with a user name, a path or no port is still refused.
+  for (const t of [`user@site.test:${A}`, `site.test:${A}/x`, "site.test"]) expect(await tunnel(t)).toStartWith("HTTP/1.1 403");
   expect(internalHits).toBe(before);
 });
 

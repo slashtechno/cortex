@@ -1,6 +1,6 @@
 // MCP servers behind the connections port: a fresh client per use over Streamable HTTP, with the URL guard on every request.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { auth, discoverOAuthServerInfo, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { NeedsAuth, NeedsClient, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
@@ -27,7 +27,7 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
       await client.connect(transport, signal ? { signal } : undefined);
       return await fn(client);
     } catch (e) {
-      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof Error && /\b401\b/.test(e.message)))
+      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof StreamableHTTPError && e.code === 401))
         throw new NeedsAuth("The server wants authorization. Authorize this connection in Settings, Connections.");
       throw e;
     } finally {

@@ -12,7 +12,10 @@ export const popup =
 export function MenuButton({ label, size = "md", children }: { label: string; size?: "sm" | "md"; children: ReactNode }) {
   return (
     <Base.Root>
-      <Base.Trigger aria-label={label} className={`press inline-flex shrink-0 items-center justify-center rounded-1 text-ink-2 data-[popup-open]:bg-ink-wash ${size === "sm" ? "size-7" : "size-9"}`}>
+      <Base.Trigger
+        aria-label={label}
+        className={`press hit inline-flex shrink-0 items-center justify-center rounded-1 text-ink-2 data-[popup-open]:bg-ink-wash ${size === "sm" ? "size-7" : "size-9"}`}
+      >
         <Ellipsis size={size === "sm" ? 16 : 18} strokeWidth={1.75} aria-hidden />
       </Base.Trigger>
       <Base.Portal>

@@ -1,36 +1,15 @@
-// A file beside the tree (in place of it on narrow screens): an image, rendered markdown, text, or a note when there is no preview.
+// A file beside the tree (in place of it on narrow screens): its header and actions over the preview its kind gets.
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, Download, X } from "lucide-react";
-import type { FilePreview as PreviewData, ProjectSummary, TaskSummary } from "@cortex/shared";
+import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
 import { cn } from "../../lib/cn.ts";
-import { baseName, filePath, isImage, isMarkdown } from "../../lib/files.ts";
-import { Markdown } from "../Markdown.tsx";
-import { Empty, Loading } from "../Page.tsx";
-import { FormError } from "../Form.tsx";
+import { baseName, filePath } from "../../lib/files.ts";
+import { IconButton } from "../Form.tsx";
+import { Preview, usePreviewText } from "./Preview.tsx";
 import { FileMenu } from "./FileActions.tsx";
 import { MiddleTruncate } from "../MiddleTruncate.tsx";
-
-function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
-  if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
-  if (error) return <FormError error={error} />;
-  if (!data) return <Loading />;
-  if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
-  return (
-    <>
-      {isMarkdown(name) ? (
-        <div className="max-w-[var(--measure)] text-3">
-          <Markdown text={data.text} />
-        </div>
-      ) : (
-        <pre className="font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{data.text}</pre>
-      )}
-      {data.truncated && <p className="mt-3 text-2 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
-    </>
-  );
-}
 
 /** `onMoved`: the file was renamed or moved (its new path), or trashed (null). */
 export function FilePreview({
@@ -38,10 +17,16 @@ export function FilePreview({
   projects,
   tasks,
   onClose,
+  onBack,
   onMoved,
   closeAlways,
   origin,
+  line,
 }: {
+  /** A line to show, from a link such as app.py:12. */
+  line?: number;
+  /** Back to the folder view that holds the file, as the task's panel offers. */
+  onBack?: () => void;
   path: string;
   /** Where the file came from, such as the step of a task that wrote it. */
   origin?: ReactNode;
@@ -53,19 +38,13 @@ export function FilePreview({
   closeAlways?: boolean;
 }) {
   const name = baseName(path);
-  const preview = useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled: !isImage(name), retry: false });
+  const preview = usePreviewText(path, true);
   return (
     <section aria-label={`Preview of ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-14 items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={closeAlways ? "Close" : "Back to files"}
-          className={cn("press -ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-1 text-ink-2", !closeAlways && "lg:hidden")}
-        >
-          <ChevronLeft size={18} strokeWidth={1.75} aria-hidden className={cn(closeAlways && "xl:hidden")} />
-          {closeAlways && <X size={18} strokeWidth={1.75} aria-hidden className="max-xl:hidden" />}
-        </button>
+        {(onBack || !closeAlways) && (
+          <IconButton icon={ChevronLeft} label={onBack ? "Back to folder" : "Back to files"} size="lg" onClick={onBack ?? onClose} className={cn("-ml-2", !onBack && "lg:hidden")} />
+        )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-3 font-medium">{name}</p>
           <MiddleTruncate text={filePath(path, projects, tasks)} className="font-mono text-1 text-ink-3" />
@@ -75,10 +54,11 @@ export function FilePreview({
           <Download size={14} strokeWidth={1.75} aria-hidden /> <span className="max-sm:hidden">Download</span>
         </a>
         <FileMenu path={path} isDir={false} projects={projects} tasks={tasks} onMoved={onMoved} />
+        {closeAlways && <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />}
       </div>
       {origin && <div className="border-b border-rule px-[var(--gutter)] py-1.5 text-2 text-ink-3">{origin}</div>}
       <div className="min-h-0 flex-1 overflow-auto px-[var(--gutter)] py-4">
-        <PreviewBody name={name} src={api.rawUrl(path)} data={preview.data} error={preview.error} />
+        <Preview path={path} {...(line ? { line } : {})} />
       </div>
     </section>
   );

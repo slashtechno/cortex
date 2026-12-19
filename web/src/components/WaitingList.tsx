@@ -1,13 +1,13 @@
 // The calls a run left for the user, as one checklist at the end of the task: the ticked ones are approved and the rest denied.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { Chevron } from "./Fold.tsx";
 import type { ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { cn } from "../lib/cn.ts";
 import { waitingLine } from "../lib/waiting.ts";
 import { Entry } from "./Entry.tsx";
-import { Disclosure, RawArgs, ToolArgs } from "./ToolLine.tsx";
+import { RawArgs, ToolArgs } from "./ToolLine.tsx";
+import { Disclosure } from "./Fold.tsx";
 import { Button, Checkbox, FormError } from "./Form.tsx";
 
 type Decide = typeof api.decideAll;
@@ -24,7 +24,7 @@ function Row({ item, line, ticked, onTick, disabled }: { item: ToolItem; line: R
           <span className="min-w-0 flex-1">
             <span className="text-3 text-ink">{line.action}</span> <span className="text-2 break-words text-ink-2">{line.subject}</span>
           </span>
-          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("mt-1 shrink-0 text-ink-3 transition-transform", open && "rotate-90")} />
+          <Chevron open={open} className="mt-1 text-ink-3" />
         </button>
       </div>
       <Disclosure open={open} id={id}>

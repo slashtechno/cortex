@@ -10,7 +10,11 @@ const MIGRATIONS = join(import.meta.dir, "migrations");
 export class DataInUse extends Error {}
 
 const inUse = (path: string) => new DataInUse(`Another Cortex core is using ${path}. Stop it first.`);
-const lockedOr = (path: string, e: unknown) => (/locked|busy/i.test(String(e)) ? inUse(path) : e);
+/** SQLite's busy and locked codes, extended ones such as SQLITE_BUSY_SNAPSHOT included, mean another process holds the file. */
+const lockedOr = (path: string, e: unknown) => {
+  const code = (e as { code?: unknown })?.code;
+  return typeof code === "string" && (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED")) ? inUse(path) : e;
+};
 
 function migrate(path: string): void {
   const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up"], {

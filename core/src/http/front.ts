@@ -37,12 +37,23 @@ export function routeOf(hostHeader: string | null | undefined, listener: Listene
   return port ? { to: "pattern", port } : { to: "none" };
 }
 
-const SESSION = new RegExp(`(^|[;,]\\s*)(__Host-)?${SESSION_COOKIE}=[^;,]*`, "g");
+const SESSION_NAMES = new Set([SESSION_COOKIE, `__Host-${SESSION_COOKIE}`]);
 
-/** A Cookie header without Cortex's session cookie, under either name; null when nothing is left. */
+/** A Cookie header without Cortex's session cookie, under either name, matched by exact name; null when nothing is left. Two headers joined by a comma read as one. */
 export function withoutSession(cookie: string | null): string | null {
-  const rest = (cookie ?? "").replace(SESSION, "").replace(/^[;,]\s*/, "");
-  return rest || null;
+  const isSession = (pair: string) => SESSION_NAMES.has((pair.includes("=") ? pair.slice(0, pair.indexOf("=")) : pair).trim());
+  // A comma inside an app's own value stays; only a comma-joined session pair is taken out.
+  const kept = (cookie ?? "")
+    .split(";")
+    .map((p) =>
+      p
+        .split(",")
+        .filter((seg) => !isSession(seg))
+        .join(",")
+        .trim(),
+    )
+    .filter(Boolean);
+  return kept.length ? kept.join("; ") : null;
 }
 
 const isUpgrade = (req: Request) => req.headers.get("upgrade")?.toLowerCase() === "websocket";

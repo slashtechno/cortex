@@ -31,6 +31,14 @@ function failed(c: Context, e: unknown) {
   throw e;
 }
 
+/** The type a file is served as: media as itself, HTML only when asked to render, the rest as text. */
+export function servedType(name: string, render: boolean): string {
+  const t = Bun.file(name).type.split(";")[0]!;
+  if (["image/", "video/", "audio/"].some((m) => t.startsWith(m))) return t;
+  if (render && t === "text/html") return "text/html; charset=utf-8";
+  return "text/plain; charset=utf-8";
+}
+
 export function fileRoutes(o: ApiDeps) {
   const { box, lifecycle } = o;
   const app = new Hono();
@@ -55,18 +63,21 @@ export function fileRoutes(o: ApiDeps) {
   app.get("/files/raw", async (c) => {
     try {
       const p = path(c);
-      const res = await box.raw(p);
+      const res = await box.raw(p, c.req.header("range"));
       const name = p.split("/").at(-1) ?? "file";
       const headers = new Headers({
         "x-content-type-options": "nosniff",
-        "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-        "content-type": c.req.query("download") ? "application/octet-stream" : Bun.file(name).type.startsWith("image/") && !name.endsWith(".svg") ? Bun.file(name).type : "text/plain; charset=utf-8",
+        // Sandboxed: an opaque origin with no scripts, framed only by the app, so an HTML or SVG file never acts as Cortex.
+        "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+        "content-type": c.req.query("download") ? "application/octet-stream" : servedType(name, c.req.query("render") === "1"),
         "content-disposition": contentDisposition(name, { type: c.req.query("download") ? "attachment" : "inline" }),
         "cache-control": "private, no-store",
       });
-      const len = res.headers.get("content-length");
-      if (len) headers.set("content-length", len);
-      return new Response(res.body, { headers });
+      for (const h of ["content-length", "content-range", "accept-ranges"]) {
+        const v = res.headers.get(h);
+        if (v) headers.set(h, v);
+      }
+      return new Response(res.body, { status: res.status, headers });
     } catch (e) {
       return failed(c, e);
     }

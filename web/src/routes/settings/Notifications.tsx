@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
-import { needsHomeScreen, pushSupported, subscribe, unsubscribe } from "../../lib/push.ts";
+import { needsHomeScreen, pushSupported, usePush } from "../../lib/push.ts";
 import { Button, Row, Switch, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -8,15 +8,12 @@ import { useToast } from "../../components/Toaster.tsx";
 export function Notifications() {
   const qc = useQueryClient();
   const toast = useToast();
-  const push = useQuery({ queryKey: ["push"], queryFn: api.push });
+  const { state: push, toggle } = usePush();
   const supported = pushSupported();
   const homeScreen = needsHomeScreen();
 
-  const toggle = useMutation({
-    mutationFn: ({ on, key }: { on: boolean; key: string }) => (on ? subscribe(key) : unsubscribe()),
-    onSuccess: (state) => qc.setQueryData(["push"], state),
-  });
-  const test = useMutation({ mutationFn: api.testPush, onSuccess: () => toast.add({ title: "Test sent" }) });
+  // A test the push service refused may have turned this device off, so the switch reads core again.
+  const test = useMutation({ mutationFn: api.testPush, onSuccess: () => toast.add({ title: "Test sent" }), onError: () => void qc.invalidateQueries({ queryKey: ["push"] }) });
 
   return (
     <div>
@@ -26,12 +23,7 @@ export function Notifications() {
         aside={
           <>
             {push.data?.subscribed && <Button onClick={() => test.mutate()}>Send a test</Button>}
-            <Switch
-              checked={!!push.data?.subscribed}
-              onChange={(on) => push.data && toggle.mutate({ on, key: push.data.publicKey })}
-              disabled={!supported || homeScreen || toggle.isPending || !push.data}
-              label="Notifications on this device"
-            />
+            <Switch checked={!!push.data?.subscribed} onChange={(on) => toggle.mutate(on)} disabled={!supported || homeScreen || toggle.isPending || !push.data} label="Notifications on this device" />
           </>
         }
       >

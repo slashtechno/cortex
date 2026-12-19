@@ -1,5 +1,6 @@
 // A calendar behind the connections port: one read-only tool over the calendar's private .ics link. node-ical parses it and expands repeats.
-import { DAY_MS, fromWallClock, wallClock } from "@cortex/shared";
+import { DAY_MS, wallClock } from "@cortex/shared";
+import { CalendarDate, parseAbsolute, parseDate, parseDateTime, toZoned } from "@internationalized/date";
 import ical from "node-ical";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
@@ -32,17 +33,35 @@ const pad = (n: number) => String(n).padStart(2, "0");
 // node-ical places a whole day at midnight on the process's own clock, which need not be the user's.
 const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** When an occurrence starts or ends on the user's clock: a whole day by its date, so it is the same day whatever the process's zone. */
-const instantOf = (d: Date, fullDay: boolean, zone: string) => (fullDay ? fromWallClock(zone, d.getFullYear(), d.getMonth() + 1, d.getDate()) : d.getTime());
+const instantOf = (d: Date, fullDay: boolean, zone: string) =>
+  fullDay
+    ? toZoned(new CalendarDate(d.getFullYear(), d.getMonth() + 1, d.getDate()), zone)
+        .toDate()
+        .getTime()
+    : d.getTime();
 const when = (d: Date, fullDay: boolean, zone: string) => (fullDay ? day(d) : wallClock(zone, d.getTime()));
 
-const LOCAL = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/;
-/** A date or a time with no offset is read on the user's clock; `end` makes a bare date mean through that day. */
+const attempt = <T>(f: () => T): T | null => {
+  try {
+    return f();
+  } catch {
+    return null;
+  }
+};
+
+/** An ISO time with an offset as itself; a date or a time with none on the user's clock; `end` makes a bare date mean through that day. */
 function momentOf(s: string, zone: string, end: boolean): number {
-  const m = LOCAL.exec(s.trim());
-  if (!m) return Date.parse(s);
-  const [y, mo, d, h, mi] = m.slice(1).map((x) => (x === undefined ? undefined : Number(x)));
-  if (h === undefined) return end ? fromWallClock(zone, y!, mo!, d! + 1) - 1 : fromWallClock(zone, y!, mo!, d!);
-  return fromWallClock(zone, y!, mo!, d!, h, mi);
+  const t = s.trim().replace(" ", "T");
+  const absolute = attempt(() => parseAbsolute(t, zone).toDate().getTime());
+  if (absolute !== null) return absolute;
+  const date = attempt(() => parseDate(t));
+  if (date)
+    return end
+      ? toZoned(date.add({ days: 1 }), zone)
+          .toDate()
+          .getTime() - 1
+      : toZoned(date, zone).toDate().getTime();
+  return attempt(() => toZoned(parseDateTime(t), zone).toDate().getTime()) ?? Date.parse(s);
 }
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 

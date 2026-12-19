@@ -90,17 +90,21 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
       await Promise.race([Promise.all(loops), Bun.sleep(HALT_WAIT_MS)]);
     },
 
-    /** Aborts a running loop; a parked or queued run is ended here, its open calls closed. */
+    /** Aborts a running loop, its children's first; a parked or queued run is ended here, its open calls closed. */
     stop(taskId: string) {
+      for (const c of store.children(taskId)) runner.stop(c.id);
       const l = live.get(taskId);
       if (l) return void l.ctl.abort();
-      store.tx(() => {
+      const ended = store.tx(() => {
         const run = store.liveRun(taskId);
-        if (!run || run.status === "running") return;
+        if (!run || run.status === "running") return false;
         closeOpen(store, taskId, "the task was stopped", run.id);
         store.append(taskId, "run.finished", { runId: run.id, status: "aborted", usage: NO_USAGE }, run.id);
         store.finishRun(run.id, "aborted");
+        return true;
       });
+      // Like a loop's end, so a stopped child's parent hears at once.
+      if (ended) afterRun?.(taskId);
     },
 
     /** Takes over runs an earlier process left queued or running, and closes applies it cut off. */

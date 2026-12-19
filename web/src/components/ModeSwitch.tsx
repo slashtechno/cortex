@@ -4,14 +4,22 @@ import { cn } from "../lib/cn.ts";
 import { Segmented, type Segment } from "./Segmented.tsx";
 import type { Mode } from "@cortex/shared";
 import { FormError } from "./Form.tsx";
+import { useToast } from "./Toaster.tsx";
+
+const WHAT: Record<Mode, string> = {
+  strict: "Asks before every command, file change, connection write, app change, browser step and message to another task.",
+  auto: "Rules, read-only commands and the reviewer decide; anything doubtful asks.",
+};
 
 export const MODES: Segment<Mode>[] = [
-  { value: "strict", label: "Strict", title: "Strict: asks before every command, file change, connection write, app change, browser step and message to another task" },
-  { value: "auto", label: "Auto", title: "Auto: rules, read-only commands and the reviewer decide; anything doubtful asks" },
+  { value: "strict", label: "Strict", title: `Strict: ${WHAT.strict}` },
+  { value: "auto", label: "Auto", title: `Auto: ${WHAT.auto}` },
 ];
 
 export function ModeSwitch({ value, onChange, className }: { value: Mode; onChange: (m: Mode) => Promise<unknown>; className?: string }) {
-  const change = useMutation({ mutationFn: onChange });
+  const toast = useToast();
+  // A tooltip never shows on touch, so a change says what the mode does.
+  const change = useMutation({ mutationFn: onChange, onSuccess: (_, m) => void toast.add({ title: m === "strict" ? "Strict" : "Auto", description: WHAT[m] }) });
   const shown = change.isPending ? change.variables : value;
   return (
     <div className={cn("flex flex-col items-end", className)}>

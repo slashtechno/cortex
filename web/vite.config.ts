@@ -34,7 +34,7 @@ export default defineConfig(({ command }) => ({
         scope: "/",
         display: "standalone",
         // Sharing a link or text to Cortex from a phone opens Home with it in the composer.
-        share_target: { action: "/", method: "GET", params: { title: "title", text: "text", url: "url" } },
+        share_target: { action: "/", method: "GET", enctype: "application/x-www-form-urlencoded", params: { title: "title", text: "text", url: "url" } },
         background_color: "#fafafa",
         theme_color: "#fafafa",
         icons: [
@@ -45,6 +45,8 @@ export default defineConfig(({ command }) => ({
       },
     }),
   ],
+  // Libraries only lazy previews import; listed so the dev server bundles them at start instead of reloading the page on first use.
+  optimizeDeps: { include: ["@pierre/diffs/react", "react-pdf", "mammoth", "dompurify", "read-excel-file/browser", "papaparse"] },
   // Core proxies the app to this server in development, so the address to open is core's.
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   preview: { headers: { "Content-Security-Policy": CSP } },

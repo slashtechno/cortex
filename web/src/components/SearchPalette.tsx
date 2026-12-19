@@ -1,4 +1,5 @@
 // Search across tasks and jump to a project: a field and its hits in a dialog near the top (a sheet under the top edge on phones), opened by Cmd/Ctrl+K or a Search button.
+import { cn } from "../lib/cn.ts";
 import { STORED, useStored } from "../lib/stored.ts";
 import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -9,7 +10,7 @@ import { hitHref, useTaskSearch } from "../lib/search.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { backdrop } from "../lib/control.ts";
-import { FormError } from "./Form.tsx";
+import { FormError, iconClass } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
 import { projectLabel, useProjects } from "../lib/ownership.ts";
@@ -63,9 +64,9 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
               placeholder="Search tasks and projects"
               autoComplete="off"
               spellCheck={false}
-              className="h-full min-w-0 flex-1 bg-transparent text-4 text-ink outline-none placeholder:text-ink-3 max-sm:text-[16px]"
+              className="h-full min-w-0 flex-1 bg-transparent text-4 text-ink outline-none placeholder:text-ink-3"
             />
-            <BaseDialog.Close aria-label="Close" className="press -mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3">
+            <BaseDialog.Close aria-label="Close" className={cn(iconClass("md"), "-mr-1.5 text-ink-3")}>
               <X size={16} strokeWidth={1.75} aria-hidden />
             </BaseDialog.Close>
           </div>

@@ -190,6 +190,39 @@
   animation: run-mark 1.4s var(--ease-in-out) infinite;
 }
 
+/* iOS zooms into a focused field set under 16px. */
+@media (max-width: 639.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* A control drawn under a fingertip's size gets a 40px touch area on touch screens. */
+@utility hit {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 40px);
+      height: max(100%, 40px);
+      translate: -50% -50%;
+    }
+  }
+}
+
+/* Streamdown's table and code block actions, sized for a fingertip. */
+@media (pointer: coarse) {
+  :where([data-streamdown="table-wrapper"], [data-streamdown="table-fullscreen"], [data-streamdown="code-block-actions"], [data-streamdown="mermaid-block-actions"]) button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
+
 /* Press is an ink wash, never a scale. */
 .press {
   transition: background-color var(--dur-instant) linear;

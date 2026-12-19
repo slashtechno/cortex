@@ -1,4 +1,7 @@
 // The skills port: the skill files core writes and the box mounts read-only at /work/skills.
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { frontmatter as frontmatterSyntax } from "micromark-extension-frontmatter";
 import { posix } from "node:path";
 import { parse, stringify } from "yaml";
 import { SKILL_NAME, SKILL_NAME_RULE, type SkillDetail, type SkillInfo, type SkillSummary } from "@cortex/shared";
@@ -30,7 +33,14 @@ export class SkillRefused extends Error {
   }
 }
 
-export const SKILL_FRONT = /^---\n([\s\S]*?)\n---\n?/;
+// Only a YAML fence is recognised; a parser that picks an engine from the fence (gray-matter's ---js) would run a written skill as code.
+const YAML_FRONT = { extensions: [frontmatterSyntax(["yaml"])], mdastExtensions: [frontmatterFromMarkdown(["yaml"])] };
+
+/** A SKILL.md's frontmatter, parsed as YAML data, or null when it has none; a byte order mark before it is ignored. Throws on invalid YAML. */
+export function frontmatter(text: string): unknown {
+  const first = fromMarkdown(text.startsWith("\uFEFF") ? text.slice(1) : text, YAML_FRONT).children[0];
+  return first?.type === "yaml" ? (parse(first.value) ?? {}) : null;
+}
 export const MAX_SKILL_TEXT = 64_000;
 /** Files beside SKILL.md that one skill_write call may carry; only the agent meets it, and the refusal says so. */
 export const MAX_SKILL_FILES = 20;
@@ -46,14 +56,13 @@ export function skillName(name: string): string {
 export function checkSkill(raw: string): SkillInfo & { text: string } {
   const text = raw.replace(/\r\n?/g, "\n");
   if (text.length > MAX_SKILL_TEXT) throw new SkillRefused(`SKILL.md is over ${MAX_SKILL_TEXT / 1000}k characters.`);
-  const m = SKILL_FRONT.exec(text);
-  if (!m) throw new SkillRefused("SKILL.md must start with frontmatter between --- lines.");
   let meta: unknown;
   try {
-    meta = parse(m[1]!);
+    meta = frontmatter(text);
   } catch (e) {
     throw new SkillRefused(`The frontmatter is not valid YAML: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   }
+  if (meta === null) throw new SkillRefused("SKILL.md must start with frontmatter between --- lines.");
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) throw new SkillRefused("The frontmatter needs name and description.");
   const { name, description } = meta as Record<string, unknown>;
   if (typeof name !== "string") throw new SkillRefused("The frontmatter needs a name.");
