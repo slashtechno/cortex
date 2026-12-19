@@ -181,6 +181,7 @@ export const api = {
   needs: () => call<NeedsYou>("GET", "/needs"),
   updates: (before?: string) => call<Updates>("GET", `/updates${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   itemsBefore: (taskId: string, before: number) => call<ItemsPage>("GET", `/tasks/${taskId}/items?before=${before}`),
+  latestItems: (taskId: string) => call<ItemsPage>("GET", `/tasks/${taskId}/items`),
   schedules: () => call<ScheduleSummary[]>("GET", "/schedules"),
   createSchedule: (w: ScheduleInput) => call<ScheduleSummary>("POST", "/schedules", w),
   updateSchedule: (id: string, w: Partial<ScheduleInput> & { enabled?: boolean }) => call<ScheduleSummary>("PATCH", `/schedules/${id}`, w),

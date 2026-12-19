@@ -361,3 +361,35 @@ test("children started together read as one block with a tally, and children tha
   expect(r.getAllByRole("button", { name: "Show reply" })).toHaveLength(1);
   r.unmount();
 });
+
+test("a child waiting on the user shows its approval under its line in the parent, and Run decides the child's action", async () => {
+  const qc = client(true);
+  const asks: string[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } });
+    if (String(url).includes("/needs"))
+      return json({ tasks: [{ taskId: "t_c1", title: "Part 1", count: 1, since: TODAY }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } });
+    if (String(url).includes("/tasks/t_c1/items"))
+      return json({ earlier: 0, items: [{ kind: "tool", seq: 4, callId: "b1", tool: "bash", args: { command: "rm -rf build" }, state: "waiting", actionId: "act_1" }] });
+    if (String(url).includes("/actions/")) return (asks.push(`${String(url).split("/actions/")[1]} ${init?.body}`), json({ state: "approved" }));
+    return json([]);
+  }) as never;
+  const agent = (n: number) => ({
+    kind: "tool" as const,
+    seq: n + 1,
+    callId: `a${n}`,
+    tool: "agent",
+    args: { title: `Part ${n}` },
+    state: "ok" as const,
+    output: "",
+    child: { id: `t_c${n}`, state: "running" as const },
+  });
+  const view: TaskView = { ...base, status: "running", seq: 9, items: [{ kind: "user", seq: 1, at: TODAY, text: "Split it" }, agent(1), agent(2)] };
+  const r = rtl.render(within(qc)(React.createElement(Log, { view })));
+  const approve = await r.findByRole("button", { name: "Run" });
+  expect(r.getByText(/rm -rf build/)).toBeTruthy();
+  await rtl.act(async () => void rtl.fireEvent.click(approve));
+  expect(asks).toEqual(['act_1 {"decision":"approve"}']);
+  r.unmount();
+  globalThis.fetch = realFetch;
+});

@@ -83,8 +83,10 @@ export function taskRoutes(o: ApiDeps) {
   app.get("/tasks/:id/items", (c) => {
     const task = store.task(c.req.param("id"));
     if (!task) return missing(c);
-    const before = Number(c.req.query("before"));
-    if (!Number.isInteger(before) || before < 1) return c.json({ error: "before must be an event number" }, 400);
+    // Without before, the latest page.
+    const raw = c.req.query("before");
+    const before = raw === undefined ? Number.POSITIVE_INFINITY : Number(raw);
+    if (raw !== undefined && (!Number.isInteger(before) || before < 1)) return c.json({ error: "before must be an event number" }, 400);
     return c.json(itemsBefore(replay(store.events(task.id), emptyView(task.epoch)), before, SNAPSHOT_ITEMS) satisfies ItemsPage);
   });
 

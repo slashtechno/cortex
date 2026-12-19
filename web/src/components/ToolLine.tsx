@@ -20,6 +20,7 @@ import { useNow } from "../lib/hooks.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { hm, useZone } from "../lib/time.ts";
 import { CopyButton } from "./CopyButton.tsx";
+import { ChildAsks } from "./ChildAsks.tsx";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -405,6 +406,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
     <div>
       <Head item={item} open={open} id={id} onToggle={() => (setOpen(!open), setShown(true))} childWaits={childWaits} />
       <Refs item={item} />
+      {childWaits && <ChildAsks childId={item.child!.id} />}
       {item.state === "running" && live && !open && (
         <pre className="mt-1 mb-1 max-h-28 overflow-hidden font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-3">{live.split("\n").slice(-6).join("\n")}</pre>
       )}
