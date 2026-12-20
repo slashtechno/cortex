@@ -226,9 +226,9 @@ function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
           className="press inline-flex w-fit items-center gap-1 rounded-1 underline-offset-2 hover:underline pointer-coarse:min-h-8"
         >
           <Chevron open={open} size={12} />
-          job ·{JOB_WORD[job.state]}
+          job · {JOB_WORD[job.state]}
           {job.exitCode != null && !running && ` · exit ${job.exitCode}`}
-          {job.ms != null && ` · ${duration(job.ms)}`}
+          {job.ms != null && !running && ` · ${duration(job.ms)}`}
         </button>
         {running && <StopButton id={job.id} small />}
       </div>
