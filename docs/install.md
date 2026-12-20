@@ -118,12 +118,13 @@ A browser the proxy sends as that user is signed in to Cortex without the passwo
 
 Put only Cortex's own name behind the proxy's sign-in, not the app names: apps check Cortex's sign-in themselves. When the proxy's sign-in ends, the page reloads so the proxy can ask again.
 
-A proxy's cookie set for a parent domain also reaches the app names. Remove it on the apps site; for Tinyauth behind Caddy (`$1` is the empty group, which labels need, as they drop `""`):
+A proxy's cookie set for a parent domain also reaches the app names. Remove it, and the identity headers, on the apps site. With Caddy, for cookies named `<prefix>…` (such as `tinyauth-`, `authelia_session`, `_oauth2_proxy`):
 
 ```caddyfile
 reverse_proxy cortex-core:8792 {
-	header_up Cookie "(?:^|; )tinyauth-[^=;]*=[^;]*()" "$1"
+	header_up Cookie "(?:^|; )<prefix>[^=;]*=[^;]*()" "$1"
 	header_up Cookie "^; ()" "$1"
+	header_up -Remote-User
 }
 ```
 
