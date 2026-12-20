@@ -44,15 +44,6 @@ docker compose exec core cortex password show
 
 Open `http://localhost:8791`, sign in with that password, and add a model. Auto mode also needs a reviewer model, chosen in Settings, Models. Until one is set, Auto asks about every call it would have sent for review. [Security](docs/security.md#approvals) says which models can be reviewers.
 
-## Limits
-
-- Cortex does not protect against someone with access to the host or to Docker.
-- A model provider can read what is sent to it.
-- A command you approve runs as written.
-- Nothing removes secrets from command output, so a secret a command prints ends up in the task's log and the model's context.
-- Backups are not encrypted.
-- There are no accounts and no sharing.
-
 ## Docs
 
 - [Install](docs/install.md) for laptops, home servers, reverse proxies, Tailscale and updates
