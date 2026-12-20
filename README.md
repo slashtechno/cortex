@@ -10,19 +10,19 @@ A self-hosted agent for one person. It triages an inbox, edits Notion, researche
 ## What it does
 
 - **Mail**: reads and files mail in the folders you allow. Sending always asks.
-- **Notion and other MCP servers**: their tools join the task. Tools that only read run without asking.
+- **Notion and other MCP servers**: their tools join the task. Tools that only read run without asking, unless you set them to ask or deny.
 - **Research**: searches the web, fetches pages, and drives a browser that runs in core.
 - **Apps**: a task writes and runs a small app in its workspace; each port opens on a name of its own behind Cortex's sign-in.
 - **Schedules**: work set for later or on a repeat. Each run is a task of its own, and Home shows what it found.
+- **Local models**: runs on a local Ollama, small models included. The system prompt stays fixed, so the server reuses its cache across turns.
 
-## Safety
+## Approvals, secrets and restarts
 
-- **Approvals per task.** Strict asks before every command, file change, connection write and browser step that may change a site. Auto runs read-only commands and sends the rest to a reviewer model; anything it flags or fails to answer asks. Auto is a filter, not a boundary.
+- **Approvals per task.** Strict asks before every command, file change, connection write, message to another task, change to an app and browser step that may change a site. Auto applies your rules first, then runs file changes in the task's folder, read-only commands and connection tools that only read; connection tools that send, publish or delete ask. Other commands and browser steps go to a reviewer model, and anything it flags or fails to answer asks. Auto is a filter, not a boundary.
 - **Suggestions wait for you.** A schedule, note or skill the agent writes does nothing until you start or keep it. Unattended runs hold anything that would ask as one checklist on Home.
 - **Keys stay in core.** Commands run in a separate box container that holds only the workspace. Model keys and connection tokens never reach it; a shell secret reaches a command only when the command names it, and each use is recorded.
 - **The browser reaches only public addresses**, through a proxy in core.
 - **Runs survive sleep and restarts.** Approvals wait in the database, and core takes over the runs it left. A tool call cut off halfway is marked "may have run" and is not repeated unless it is safe to; a model reply cut off by sleep ends as Failed, with Retry.
-- **Small local models are first-class.** The system prompt stays fixed, so a local Ollama reuses its cache across turns.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png">
@@ -39,12 +39,7 @@ docker compose up --build -d --wait
 docker compose exec core cortex password show
 ```
 
-Open `http://localhost:8791`, sign in with that password, and add a model: a local Ollama, Ollama Cloud, or any OpenAI-compatible server. For Auto mode, choose a reviewer in Settings, Models: an Ollama decision model such as `tev1`. Without one, every call Auto would send for review asks.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-apps-dark.png">
-  <img alt="Tasks: an app a task started, running on its own address with Open and Stop" src="docs/images/tasks-apps-light.png">
-</picture>
+Open `http://localhost:8791`, sign in with that password, and add a model: a local Ollama, Ollama Cloud, or any OpenAI-compatible server. For Auto mode, choose a reviewer in Settings, Models: an Ollama decision model ([Security](docs/security.md#approvals)). Without one, every call Auto would send for review asks.
 
 ## Limits
 

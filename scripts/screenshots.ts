@@ -64,15 +64,11 @@ try {
   await Bun.sleep(3000); // the diff view loads after the slip
   await shoot(page, "task-approval");
   await settle.done();
-  await (await send(page, "Restart the app so the change is live.")).done();
-  await Bun.sleep(5000); // so the app row reads up a few seconds, not one
-  await page.goto(`${CORE}/tasks`);
-  await shoot(page, "tasks-apps");
-
   await page.goto(CORE);
-  await (await send(page, "Every Friday at 17:00, list what changed in the splitter app this week, one line per change.")).done();
+  await (await send(page, "Every weekday at 8:00, read the Hacker News front page and give me the stories about self-hosting or local models, one line each.")).done();
+  await Bun.sleep(5000); // the task's title is written after its first reply
   await page.goto(`${CORE}/scheduled`);
-  await shoot(page, "scheduled");
+  await shoot(page, "scheduled", 560);
 } catch (e) {
   const at = join(tmpdir(), "cortex-shots-failure.png");
   await page?.screenshot({ path: at, fullPage: true });
@@ -80,10 +76,7 @@ try {
   throw e;
 } finally {
   // The development box runs commands as host processes that outlive it.
-  const jobs = page ? ((await (await page.request.get(`${CORE}/api/activity`)).json()) as { jobs: { id: string; state: string }[] }).jobs : [];
-  for (const job of jobs.filter((j) => j.state === "running")) await page?.request.post(`${CORE}/api/jobs/${job.id}/stop`);
-  const tasks = page ? ((await (await page.request.get(`${CORE}/api/tasks`)).json()) as TaskRow[]) : [];
-  for (const task of tasks.filter((t) => t.status === "running" || t.status === "waiting")) await page?.request.post(`${CORE}/api/tasks/${task.id}/stop`);
+  if (page) await stopEverything(page).catch((e) => console.error("Stopping jobs failed; check port 8000:", e));
   await browser.close();
   const exited = new Promise((done) => dev.once("exit", done));
   if (dev.pid) process.kill(-dev.pid);
@@ -118,11 +111,22 @@ async function send(page: Page, text: string) {
 
 type TaskRow = { id: string; status: string; updatedAt: number };
 
-async function shoot(page: Page, name: string) {
+/** Stops running tasks and jobs, and waits until no job runs. */
+async function stopEverything(page: Page) {
+  const get = async <T>(path: string) => (await (await page.request.get(`${CORE}/api${path}`)).json()) as T;
+  for (const task of (await get<TaskRow[]>("/tasks")).filter((t) => t.status === "running" || t.status === "waiting")) await page.request.post(`${CORE}/api/tasks/${task.id}/stop`);
+  const running = async () => (await get<{ jobs: { id: string; state: string }[] }>("/activity")).jobs.filter((j) => j.state === "running");
+  for (const job of await running()) await page.request.post(`${CORE}/api/jobs/${job.id}/stop`);
+  for (const app of await get<{ id: string }[]>("/apps")) await page.request.post(`${CORE}/api/apps/${app.id}/stop`);
+  await until(async () => (await running()).length === 0, "jobs to stop", 30_000);
+}
+
+/** `height` crops the shot to the top of the page. */
+async function shoot(page: Page, name: string, height?: number) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(500);
-    await page.screenshot({ path: join(OUT, `${name}-${scheme}.png`) });
+    await page.screenshot({ path: join(OUT, `${name}-${scheme}.png`), ...(height ? { clip: { x: 0, y: 0, width: 1440, height } } : {}) });
   }
   await page.emulateMedia({ colorScheme: "light" });
 }
