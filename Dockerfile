@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 python-is-python3 \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh && mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 # There is no pip; a pip command says what to run instead, so the agent learns it where it fails.
 RUN printf '#!/bin/sh\necho "pip is not installed. Use uv: uv run --with <package> python script.py for a script, or uv init then uv add <package> for a project." >&2\nexit 127\n' > /usr/local/bin/pip \
  && chmod +x /usr/local/bin/pip && ln -s pip /usr/local/bin/pip3

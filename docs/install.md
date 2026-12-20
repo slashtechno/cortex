@@ -166,7 +166,7 @@ With Serve or Funnel on, the sidecar also forwards port 8791, tailnet only, to c
 git pull && docker compose up --build -d --wait --remove-orphans
 ```
 
-With `CORTEX_IMAGE` set to a published image (`ghcr.io/slashtechno/cortex:<version>`), change its version and run `docker compose pull && docker compose up -d --wait` instead: nothing is built.
+With `CORTEX_IMAGE` set to a published image, run `docker compose pull && docker compose up -d --wait` instead: nothing is built. Images exist for amd64 and arm64: `ghcr.io/slashtechno/cortex:latest` follows `main`, `:sha-<commit>` pins one commit of it, and `:<version>` a release.
 
 `.env` is kept. On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume and keeps the last five.
 

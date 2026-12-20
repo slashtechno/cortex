@@ -1,19 +1,32 @@
 name: Image
 
-# Publishes ghcr.io/<owner>/cortex for amd64 and arm64 on a version tag (v0.14.0 → 0.14.0, 0.14 and latest), built natively on each.
+# Publishes ghcr.io/<owner>/cortex for amd64 and arm64, built natively on each, once CI passes:
+# main → latest and sha-<commit>; v0.14.0 → 0.14.0 and 0.14. A weekly build skips the cache so apt packages get updates.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# An older run finishing last would move latest backwards.
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/cortex
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: check
     strategy:
       matrix:
         include:
@@ -37,6 +50,8 @@ jobs:
         with:
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: false
+          no-cache: ${{ github.event_name == 'schedule' }}
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
       - run: mkdir -p digests && touch "digests/${DIGEST#sha256:}"
@@ -70,10 +85,12 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=long
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha
       - name: Name the platform images as one
         working-directory: digests
         run: docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") $(printf "$IMAGE@sha256:%s " *)
