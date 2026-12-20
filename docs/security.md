@@ -68,11 +68,11 @@ A task can send another of the user's tasks a message with `message_task`. Stric
 
 ## Vault and secrets
 
-- Provider keys, connection credentials, shell secrets and the two-factor secret are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from `CORTEX_VAULT_PASSWORD`, or from a password generated into the data volume.
+- Provider keys, connection credentials, shell secrets, the two-factor secret, the push key and the search key are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from the secrets key: `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both (`core/src/vault/index.ts`, `resolveKey`). Every sealed column is listed in `core/src/store/sealed.ts`, so a key change rewrites all of them in one transaction. Core refuses to start when no key it has opens the data, and writes no key then, so a wrong file never travels in backups. The app gate's key is derived from the same key.
 - Provider keys and connection tokens stay in core and never reach the box.
 - A secret on the Secrets page is available to any command that names it. It reaches a command only when the `bash` call names it, and each use is recorded.
 - Nothing scrubs secrets from command output. A command that prints a secret puts it in the task's log and the model's context.
-- Backups include the vault key file when it is in the data volume.
+- Backups are not encrypted. They hold `secrets-key` when the key is in the data volume, which opens the sealed values too; with `CORTEX_SECRETS_KEY`, they hold no key. The variable sits on the same disk as the data, so a stolen disk is covered only by disk encryption.
 
 ## The browser
 
@@ -93,7 +93,7 @@ What it does not stop:
 - A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
 - A page's text and screenshots reach the model, which can be steered by them like by any fetched page. Clicks, typed text, choices, key presses, dialog answers, scripts, uploads and downloads go through the approval gate.
 - Scrolling, hovering and switching tabs run without asking, so a page's own script can react to them as it can to being opened.
-- Chromium itself is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the vault key.
+- Chromium itself is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the secrets key.
 
 ## Fetches and connections
 

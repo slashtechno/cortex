@@ -1,4 +1,4 @@
-// Backups: one tar in data/backups/ holding a VACUUM INTO copy of cortex.db, the vault key file, the skills and the workspace the box streams.
+// Backups: one tar in data/backups/ holding a VACUUM INTO copy of cortex.db, the secrets-key file when the key is in data, the skills and the workspace the box streams.
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -8,9 +8,9 @@ import { stamp, type Store } from "../store/index.ts";
 const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
 
 /** What a backup tar holds, by file name. */
-export const BACKUP_FILES = { db: "cortex.db", vaultKey: "vault-password", skills: "skills.tar", workspace: "workspace.tar.gz", manifest: "manifest.json" } as const;
+export const BACKUP_FILES = { db: "cortex.db", secretsKey: "secrets-key", skills: "skills.tar", workspace: "workspace.tar.gz", manifest: "manifest.json" } as const;
 
-export type Manifest = { version: string; createdAt: number; kind: BackupKind; vaultKey: boolean };
+export type Manifest = { version: string; createdAt: number; kind: BackupKind; secretsKey: boolean };
 
 /** Runs a command, throwing its stderr when it fails. */
 export async function run(cmd: string[]) {
@@ -41,7 +41,7 @@ export function createBackups(o: {
 }) {
   const { now } = o;
   const dir = join(o.dataDir, "backups");
-  const vaultKey = join(o.dataDir, "vault-password");
+  const keyFile = join(o.dataDir, BACKUP_FILES.secretsKey);
   let busy: Promise<BackupSummary> | null = null;
 
   async function list(): Promise<BackupSummary[]> {
@@ -63,12 +63,13 @@ export function createBackups(o: {
     await mkdir(tmp, { recursive: true });
     try {
       o.store.snapshotTo(join(tmp, BACKUP_FILES.db));
-      const hasKey = existsSync(vaultKey);
-      if (hasKey) await copyFile(vaultKey, join(tmp, BACKUP_FILES.vaultKey));
+      // The file exists only while it is the key: a start with CORTEX_SECRETS_KEY removes it.
+      const hasKey = existsSync(keyFile);
+      if (hasKey) await copyFile(keyFile, join(tmp, BACKUP_FILES.secretsKey));
       if (existsSync(o.skillsDir)) await run(["tar", "-cf", join(tmp, BACKUP_FILES.skills), "-C", o.skillsDir, "."]);
       // Streamed to disk, never held in memory.
       await Bun.write(join(tmp, BACKUP_FILES.workspace), new Response(await o.archive()));
-      await writeFile(join(tmp, BACKUP_FILES.manifest), JSON.stringify({ version: o.version, createdAt: at, kind, vaultKey: hasKey } satisfies Manifest, null, 2));
+      await writeFile(join(tmp, BACKUP_FILES.manifest), JSON.stringify({ version: o.version, createdAt: at, kind, secretsKey: hasKey } satisfies Manifest, null, 2));
       await run(["tar", "-cf", join(dir, `${name}.part`), "-C", tmp, "."]);
       await rename(join(dir, `${name}.part`), join(dir, name));
     } catch (e) {
@@ -85,7 +86,7 @@ export function createBackups(o: {
     dir,
     list,
     busy: () => !!busy,
-    vaultKeyInData: () => existsSync(vaultKey),
+    secretsKeyInData: () => existsSync(keyFile),
 
     /** One backup at a time; a second request waits for the one running. Records the time or the error on the home row. */
     create(kind: BackupKind): Promise<BackupSummary> {

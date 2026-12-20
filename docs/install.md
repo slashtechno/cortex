@@ -50,6 +50,7 @@ Open `http://<server-address>:8791`. An IP address needs no other setting. App n
   sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp
   ```
 - In Settings, Storage, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).
+- Before backups leave the machine, set `CORTEX_SECRETS_KEY` in `.env` (`openssl rand -base64 32`) and keep a copy elsewhere: backups then hold no key ([operations.md](operations.md#secrets-key)).
 
 ## Behind your own proxy
 
@@ -184,4 +185,4 @@ Anything done in 0.8.0 after that snapshot is lost from the database; workspace 
 
 ## Uninstall
 
-`docker compose down` stops Cortex and keeps its data. `docker compose down -v` also deletes the volumes: the database, the vault, the workspace and every backup inside the data volume.
+`docker compose down` stops Cortex and keeps its data. `docker compose down -v` also deletes the volumes: the database, the secrets key, the workspace and every backup inside the data volume.

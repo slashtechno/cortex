@@ -1,5 +1,5 @@
-// `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
-import { existsSync, readFileSync } from "node:fs";
+// `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear`, `cortex secrets forget` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createStore, type Store } from "./store/index.ts";
 import { resetPassword, setPassword, twoFactorOff } from "./auth/index.ts";
@@ -31,27 +31,44 @@ if (area === "health") {
   process.exit(ok ? 0 : 1);
 }
 
+// A running core answers on its admin socket; changing its data under it would lose its writes.
+const coreRunning = () =>
+  fetch("http://core/", { unix: socket }).then(
+    () => true,
+    () => false,
+  );
+
+if (area === "secrets") {
+  if (command !== "forget") fail(USAGE);
+  // Core holds the key in memory and would go on sealing with it.
+  if (await coreRunning()) fail("Cortex is running. Stop it first (docker compose stop core), then forget its secrets.");
+  const store = createStore(join(dataDir, "cortex.db"));
+  const gone = store.forgetSealed();
+  store.close();
+  rmSync(join(dataDir, "secrets-key"), { force: true });
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+  console.log(`Forgot ${n(gone.providers, "provider key")}, ${n(gone.connections, "connection sign-in")} and ${n(gone.secrets, "shell secret")}; push is off on every device.`);
+  if (gone.twoFactor) console.log("Two-factor sign-in is off. Set it up again in Settings, Account.");
+  if (gone.funnel) console.log("Tailscale Funnel needs two-factor, so it is now Serve (tailnet only).");
+  console.log("Start Cortex: a new secrets key is made, or CORTEX_SECRETS_KEY is used. Then add them again.");
+  process.exit(0);
+}
+
 if (area === "restore") {
   if (!command) fail(USAGE);
-  // A running core answers on its admin socket; restoring under it would lose its writes.
-  if (
-    await fetch("http://core/", { unix: socket }).then(
-      () => true,
-      () => false,
-    )
-  )
-    fail("Cortex is running. Stop it first (docker compose down), then restore.");
+  if (await coreRunning()) fail("Cortex is running. Stop it first (docker compose down), then restore.");
   try {
-    const { manifest, snapshot } = await restore({
+    const { manifest, snapshot, key } = await restore({
       file: resolve(command),
       dataDir,
       skillsDir: process.env.CORTEX_SKILLS || join(dataDir, "work", "skills"),
       workDir: process.env.CORTEX_WORK || join(dataDir, "work"),
       version: VERSION,
+      secretsKey: process.env.CORTEX_SECRETS_KEY,
     });
     console.log(`Restored the backup from ${new Date(manifest.createdAt).toISOString()} (Cortex ${manifest.version}).`);
     if (snapshot) console.log(`What was there before is in data/backups/${snapshot}.`);
-    if (!manifest.vaultKey) console.log("The backup has no vault key file: start Cortex with the same CORTEX_VAULT_PASSWORD as when it was made.");
+    if (key) console.log(key);
   } catch (e) {
     fail(e instanceof RestoreRefused ? e.message : `The restore failed: ${e instanceof Error ? e.message : e}`);
   }

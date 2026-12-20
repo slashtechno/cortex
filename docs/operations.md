@@ -6,7 +6,7 @@ Commands run in the folder with `compose.yml`.
 
 | Volume | Holds |
 |---|---|
-| `data` | `cortex.db` (every row and the event log), `vault-password` when `CORTEX_VAULT_PASSWORD` is unset, `initial-password` until the first sign-in, `backups/` |
+| `data` | `cortex.db` (every row and the event log), `secrets-key` when `CORTEX_SECRETS_KEY` is unset, `initial-password` until the first sign-in, `backups/` |
 | `work` | The workspace: project and task folders, job logs, Trash |
 | `skills` | Skill folders; core writes them (Settings, Skills, including a suggested skill kept there), the box reads them at `/work/skills` |
 | `boxkey` | The token core and the box share |
@@ -27,11 +27,11 @@ A host backup that copies the data folder while Cortex runs may catch `cortex.db
 Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest nightly backups are kept (`backupsKept` in Settings, Limits; 7 recommended). Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
 
 - `cortex.db`, copied with `VACUUM INTO`;
-- `vault-password`, when the vault key is in the data volume;
+- `secrets-key`, when the secrets key is in the data volume;
 - `skills.tar` and `workspace.tar.gz`;
 - `manifest.json` with the version and time.
 
-Without `CORTEX_VAULT_PASSWORD`, a backup holds the vault key next to the sealed secrets, so anyone with the file can read every secret. With it set, the key stays out of backups and a restore needs that password. Store backups privately either way.
+Backups are not encrypted: the database inside, with tasks, notes and mail text, is readable. Only saved keys and tokens are sealed, and in a backup that holds `secrets-key` they open too. Store backups privately either way; with `CORTEX_SECRETS_KEY` set, they hold no key.
 
 To copy backups off the machine:
 
@@ -53,7 +53,20 @@ docker compose run --rm restore /data/backups/cortex-<time>-<kind>.tar
 docker compose up -d --wait
 ```
 
-The restore backs up what is there first (`pre-restore`), refuses a backup from a newer version, and refuses while core is running. A backup made outside the volume goes in first with `docker compose run --rm -v "$PWD/file.tar:/in.tar:ro" restore /in.tar`. If the backup has no vault key file, start Cortex with the `CORTEX_VAULT_PASSWORD` it was made with.
+The restore backs up what is there first (`pre-restore`), refuses a backup from a newer version, and refuses while core is running. A backup made outside the volume goes in first with `docker compose run --rm -v "$PWD/file.tar:/in.tar:ro" restore /in.tar`. The restore says whether the saved keys and tokens in the backup open: with its own `secrets-key`, or with `CORTEX_SECRETS_KEY`.
+
+## Secrets key
+
+Provider keys, connection sign-ins, shell secrets, the two-factor secret and the push key are sealed with one key, in one place:
+
+- `secrets-key` in the data volume, made at the first start. Backups and copies of the data folder hold it.
+- `CORTEX_SECRETS_KEY` in `.env`, kept out of the data volume and its backups. Set it when backups leave the machine.
+
+Never both. At each start, a set `CORTEX_SECRETS_KEY` wins: when only `secrets-key` opens the data, everything is sealed again under the variable and the file is removed. This is also how to move to the variable, or to a new one: put the key the data last ran with in `data/secrets-key`, set the new variable, start.
+
+On a new host, restore a backup or copy the data folder, then start with the same `CORTEX_SECRETS_KEY` as before, or with none when the backup holds `secrets-key`.
+
+When nothing it has opens the data, core does not start and says which key it needs. With the key lost for good, stop Cortex and run `docker compose run --rm --entrypoint cortex restore secrets forget`: it clears every saved key and token, turns two-factor and push off, and the next start makes a new key. Add the keys and sign-ins again in Settings; a calendar link is removed and added again.
 
 ## Password
 

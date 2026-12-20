@@ -17,11 +17,11 @@
 | `CORTEX_PROXY_USER` | .env | The user the sign-in proxy names for you. A browser it sends with that user is signed in without Cortex's password, and opens apps; another user is refused. Needs `CORTEX_SIGN_IN_PROXY`. |
 | `CORTEX_PROXY_NETWORK` | .env | With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`. |
 | `CORTEX_IMAGE` | .env | A published image to run in place of building one, such as `ghcr.io/slashtechno/cortex:0.8.0`; `docker compose pull` fetches it. |
-| `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
+| `CORTEX_SECRETS_KEY` | .env | The key saved keys and tokens are sealed with, kept out of the data volume and its backups. Unset, core generates `secrets-key` in the data volume. Never both: at the next start the variable replaces the file ([operations, Secrets key](operations.md#secrets-key)). |
 | `TZ` | .env | The time zone schedules, Home and the clock line a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
-| `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the vault key, backups). Unset, a named volume. |
+| `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the `secrets-key` file, backups). Unset, a named volume. |
 | `CORTEX_WORK_DIR` | .env | A host folder for the workspace. Unset, a named volume. |
 | `CORTEX_SKILLS_DIR` | .env | A host folder for skills. Unset, a named volume. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
@@ -55,6 +55,7 @@ Run inside the core container: `docker compose exec core <command>`, or `docker 
 | `cortex password set` | Reads a new password from stdin, and signs every device out. |
 | `cortex two-factor off` | Turns two-factor sign-in off, for a lost authenticator and recovery codes. Funnel drops to Serve. |
 | `cortex passkeys clear` | Removes every passkey, for a lost or stolen device. The password still signs in. |
+| `cortex secrets forget` | With Cortex stopped, clears every saved key and token, for a lost secrets key: provider keys, connection sign-ins, shell secrets, two-factor and push. |
 | `cortex restore <backup.tar>` | With Cortex stopped, backs up the current state, then restores the backup. Refuses a backup from a newer version. |
 
 ## Limits

@@ -498,8 +498,8 @@ export type StorageState = {
   backups: BackupSummary[];
   lastBackupAt: number | null;
   backupError: string | null;
-  /** Whether the vault key is in the data folder (and so in backups) rather than in CORTEX_VAULT_PASSWORD. */
-  vaultKeyInData: boolean;
+  /** Whether the secrets key is in the data folder (and so in backups) rather than in CORTEX_SECRETS_KEY. */
+  secretsKeyInData: boolean;
   backingUp: boolean;
 };
 

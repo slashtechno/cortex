@@ -7,6 +7,7 @@ import { replay, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
 import { createApi } from "../src/http/index.ts";
 import { wireCore } from "../src/wire.ts";
+import { openVault } from "../src/vault/index.ts";
 import { readAccessEnv } from "../src/access/env.ts";
 import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
@@ -85,8 +86,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     notifier,
     skills,
     guard: o.guard ?? (async (u) => new URL(u)),
-    vaultPassword: "test vault password",
-    vaultIterations: 1000,
+    vault: openVault(store, "test vault password", 1000),
     bootId: Bun.randomUUIDv7(),
     onDelta: () => {},
     tailnet,

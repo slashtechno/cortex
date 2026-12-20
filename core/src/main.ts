@@ -4,7 +4,8 @@ import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 
 const LOCAL_OLLAMA = "http://localhost:11434";
 const HOST_OLLAMA = "http://host.docker.internal:11434";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolveKey, SecretsKeyRefused, type Vault } from "./vault/index.ts";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore, Downgrade } from "./store/index.ts";
@@ -63,10 +64,17 @@ writeFileSync(tokenFile, store.home().boxToken!, { mode: 0o600 });
 const boxUrl = new URL(env("CORTEX_BOX_URL", "http://127.0.0.1:8793"));
 const box = boxHttp({ url: boxUrl.origin, token: () => store.home().boxToken! });
 
-// The vault key comes from CORTEX_VAULT_PASSWORD, or from a password generated once into the data folder.
-const vaultFile = `${dataDir}/vault-password`;
-if (!process.env.CORTEX_VAULT_PASSWORD && !existsSync(vaultFile)) writeFileSync(vaultFile, generateSecret(32), { mode: 0o600 });
-const vaultPassword = process.env.CORTEX_VAULT_PASSWORD || readFileSync(vaultFile, "utf8").trim();
+// The secrets key is CORTEX_SECRETS_KEY, or data/secrets-key; never both (vault/index.ts, resolveKey).
+let vault: Vault;
+try {
+  const r = resolveKey({ store, env: process.env.CORTEX_SECRETS_KEY, file: `${dataDir}/secrets-key` });
+  vault = r.vault;
+  for (const n of r.notes) console.log(`core: ${n}`);
+} catch (e) {
+  if (!(e instanceof SecretsKeyRefused)) throw e;
+  console.error(`core: refusing to start. ${e.message}`);
+  process.exit(1);
+}
 
 const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
 const makeModel: ModelFactory = (p) =>
@@ -117,7 +125,7 @@ const core = wireCore({
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),
   guard: publicOnly,
-  vaultPassword,
+  vault,
   // Where a local Ollama may answer, most likely first: in a container that is the host, else this machine.
   ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, ...(existsSync("/.dockerenv") ? [HOST_OLLAMA, LOCAL_OLLAMA] : [LOCAL_OLLAMA, HOST_OLLAMA])].filter((u): u is string => !!u))],
   bootId: Bun.randomUUIDv7(),

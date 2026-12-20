@@ -33,7 +33,7 @@ export function storageState(o: { store: Store; box: Box; backups: Backups; tras
       backups: await o.backups.list(),
       lastBackupAt: h.lastBackupAt,
       backupError: h.backupError,
-      vaultKeyInData: o.backups.vaultKeyInData(),
+      secretsKeyInData: o.backups.secretsKeyInData(),
       backingUp: o.backups.busy(),
     };
   };

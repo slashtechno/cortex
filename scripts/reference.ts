@@ -44,7 +44,11 @@ const ENV: Env[] = [
   },
   { name: "CORTEX_PROXY_NETWORK", where: ".env", does: "With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`." },
   { name: "CORTEX_IMAGE", where: ".env", does: "A published image to run in place of building one, such as `ghcr.io/slashtechno/cortex:0.8.0`; `docker compose pull` fetches it." },
-  { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
+  {
+    name: "CORTEX_SECRETS_KEY",
+    where: ".env",
+    does: "The key saved keys and tokens are sealed with, kept out of the data volume and its backups. Unset, core generates `secrets-key` in the data volume. Never both: at the next start the variable replaces the file ([operations, Secrets key](operations.md#secrets-key)).",
+  },
   {
     name: "TZ",
     where: ".env",
@@ -52,7 +56,7 @@ const ENV: Env[] = [
   },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link." },
-  { name: "CORTEX_DATA_DIR", where: ".env", does: "A host folder for the data volume (the database, the vault key, backups). Unset, a named volume." },
+  { name: "CORTEX_DATA_DIR", where: ".env", does: "A host folder for the data volume (the database, the `secrets-key` file, backups). Unset, a named volume." },
   { name: "CORTEX_WORK_DIR", where: ".env", does: "A host folder for the workspace. Unset, a named volume." },
   { name: "CORTEX_SKILLS_DIR", where: ".env", does: "A host folder for skills. Unset, a named volume." },
   { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },

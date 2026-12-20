@@ -1,5 +1,4 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
-import { hkdfSync } from "node:crypto";
 import { HOUR_MS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
@@ -29,7 +28,7 @@ import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
 import { FETCH_HEAD_LINES, webFetch } from "./tools/web.ts";
-import { createSecrets, openVault } from "./vault/index.ts";
+import { createSecrets, type Vault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createNotes } from "./notes/index.ts";
@@ -59,9 +58,8 @@ export type WireOptions = {
   skills: SkillFiles;
   /** Checks connection and fetch addresses; tests allow their loopback servers. */
   guard: UrlGuard;
-  vaultPassword: string;
-  /** PBKDF2 rounds for a new vault; tests use few. */
-  vaultIterations?: number;
+  /** The vault, opened with the secrets key (vault/index.ts, resolveKey). */
+  vault: Vault;
   /** Local Ollama addresses the first-run setup offers when one answers. */
   ollamaCandidates: string[];
   bootId: string;
@@ -91,7 +89,7 @@ export function wireCore(o: WireOptions) {
   const settings = createSettings(store);
   // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
   const clockNow = () => clockText(now(), settings.timeZone());
-  const vault = openVault(store, o.vaultPassword, o.vaultIterations);
+  const { vault } = o;
   const secrets = createSecrets({ store, vault });
   const models = createModels({
     store,
@@ -357,8 +355,8 @@ export function wireCore(o: WireOptions) {
     access,
     apps,
     gate: createAppGate({
-      // From the vault key, so app sign-ins outlive a restart without a key of their own.
-      key: Buffer.from(hkdfSync("sha256", o.vaultPassword, "", "cortex app gate", 32)),
+      // From the vault's key, so app sign-ins outlive a restart, and a backup without the key cannot forge them.
+      key: vault.subkey("cortex app gate"),
       alive: (id) => store.deviceById(id) !== null,
       days: () => settings.get().sessionDays,
       now,

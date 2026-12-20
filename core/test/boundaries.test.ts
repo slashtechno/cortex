@@ -41,7 +41,7 @@ const ALLOW: Record<string, string[]> = {
   connections: ["store", "ports", "vault", "net", "tools"],
   loop: ["store", "ports", "gate", "tools", "notes", "net"],
   runner: ["store", "ports", "tasks", "gate", "loop"],
-  lifecycle: ["store", "ports"],
+  lifecycle: ["store", "ports", "vault"],
   projects: ["store", "ports", "lifecycle"],
   apps: ["store", "ports"],
   access: ["store", "ports", "apps"],

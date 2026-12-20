@@ -28,8 +28,8 @@ services:
       # Optional: a sign-in proxy whose Remote-User is believed, and the user it names for you, signed in without Cortex's password.
       CORTEX_SIGN_IN_PROXY: ${CORTEX_SIGN_IN_PROXY:-}
       CORTEX_PROXY_USER: ${CORTEX_PROXY_USER:-}
-      # Optional: the vault key; without it core generates one into the data volume.
-      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
+      # Optional: the secrets key, kept out of the data volume and its backups; without it core generates one there.
+      CORTEX_SECRETS_KEY: ${CORTEX_SECRETS_KEY:-}
       # The zone used until one is chosen in Settings, such as Europe/Berlin.
       TZ: ${TZ:-}
       CORTEX_SKILLS: /skills
@@ -106,6 +106,8 @@ services:
     environment:
       CORTEX_SKILLS: /skills
       CORTEX_WORK: /work
+      # Only to say whether it opens the backup's saved keys and tokens.
+      CORTEX_SECRETS_KEY: ${CORTEX_SECRETS_KEY:-}
     volumes:
       - ${CORTEX_DATA_DIR:-data}:/data
       - ${CORTEX_WORK_DIR:-work}:/work

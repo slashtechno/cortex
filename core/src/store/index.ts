@@ -16,6 +16,7 @@ import { createNoteRows } from "./notes.ts";
 import { createSkillRows } from "./skills.ts";
 import { createSearchRows } from "./search.ts";
 import { createPasskeyRows } from "./passkeys.ts";
+import { createSealedRows } from "./sealed.ts";
 import { HOME_PROJECT } from "./db.ts";
 import { dirname, join } from "node:path";
 
@@ -30,6 +31,7 @@ export type { Provider } from "./providers.ts";
 export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
 export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
+export { readVaultHeader, type VaultHeader } from "./sealed.ts";
 export { isQuietReply, withoutQuietToken, runReply, NO_REPLY, QUIET_REPLY, scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
 export type { Note } from "./notes.ts";
 export type { ChatMatch, ChatScope, ChatVector } from "./search.ts";
@@ -65,6 +67,7 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createSkillRows(db, now, log.changed),
     ...createSearchRows(db),
     ...createPasskeyRows(db, now),
+    ...createSealedRows(db),
     /** A consistent copy of the database, made on the connection that holds the lock. */
     snapshotTo: (file: string) => void db.run("VACUUM INTO ?", [file]),
     close: () => db.close(),
