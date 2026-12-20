@@ -2,7 +2,7 @@
 
 For AI agents only, not humans. Keep it short (well under 200 lines): principles, pillars and hard rules, with detail in `docs/`. Read directly by Claude Code, Codex and others; there is no `CLAUDE.md`.
 
-Docs: [README](README.md) (development included), [install](docs/install.md), [architecture](docs/architecture.md), [security](docs/security.md), [operations](docs/operations.md), [gotchas](docs/gotchas.md), [reference](docs/reference.md).
+Docs: [README](README.md), [development](docs/development.md), [install](docs/install.md), [architecture](docs/architecture.md), [security](docs/security.md), [operations](docs/operations.md), [gotchas](docs/gotchas.md), [reference](docs/reference.md).
 
 Cortex is a self-hosted agent for one person: organize the inbox, edit Notion, do research, write small full-stack apps that run until stopped, with local or hosted models. The yardstick is "simple like Pi, safe and polished like a SaaS product". A feature or a piece of complexity earns its place by serving one of those flows; generality for its own sake does not.
 
