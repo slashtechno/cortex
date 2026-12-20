@@ -1,5 +1,5 @@
 // The live browser view: who holds control, what reaches the stream, and how the agent waits and re-reads.
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { createBrowserLive } from "../src/browser/live.ts";
 import { fakeBrowser, fakeLiveUrl } from "../src/adapters/fake/browser.ts";
 import { rig } from "./helpers.ts";
@@ -30,6 +30,14 @@ class FakeStream {
 }
 
 let handover = false;
+const cleanups: (() => void)[] = [];
+
+// Every viewer and hold is let go, so no idle timer re-arms into later test files.
+afterEach(async () => {
+  handover = false;
+  for (const c of cleanups.splice(0)) c();
+  await Bun.sleep(60);
+});
 
 function setup() {
   handover = false;
@@ -39,6 +47,7 @@ function setup() {
   const viewer = (id?: string) => {
     const got: Record<string, unknown>[] = [];
     const v = live.connect("t1", (m) => got.push(JSON.parse(m)), id);
+    cleanups.push(() => (v.close(), live.handBack("t1")));
     return { ...v, got, send: (m: object) => v.receive(JSON.stringify(m)), last: (type: string) => got.findLast((m) => m.type === type) };
   };
   return { browser, live, streams, viewer };
