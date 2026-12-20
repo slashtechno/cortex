@@ -63,12 +63,20 @@ try {
   await settle.asked();
   await Bun.sleep(3000); // the diff view loads after the slip
   await shoot(page, "task-approval");
+  const task = page.url();
+  await page.goto(CORE);
+  const hide = page.getByRole("button", { name: "Hide on this device" });
+  if (await hide.isVisible()) await hide.click();
+  await shoot(page, "home");
+  await page.goto(task);
   await settle.done();
+  await page.goto(`${CORE}/tasks`);
+  await shoot(page, "tasks");
   await page.goto(CORE);
   await (await send(page, "Every weekday at 8:00, read the Hacker News front page and give me the stories about self-hosting or local models, one line each.")).done();
   await Bun.sleep(5000); // the task's title is written after its first reply
   await page.goto(`${CORE}/scheduled`);
-  await shoot(page, "scheduled", 560);
+  await shoot(page, "scheduled");
 } catch (e) {
   const at = join(tmpdir(), "cortex-shots-failure.png");
   await page?.screenshot({ path: at, fullPage: true });
@@ -121,12 +129,12 @@ async function stopEverything(page: Page) {
   await until(async () => (await running()).length === 0, "jobs to stop", 30_000);
 }
 
-/** `height` crops the shot to the top of the page. */
-async function shoot(page: Page, name: string, height?: number) {
+async function shoot(page: Page, name: string) {
+  await page.waitForTimeout(1500); // a page fetches its rows after it loads
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(500);
-    await page.screenshot({ path: join(OUT, `${name}-${scheme}.png`), ...(height ? { clip: { x: 0, y: 0, width: 1440, height } } : {}) });
+    await page.screenshot({ path: join(OUT, `${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "light" });
 }

@@ -16,6 +16,19 @@ A self-hosted agent for one person. It triages an inbox, edits Notion, researche
 - **Schedules**: work set for later or on a repeat. Each run is a task of its own, and Home shows what it found.
 - **Local models**: runs on a local Ollama, small models included. The system prompt stays fixed, so the server reuses its cache across turns.
 
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: a task needs you, with one approval waiting" src="docs/images/home-light.png"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png"><img alt="Tasks: an app a task started, running on its own address" src="docs/images/tasks-light.png"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png"><img alt="Scheduled: a schedule a task suggested, waiting for Start" src="docs/images/scheduled-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td>Home lists what needs you and what scheduled runs found.</td>
+    <td>Apps run until you stop them, each on its own address.</td>
+    <td>A schedule the agent suggests waits for Start.</td>
+  </tr>
+</table>
+
 ## Approvals, secrets and restarts
 
 - **Approvals per task.** Strict asks before every command, file change, connection write, message to another task, change to an app and browser step that may change a site. Auto applies your rules first, then runs file changes in the task's folder, read-only commands and connection tools that only read; connection tools that send, publish or delete ask. Other commands and browser steps go to a reviewer model, and anything it flags or fails to answer asks. Auto is a filter, not a boundary.
@@ -23,11 +36,6 @@ A self-hosted agent for one person. It triages an inbox, edits Notion, researche
 - **Keys stay in core.** Commands run in a separate box container that holds only the workspace. Model keys and connection tokens never reach it; a shell secret reaches a command only when the command names it, and each use is recorded.
 - **The browser reaches only public addresses**, through a proxy in core.
 - **Runs survive sleep and restarts.** Approvals wait in the database, and core takes over the runs it left. A tool call cut off halfway is marked "may have run" and is not repeated unless it is safe to; a model reply cut off by sleep ends as Failed, with Retry.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png">
-  <img alt="Scheduled: a schedule a task suggested, waiting for Start" src="docs/images/scheduled-light.png">
-</picture>
 
 ## Quick start
 
