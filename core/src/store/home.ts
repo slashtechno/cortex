@@ -102,6 +102,12 @@ export function createHomeRows(db: Database, now: () => number) {
       return r ? { id: r.id, label: r.label, expiresAt: r.expires_at } : null;
     },
 
+    /** A signed-in device by its id, if it has not expired. */
+    deviceById(id: string): Device | null {
+      const r = db.query<{ id: string; label: string; expires_at: number }, [string, number]>("SELECT id, label, expires_at FROM devices WHERE id = ? AND expires_at > ?").get(id, now());
+      return r ? { id: r.id, label: r.label, expiresAt: r.expires_at } : null;
+    },
+
     touchDevice(id: string, expiresAt: number) {
       db.run("UPDATE devices SET seen_at = ?, expires_at = ? WHERE id = ?", [now(), expiresAt, id]);
     },

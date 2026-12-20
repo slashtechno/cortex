@@ -1,6 +1,6 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
 import { createHash } from "node:crypto";
-import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
+import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 
 const LOCAL_OLLAMA = "http://localhost:11434";
 const HOST_OLLAMA = "http://host.docker.internal:11434";
@@ -27,7 +27,7 @@ import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
 import { VERSION } from "./system/version.ts";
-import { patternFor } from "./apps/index.ts";
+import { readAccessEnv } from "./access/env.ts";
 import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
@@ -35,13 +35,10 @@ const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
-// Where Cortex is served, such as https://cortex.example.com: its name is answered to, over its protocol, and apps default to p<port> under it.
-const siteUrl = process.env.CORTEX_URL && URL.canParse(process.env.CORTEX_URL) ? new URL(process.env.CORTEX_URL) : null;
-const sitePattern = siteUrl && patternFor(siteUrl);
-if (process.env.CORTEX_URL && !siteUrl) console.warn(`core: ignoring CORTEX_URL: ${process.env.CORTEX_URL} is not a URL such as https://cortex.example.com`);
-// Never a name under sslip.io: those are ports' in the box.
-if (siteUrl?.hostname.endsWith(`.${IP_DNS}`)) console.warn(`core: ignoring CORTEX_URL's name: ${IP_DNS} names are only for ports in the box`);
-const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...(siteUrl && !siteUrl.hostname.endsWith(`.${IP_DNS}`) ? [siteUrl.hostname] : [])]);
+// Where Cortex is served (CORTEX_URL, any number of addresses): each name is answered to, over its protocol, and its apps open under its template.
+const reach = readAccessEnv(process.env);
+for (const w of reach.warnings) console.warn(`core: ${w}`);
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...reach.sites.map((s) => s.url.hostname)]);
 
 let store: ReturnType<typeof createStore>;
 try {
@@ -92,17 +89,17 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
-// The Tailscale sidecar's targets: core's HTTPS-fronted listener for Cortex, and the next port for the tailnet app port. Only with the sidecar's compose setup.
+// The Tailscale sidecar's target: core's HTTPS-fronted listener for Cortex. Only with the sidecar's compose setup.
 const tsTarget = process.env.CORTEX_TS_TARGET ?? null;
 const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
-const tsAppsPort = Number(tsUrl.port) + 1;
 const core = wireCore({
-  sitePattern,
+  sites: reach.sites,
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
     target: tsUrl.origin,
-    appTarget: `${tsUrl.hostname}:${tsAppsPort}`,
+    // The tailnet app port reaches core's main listener, which serves ports at the sidecar's sslip.io names.
+    appTarget: `${tsUrl.hostname}:${port}`,
   }),
   dataDir,
   skillsDir: skillsPath,
@@ -136,7 +133,8 @@ const apiDeps = {
   box,
   deltas,
   onDelta: deltaListeners,
-  site: siteUrl,
+  sites: reach.sites.map((s) => s.url),
+  proxyUser: reach.proxyUser,
   passwordFile,
 };
 const api = createApi(apiDeps);
@@ -148,7 +146,10 @@ const webRoot = new URL("../../web/dist", import.meta.url).pathname;
 const front = createFront({
   api: (req, e) => api.fetch(req, e),
   serves: servesHost(apiDeps),
-  underPattern: (h) => core.apps.underPattern(h),
+  appAt: (h, proto) => core.apps.at(h, proto),
+  gate: core.gate,
+  ...(reach.proxy ? { proxy: proxyCheck(reach.proxy) } : {}),
+  ...(reach.signInProxy ? { signInProxy: proxyCheck(reach.signInProxy) } : {}),
   boxHost: boxUrl.hostname.replace(/^\[|\]$/g, ""),
   boxPort: Number(boxUrl.port || 80),
   ...(boxPeer ? { boxPeer } : {}),
@@ -159,8 +160,8 @@ const front = createFront({
 void core.boot();
 const stopTicks = core.startTicks();
 const listen = (p: number, kind: Listener) => Bun.serve({ hostname, port: p, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: front.fetch(kind), websocket: front.websocket });
-const servers = [listen(port, "main"), ...(tsTarget ? [listen(Number(tsUrl.port), "tailnet"), listen(tsAppsPort, "tailnetApps")] : [])];
-console.log(`core listening on ${hostname}:${servers[0]!.port}${tsTarget ? ` and ${tsUrl.port}, ${tsAppsPort} for the Tailscale sidecar` : ""}, data in ${dataDir}`);
+const servers = [listen(port, "main"), ...(tsTarget ? [listen(Number(tsUrl.port), "tailnet")] : [])];
+console.log(`core listening on ${hostname}:${servers[0]!.port}${tsTarget ? ` and ${tsUrl.port} for the Tailscale sidecar` : ""}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
 rmSync(adminSocket, { force: true });
 const admin = adminRoutes({ store, passwordFile, applyTailscale: () => core.access.boot() });

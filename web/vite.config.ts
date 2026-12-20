@@ -25,6 +25,8 @@ export default defineConfig(({ command }) => ({
       srcDir: "src",
       filename: "sw.ts",
       injectRegister: false,
+      // A sign-in proxy in front lets the manifest through only with the browser's cookies.
+      useCredentials: true,
       injectManifest: { injectionPoint: undefined },
       devOptions: { enabled: true, type: "module" },
       manifest: {

@@ -20,8 +20,30 @@ const ENV: Env[] = [
   {
     name: "CORTEX_URL",
     where: ".env",
-    does: "The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`.",
+    does: "The addresses Cortex is served at behind a domain, such as `https://cortex.example.com`, separated by spaces. Each name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and its apps open at `p<port>.<name>`.",
   },
+  {
+    name: "CORTEX_APPS_URL",
+    where: ".env",
+    does: "Where apps open in place of `p<port>.<name>`: a template with `{port}` in its first name, under one of `CORTEX_URL`'s names or their parent, such as `https://p{port}-cortex.example.com` beside `https://cortex.example.com`. Several separated by spaces, one per address.",
+  },
+  {
+    name: "CORTEX_PROXY",
+    where: ".env",
+    does: "The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and `X-Forwarded-Proto` are believed.",
+  },
+  {
+    name: "CORTEX_SIGN_IN_PROXY",
+    where: ".env",
+    does: "A sign-in proxy in front (Caddy with Tinyauth, Authelia, oauth2-proxy), whose `Remote-User` is believed as well. It must replace a client's own copy of that header; a tunnel that passes headers on must not be named here.",
+  },
+  {
+    name: "CORTEX_PROXY_USER",
+    where: ".env",
+    does: "The user the sign-in proxy names for you. A browser it sends with that user is signed in without Cortex's password, and opens apps; another user is refused. Needs `CORTEX_SIGN_IN_PROXY`.",
+  },
+  { name: "CORTEX_PROXY_NETWORK", where: ".env", does: "With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`." },
+  { name: "CORTEX_IMAGE", where: ".env", does: "A published image to run in place of building one, such as `ghcr.io/slashtechno/cortex:0.8.0`; `docker compose pull` fetches it." },
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
   {
     name: "TZ",
@@ -44,7 +66,7 @@ const ENV: Env[] = [
   {
     name: "CORTEX_TS_TARGET",
     where: "core",
-    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port.",
+    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to core's main port.",
   },
   { name: "CORTEX_WEB_DEV", where: "core", does: "Development only: Vite's address, which core proxies in place of the built web app." },
   { name: "CORTEX_OLLAMA_URL", where: "core", does: "Development only: seeds a first Ollama provider when there is none." },
@@ -61,7 +83,7 @@ async function usedNames(): Promise<Set<string>> {
   const code = /process\.env\.([A-Z_]+)|env\("([A-Z_]+)"/g;
   const config = /\$\{?([A-Z][A-Z_]+)/g;
   for (const f of new Glob("{core,box,shared}/src/**/*.ts").scanSync(ROOT)) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(code)) names.add((m[1] ?? m[2])!);
-  for (const f of ["compose.yml", "Dockerfile", "scripts/cortex.sh"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
+  for (const f of ["compose.yml", "compose.proxy.yml", "Dockerfile", "scripts/cortex.sh"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
   // Set by compose or the images, and Compose's own project name.
   for (const n of ["COMPOSE_PROJECT_NAME", "AGENT_BROWSER_EXECUTABLE_PATH", "BUILDPLATFORM", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
   return names;

@@ -19,6 +19,7 @@ import type { Search } from "../search/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { Push } from "../push/index.ts";
 import type { Apps } from "../apps/index.ts";
+import type { AppGate } from "../apps/gate.ts";
 import type { Access } from "../access/index.ts";
 import type { Passkeys, Totp } from "../auth/index.ts";
 import type { Backups } from "../lifecycle/backup.ts";
@@ -57,8 +58,12 @@ export type ApiDeps = {
   modelFor: (projectId: string) => { providerId: string | null; model: string };
   deltas: Map<string, Delta>;
   onDelta: Set<(taskId: string, d: Delta | null) => void>;
-  /** CORTEX_URL: requests naming its host were sent over its protocol. */
-  site?: URL | null;
+  /** CORTEX_URL's addresses: requests naming one were sent over its protocol. */
+  sites?: URL[];
+  /** Hands a signed-in browser's sign-in to an app's own name. */
+  gate: AppGate;
+  /** CORTEX_PROXY_USER: the user the trusted proxy names when Cortex's owner signed in there; null to use only Cortex's own sign-in. */
+  proxyUser?: string | null;
   /** The generated password's file, removed after the first sign-in. */
   passwordFile?: string;
   /** How a failed-login delay waits; tests record it instead. */

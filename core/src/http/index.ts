@@ -4,6 +4,7 @@ import { MIMEType } from "node:util";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { isIP } from "node:net";
+import { underIpDns } from "../apps/hosts.ts";
 import type { ApiDeps } from "./deps.ts";
 import { authRoutes } from "./auth.ts";
 import { healthRoutes } from "./health.ts";
@@ -43,7 +44,7 @@ export const servesHost = (o: Pick<ApiDeps, "hosts" | "apps" | "access">) => (ho
   if (!host || !URL.canParse(`http://${host}`)) return false;
   const name = new URL(`http://${host}`).hostname.toLowerCase();
   // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
-  return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
+  return !underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
 };
 
 const isJson = (type: string) => {

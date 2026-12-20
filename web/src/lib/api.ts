@@ -75,13 +75,30 @@ const unauthorized = new Set<() => void>();
 /** Called when any request answers 401, so the app can show the login page. */
 export const onUnauthorized = (fn: () => void) => (unauthorized.add(fn), () => void unauthorized.delete(fn));
 
+// A sign-in proxy in front of Cortex answers a request with an expired session by redirecting it to its login page, which a fetch cannot
+// follow; reloading the page lets the proxy show it. At most once a minute, so a proxy that redirects every time cannot loop.
+const RELOAD_KEY = "cortex.proxyReload";
+const RELOAD_GAP_MS = 60_000;
+const PROXY_SIGN_IN = "The sign-in in front of Cortex has ended. Reload the page to sign in again.";
+
+function proxySignedOut(): never {
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+  if (Date.now() - last > RELOAD_GAP_MS) {
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    location.reload();
+  }
+  throw new ApiError(PROXY_SIGN_IN);
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    // These calls never redirect, so a redirect is the proxy's.
+    res = await fetch(`/api${path}`, { method, redirect: "manual", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch {
     throw new ApiError("Cortex is unreachable. Check the connection and try again.");
   }
+  if (res.type === "opaqueredirect") proxySignedOut();
   if (res.status === 401 && path !== "/auth/login" && path !== "/auth/passkey/login") unauthorized.forEach((fn) => void fn());
   if (!res.ok) {
     const b = (await res.json().catch(() => null)) as ({ error?: string; field?: string } & Record<string, unknown>) | null;

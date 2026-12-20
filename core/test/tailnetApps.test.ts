@@ -1,4 +1,4 @@
-// Ports over Tailscale: the sidecar forwards one tailnet-only port to core's ports-only listener, and each opens at an sslip.io name for the sidecar's address.
+// Ports over Tailscale: the sidecar forwards one tailnet-only port to core's main listener, and each port opens at an sslip.io name for the sidecar's address.
 import { expect, test } from "bun:test";
 import { serveConfig } from "../src/adapters/tailscale/index.ts";
 import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
@@ -15,7 +15,7 @@ const HOST = "${TS_CERT_DOMAIN}";
 
 test("the serve config gives Cortex HTTPS on 443 and forwards the app port, which Funnel never opens", () => {
   const web = "http://core-front:8081";
-  const apps = "core-front:8082";
+  const apps = "core-front:8792";
   expect(serveConfig("serve", web, apps)).toEqual({
     TCP: { "443": { HTTPS: true }, "8791": { TCPForward: apps } },
     Web: { [`${HOST}:443`]: { Handlers: { "/": { Proxy: web } } } },

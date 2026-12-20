@@ -10,7 +10,13 @@
 |---|---|---|
 | `CORTEX_BIND` | .env | Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`). |
 | `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`). |
-| `CORTEX_URL` | .env | The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`. |
+| `CORTEX_URL` | .env | The addresses Cortex is served at behind a domain, such as `https://cortex.example.com`, separated by spaces. Each name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and its apps open at `p<port>.<name>`. |
+| `CORTEX_APPS_URL` | .env | Where apps open in place of `p<port>.<name>`: a template with `{port}` in its first name, under one of `CORTEX_URL`'s names or their parent, such as `https://p{port}-cortex.example.com` beside `https://cortex.example.com`. Several separated by spaces, one per address. |
+| `CORTEX_PROXY` | .env | The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and `X-Forwarded-Proto` are believed. |
+| `CORTEX_SIGN_IN_PROXY` | .env | A sign-in proxy in front (Caddy with Tinyauth, Authelia, oauth2-proxy), whose `Remote-User` is believed as well. It must replace a client's own copy of that header; a tunnel that passes headers on must not be named here. |
+| `CORTEX_PROXY_USER` | .env | The user the sign-in proxy names for you. A browser it sends with that user is signed in without Cortex's password, and opens apps; another user is refused. Needs `CORTEX_SIGN_IN_PROXY`. |
+| `CORTEX_PROXY_NETWORK` | .env | With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`. |
+| `CORTEX_IMAGE` | .env | A published image to run in place of building one, such as `ghcr.io/slashtechno/cortex:0.8.0`; `docker compose pull` fetches it. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `TZ` | .env | The time zone schedules, Home and the clock line a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
@@ -26,7 +32,7 @@
 | `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
-| `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port. |
+| `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to core's main port. |
 | `CORTEX_WEB_DEV` | core | Development only: Vite's address, which core proxies in place of the built web app. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |

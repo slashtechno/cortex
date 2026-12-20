@@ -2,14 +2,14 @@
 import type { AccessState, CortexAddress, TailscaleMode, TailscaleState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Tailnet, TailnetStatus } from "../ports/tailnet.ts";
-import { portUrl, type TailnetHosts } from "../apps/hosts.ts";
+import { portUrl, type Site, type TailnetHosts } from "../apps/hosts.ts";
 
 export type Access = ReturnType<typeof createAccess>;
 
 export class AccessRefused extends Error {}
 
-/** `pattern`: p<port> under CORTEX_URL's name. */
-export function createAccess(o: { store: Store; tailnet: Tailnet; pattern?: string | null }) {
+/** `sites`: CORTEX_URL's addresses with their apps templates. */
+export function createAccess(o: { store: Store; tailnet: Tailnet; sites?: Site[] }) {
   const { store, tailnet } = o;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
   // The sidecar restarts after a refused key, so the reason is kept until it runs or offers a sign-in.
@@ -58,7 +58,7 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; pattern?: stri
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
-        portUrl: portUrl(cortex, "<port>", { pattern: o.pattern ?? null, tailnet: tailnetHosts() }),
+        portUrl: portUrl(cortex, "<port>", { sites: o.sites ?? [], tailnet: tailnetHosts() }),
         tailscale,
         totp: !!store.home().totpOn,
       };

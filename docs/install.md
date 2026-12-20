@@ -10,13 +10,13 @@ docker compose exec core cortex password show
 
 The first start generates a password; `cortex password show` prints it until the first sign-in, and `cortex password set` sets your own from stdin. Overrides go in a `.env` beside `compose.yml`; [reference.md](reference.md#environment) lists them. `CORTEX_DATA_DIR`, `CORTEX_WORK_DIR` and `CORTEX_SKILLS_DIR` put the data on host folders instead of named volumes.
 
-Each port a task opens in the box gets a hostname of its own, `p<port>` under the name Cortex is opened at, with no sign-in. Settings, Access shows both for the current browser.
+Each port a task opens in the box gets a hostname of its own, and opens in a browser signed in to Cortex. Settings, Access shows both for the current browser.
 
 | Way in | Cortex at | Port 8000 at |
 |---|---|---|
 | Laptop | `http://localhost:8791` | `http://p8000.localhost:8791` |
 | LAN | `http://192.0.2.10:8791` | `http://p8000.192-0-2-10.sslip.io:8791` |
-| Your own proxy | `https://cortex.example.com` | `https://p8000.cortex.example.com` |
+| Your own proxy | `https://cortex.example.com` | `https://p8000.cortex.example.com`, or `https://p8000-cortex.example.com` |
 | Tailscale sidecar | `https://cortex.<tailnet>.ts.net` | `http://p8000.100-64-1-2.sslip.io:8791` (tailnet only) |
 
 Push notifications and installing Cortex as an app need HTTPS.
@@ -57,11 +57,31 @@ A reverse proxy ends HTTPS and forwards to core. It must pass the `Host` header 
 
 ```sh
 CORTEX_URL=https://cortex.example.com
+CORTEX_PROXY=caddy   # the proxy's container name or address: its X-Forwarded-For counts for sign-in limits
 ```
 
-Core answers to that name, takes requests to it as sent over its protocol (so the session cookie is Secure and passkeys use that origin), and opens apps at `p<port>` under it. Any other name gets a page saying to set `CORTEX_URL`. Sign-in limits count the proxy's address, so failed attempts through it share one lockout.
+Core answers to that name, takes requests to it as sent over its protocol (so the session cookie is Secure and passkeys use that origin), and opens apps at `p<port>` under it. Any other name gets a page saying to set `CORTEX_URL`. `CORTEX_URL` takes several addresses separated by spaces, such as a tailnet name and a public one; each signs in and opens apps on its own.
 
-For apps, point a wildcard DNS record `*.cortex.example.com` at the proxy too. Caddy on the host, with a DNS provider module for the wildcard certificate:
+Apps need a wildcard name, `*.cortex.example.com`, with its DNS record and certificate. Where a certificate covers only one level below the domain (Cloudflare's free one, or an existing `*.example.com`), put apps beside Cortex instead:
+
+```sh
+CORTEX_APPS_URL=https://p{port}-cortex.example.com   # {port} in the first name; covered by *.example.com
+```
+
+The proxy then sends `*.example.com` to core after every name it serves itself, as a catch-all; core answers only Cortex's and its apps' names and 404s the rest.
+
+### Join the proxy's Docker network
+
+A proxy in Docker reaches core on its network. `compose.proxy.yml` puts core's side of the stack there, where it is `<project>-core:8792` (`cortex-core:8792`); the box stays off it. In `.env`:
+
+```sh
+COMPOSE_FILE=compose.yml:compose.proxy.yml
+CORTEX_PROXY_NETWORK=caddy   # the proxy's network
+```
+
+Core's own port stays on `127.0.0.1`. On a VPS, leave `CORTEX_BIND` unset: Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap. Turn on two-factor sign-in in Settings, Account.
+
+Caddy on the host, with a DNS provider module for the wildcard certificate:
 
 ```caddy
 cortex.example.com, *.cortex.example.com {
@@ -74,23 +94,40 @@ cortex.example.com, *.cortex.example.com {
 }
 ```
 
-A proxy in Docker cannot reach the host's `127.0.0.1`. Put core on its network with a `compose.override.yml` beside `compose.yml`, which Compose reads automatically, and point the proxy at `core:8792`:
+With caddy-docker-proxy, the same as labels in a `compose.override.yml`, which Compose reads beside `compose.yml`:
 
 ```yaml
 services:
   core:
-    ports: !reset []   # optional: the proxy is the only way in
-    environment:
-      CORTEX_BIND: 0.0.0.0
-    networks:
-      proxy:
-networks:
-  proxy:
-    name: caddy   # the proxy's network
-    external: true
+    labels:
+      caddy: cortex.example.com, *.cortex.example.com
+      caddy.reverse_proxy: "{{upstreams 8792}}"
 ```
 
-On a VPS, leave `CORTEX_BIND` in `.env` unset so core's own port stays on `127.0.0.1`; Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap. Turn on two-factor sign-in in Settings, Account.
+### Sign in through the proxy
+
+A sign-in proxy (Tinyauth, Authelia, Authentik, oauth2-proxy) can sign you in to Cortex. It names the user in `Remote-User`; Caddy renames another header with `copy_headers X-Auth-Request-User>Remote-User`. In `.env`:
+
+```sh
+CORTEX_SIGN_IN_PROXY=caddy   # the proxy whose Remote-User is believed
+CORTEX_PROXY_USER=alice      # its name for you; another user is refused
+```
+
+A browser the proxy sends as that user is signed in to Cortex without the password, and its apps then open without asking. Cortex's own sign-in still works on every other way in, such as `localhost` or a tunnel. The proxy must remove a client's own copy of the header: Caddy's `forward_auth` does for each header in `copy_headers`. Never name a tunnel or a plain forwarding proxy here: it passes on whatever a client sends.
+
+Put only Cortex's own name behind the proxy's sign-in, not the app names: apps check Cortex's sign-in themselves. When the proxy's sign-in ends, the page reloads so the proxy can ask again.
+
+### A Cloudflare tunnel
+
+`cloudflared` connects out to Cloudflare, so no port is opened. Point the public hostname at the proxy, or at core (`http://cortex-core:8792` on the network above), and give apps a name one level deep, which Cloudflare's free certificate covers:
+
+```sh
+CORTEX_URL=https://cortex.example.com
+CORTEX_APPS_URL=https://p{port}-cortex.example.com
+CORTEX_PROXY=cloudflared   # the container the tunnel reaches core from: its X-Forwarded-For counts for sign-in limits
+```
+
+In the tunnel's rules, `cortex.example.com` and `*.example.com` go to it, after any other `example.com` hostname. Without a sign-in proxy in front, anyone on the internet reaches Cortex's sign-in page: turn on two-factor first.
 
 ## Tailscale sidecar
 
@@ -106,10 +143,10 @@ Then `docker compose up -d --wait`. Without `TS_AUTHKEY` the sidecar waits and S
 
 Settings, Access, Tailscale mode: **Off** joins the tailnet and serves nothing; **Serve** is HTTPS on your tailnet at `https://<CORTEX_TS_NAME>.<tailnet>.ts.net`; **Funnel** puts the same address on the internet and needs two-factor sign-in.
 
-With Serve or Funnel on, the sidecar also forwards port 8791, tailnet only, to a listener that serves only ports in the box, at `http://p<port>.<sidecar-ip-dashed>.sslip.io:8791`.
+With Serve or Funnel on, the sidecar also forwards port 8791, tailnet only, to core's port, where ports in the box open at `http://p<port>.<sidecar-ip-dashed>.sslip.io:8791`. Cortex itself also answers there at the sidecar's address, over plain HTTP.
 
 - They are plain HTTP inside the tailnet's encrypted tunnel, so service workers, the clipboard, camera, microphone and push do not work in them.
-- Anyone on the tailnet who may reach the sidecar's port 8791 can open them. A tailnet policy that limits ports must allow `tcp:8791` to the sidecar, as well as 443.
+- A tailnet policy that limits ports must allow `tcp:8791` to the sidecar, as well as 443.
 - Some resolvers (routers, Pi-hole with rebinding protection) refuse a public name that resolves to a tailnet address. In the Tailscale admin console, DNS, add a nameserver such as `1.1.1.1` restricted to `sslip.io` (split DNS).
 
 ## Update
@@ -117,6 +154,8 @@ With Serve or Funnel on, the sidecar also forwards port 8791, tailnet only, to a
 ```sh
 git pull && docker compose up --build -d --wait --remove-orphans
 ```
+
+With `CORTEX_IMAGE` set to a published image (`ghcr.io/slashtechno/cortex:<version>`), change its version and run `docker compose pull && docker compose up -d --wait` instead: nothing is built.
 
 `.env` is kept. On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume and keeps the last five.
 

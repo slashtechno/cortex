@@ -7,6 +7,7 @@ import { replay, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
 import { createApi } from "../src/http/index.ts";
 import { wireCore } from "../src/wire.ts";
+import { readAccessEnv } from "../src/access/env.ts";
 import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
 import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
@@ -55,6 +56,8 @@ type RigOptions<B> = {
   tailnet?: ReturnType<typeof fakeTailnet>;
   version?: string;
   hosts?: string[];
+  /** CORTEX_URL, CORTEX_APPS_URL and the sign-in proxy, as main reads them. */
+  env?: { CORTEX_URL?: string; CORTEX_APPS_URL?: string; CORTEX_SIGN_IN_PROXY?: string; CORTEX_PROXY_USER?: string };
 };
 
 /** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. Every task runs on one fake provider, the default. */
@@ -69,7 +72,9 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   const tailnet = o.tailnet ?? fakeTailnet();
   const web = o.web ?? fakeWeb();
   const browser = (o.browser ?? fakeBrowser()) as FakeBrowser;
+  const reach = readAccessEnv(o.env ?? {});
   const core = wireCore({
+    sites: reach.sites,
     store,
     box,
     makeModel: () => model,
@@ -99,7 +104,9 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     core.models.setChoice("reviewer", { providerId: p.id, model: "fake-reviewer" });
   }
   const api = createApi({
-    hosts: new Set(o.hosts ?? ["localhost"]),
+    hosts: new Set([...(o.hosts ?? ["localhost"]), ...reach.sites.map((x) => x.url.hostname)]),
+    sites: reach.sites.map((x) => x.url),
+    proxyUser: reach.proxyUser,
     store,
     ...core,
     box,
@@ -116,7 +123,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     store.close();
     if (!o.dir) cleanup(dir);
   };
-  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close };
+  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, reach, api, send, close };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

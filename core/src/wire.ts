@@ -1,4 +1,5 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
+import { hkdfSync } from "node:crypto";
 import { HOUR_MS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
@@ -13,7 +14,8 @@ import type { Notifier } from "./ports/notifier.ts";
 import type { SkillFiles } from "./ports/skills.ts";
 import { createSkillSuggestions } from "./skills/index.ts";
 import type { Tailnet } from "./ports/tailnet.ts";
-import { createApps } from "./apps/index.ts";
+import { createApps, type Site } from "./apps/index.ts";
+import { createAppGate } from "./apps/gate.ts";
 import { createAccess } from "./access/index.ts";
 import { createPasskeys, createTotp } from "./auth/index.ts";
 import { createBackups } from "./lifecycle/backup.ts";
@@ -74,8 +76,8 @@ export type WireOptions = {
   /** Core's copy of the skills, which backups include. */
   skillsDir: string;
   version: string;
-  /** p<port> under CORTEX_URL's name, where apps open. */
-  sitePattern?: string | null;
+  /** CORTEX_URL's addresses, each with the template its apps open under. */
+  sites?: Site[];
 };
 
 // How often the ticks run: job ends and indexing soon after they happen, schedules within their minute, upkeep each minute.
@@ -277,11 +279,11 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, pattern: o.sitePattern ?? null });
+  const access = createAccess({ store, tailnet: o.tailnet, sites: o.sites ?? [] });
   const apps = createApps({
     store,
     box,
-    pattern: o.sitePattern ?? null,
+    sites: o.sites ?? [],
     tailnet: () => access.tailnetHosts(),
   });
   const backups = createBackups({
@@ -354,6 +356,13 @@ export function wireCore(o: WireOptions) {
     passkeys,
     access,
     apps,
+    gate: createAppGate({
+      // From the vault key, so app sign-ins outlive a restart without a key of their own.
+      key: Buffer.from(hkdfSync("sha256", o.vaultPassword, "", "cortex app gate", 32)),
+      alive: (id) => store.deviceById(id) !== null,
+      days: () => settings.get().sessionDays,
+      now,
+    }),
     backups,
     storage: storageState({ store, box, backups, trashDays: () => settings.get().trashDays }),
     about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),

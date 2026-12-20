@@ -1,45 +1,41 @@
-// Everything core's listeners serve: the web app, /api, and each `p<port>` hostname, proxied to that port in the box without Cortex's session cookie.
-// A port's hostname is `p<port>` under a name that can only point here: `localhost`, a name under sslip.io (it resolves to the address written in it),
-// or CORTEX_URL's name. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
+// Everything core's listeners serve: the web app, /api, and each port's own name, proxied to that port in the box behind the app gate, without Cortex's cookies.
+// A port's name can only point here: `p<port>.localhost`, a name under sslip.io (it resolves to the address written in it), or a site's apps template.
+// Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import { Hono } from "hono";
 import { serveStatic, websocket as honoWebsocket } from "hono/bun";
 import { compress } from "hono/compress";
 import { proxy } from "hono/proxy";
 import { CSP, DEV_CSP } from "@cortex/shared";
-import { parseHost } from "../apps/index.ts";
+import { parseHost, type AppAt } from "../apps/index.ts";
 import { underIpDns } from "../apps/hosts.ts";
 import { SESSION_COOKIE } from "./auth.ts";
-import { normalize, type ProxyCheck, type ServerEnv } from "./peer.ts";
+import { APP_COOKIE, type AppGate } from "../apps/gate.ts";
+import { normalize, proxyFacts, type ProxyCheck, type ServerEnv } from "./peer.ts";
 
-/** `main` is Cortex's port; `tailnet` is the Tailscale sidecar's HTTPS target (Cortex only); `tailnetApps` its plain app port (ports only). */
-export type Listener = "main" | "tailnet" | "tailnetApps";
+/** `main` is Cortex's port, and the sidecar's tailnet app port; `tailnet` is the Tailscale sidecar's HTTPS target (Cortex only). */
+export type Listener = "main" | "tailnet";
 
-export type Route = { to: "cortex" } | { to: "port"; port: number } | { to: "pattern"; port: number } | { to: "none" };
+export type Route = { to: "cortex" } | ({ to: "port" } & AppAt) | { to: "none" };
 
-const PORT_NAME = /^p([1-9]\d{0,4})\.(.+)$/;
-
-/** Where a request goes by its Host header, in the order the names are matched. A `pattern` route must also be under CORTEX_URL's name. */
-export function routeOf(hostHeader: string | null | undefined, listener: Listener, o: { serves: (host: string) => boolean }): Route {
+/** Where a request goes by its Host header: Cortex's own names first, then a port's. Cortex is never served under sslip.io. */
+export function routeOf(
+  hostHeader: string | null | undefined,
+  listener: Listener,
+  o: { serves: (host: string) => boolean; appAt: (host: string, proto: "http" | "https") => AppAt | null },
+  proto: "http" | "https" = "http",
+): Route {
   if (listener === "tailnet") return { to: "cortex" };
   const host = parseHost(hostHeader)?.host;
   if (!host || !hostHeader) return { to: "none" };
-  const m = PORT_NAME.exec(host);
-  const port = m && Number(m[1]) <= 65535 ? Number(m[1]) : null;
-  const ipName = underIpDns(host);
-  // A port under sslip.io, by an address written as hex digits and dashes.
-  if (port && ipName && /^[0-9a-f-]+\./.test(m![2]!)) return { to: "port", port };
-  if (listener === "tailnetApps") return { to: "none" };
-  if (port && m![2] === "localhost") return { to: "port", port };
-  // Cortex is never served under sslip.io.
-  if (ipName) return { to: "none" };
-  if (o.serves(hostHeader)) return { to: "cortex" };
-  return port ? { to: "pattern", port } : { to: "none" };
+  if (!underIpDns(host) && o.serves(hostHeader)) return { to: "cortex" };
+  const app = o.appAt(hostHeader, proto);
+  return app ? { to: "port", ...app } : { to: "none" };
 }
 
-const SESSION_NAMES = new Set([SESSION_COOKIE, `__Host-${SESSION_COOKIE}`]);
+const SESSION_NAMES = new Set([SESSION_COOKIE, `__Host-${SESSION_COOKIE}`, APP_COOKIE, `__Host-${APP_COOKIE}`]);
 
-/** A Cookie header without Cortex's session cookie, under either name, matched by exact name; null when nothing is left. Two headers joined by a comma read as one. */
+/** A Cookie header without Cortex's session and app cookies, under either name, matched by exact name; null when nothing is left. Two headers joined by a comma read as one. */
 export function withoutSession(cookie: string | null): string | null {
   const isSession = (pair: string) => SESSION_NAMES.has((pair.includes("=") ? pair.slice(0, pair.indexOf("=")) : pair).trim());
   // A comma inside an app's own value stays; only a comma-joined session pair is taken out.
@@ -69,8 +65,14 @@ export type FrontDeps = {
   api: (req: Request, env: unknown) => Response | Promise<Response>;
   /** Whether a Host header names Cortex (the API's host check). */
   serves: (host: string) => boolean;
-  /** Whether a Host header is a port's under CORTEX_URL's name. */
-  underPattern: (host: string) => boolean;
+  /** The port a Host header names and the Cortex it belongs to (apps' `at`). */
+  appAt: (host: string, proto: "http" | "https") => AppAt | null;
+  /** Lets an app's request through only for a browser signed in to Cortex. */
+  gate: AppGate;
+  /** CORTEX_PROXY: the peers whose X-Forwarded-For and X-Forwarded-Proto are believed. */
+  proxy?: ProxyCheck;
+  /** CORTEX_SIGN_IN_PROXY: the peers whose Remote-User reaches the API too. */
+  signInProxy?: ProxyCheck;
   /** The host a port is reached at: the box container, or loopback when the box runs beside core. */
   boxHost: string;
   /** The box daemon's own port, never opened. */
@@ -123,15 +125,14 @@ export function createFront(o: FrontDeps) {
   }
 
   /** One request to a port, HTTP or WebSocket, with the client's address and Cortex's cookie taken off. */
-  async function toPort(req: Request, srv: Server<SocketData>, port: number, peer: string | null): Promise<Response | undefined> {
-    if (port === o.boxPort) return text(NO_PORT, 404);
+  async function toPort(req: Request, srv: Server<SocketData>, port: number, peer: string | null, proto: "http" | "https"): Promise<Response | undefined> {
     const url = new URL(req.url);
     const headers = new Headers(req.headers);
     const cookie = withoutSession(headers.get("cookie"));
     if (cookie) headers.set("cookie", cookie);
     else headers.delete("cookie");
     headers.set("x-forwarded-for", peer ?? "");
-    headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
+    headers.set("x-forwarded-proto", proto);
     headers.set("x-forwarded-host", req.headers.get("host") ?? "");
     const target = `${boxOrigin(port)}${url.pathname}${url.search}`;
     if (isUpgrade(req)) return bridge(req, srv, `ws://${target}`, headers);
@@ -176,24 +177,34 @@ export function createFront(o: FrontDeps) {
     const address = srv.requestIP(req)?.address;
     const peer = address ? normalize(address) : null;
     if (peer && (await o.boxPeer?.isProxy(peer))) return text("The box cannot reach Cortex.", 403);
+    // The sidecar's HTTPS listener is never a proxy's, so Funnel traffic cannot claim an address or a user.
+    const signIn = listener === "main" && !!peer && !!(await o.signInProxy?.isProxy(peer));
+    const forwards = signIn || (listener === "main" && !!peer && !!(await o.proxy?.isProxy(peer)));
+    const facts = forwards ? proxyFacts(req.headers, signIn) : undefined;
     const host = req.headers.get("host") ?? "";
-    const route = routeOf(host, listener, o);
+    const route = routeOf(host, listener, o, facts?.proto ?? "http");
     const path = new URL(req.url).pathname;
     switch (route.to) {
       case "cortex": {
         if (path === "/api" || path.startsWith("/api/")) {
-          const env: ServerEnv & { server: Server<SocketData> } = { server: srv, requestIP: () => srv.requestIP(req), ...(listener === "tailnet" ? { proto: "https" as const } : {}) };
+          const env: ServerEnv & { server: Server<SocketData> } = {
+            server: srv,
+            requestIP: () => srv.requestIP(req),
+            ...(listener === "tailnet" ? { proto: "https" as const } : {}),
+            ...(facts ? { proxy: facts } : {}),
+          };
           return o.api(req, env);
         }
         if (o.webDev && isUpgrade(req)) return bridge(req, srv, `${o.webDev.replace(/^http/, "ws").replace(/\/$/, "")}${path}${new URL(req.url).search}`, new Headers(req.headers));
         return web.fetch(req);
       }
-      case "port":
-        return toPort(req, srv, route.port, peer);
-      case "pattern":
-        return o.underPattern(host) ? toPort(req, srv, route.port, peer) : text("Nothing is served at this address.", 404);
+      case "port": {
+        if (route.port === o.boxPort) return text(NO_PORT, 404);
+        const stop = o.gate.check(req, { host, cortex: route.cortex, proto: route.proto });
+        return stop ?? toPort(req, srv, route.port, facts?.client ?? peer, route.proto);
+      }
       case "none":
-        return text(listener === "tailnetApps" ? NO_PORT : NONE(parseHost(host)?.host ?? "this address"), 404);
+        return text(NONE(parseHost(host)?.host ?? "this address"), 404);
     }
   }
 

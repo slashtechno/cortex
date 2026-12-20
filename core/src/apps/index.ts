@@ -2,35 +2,33 @@
 import type { AppSummary, CortexAddress } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { portUrl, underIpDns, underPattern, type TailnetHosts } from "./hosts.ts";
+import { appAt, portUrl, type AppHosts, type Site, type TailnetHosts } from "./hosts.ts";
 
-export { cortexAddress, parseHost, patternFor, portUrl, underPattern, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
+export { appAt, cortexAddress, parseHost, portUrl, kindOf, readTemplate, sitesOf, type AppAt, type AppHosts, type AppsTemplate, type Site, type TailnetHosts } from "./hosts.ts";
 
 export type Apps = ReturnType<typeof createApps>;
 
 export function createApps(o: {
   store: Store;
   box: Box;
-  /** p<port> under CORTEX_URL's name; null without one. */
-  pattern: string | null;
+  /** CORTEX_URL's addresses, each with its apps template. */
+  sites: Site[];
   /** The Tailscale sidecar's name and address; ports open at its address when Cortex is opened at its name. */
   tailnet?: () => TailnetHosts;
 }) {
   const { store, box } = o;
+  const hosts = (): AppHosts => ({ sites: o.sites, ...(o.tailnet ? { tailnet: o.tailnet() } : {}) });
 
   /** Where a port in the box opens from the address this browser uses; null when no hostname fits. */
-  const urlFor = (cortex: CortexAddress | null, port: number) => (cortex ? portUrl(cortex, port, { pattern: o.pattern, ...(o.tailnet ? { tailnet: o.tailnet() } : {}) }) : null);
+  const urlFor = (cortex: CortexAddress | null, port: number) => (cortex ? portUrl(cortex, port, hosts()) : null);
 
   const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] => (j.state === "running" ? (running === false ? "restarting" : "running") : "stopped");
 
   return {
     urlFor,
 
-    /** Whether a hostname is under sslip.io, where Cortex is never served. */
-    underIpDns,
-
-    /** The question for a port name that is neither localhost's nor sslip.io's: whether it is under CORTEX_URL's name. */
-    underPattern: (hostHeader: string | undefined) => underPattern(hostHeader, o.pattern),
+    /** The port a hostname names, and the Cortex it belongs to; null when it is no port's. */
+    at: (hostHeader: string | undefined | null, proto: "http" | "https" = "http") => appAt(hostHeader, hosts(), proto),
 
     /** Every app, with its URL from the address this browser uses. */
     async list(cortex: CortexAddress | null): Promise<AppSummary[]> {

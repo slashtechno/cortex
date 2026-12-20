@@ -1,7 +1,7 @@
 // The login gate: every route but health and sign-in needs a session; the generated password shows until first use.
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensurePassword, resetPassword } from "../src/auth/index.ts";
 import { PUBLIC_ROUTES } from "../src/http/index.ts";
@@ -97,5 +97,53 @@ test("five wrong passwords from one address lock it out for a while; other addre
   const limited = await login(r, "right one");
   expect(limited.status).toBe(429);
   expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+  r.close();
+});
+
+test("an app's name signs in through Cortex: a signed-in browser goes back with a ticket, any other to the sign-in first, and only this Cortex's apps", async () => {
+  const r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_APPS_URL: "https://p{port}-cortex.example.com" } });
+  await ensurePassword(r.store, join(r.dir, "pw"), "pw");
+  const at = (path: string, headers: Record<string, string> = {}) => r.api.request(`https://cortex.example.com/api${path}`, { headers: { host: "cortex.example.com", ...headers } });
+  const to = encodeURIComponent("https://p8000-cortex.example.com/notes?x=1");
+  const out = await at(`/auth/app?to=${to}`);
+  expect(out.status).toBe(302);
+  expect(out.headers.get("location")).toBe(`/login?next=${encodeURIComponent(`/api/auth/app?to=${to}`)}`);
+  const login = await r.api.request("https://cortex.example.com/api/auth/login", {
+    method: "POST",
+    headers: { host: "cortex.example.com", "content-type": "application/json" },
+    body: JSON.stringify({ password: "pw" }),
+  });
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const back = new URL((await at(`/auth/app?to=${to}`, { cookie })).headers.get("location")!);
+  expect(back.origin + back.pathname).toBe("https://p8000-cortex.example.com/.cortex/enter");
+  expect(back.searchParams.get("next")).toBe("/notes?x=1");
+  expect(r.gate.check(new Request(back), { host: "p8000-cortex.example.com", cortex: "https://cortex.example.com", proto: "https" })?.status).toBe(302);
+  // Another site's name, or a name that is no app's, gets no ticket.
+  for (const bad of ["https://evil.example/", "https://p8000.evil.example/", "http://p8000.localhost/", "not a url"])
+    expect((await at(`/auth/app?to=${encodeURIComponent(bad)}`, { cookie })).status).toBe(400);
+  r.close();
+});
+
+test("from the trusted proxy, its owner's user opens a device session without the password; another user is refused, and any other peer's header does nothing", async () => {
+  const r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_SIGN_IN_PROXY: "caddy", CORTEX_PROXY_USER: "owner" } });
+  await ensurePassword(r.store, join(r.dir, "pw"), "pw");
+  writeFileSync(join(r.dir, "initial-password"), "pw");
+  // What front passes when the peer is the trusted proxy.
+  const proxied = (user: string) => ({ proxy: { client: "203.0.113.9", proto: "https" as const, user }, requestIP: () => ({ address: "172.20.0.5" }) });
+  const auth = (env: object, cookie?: string) => r.api.request("https://cortex.example.com/api/auth", { headers: { host: "cortex.example.com", ...(cookie ? { cookie } : {}) } }, env);
+  const first = await auth(proxied("owner"));
+  expect(await first.json()).toMatchObject({ signedIn: true });
+  const cookie = first.headers.get("set-cookie")!.split(";")[0]!;
+  expect(cookie).toStartWith("__Host-cortex_session=");
+  // The generated password stays printable: nobody typed it.
+  expect(existsSync(join(r.dir, "initial-password"))).toBe(true);
+  const tasks = (env: object, c: string) => r.api.request("https://cortex.example.com/api/tasks", { headers: { host: "cortex.example.com", cookie: c } }, env);
+  expect((await tasks(proxied("owner"), cookie)).status).toBe(200);
+  // The proxy now names someone else: this browser's session is not theirs.
+  expect((await tasks(proxied("someone"), cookie)).status).toBe(401);
+  expect(await (await auth(proxied("someone"))).json()).toMatchObject({ signedIn: false });
+  // A request straight to core, header and all, is an ordinary visitor.
+  const direct = await r.api.request("https://cortex.example.com/api/auth", { headers: { host: "cortex.example.com", "remote-user": "owner" } }, { requestIP: () => ({ address: "172.20.0.9" }) });
+  expect(await direct.json()).toMatchObject({ signedIn: false });
   r.close();
 });

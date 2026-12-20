@@ -2,8 +2,14 @@
 import type { Context } from "hono";
 import { lookup } from "node:dns/promises";
 
-/** What a listener passes as the request's env: the peer lookup, and the protocol when the listener sits behind an HTTPS front of its own. */
-export type ServerEnv = { requestIP?: (r: Request) => { address: string } | null; proto?: "https" };
+/** What a trusted proxy (CORTEX_PROXY or CORTEX_SIGN_IN_PROXY) says about a request: the client's address, the protocol the browser used, and, from a sign-in proxy, the user it signed in. */
+export type ProxyFacts = { client: string | null; proto: "http" | "https" | null; user: string | null };
+
+/**
+ * What a listener passes as the request's env: the peer lookup, the protocol when the listener sits behind an HTTPS front of its own,
+ * and the proxy's facts when the peer is the trusted proxy.
+ */
+export type ServerEnv = { requestIP?: (r: Request) => { address: string } | null; proto?: "https"; proxy?: ProxyFacts };
 
 export const normalize = (ip: string) => ip.replace(/^::ffff:/, "");
 
@@ -37,14 +43,37 @@ export function proxyCheck(names: string, resolve = async (n: string) => (await 
   };
 }
 
-/** The address to rate-limit: the socket peer. */
-export const clientIp = (c: Context): string => peerAddress(c) ?? "unknown";
+/**
+ * Reads the headers a trusted proxy sets: the last X-Forwarded-For entry (the one it added; earlier ones are the client's own claim)
+ * and X-Forwarded-Proto; and Remote-User only from a sign-in proxy, which replaces a client's own copy.
+ */
+export function proxyFacts(h: Headers, signIn: boolean): ProxyFacts {
+  const client =
+    h
+      .get("x-forwarded-for")
+      ?.split(",")
+      .map((a) => a.trim())
+      .filter(Boolean)
+      .at(-1) ?? null;
+  const proto = h.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  return { client: client ? normalize(client) : null, proto: proto === "https" || proto === "http" ? proto : null, user: signIn ? h.get("remote-user")?.trim() || null : null };
+}
 
-/** The protocol the browser used: https on the Tailscale listener, CORTEX_URL's under its name, else the request's. */
-export function requestProto(c: Context, site?: URL | null): "http" | "https" {
-  const forced = (c.env as ServerEnv | undefined)?.proto;
+const proxyOf = (c: Context) => (c.env as ServerEnv | undefined)?.proxy;
+
+/** The address to rate-limit: the client a trusted proxy names, else the socket peer. */
+export const clientIp = (c: Context): string => proxyOf(c)?.client ?? peerAddress(c) ?? "unknown";
+
+/** The user a sign-in proxy signed in; null from any other peer. */
+export const proxyUser = (c: Context): string | null => proxyOf(c)?.user ?? null;
+
+/** The protocol the browser used: https on the Tailscale listener, a trusted proxy's word, a site's under its name, else the request's. */
+export function requestProto(c: Context, sites: URL[] = []): "http" | "https" {
+  const forced = (c.env as ServerEnv | undefined)?.proto ?? proxyOf(c)?.proto;
   if (forced) return forced;
   const host = c.req.header("host");
-  if (site && host && URL.canParse(`http://${host}`) && new URL(`http://${host}`).hostname.toLowerCase() === site.hostname) return site.protocol === "https:" ? "https" : "http";
+  const name = host && URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname.toLowerCase() : null;
+  const site = sites.find((s) => s.hostname === name);
+  if (site) return site.protocol === "https:" ? "https" : "http";
   return new URL(c.req.url).protocol === "https:" ? "https" : "http";
 }

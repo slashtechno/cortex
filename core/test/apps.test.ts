@@ -164,7 +164,7 @@ test("deleting an app stops it and removes its row; the API never answers on an 
 test("a request naming CORTEX_URL's host was sent over its protocol; any other host's is the request's own", async () => {
   const r = rig([], { hosts: ["localhost", "cortex.example.com"] });
   await signIn(r);
-  const api = createApi({ hosts: new Set(["localhost", "cortex.example.com"]), ...r, deltas: new Map(), onDelta: new Set(), site: new URL("https://cortex.example.com"), sleep: async () => {} });
+  const api = createApi({ hosts: new Set(["localhost", "cortex.example.com"]), ...r, deltas: new Map(), onDelta: new Set(), sites: [new URL("https://cortex.example.com")], sleep: async () => {} });
   const peer = { requestIP: () => ({ address: "172.20.0.2" }) };
   const login = (host: string) => api.request("http://x/api/auth/login", { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) }, peer);
   // Behind a proxy that ends HTTPS: the __Host- cookie, and the address passkeys and app links use.

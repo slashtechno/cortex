@@ -96,7 +96,7 @@ Each tab keeps one server-sent event stream (`/api/stream`): row changes for lis
 
 ## The front
 
-Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_URL`'s name), and a port in the box under the hostname `p<port>` below `localhost`, an sslip.io address or `CORTEX_URL`'s name, proxied with Cortex's session cookie removed, WebSockets included. Any other hostname is a 404. With the Tailscale sidecar, core opens two more listeners: one for the sidecar's HTTPS (Cortex only) and one for its tailnet app port (ports only).
+Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_URL`'s names), and a port in the box under its own name, proxied with Cortex's cookies removed, WebSockets included. A port's name is `p<port>` below `localhost` or an sslip.io address, or a site's apps template (`core/src/apps/hosts.ts`, which also maps each name back to the Cortex it signs in at); any other hostname is a 404. The app gate (`core/src/apps/gate.ts`) lets a port's request through only with the app's own cookie, which a ticket from Cortex's origin sets, or for the trusted proxy's owner (`CORTEX_PROXY`, `CORTEX_PROXY_USER`, read in `core/src/access/env.ts`). With the Tailscale sidecar, core opens one more listener for the sidecar's HTTPS (Cortex only); the sidecar's tailnet app port reaches the main one.
 
 One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 

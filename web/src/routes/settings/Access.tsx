@@ -49,7 +49,7 @@ export function Access() {
       <SectionTitle>App addresses</SectionTitle>
       <Row>
         {a.portUrl ? <p className="font-mono text-2 break-all text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
-        {a.portUrl && <p className="text-2 text-ink-3">Apps and open ports have no sign-in of their own.</p>}
+        {a.portUrl && <p className="text-2 text-ink-3">Apps open in a browser signed in to Cortex.</p>}
       </Row>
 
       <SectionTitle>Tailscale</SectionTitle>

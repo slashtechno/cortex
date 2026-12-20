@@ -7,7 +7,8 @@ import { z } from "zod";
 import type { AuthState, PasskeyChallenge, PasskeySummary, TotpSetup } from "@cortex/shared";
 import { createRateLimit, createSessions, deviceName, setPassword, verifyPassword, type PasskeySite } from "../auth/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { clientIp, requestProto } from "./peer.ts";
+import { clientIp, proxyUser, requestProto } from "./peer.ts";
+import { APP_SIGN_IN, ENTER_PATH } from "../apps/gate.ts";
 import { addressOf } from "./apps.ts";
 
 /** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. Core strips both from requests to the box (http/front.ts). */
@@ -23,6 +24,7 @@ export const PUBLIC_ROUTES = new Set([
   "/api/auth/logout",
   "/api/auth/passkey/options",
   "/api/auth/passkey/login",
+  APP_SIGN_IN,
 ]);
 
 const Login = z.object({ password: z.string().min(1).max(1000), code: z.string().max(40).optional() });
@@ -48,19 +50,27 @@ export function authRoutes(o: ApiDeps) {
   /** The signed-in device of a request that passed the session check. */
   const device = (c: Context) => sessions.verify(token(c), days());
 
-  /** A new device session after a password or passkey sign-in. */
-  const startSession = (c: Context) => {
+  /** A new device session after a sign-in. */
+  const openSession = (c: Context, how: "own" | "proxy") => {
     const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
-    // The generated password has done its job once someone signs in.
-    if (o.passwordFile) rmSync(o.passwordFile, { force: true });
+    // The generated password has done its job once someone signs in with it; a proxy sign-in leaves it to print.
+    if (how === "own" && o.passwordFile) rmSync(o.passwordFile, { force: true });
     const secure = secureRequests.has(c.req.raw);
     setCookie(c, cookieName(c), token, { httpOnly: true, sameSite: "Lax", path: "/", secure, maxAge: days() * 86_400 });
-    return c.body(null, 204);
+    return sessions.verify(token, days())!.id;
   };
+  const startSession = (c: Context) => (openSession(c, "own"), c.body(null, 204));
+
+  /** Whether the sign-in proxy names Cortex's owner; false from any other peer, or without CORTEX_PROXY_USER. */
+  const proxyOwner = (c: Context) => !!o.proxyUser && proxyUser(c) === o.proxyUser;
+  /** The sign-in proxy names someone else: a session opened in this browser belongs to another person. */
+  const proxyStranger = (c: Context) => !!o.proxyUser && proxyUser(c) !== null && proxyUser(c) !== o.proxyUser;
 
   const requireSession: MiddlewareHandler = async (c, next) => {
-    if (requestProto(c, o.site) === "https") secureRequests.add(c.req.raw);
-    if (PUBLIC_ROUTES.has(c.req.path) || device(c)) return next();
+    if (requestProto(c, o.sites) === "https") secureRequests.add(c.req.raw);
+    if (PUBLIC_ROUTES.has(c.req.path)) return next();
+    if (proxyStranger(c)) return c.json({ error: "Signed in at the proxy as someone else. Sign out there, then open Cortex again." }, 401);
+    if (device(c)) return next();
     return c.json({ error: "Sign in to continue." }, 401);
   };
 
@@ -72,8 +82,29 @@ export function authRoutes(o: ApiDeps) {
   const noSite = (c: Context) => c.json({ error: "Passkeys need a name such as localhost, not an IP address." }, 400);
 
   const app = new Hono();
+  // A browser the sign-in proxy signed in as the owner gets a device session here, so push, the device list and sign-out work as for any other.
   app.get("/auth", (c) => {
-    return c.json({ signedIn: !!device(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState);
+    const firstLogin = !o.store.home().firstLoginAt;
+    if (proxyStranger(c)) return c.json({ signedIn: false, firstLogin } satisfies AuthState);
+    if (!device(c) && proxyOwner(c)) {
+      openSession(c, "proxy");
+      return c.json({ signedIn: true, firstLogin } satisfies AuthState);
+    }
+    return c.json({ signedIn: !!device(c), firstLogin } satisfies AuthState);
+  });
+
+  // An app's name sends a browser here without its cookie; a signed-in one goes back with a ticket for that name, any other to the sign-in first.
+  app.get("/auth/app", async (c) => {
+    const to = c.req.query("to") ?? "";
+    const here = await addressOf(c, o);
+    const target = URL.canParse(to) ? new URL(to) : null;
+    const app = target && o.apps.at(target.host, target.protocol === "https:" ? "https" : "http");
+    if (!here || !target || !app || app.cortex !== new URL(here.url).origin) return c.text("That is not an app of this Cortex.", 400);
+    if (proxyStranger(c)) return c.text("Signed in at the proxy as someone else. Sign out there, then open the app again.", 401);
+    const id = device(c)?.id ?? (proxyOwner(c) ? openSession(c, "proxy") : null);
+    if (!id) return c.redirect(`/login?next=${encodeURIComponent(`${APP_SIGN_IN}?to=${encodeURIComponent(to)}`)}`, 302);
+    const ticket = o.gate.ticket(id, target.host.toLowerCase());
+    return c.redirect(`${target.origin}${ENTER_PATH}?t=${encodeURIComponent(ticket)}&next=${encodeURIComponent(`${target.pathname}${target.search}`)}`, 302);
   });
 
   const verify = (p: string) => (o.verifyPassword ?? ((x: string) => verifyPassword(o.store, x)))(p);

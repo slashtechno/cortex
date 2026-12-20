@@ -11,7 +11,7 @@ const Mark = z.object({ name: z.string().min(1).max(40), port: z.number().int() 
 
 /** The address this browser uses for Cortex. */
 export async function addressOf(c: Context, o: ApiDeps) {
-  return cortexAddress(c.req.header("host") ?? "", requestProto(c, o.site));
+  return cortexAddress(c.req.header("host") ?? "", requestProto(c, o.sites));
 }
 
 export function appRoutes(o: ApiDeps) {

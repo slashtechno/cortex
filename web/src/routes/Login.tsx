@@ -157,12 +157,30 @@ function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; on
   );
 }
 
+/** The app sign-in step that sent the browser here, to return to; only that path, which checks the app itself, so `next` is no open redirect. */
+const appNext = () => {
+  const next = new URLSearchParams(location.search).get("next");
+  return next?.startsWith("/api/auth/app?") ? next : null;
+};
+
+/** Back to the app that sent the browser here, else Home. */
+function signedIn(navigate: (to: string, o: { replace: true }) => void) {
+  const next = appNext();
+  if (next) location.replace(next);
+  else navigate("/", { replace: true });
+}
+
 export function Login() {
   // Always fresh: a sign-out leaves a placeholder without the passkey flag.
   const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always" });
   const qc = useQueryClient();
   const navigate = useNavigate();
-  if (auth.data?.signedIn) return <Navigate to="/" replace />;
+  if (auth.data?.signedIn) {
+    const next = appNext();
+    if (!next) return <Navigate to="/" replace />;
+    location.replace(next);
+    return null;
+  }
   return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-10">
       {auth.error ? (
@@ -175,12 +193,12 @@ export function Login() {
           onLogin={async (password, code) => {
             await api.login(password, code);
             qc.clear();
-            navigate("/", { replace: true });
+            signedIn(navigate);
           }}
           onPasskey={async (autofill: boolean) => {
             await signInWithPasskey(autofill);
             qc.clear();
-            navigate("/", { replace: true });
+            signedIn(navigate);
           }}
         />
       )}
