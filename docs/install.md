@@ -117,6 +117,15 @@ A browser the proxy sends as that user is signed in to Cortex without the passwo
 
 Put only Cortex's own name behind the proxy's sign-in, not the app names: apps check Cortex's sign-in themselves. When the proxy's sign-in ends, the page reloads so the proxy can ask again.
 
+A proxy's cookie set for a parent domain also reaches the app names. Remove it on the apps site; for Tinyauth behind Caddy (`$1` is the empty group, which labels need, as they drop `""`):
+
+```caddyfile
+reverse_proxy cortex-core:8792 {
+	header_up Cookie "(?:^|; )tinyauth-[^=;]*=[^;]*()" "$1"
+	header_up Cookie "^; ()" "$1"
+}
+```
+
 ### A Cloudflare tunnel
 
 `cloudflared` connects out to Cloudflare, so no port is opened. Point the public hostname at the proxy, or at core (`http://cortex-core:8792` on the network above), and give apps a name one level deep, which Cloudflare's free certificate covers:
