@@ -67,13 +67,16 @@ export const clientIp = (c: Context): string => proxyOf(c)?.client ?? peerAddres
 /** The user a sign-in proxy signed in; null from any other peer. */
 export const proxyUser = (c: Context): string | null => proxyOf(c)?.user ?? null;
 
-/** The protocol the browser used: https on the Tailscale listener, a trusted proxy's word, a site's under its name, else the request's. */
+/**
+ * The protocol the browser used: a site's under its name (a chain such as a tunnel into Caddy reports the last hop's http),
+ * else https on the Tailscale listener, a trusted proxy's word, else the request's.
+ */
 export function requestProto(c: Context, sites: URL[] = []): "http" | "https" {
-  const forced = (c.env as ServerEnv | undefined)?.proto ?? proxyOf(c)?.proto;
-  if (forced) return forced;
   const host = c.req.header("host");
   const name = host && URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname.toLowerCase() : null;
   const site = sites.find((s) => s.hostname === name);
   if (site) return site.protocol === "https:" ? "https" : "http";
+  const forced = (c.env as ServerEnv | undefined)?.proto ?? proxyOf(c)?.proto;
+  if (forced) return forced;
   return new URL(c.req.url).protocol === "https:" ? "https" : "http";
 }

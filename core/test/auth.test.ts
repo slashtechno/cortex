@@ -128,8 +128,8 @@ test("from the trusted proxy, its owner's user opens a device session without th
   const r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_SIGN_IN_PROXY: "caddy", CORTEX_PROXY_USER: "owner" } });
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   writeFileSync(join(r.dir, "initial-password"), "pw");
-  // What front passes when the peer is the trusted proxy.
-  const proxied = (user: string) => ({ proxy: { client: "203.0.113.9", proto: "https" as const, user }, requestIP: () => ({ address: "172.20.0.5" }) });
+  // What front passes when the peer is the trusted proxy; http, as Caddy reports behind a tunnel, yet the site's https wins.
+  const proxied = (user: string) => ({ proxy: { client: "203.0.113.9", proto: "http" as const, user }, requestIP: () => ({ address: "172.20.0.5" }) });
   const auth = (env: object, cookie?: string) => r.api.request("https://cortex.example.com/api/auth", { headers: { host: "cortex.example.com", ...(cookie ? { cookie } : {}) } }, env);
   const first = await auth(proxied("owner"));
   expect(await first.json()).toMatchObject({ signedIn: true });

@@ -12,7 +12,7 @@
 | `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`). |
 | `CORTEX_URL` | .env | The addresses Cortex is served at behind a domain, such as `https://cortex.example.com`, separated by spaces. Each name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and its apps open at `p<port>.<name>`. |
 | `CORTEX_APPS_URL` | .env | Where apps open in place of `p<port>.<name>`: a template with `{port}` in its first name, under one of `CORTEX_URL`'s names or their parent, such as `https://p{port}-cortex.example.com` beside `https://cortex.example.com`. Several separated by spaces, one per address. |
-| `CORTEX_PROXY` | .env | The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and `X-Forwarded-Proto` are believed. |
+| `CORTEX_PROXY` | .env | The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and, for a name not in `CORTEX_URL`, `X-Forwarded-Proto` are believed. |
 | `CORTEX_SIGN_IN_PROXY` | .env | A sign-in proxy in front (Caddy with Tinyauth, Authelia, oauth2-proxy), whose `Remote-User` is believed as well. It must replace a client's own copy of that header; a tunnel that passes headers on must not be named here. |
 | `CORTEX_PROXY_USER` | .env | The user the sign-in proxy names for you. A browser it sends with that user is signed in without Cortex's password, and opens apps; another user is refused. Needs `CORTEX_SIGN_IN_PROXY`. |
 | `CORTEX_PROXY_NETWORK` | .env | With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`. |

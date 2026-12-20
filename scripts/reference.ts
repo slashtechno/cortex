@@ -30,7 +30,7 @@ const ENV: Env[] = [
   {
     name: "CORTEX_PROXY",
     where: ".env",
-    does: "The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and `X-Forwarded-Proto` are believed.",
+    does: "The proxies in front: container names or addresses, separated by spaces. From them alone, `X-Forwarded-For` (sign-in limits) and, for a name not in `CORTEX_URL`, `X-Forwarded-Proto` are believed.",
   },
   {
     name: "CORTEX_SIGN_IN_PROXY",
