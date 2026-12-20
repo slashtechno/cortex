@@ -1,13 +1,13 @@
 # Cortex
 
-A self-hosted agent for one person. Give it a task and it works in a sandboxed workspace: sorting your inbox, editing Notion, researching a question, or writing a small web app and leaving it running. It runs on a laptop that sleeps, a home server or a VPS.
+Cortex is a self-hosted agent for one person. It can sort an inbox, edit Notion pages, research a question, and write a small web app and leave it running. It runs in Docker on a laptop or a server, and commands run in a container that holds only the workspace.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/task-approval-dark.png">
   <img alt="A task in Strict mode waiting for approval of an edit to the app it built, with the diff shown" src="docs/images/task-approval-light.png">
 </picture>
 
-Every task runs in one of two modes. Strict asks before each command, file change and action outside Cortex, like the edit above. Auto lets routine work through on its own (file changes in the task's folder, read-only commands, tools that only read) and sends the rest past a reviewer model, which asks you about anything risky. Sending mail always asks. Auto saves taps; it is not a security boundary.
+Each task is in Strict or Auto mode. Strict asks before every command and every change, like the edit above. Auto decides on its own and asks you when one of your rules or a reviewer model flags a call. Sending mail asks in both modes. The reviewer is a model and can be wrong, so use Strict where a wrong call would matter. [Security](docs/security.md#approvals) has the exact rules.
 
 <table>
   <tr>
@@ -16,20 +16,21 @@ Every task runs in one of two modes. Strict asks before each command, file chang
     <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png"><img alt="Scheduled: a schedule a task suggested, waiting for Start" src="docs/images/scheduled-light.png"></picture></td>
   </tr>
   <tr>
-    <td>Home lists what needs you and what scheduled runs found.</td>
-    <td>Apps run until you stop them, each on its own address.</td>
-    <td>A schedule the agent suggests waits for Start.</td>
+    <td>Home lists what is waiting for you and what scheduled runs found.</td>
+    <td>An app keeps running on its own address until you stop it.</td>
+    <td>A schedule a task suggests does not run until you press Start.</td>
   </tr>
 </table>
 
-## More
+## Other things it does
 
-- Ask for something "every weekday at 8" and the task suggests a schedule. Nothing runs until you press Start; each run is its own task, and anything that needs approval waits for you.
-- Apps a task starts keep running until you stop them, each on its own address behind Cortex's sign-in.
-- Mail is limited to the folders you choose. Notion and other MCP servers add their tools to your tasks.
-- Model keys and connection tokens stay in Cortex; commands run in a separate container that holds only the workspace.
-- A laptop sleeping mid-run is fine: approvals wait, runs resume after a restart, and a command cut off halfway is not repeated unless it is safe to.
-- Use Ollama, Ollama Cloud or any OpenAI-compatible provider. Prompts and tools are kept small enough that small local models, on hardware without much memory, get real work done.
+- A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
+- An app a task starts gets its own address, which opens only in a browser signed in to Cortex.
+- A mail connection reads only the folders and addresses you choose.
+- Notion and other MCP servers add their tools to your tasks.
+- Model keys and connection tokens stay in the core container and never reach the one that runs commands.
+- Approvals are stored in the database, so they are still waiting after a restart or a night with the laptop closed. A command that was cut off halfway is marked as possibly run and is not run again unless it is safe to repeat.
+- Models come from Ollama, Ollama Cloud or any OpenAI-compatible server. The system prompt is short and stays the same through a task, which helps small local models on modest hardware.
 
 ## Quick start
 
@@ -41,15 +42,23 @@ docker compose up --build -d --wait
 docker compose exec core cortex password show
 ```
 
-Open `http://localhost:8791`, sign in with that password, and add a model. Auto mode needs a reviewer, chosen in Settings, Models ([which models work](docs/security.md#approvals)); without one, Auto asks about everything it would send for review.
+Open `http://localhost:8791`, sign in with that password, and add a model. Auto mode also needs a reviewer model, chosen in Settings, Models. Until one is set, Auto asks about every call it would have sent for review. [Security](docs/security.md#approvals) says which models can be reviewers.
 
 ## Limits
 
-Cortex does not protect against someone with access to the host or Docker, a model provider reading what you send it, or a command you approved. Secrets a command prints end up in the task's log and the model's context. Backups are not encrypted. It is built for one person: there are no accounts or sharing.
+- Cortex does not protect against someone with access to the host or to Docker.
+- A model provider can read what is sent to it.
+- A command you approve runs as written.
+- Nothing removes secrets from command output, so a secret a command prints ends up in the task's log and the model's context.
+- Backups are not encrypted.
+- There are no accounts and no sharing.
 
 ## Docs
 
-[Install](docs/install.md) covers laptops, home servers, reverse proxies, Tailscale and updates. [Operations](docs/operations.md) covers backups and the secrets key, [Security](docs/security.md) the trust boundaries and exactly what each mode asks about. Also: [architecture](docs/architecture.md), [reference](docs/reference.md), [development](docs/development.md).
+- [Install](docs/install.md) for laptops, home servers, reverse proxies, Tailscale and updates
+- [Operations](docs/operations.md) for backups, restore and the secrets key
+- [Security](docs/security.md) for the trust boundaries and what each mode asks about
+- [Architecture](docs/architecture.md), [reference](docs/reference.md) and [development](docs/development.md)
 
 ## License
 
