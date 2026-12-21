@@ -7,7 +7,7 @@ import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
-import { isSendKey } from "../lib/sendKey.ts";
+import { isSendKey, SEND_KEY } from "../lib/keys.ts";
 import { errorText, iconClass } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "./CopyButton.tsx";
@@ -64,7 +64,14 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
             <button type="button" onClick={() => setEditing(false)} className="press h-8 rounded-1 px-2.5 text-2 text-ink-2">
               Cancel
             </button>
-            <button type="button" onClick={retry} disabled={retryMutation.isPending || !draft.trim()} className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40">
+            <button
+              type="button"
+              onClick={retry}
+              aria-keyshortcuts={SEND_KEY.aria}
+              title={`Retry (${SEND_KEY.label})`}
+              disabled={retryMutation.isPending || !draft.trim()}
+              className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40"
+            >
               {retryMutation.isPending ? "Retrying" : "Retry"}
             </button>
           </div>

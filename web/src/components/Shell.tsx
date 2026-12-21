@@ -13,6 +13,7 @@ import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError, iconClass } from "./Form.tsx";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
+import { SEARCH_KEY } from "../lib/keys.ts";
 
 const LiveContext = createContext<ReturnType<typeof useLive>>({ view: null, connected: false, loadEarlier: async () => false });
 export const useLiveView = () => useContext(LiveContext);
@@ -20,10 +21,6 @@ export const useLiveView = () => useContext(LiveContext);
 const SearchContext = createContext<() => void>(() => {});
 /** Opens the task search palette. */
 export const useOpenSearch = () => useContext(SearchContext);
-
-// Apple platforms name the shortcut with Command; the rest with Ctrl. Safari has no userAgentData, and iPadOS reports MacIntel.
-const platform = typeof navigator === "undefined" ? "" : ((navigator as { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.platform);
-const SEARCH_KEY = ["mac", "iphone", "ipad", "ios"].some((p) => platform.toLowerCase().startsWith(p)) ? "⌘K" : "Ctrl K";
 
 /** The palette, opened by Cmd/Ctrl+K anywhere; it offers the project of the open task or project view as a narrower scope. */
 function SearchHost({ taskId, children }: { taskId: string | null; children: ReactNode }) {

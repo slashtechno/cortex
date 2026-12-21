@@ -7,7 +7,7 @@ import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
-import { isSendKey } from "../lib/sendKey.ts";
+import { isSendKey, SEND_KEY } from "../lib/keys.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { FormError, IconButton, iconClass } from "./Form.tsx";
@@ -259,6 +259,8 @@ export function Composer(o: {
               type="submit"
               disabled={(!text.trim() && !files.length) || busy || tooLong}
               aria-label="Send"
+              aria-keyshortcuts={SEND_KEY.aria}
+              title={`Send (${SEND_KEY.label})`}
               className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
             >
               <ArrowUp size={16} strokeWidth={2} aria-hidden />
