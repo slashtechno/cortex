@@ -90,7 +90,7 @@ test("the composer keeps an unsent draft per task across a remount and clears it
   view = render();
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
   expect(box.value).toBe("half a thought");
-  await rtl.act(async () => void rtl.fireEvent.keyDown(box, { key: "Enter" }));
+  await rtl.act(async () => void rtl.fireEvent.keyDown(box, { key: "Enter", metaKey: true }));
   expect(sent).toEqual(["half a thought"]);
   expect(box.value).toBe("");
   expect(sessionStorage.getItem(stored.STORED.draft("t_draft").name)).toBeNull();
