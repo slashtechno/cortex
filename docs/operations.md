@@ -20,7 +20,7 @@ To keep `data`, `work` or `skills` in a folder on the host instead, such as on a
 2. `docker compose down`, set the folders in `.env`.
 3. `docker compose run --rm -v "$PWD/cortex-backups/<file>.tar:/in.tar:ro" restore /in.tar`, then `docker compose up -d --wait`.
 
-A host backup that copies the data folder while Cortex runs may catch `cortex.db` mid-write; the nightly backups in `backups/` are consistent, so exclude `cortex.db*` and keep `backups/`.
+A host backup cannot read `cortex.db` while core runs, and a copy of the file may be caught mid-write. Exclude `cortex.db*`, and either keep `backups/`, whose nightly backups are consistent, or have the host backup first run `docker compose exec core cortex db copy /data/<file>.db` and take that file.
 
 ## Backups
 

@@ -1,4 +1,4 @@
-// `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear`, `cortex secrets forget` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
+// `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear`, `cortex db copy <file>`, `cortex secrets forget` and `cortex restore <file>`. Password reset and set, and the database copy, go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createStore, type Store } from "./store/index.ts";
@@ -79,6 +79,8 @@ if (area === "restore") {
 async function viaCoreOr<T>(path: string, direct: (store: Store) => T | Promise<T>, body?: object): Promise<T> {
   const r = await fetch(`http://core${path}`, { method: "POST", unix: socket, ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
   if (r?.ok) return (r.status === 204 ? undefined : await r.json()) as T;
+  // Core answered with a refusal: opening the data under it would only fail on its lock.
+  if (r) fail(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Cortex answered ${r.status}.`);
   const store = createStore(join(dataDir, "cortex.db"));
   try {
     return await direct(store);
@@ -99,6 +101,16 @@ if (area === "passkeys") {
   if (command !== "clear") fail(USAGE);
   const { removed } = await viaCoreOr("/passkeys/clear", (store) => ({ removed: store.deletePasskeys() }));
   console.log(`Removed ${removed} passkey${removed === 1 ? "" : "s"}. Sign in with the password.`);
+  process.exit(0);
+}
+
+if (area === "db") {
+  const file = process.argv[4];
+  if (command !== "copy" || !file) fail(USAGE);
+  const path = resolve(file);
+  if (existsSync(path)) fail(`${path} exists. Give the copy a new name.`);
+  await viaCoreOr("/db/copy", (store) => store.snapshotTo(path), { path });
+  console.log(`Copied the database to ${path}.`);
   process.exit(0);
 }
 

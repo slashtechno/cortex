@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import { adminRoutes } from "../src/http/index.ts";
 import { ensurePassword, verifyPassword } from "../src/auth/index.ts";
 import { createStore } from "../src/store/index.ts";
@@ -101,4 +102,24 @@ test("passkeys clear removes every passkey, through the running core or with it 
   expect([stopped.code, stopped.out]).toEqual([0, "Removed 1 passkey. Sign in with the password."]);
   expect(cli(dir, "passkeys", "list").code).toBe(1);
   cleanup(dir);
+});
+
+test("db copy writes a whole database through the running core, which holds the lock, and refuses an existing file", async () => {
+  const dir = tempDir();
+  const store = createStore(join(dir, "cortex.db"));
+  await ensurePassword(store, join(dir, "initial-password"));
+  const server = Bun.serve({ unix: join(dir, "core.sock"), fetch: adminRoutes({ store, passwordFile: join(dir, "initial-password") }).fetch });
+  const copy = (file: string) => Bun.spawn(["bun", join(import.meta.dir, "../src/cli.ts"), "db", "copy", file], { env: { ...process.env, CORTEX_DATA: dir }, stderr: "pipe" }).exited;
+  try {
+    const file = join(dir, "copy.db");
+    expect(await copy(file)).toBe(0);
+    const copied = new Database(file, { readonly: true });
+    expect(copied.query<{ integrity_check: string }, []>("PRAGMA integrity_check").get()?.integrity_check).toBe("ok");
+    copied.close();
+    expect(await copy(file)).toBe(1);
+  } finally {
+    server.stop(true);
+    store.close();
+    cleanup(dir);
+  }
 });

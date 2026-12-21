@@ -21,5 +21,16 @@ export function adminRoutes(o: { store: Store; passwordFile: string; applyTailsc
     return c.json({ funnel });
   });
   app.post("/passkeys/clear", (c) => c.json({ removed: o.store.deletePasskeys() }));
+  // A consistent copy for a host backup: the lock keeps any other process from reading the file.
+  app.post("/db/copy", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { path?: unknown } | null;
+    if (typeof b?.path !== "string" || !b.path.startsWith("/")) return c.json({ error: "Give the copy an absolute path." }, 400);
+    try {
+      o.store.snapshotTo(b.path);
+    } catch (e) {
+      return c.json({ error: `The copy failed: ${e instanceof Error ? e.message : e}` }, 500);
+    }
+    return c.body(null, 204);
+  });
   return app;
 }

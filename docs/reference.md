@@ -55,6 +55,7 @@ Run inside the core container: `docker compose exec core <command>`, or `docker 
 | `cortex password set` | Reads a new password from stdin, and signs every device out. |
 | `cortex two-factor off` | Turns two-factor sign-in off, for a lost authenticator and recovery codes. Funnel drops to Serve. |
 | `cortex passkeys clear` | Removes every passkey, for a lost or stolen device. The password still signs in. |
+| `cortex db copy <file>` | Writes a consistent copy of the database to the file, with core running or stopped: for a host backup, which cannot read the live file. |
 | `cortex secrets forget` | With Cortex stopped, clears every saved key and token, for a lost secrets key: provider keys, connection sign-ins, shell secrets, two-factor and push. |
 | `cortex restore <backup.tar>` | With Cortex stopped, backs up the current state, then restores the backup. Refuses a backup from a newer version. |
 
