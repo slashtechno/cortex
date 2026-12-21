@@ -50,7 +50,7 @@ COPY --chmod=755 scripts/cortex.sh /usr/local/bin/cortex
 
 ENV CORTEX_DATA=/data CORTEX_BIND=0.0.0.0
 EXPOSE 8792
-# Core answers on its admin socket; a box-only container's daemon is asked instead.
-HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=12 CMD ["cortex", "health"]
+# Core answers on its admin socket; a box-only container's daemon is asked instead. A small host busy unpacking an image needs the longer timeout and start.
+HEALTHCHECK --interval=5s --timeout=10s --start-period=2m --retries=12 CMD ["cortex", "health"]
 ENTRYPOINT ["tini", "--", "cortex"]
 CMD ["core"]
