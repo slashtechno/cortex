@@ -7,6 +7,7 @@ import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
+import { isSendKey } from "../lib/sendKey.ts";
 import { errorText, iconClass } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "./CopyButton.tsx";
@@ -42,7 +43,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") setEditing(false);
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (isSendKey(e)) {
                 e.preventDefault();
                 retry();
               }

@@ -7,6 +7,7 @@ import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
+import { isSendKey } from "../lib/sendKey.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { FormError, IconButton, iconClass } from "./Form.tsx";
@@ -157,8 +158,9 @@ export function Composer(o: {
       setDismissed(mention.start);
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) void submit();
-    if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
+    if (!isSendKey(e)) return;
+    e.preventDefault();
+    submit();
   };
 
   // Files on the clipboard attach; a paste that also carries HTML (a spreadsheet, a document) stays text, unless it is long.
