@@ -81,9 +81,13 @@ function row(site: string, length: "now" | "always") {
   name.textContent = site;
   const how = document.createElement("small");
   how.textContent = length === "now" ? "For now" : "Always";
-  const remove = button("Remove", "quiet", () => act({ ask: "remove", site }));
-  remove.setAttribute("aria-label", `Remove ${site}`);
-  li.append(name, how, remove);
+  name.append(how);
+  const labelled = (b: HTMLButtonElement) => (b.setAttribute("aria-label", `${b.textContent} ${site}`), b);
+  li.append(
+    name,
+    ...(length === "now" ? [labelled(button("Keep", "quiet", () => act({ ask: "allow", site, length: "always" })))] : []),
+    labelled(button("Remove", "quiet", () => act({ ask: "remove", site }))),
+  );
   return li;
 }
 
@@ -93,7 +97,7 @@ function show(s: PopupState) {
   const [asked] = s.asks;
   const actions = $("actions");
   $("error").textContent = "";
-  $("switch").hidden = $("sites").hidden = $("leave").hidden = !s.host;
+  $("switch").hidden = $("sites").hidden = !s.host;
   $("tab").hidden = !s.host || s.off || !s.front;
   if (!s.host || (!offered && !asked)) $("question").replaceChildren();
   if (!s.host) {
@@ -118,9 +122,8 @@ function show(s: PopupState) {
       () => [button("Connect", "primary", () => connect(offered))],
     );
   else if (asked)
-    question(`Use ${asked}?`, "A task waits for this site. Allow lasts until its tabs leave the Cortex group.", () => [
+    question(`Use ${asked}?`, "A task waits for this site. It can use it until its tabs leave the Cortex group.", () => [
       button("Allow", "primary", () => act({ ask: "allow", site: asked, length: "now" })),
-      button("Always allow", "plain", () => act({ ask: "allow", site: asked, length: "always" })),
     ]);
   $("title").textContent = s.host;
   $("detail").textContent = s.off ? "Off. Tasks wait until you turn it on." : s.status === "online" && s.tabs ? `${s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`} in the Cortex group.` : STATUS[s.status];
@@ -130,17 +133,13 @@ function show(s: PopupState) {
   toggle.onclick = () => ((toggle.disabled = true), void act({ ask: "switch", off: !s.off }).catch((e) => ($("error").textContent = String(e))));
   actions.replaceChildren(...(!s.off && s.status === "offline" ? [button("Open Cortex", "primary", async () => (await chrome.tabs.create({ url: s.url! }), window.close()))] : []));
   if (s.front && front?.id !== undefined) {
-    const { site, shared, always } = s.front;
+    const { site, shared } = s.front;
     const tab = front.id;
     $("site").textContent = site;
-    $("share").replaceChildren(
-      shared ? button("Take back", "plain", () => act({ ask: "unshare", tab })) : button("Share tab", "plain", () => act({ ask: "share", tab, site })),
-      ...(always ? [] : [button("Always allow site", "plain", () => act({ ask: "allow", site, length: "always" }))]),
-    );
+    $("share").replaceChildren(shared ? button("Take back", "plain", () => act({ ask: "unshare", tab })) : button("Share tab", "plain", () => act({ ask: "share", tab, site })));
   }
   $("none").hidden = s.now.length + s.always.length > 0;
   $("list").replaceChildren(...s.now.map((x) => row(x, "now")), ...s.always.map((x) => row(x, "always")));
-  $("leave").replaceChildren(button("Disconnect", "quiet", async () => ((found = null), act({ ask: "forget" }))));
 }
 
 async function refresh() {

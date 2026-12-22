@@ -60,6 +60,7 @@ ul {
   list-style: none;
 }
 li {
+  margin-top: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -75,8 +76,11 @@ button {
   font: inherit;
   cursor: pointer;
 }
-li button {
+li button:last-child {
   margin-right: -10px;
+}
+li button + button {
+  margin-left: -8px;
 }
 button.primary {
   border-color: var(--ink);
@@ -104,11 +108,9 @@ li span {
   flex: 1;
 }
 small {
+  display: block;
   color: var(--ink-2);
   font-size: 12px;
-}
-#leave {
-  margin: 12px -10px -8px;
 }
 #switch {
   position: relative;

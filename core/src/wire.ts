@@ -311,6 +311,7 @@ export function wireCore(o: WireOptions) {
       notes: notes.render(task.projectId),
       skills: await o.skills.list(),
       project: store.project(task.projectId)?.name,
+      browser: userBrowser.chosen(task.id),
     }),
   });
   const r = runner;

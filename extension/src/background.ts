@@ -31,8 +31,10 @@ const link = createLink({
     await loaded;
     const r = body as UserBrowserRequest;
     if (r.op !== "asks") return tabs.handle(r);
+    const before = waiting();
     asks = r.sites;
     changed();
+    if (waiting().some((s) => !before.includes(s))) await ask();
   },
   accepted: async (connection) => {
     const { cortex } = await local.get();
@@ -43,6 +45,13 @@ const link = createLink({
   removed: () => void inTurn(forget),
   changed,
 });
+
+/** Shows the question by itself to a user who is looking at Cortex here. Anywhere else it waits behind the icon. */
+async function ask() {
+  const { cortex } = await local.get();
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (cortex && tab?.url && new URL(tab.url).origin === cortex.url) await chrome.action.openPopup({ windowId: tab.windowId }).catch(() => {});
+}
 
 const tell = () => link.event({ event: "sites", always: sites.always(), now: sites.now() });
 
@@ -131,7 +140,7 @@ async function state(tab?: number): Promise<PopupState> {
     always: sites.always(),
     now: sites.now(),
     asks: waiting(),
-    front: tab !== undefined && site ? { site, shared: tabs.has(tab), always: sites.always().includes(site) } : null,
+    front: tab !== undefined && site ? { site, shared: tabs.has(tab) } : null,
   };
 }
 
@@ -142,8 +151,6 @@ async function act(r: PopupRequest) {
       return connect();
     case "switch":
       return setOff(r.off);
-    case "forget":
-      return forget();
     case "share":
       if (!(await tabs.share(r.tab, r.site))) throw new Error("The tab moved to another site. Open this popup again.");
       return;

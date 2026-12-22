@@ -41,13 +41,12 @@ export type PopupState = {
   always: string[];
   now: string[];
   asks: string[];
-  front: { site: string; shared: boolean; always: boolean } | null;
+  front: { site: string; shared: boolean } | null;
 };
 export type PopupRequest =
   | { ask: "state"; tab?: number }
   | { ask: "connect" }
   | { ask: "switch"; off: boolean }
-  | { ask: "forget" }
   | { ask: "allow"; site: string; length: "now" | "always" }
   | { ask: "remove"; site: string }
   | { ask: "share"; tab: number; site: string }

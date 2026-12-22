@@ -31,7 +31,7 @@ export { folderOf, runTool, toolContext, MAYBE_RAN } from "./call.ts";
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
 /** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and its project. */
-type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string }>;
+type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string; browser?: string | undefined }>;
 /** `vision`: whether a task's model can view images, as its server reports; `clockNow`: the time now on the user's clock. */
 export type LoopDeps = CallDeps & {
   model: ModelFor;
@@ -64,8 +64,8 @@ function needsModel(events: TaskEvent[]): boolean {
 }
 
 /**
- * A task's first run sets its prefix. Later runs keep it byte for byte, so a local server's cache holds: changed notes, skills or
- * project are sent after the conversation as a context.updated, and tools, which are code, get a context.set with the same system text.
+ * A task's first run sets its prefix. Later runs keep it byte for byte, so a local server's cache holds: changed notes, skills,
+ * project or browser are sent after the conversation as a context.updated, and tools, which are code, get a context.set with the same system text.
  */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef);
@@ -77,7 +77,13 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   } catch (e) {
     console.error(`core: loading notes and skills failed: ${e instanceof Error ? e.message : e}`);
   }
-  const parts = prefix && { notes: prefix.notes.text, skills: prefix.skills, folder: folderOf(task), ...(prefix.project ? { project: prefix.project } : {}) };
+  const parts = prefix && {
+    notes: prefix.notes.text,
+    skills: prefix.skills,
+    folder: folderOf(task),
+    ...(prefix.project ? { project: prefix.project } : {}),
+    ...(prefix.browser ? { browser: prefix.browser } : {}),
+  };
   const loaded = prefix ? { notes: prefix.notes.loaded, notesMore: prefix.notes.more, skills: prefix.skills } : { notes: [], notesMore: 0, skills: [] };
   if (last?.type !== "context.set") {
     // A first prefix that failed to load goes without notes and skills rather than holding the run.

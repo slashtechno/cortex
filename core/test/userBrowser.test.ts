@@ -144,3 +144,17 @@ test("a task not set to the user's browser cannot reach it, even on an allowed s
   expect(r.store.schedule(w.id)?.browser).toBeNull();
   await r.close();
 });
+
+test("a task is told that the user chose their own browser for it, also when they choose it midway", async () => {
+  const { r, connection } = await connected([done, done]);
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  const told = async () => {
+    r.send(t.id, "Does our site have problems?");
+    await r.runner.idle();
+    return r.model.requests.at(-1)!.messages.filter((m) => m.text.includes("their own browser, laptop")).length;
+  };
+  expect(await told()).toBe(0);
+  r.store.setTaskBrowser(t.id, connection);
+  expect(await told()).toBe(1);
+  await r.close();
+});

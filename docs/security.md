@@ -105,7 +105,7 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 **The browser keeps the boundary: allowed sites, in tabs of Cortex's group.** The extension checks both before every command. Core keeps no list and cannot allow a site, so a core that was taken over still gets only what the user allowed; an approval recorded in core would be one it could forge.
 
 - **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share tab. It ends when every tab that used the site has left the group, or after a minute if none did.
-- **Always:** the user presses Always allow. It ends when they remove the site. A run nobody is watching is refused any site not allowed yet.
+- **Always:** the user presses Keep beside the site. It ends when they remove the site. A run nobody is watching is refused any site not allowed yet.
 
 Either covers every task set to that browser, since the extension knows tasks only by what core says. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
 

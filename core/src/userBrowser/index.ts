@@ -108,6 +108,12 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     if (!store.connection(id)) told.delete(id);
   });
 
+  /** The name of the browser the user chose for a task, when it is theirs. */
+  const chosen = (task: string) => {
+    const c = connectionOf(task);
+    return c ? nameOf(c) : undefined;
+  };
+
   const other: OtherBrowser = {
     browser,
     // There is nothing to watch or take over from here: the user has the browser in front of them.
@@ -157,6 +163,7 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
       return out;
     },
     stop: () => (unwatch(), unhear()),
+    chosen,
     sites: (connection: string): LinkState["sites"] => told.get(connection) ?? null,
 
     /** The user is asked to do a step themselves: their own navigation must not be held. */

@@ -11,9 +11,17 @@ export const SYSTEM_TEXT = [
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string };
+type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string };
 
-const placeLines = (o: PrefixParts) => [o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`].filter(Boolean).join("\n");
+const placeLines = (o: PrefixParts) =>
+  [
+    o.project && `This task is in the project ${o.project}.`,
+    o.folder && `Its working folder is ${o.folder}/.`,
+    // Without this a model looks for a site the user runs or uses in files and with curl first.
+    o.browser && `The user chose their own browser, ${o.browser}, for this task. Look at a site they run or use there first, signed in as them, before files, commands or web_fetch.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 // A task's folder is projects/<project>/<task>, three levels below the workspace root.
 const skillsText = (skills: SkillInfo[]) =>
@@ -30,10 +38,10 @@ export function systemText(o: PrefixParts): string {
   return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.notes, skillsText(o.skills)].filter(Boolean).join("\n\n");
 }
 
-/** What a task is told when its notes, skills or project changed since its prefix: the whole current set, which replaces the earlier one. */
+/** What a task is told when its notes, skills, project or browser changed since its prefix: the whole current set, which replaces the earlier one. */
 export function updateText(o: PrefixParts): string {
   return [
-    "The saved notes, skills or project changed since this task began. These replace the ones given before.",
+    "The saved notes, skills, project or browser changed since this task began. These replace the ones given before.",
     placeLines(o),
     o.notes || "Memory: no saved notes.",
     skillsText(o.skills) || "Skills: none.",

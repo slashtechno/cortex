@@ -93,8 +93,8 @@ test.skipIf(!executablePath)(
       return p;
     };
     const first = await cortexTab();
-    const connect = async (connection?: string) => {
-      const asked = { url: cortex, name: "laptop", ...(connection ? { connection } : {}) };
+    const connect = async (connection?: string, url = cortex) => {
+      const asked = { url, name: "laptop", ...(connection ? { connection } : {}) };
       await popup.evaluate((asked) => (globalThis as unknown as { chrome: { storage: { session: { set(v: object): Promise<void> } } } }).chrome.storage.session.set({ asked }), asked);
       expect(await tell({ ask: "connect" })).not.toHaveProperty("error");
     };
@@ -235,8 +235,8 @@ test.skipIf(!executablePath)(
     for (let i = 0; i < 100 && (await tabs()); i++) await Bun.sleep(50);
     expect(await tabs()).toBe(0);
 
-    // An extension that was reinstalled has forgotten everything, and takes over the row it had, without the sites.
-    await tell({ ask: "forget" });
+    // One that left for another Cortex has forgotten everything, like one reinstalled, and takes over the row it had, without the sites.
+    await connect(undefined, `http://127.0.0.1:${port}`);
     for (let i = 0; i < 100 && r.connections.get(id).link?.online; i++) await Bun.sleep(50);
     await connect(id);
     for (let i = 0; i < 100 && !r.connections.get(id).link?.online; i++) await Bun.sleep(50);
