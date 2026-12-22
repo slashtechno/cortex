@@ -7,6 +7,9 @@ import { createTabs } from "./tabs.ts";
 
 const SCRIPT = { id: "link", js: ["page.js"] };
 
+// A task that waited opens its page at once, so a site still unused after this ends.
+const UNUSED_MS = 60_000;
+
 let off = false;
 let asks: string[] = [];
 const sites = createSites();
@@ -142,11 +145,13 @@ async function act(r: PopupRequest) {
     case "forget":
       return forget();
     case "share":
-      return tabs.share(r.tab);
+      if (!(await tabs.share(r.tab, r.site))) throw new Error("The tab moved to another site. Open this popup again.");
+      return;
     case "unshare":
       return tabs.unshare(r.tab);
     case "allow":
       await sites.allow(r.site, r.length);
+      setTimeout(() => void sites.unused().then(sitesChanged), UNUSED_MS);
       return sitesChanged();
     case "remove":
       await sites.remove(r.site);

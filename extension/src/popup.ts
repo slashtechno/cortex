@@ -134,7 +134,7 @@ function show(s: PopupState) {
     const tab = front.id;
     $("site").textContent = site;
     $("share").replaceChildren(
-      shared ? button("Take back", "plain", () => act({ ask: "unshare", tab })) : button("Share tab", "plain", () => act({ ask: "share", tab })),
+      shared ? button("Take back", "plain", () => act({ ask: "unshare", tab })) : button("Share tab", "plain", () => act({ ask: "share", tab, site })),
       ...(always ? [] : [button("Always allow site", "plain", () => act({ ask: "allow", site, length: "always" }))]),
     );
   }

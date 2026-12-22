@@ -50,5 +50,6 @@ export type PopupRequest =
   | { ask: "forget" }
   | { ask: "allow"; site: string; length: "now" | "always" }
   | { ask: "remove"; site: string }
-  | { ask: "share" | "unshare"; tab: number };
+  | { ask: "share"; tab: number; site: string }
+  | { ask: "unshare"; tab: number };
 export type PopupReply = PopupState | { error: string };

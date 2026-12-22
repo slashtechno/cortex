@@ -21,6 +21,7 @@ export function createSites() {
       own = cortex ? siteOf(cortex.url) : null;
       always = sites.filter((s) => s !== own);
       now = (await session.get()).now ?? {};
+      await this.unused();
     },
     always: () => always,
     now: () => Object.keys(now).sort(),
@@ -40,6 +41,11 @@ export function createSites() {
         always = [...always, site].sort();
         await keep();
       }
+      await hold();
+    },
+    /** Ends what was allowed for now and no tab has used. */
+    async unused() {
+      for (const site of Object.keys(now)) if (!now[site]!.length) delete now[site];
       await hold();
     },
     async remove(site: string) {

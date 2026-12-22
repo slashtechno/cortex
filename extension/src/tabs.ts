@@ -34,7 +34,8 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   const save = () => session.set({ tasks, ...(group === undefined ? {} : { group }) });
   const ownerOf = (tab: number) => Object.keys(tasks).find((t) => tasks[t]!.includes(tab));
   const allowed = (url: string | undefined) => !url || url === "about:blank" || sites.allows(url);
-  const shown = (t: chrome.tabs.Tab): UserTab => ({ tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" });
+  /** Where a tab is on a site not allowed, as when the user signs in, is not told. */
+  const shown = (t: chrome.tabs.Tab): UserTab => (allowed(t.url) ? { tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" } : { tab: t.id!, url: "about:blank", title: "" });
 
   function drop(tab: number) {
     attached.delete(tab);
@@ -65,18 +66,22 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     o.changed();
   }
 
-  /** The user gives Cortex a tab, and with it its site for as long as the tab stays. One that cannot be used leaves the group again. */
-  async function share(tab: number) {
+  /** The user gives Cortex a tab, and with it its site for as long as the tab stays. `expected`: the site the user saw; a page that has moved on since, or cannot be used, leaves the group again. */
+  async function share(tab: number, expected: string | null): Promise<boolean> {
+    if (ownerOf(tab) !== undefined) return true;
     const site = sites.site((await chrome.tabs.get(tab)).url);
-    if (!site) return void (await chrome.tabs.ungroup(tab).catch(() => {}));
-    if (ownerOf(tab) !== undefined) return;
+    if (!site || site !== expected) {
+      await chrome.tabs.ungroup(tab).catch(() => {});
+      return false;
+    }
     await sites.allow(site, "now", tab);
     await adopt(ADDED, tab);
+    return true;
   }
 
   const settling = new Set<number>();
   /** Acts on a tab that joined or left the group once the user has let go of it. */
-  async function settle(tab: number, created: boolean) {
+  async function settle(tab: number, created: boolean, site: string | null = null) {
     if (settling.has(tab)) return;
     settling.add(tab);
     try {
@@ -94,7 +99,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
           () => true,
           () => false,
         );
-        if (dropped) return await share(tab);
+        if (dropped) return void (await share(tab, site));
       }
     } finally {
       settling.delete(tab);
@@ -107,11 +112,11 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       })
       .catch(() => {});
   });
-  chrome.tabs.onUpdated.addListener((tab, change) => {
+  chrome.tabs.onUpdated.addListener((tab, change, { url }) => {
     void loaded
       .then(async () => {
         if (change.url && ownerOf(tab) !== undefined) await sites.used(tab, change.url);
-        if (change.groupId !== undefined && (change.groupId === group) !== (ownerOf(tab) !== undefined)) await settle(tab, false);
+        if (change.groupId !== undefined && (change.groupId === group) !== (ownerOf(tab) !== undefined)) await settle(tab, false, sites.site(url));
       })
       .catch(() => {});
   });
@@ -249,7 +254,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       await loaded;
       return Object.values(tasks).reduce((n, t) => n + t.length, 0);
     },
-    share: (tab: number) => loaded.then(() => share(tab)),
+    share: (tab: number, site: string) => loaded.then(() => share(tab, site)),
     unshare: (tab: number) => loaded.then(() => letGo(tab)),
     has: (tab: number) => ownerOf(tab) !== undefined,
     /** Leaves the user every tab on a site they removed. */
