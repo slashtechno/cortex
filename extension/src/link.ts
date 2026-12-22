@@ -32,18 +32,11 @@ export function createLink(o: {
     p.postMessage(m);
   };
 
-  async function greet(p: chrome.runtime.Port) {
-    const c = await o.cortex();
-    // A tab of a Cortex this browser has since left.
-    if (!c || p.sender?.origin !== c.url) return send(p, { type: "stop" });
-    send(p, { type: "hello", version: LINK_VERSION, boot, ...(c.connection ? { connection: c.connection } : { name: c.name, label: o.label() }) });
-  }
-
-  async function receive(p: chrome.runtime.Port, m: FromPage | LinkFromCore) {
+  async function receive(p: chrome.runtime.Port, c: Cortex, m: FromPage | LinkFromCore) {
     if (p !== port) return;
     switch (m.type) {
       case "open":
-        return greet(p);
+        return send(p, { type: "hello", version: LINK_VERSION, boot, ...(c.connection ? { connection: c.connection } : { name: c.name, label: o.label() }) });
       case "ready":
         await o.accepted(m.connection);
         return set("online");
@@ -61,12 +54,20 @@ export function createLink(o: {
 
   chrome.runtime.onConnect.addListener((p) => {
     if (p.name !== LINK_PORT) return;
-    port?.disconnect();
-    port = p;
-    // Chrome may otherwise unload the tab to save memory.
-    if (p.sender?.tab?.id !== undefined) void chrome.tabs.update(p.sender.tab.id, { autoDiscardable: false }).catch(() => {});
-    p.onMessage.addListener((m: FromPage) => void receive(p, m));
+    let gone = false;
+    // Checked before the tab takes the connection or anything it says is read: it may be of a Cortex this browser has since left.
+    const taken = o.cortex().then((c) => {
+      if (gone) return null;
+      if (!c || p.sender?.origin !== c.url) return (p.postMessage({ type: "stop" } satisfies ToPage), null);
+      port?.disconnect();
+      port = p;
+      // Chrome may otherwise unload the tab to save memory.
+      if (p.sender.tab?.id !== undefined) void chrome.tabs.update(p.sender.tab.id, { autoDiscardable: false }).catch(() => {});
+      return c;
+    });
+    p.onMessage.addListener((m: FromPage) => void taken.then((c) => c && receive(p, c, m)));
     p.onDisconnect.addListener(() => {
+      gone = true;
       if (port !== p) return;
       port = null;
       if (status === "online") set("offline");

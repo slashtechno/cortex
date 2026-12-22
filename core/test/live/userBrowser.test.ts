@@ -57,7 +57,7 @@ test.skipIf(!executablePath)(
     const extension = join(profile, "extension");
     cpSync(EXTENSION, extension, { recursive: true });
     const manifest = join(extension, "manifest.json");
-    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*"] }));
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*", "http://127.0.0.1/*"] }));
     const context = await chromium.launchPersistentContext(join(profile, "data"), {
       executablePath,
       headless: false,
@@ -98,6 +98,28 @@ test.skipIf(!executablePath)(
     const id = r.connections.list()[0]!.id;
     expect(r.connections.get(id)).toMatchObject({ name: "laptop", link: { online: true } });
     r.grants.give(id, "mail.example.com", "always", null);
+
+    // A tab of another address, such as a Cortex the browser has left, is told to stop and does not take the connection.
+    const stray = await context.newPage();
+    await stray.goto(`http://127.0.0.1:${port}/`);
+    await worker.evaluate(async (url) => {
+      const { tabs, scripting } = (
+        globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<{ id: number; url: string }[]> }; scripting: { executeScript(o: object): Promise<unknown> } } }
+      ).chrome;
+      const tab = (await tabs.query({})).find((t) => t.url.startsWith(url))!;
+      const speak = () => {
+        const { runtime } = (globalThis as unknown as { chrome: { runtime: { connect(o: object): { postMessage(m: object): void; onMessage: { addListener(fn: (m: object) => void): void } } } } })
+          .chrome;
+        const p = runtime.connect({ name: "link" });
+        p.onMessage.addListener((m) => (document.title += JSON.stringify(m)));
+        p.postMessage({ type: "request", id: 1, body: { op: "newTab", task: "stray" } });
+      };
+      await scripting.executeScript({ target: { tabId: tab.id }, func: speak });
+    }, `http://127.0.0.1:${port}`);
+    await Bun.sleep(500);
+    expect(await stray.title()).toBe('{"type":"stop"}');
+    expect(r.connections.get(id).link?.online).toBe(true);
+    await stray.close();
 
     const task = r.store.createTask({ model: "fake", mode: "auto", browser: id });
     const step = async (args: Record<string, unknown>): Promise<ToolItem> => {

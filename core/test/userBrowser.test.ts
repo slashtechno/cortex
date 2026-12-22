@@ -46,13 +46,14 @@ async function connected(replies: FakeReply[]) {
 const use = (args: object, tool = "user_browser"): FakeReply => ({ text: "", calls: [{ tool, args: args as Record<string, unknown> }] });
 const done: FakeReply = { text: "Done." };
 
-test("the link opens only with the user's session and from Cortex's own page, or any site could pose as their browser", async () => {
+test("the link opens only with the user's session and from Cortex's own page, not another site's or another port's", async () => {
   const r = rig([]);
   const cookie = (await signIn(r)).cookie;
   const open = async (headers: Record<string, string>) =>
     (await r.api.request("http://localhost/api/link", { headers: { host: "localhost", upgrade: "websocket", ...headers } }, { server: { upgrade: () => true } })).status;
   expect(await open({ origin: "http://localhost" })).toBe(401);
   expect(await open({ origin: "http://evil.example.org", cookie })).toBe(403);
+  expect(await open({ origin: "http://localhost:3000", cookie })).toBe(403);
   expect(await open({ origin: "http://localhost", cookie })).toBe(200);
   await r.close();
 });

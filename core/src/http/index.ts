@@ -63,15 +63,9 @@ export function createApi(o: ApiDeps) {
   // JSON only: a raw file may answer a byte range, and the stream must not wait on a compressor.
   app.use(compress({ contentTypeFilter: isJson }));
 
-  // A state-changing request must also come from an origin Cortex serves.
   const allowed = servesHost(o);
-  // Any IP address is a host, but only the one this request names is an origin: another address's page may not post here.
-  const sameOrigin = (origin: string, host: string | undefined) => {
-    if (!URL.canParse(origin)) return false;
-    const h = new URL(origin).host;
-    const ip = isIP(new URL(origin).hostname.replace(/^\[|\]$/g, "")) !== 0;
-    return ip ? h === host?.toLowerCase() : allowed(h);
-  };
+  // A state-changing request must come from the address it names, port included: cookies ignore the port, so another program's page on this host would carry the session.
+  const sameOrigin = (origin: string, host: string | undefined) => URL.canParse(origin) && new URL(origin).host === host?.toLowerCase();
   app.use(async (c, next) => {
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
