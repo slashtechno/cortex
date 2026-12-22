@@ -39,7 +39,8 @@ export function createLink(o: {
         return send(p, { type: "hello", version: LINK_VERSION, boot, ...(c.connection ? { connection: c.connection } : { name: c.name, label: o.label() }) });
       case "ready":
         await o.accepted(m.connection);
-        return set("online");
+        // The tab may have closed meanwhile.
+        return p === port ? set("online") : undefined;
       case "refused":
         return m.why === "unknown" ? o.removed() : set(m.why === "outdated" ? "outdated" : "offline");
       case "ping":

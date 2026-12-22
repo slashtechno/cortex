@@ -101,7 +101,7 @@ test("a snapshot, then events and deltas, fold into the view; changed frames rea
   expect(s.es().url).toBe("/api/stream?task=t_1");
   s.es().open();
   expect(s.last().connected).toBe(true);
-  expect(s.changed).toEqual(["task:*"]);
+  expect(s.changed).toEqual(["*:*"]);
   s.es().send({ type: "snapshot", view: VIEW });
   expect(s.last().view?.items).toHaveLength(1);
   s.es().send({ type: "delta", delta: { runId: "r", text: "Hel", thinking: "" } });
@@ -113,7 +113,7 @@ test("a snapshot, then events and deltas, fold into the view; changed frames rea
   s.es().send({ type: "event", epoch: 1, event: { seq: 3, at: 3, type: "message.user", data: { text: "x", requestId: "q" } } });
   expect(s.last().view?.items).toHaveLength(2);
   s.es().send({ type: "changed", resource: "job", id: "j_1" });
-  expect(s.changed).toEqual(["task:*", "job:j_1"]);
+  expect(s.changed).toEqual(["*:*", "job:j_1"]);
   s.close();
 });
 
@@ -138,7 +138,7 @@ test("when the browser gives up (CLOSED), it reconnects with growing backoff and
   expect(FakeEventSource.all).toHaveLength(3);
   // A successful open resets the backoff, and after a gap every list is refreshed.
   s.es().open();
-  expect(s.changed).toEqual(["task:*", "*:*"]);
+  expect(s.changed).toEqual(["*:*", "*:*"]);
   s.es().fail(true);
   advance(500);
   expect(FakeEventSource.all).toHaveLength(4);

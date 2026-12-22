@@ -42,9 +42,9 @@ export function openStream(o: { taskId: string | null; before?: boolean; onView:
     es.onopen = () => {
       backoff = 500;
       emit({ ...state, connected: true, dropped: false });
-      // A reconnect may follow a deploy, and anything may have changed while the link was down.
+      // A reconnect may follow a deploy, and a list fetched before this opened may have missed a change.
       void checkBuild();
-      o.onChanged(opened ? "*" : "task", "*");
+      o.onChanged("*", "*");
       opened = true;
     };
     // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.

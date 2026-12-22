@@ -48,6 +48,8 @@ export function streamRoutes(o: ApiDeps) {
         o.onDelta.delete(onDelta);
         wake();
       });
+      // The browser hears that the stream is open only with its first byte.
+      await sse.writeSSE({ event: "ping", data: "" });
       if (id) {
         const s = snapshot(id);
         if (s) await sse.writeSSE({ data: JSON.stringify(s) });
