@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build"
+    "dev": "bun run --cwd ../extension build && vite",
+    "build": "bun run --cwd ../extension build && vite build"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

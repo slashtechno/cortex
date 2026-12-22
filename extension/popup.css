@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(oklch(0.985 0.004 85), oklch(0.17 0.005 85));
+  --ink: light-dark(oklch(0.22 0.008 85), oklch(0.94 0.005 85));
+  --ink-2: light-dark(oklch(0.45 0.01 85), oklch(0.74 0.008 85));
+  --rule: light-dark(oklch(0.8 0.008 85), oklch(1 0 0 / 0.2));
+  --fail: light-dark(oklch(0.55 0.19 27), oklch(0.7 0.17 25));
+}
+body {
+  box-sizing: border-box;
+  width: 320px;
+  margin: 0;
+  padding: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    14px / 1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+h2 {
+  margin: 14px 0 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+p {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+}
+ul {
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font:
+    12px / 1.7 ui-monospace,
+    monospace;
+}
+#error {
+  color: var(--fail);
+}
+#error:empty {
+  display: none;
+}
+#actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+#actions:empty {
+  display: none;
+}
+button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+button.quiet {
+  border-color: transparent;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

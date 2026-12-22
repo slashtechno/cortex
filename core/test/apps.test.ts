@@ -52,8 +52,7 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   const auto = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(auto.id, "start it again");
   const a = await settled(r.store, auto.id);
-  // Its log may hold what a command given secrets printed, so only its own task reads it.
-  expect(a.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringContaining("only that task reads its output") });
+  expect(a.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok" });
   expect(r.store.job(job.id)?.state).toBe("running");
   expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: `projects/garden/${t.id}`, projectId: garden.id });
 

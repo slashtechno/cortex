@@ -1,5 +1,7 @@
 // The connections port: a service's tools, calling one, and the OAuth flow that authorizes it.
 // An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
+import type { ConnectionKind } from "@cortex/shared";
+
 export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
 
 /** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. */
@@ -46,15 +48,19 @@ export interface Connections {
   mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<Mailbox[]>;
 }
 
-export type ConnectionKind = "mcp" | "mail" | "calendar";
-export const kindOf = (url: string): ConnectionKind => (/^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
+/** `browser`: the user's own, paired over the link; it has a tool of its own rather than a server that lists some. */
+export const kindOf = (url: string): ConnectionKind => (/^browser:/i.test(url) ? "browser" : /^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
 
 /** A tool that asks before every call in both modes, like notes and skills: a mail connection's send. */
 export const alwaysAsks = (url: string, tool: string) => kindOf(url) === "mail" && tool === "send";
 
 /** One port over an adapter per kind. */
-export function byKind(adapters: Record<ConnectionKind, Connections>): Connections {
-  const of = (t: ConnectionTarget) => adapters[kindOf(t.url)];
+export function byKind(adapters: Record<Exclude<ConnectionKind, "browser">, Connections>): Connections {
+  const of = (t: ConnectionTarget) => {
+    const kind = kindOf(t.url);
+    if (kind === "browser") throw new Error("A browser is not reached as a server.");
+    return adapters[kind];
+  };
   return {
     listTools: (t, signal) => of(t).listTools(t, signal),
     call: (t, tool, args, signal) => of(t).call(t, tool, args, signal),

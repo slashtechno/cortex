@@ -159,12 +159,14 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return (finish(false, notRun(c.call, "no approval was given")), "done");
   }
 
+  const info = spec.gate(args, { task, browser: deps.browser });
+  const target = info && "target" in info && info.target ? { target: info.target } : {};
   // The mode may have changed since the run started; the gate reads it now.
   const mode = store.task(task.id)?.mode ?? task.mode;
   let verdict: Awaited<ReturnType<typeof check>>;
   try {
     // A message from the user during an unattended run makes the rest of it attended.
-    verdict = await check(spec.gate(args), {
+    verdict = await check(info, {
       tool: spec.name,
       mode,
       attended: store.run(run.id)?.attended ?? run.attended,
@@ -180,17 +182,17 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     throw e;
   }
   if (verdict.verdict === "run") {
-    store.append(task.id, "tool.gated", { callId, ...verdict }, run.id);
+    store.append(task.id, "tool.gated", { callId, ...verdict, ...target }, run.id);
     return execute();
   }
   if (verdict.verdict === "deny") {
     store.tx(() => {
-      store.append(task.id, "tool.gated", { callId, ...verdict }, run.id);
+      store.append(task.id, "tool.gated", { callId, ...verdict, ...target }, run.id);
       finish(false, notRun(c.call, verdict.reason));
     });
     return "done";
   }
   const waits = verdict.verdict === "stage" ? "stage" : "ask";
-  hold(store, { run, callId, tool: spec.name, args: c.call.args, verdict, waits });
+  hold(store, { run, callId, tool: spec.name, args: c.call.args, verdict, waits, ...target });
   return waits === "stage" ? "done" : "parked";
 }

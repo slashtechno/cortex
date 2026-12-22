@@ -27,6 +27,7 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 - A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
 - An app a task starts gets its own address, which opens only in a browser signed in to Cortex.
 - A mail connection reads only the folders and addresses you choose.
+- Your own browser can be connected. A task you set to it can use a site you are signed in to, once you allow that site.
 - Notion and other MCP servers add their tools to your tasks.
 - Model keys and connection tokens stay in the core container and never reach the one that runs commands.
 - Approvals are stored in the database, so they are still waiting after a restart or a night with the laptop closed. A command that was cut off halfway is marked as possibly run and is not run again unless it is safe to repeat.

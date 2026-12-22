@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { serveStatic, websocket as honoWebsocket } from "hono/bun";
 import { compress } from "hono/compress";
 import { proxy } from "hono/proxy";
-import { CSP, DEV_CSP } from "@cortex/shared";
+import { CSP, DEV_CSP, LINK_MAX_BYTES } from "@cortex/shared";
 import { parseHost, type AppAt } from "../apps/index.ts";
 import { underIpDns } from "../apps/hosts.ts";
 import { SESSION_COOKIE } from "./auth.ts";
@@ -211,6 +211,7 @@ export function createFront(o: FrontDeps) {
   // One handler for every socket: a port's bridge, or the API's own (the live browser view).
   const api = honoWebsocket as unknown as WebSocketHandler<SocketData>;
   const websocket: WebSocketHandler<SocketData> = {
+    maxPayloadLength: LINK_MAX_BYTES,
     open(ws) {
       const b = ws.data.bridge;
       if (!b) return api.open?.(ws);

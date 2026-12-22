@@ -18,18 +18,21 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | Folder | Job |
 |---|---|
 | `store/` | The database, migrations, the event log and typed row functions. The only place with SQL. |
-| `ports/` | Interfaces for everything outside: `ModelProvider`, `Reviewer`, `Box`, `Connections`, `Web`, `Browser`, `Notifier`, `SkillFiles`, `Tailnet`. |
+| `ports/` | Interfaces for everything outside: `ModelProvider`, `Reviewer`, `Box`, `Connections`, `Web`, `Browser`, `Link`, `Notifier`, `SkillFiles`, `Tailnet`. |
 | `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision` (the reviewer, through Ollama's decision endpoint), `boxHttp`, `mcp`, `mail`, `calendar`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
-| `net/` | The address check, the egress proxy, guarded fetch and HTML read as visible text, shared by adapters that reach user-chosen addresses. |
+| `net/` | The address check, the egress proxy, guarded fetch and HTML read as text, shared by adapters that reach user-chosen addresses. |
 | `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
 | `runner/` | Claims queued runs and drives the loop; stop, resume, approve and deny, edit-and-retry, compaction. |
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
+| `link/` | The connection a paired program on another device keeps to core: codes, keys, reconnects, requests. Knows nothing of what is asked. |
+| `grants/` | What the user lets a connection reach, always or in one task. A scope is text. |
+| `userBrowser/` | The user's own browser: which one a task uses, its sites, its tool. |
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/`, `notes/` | Background jobs and their notices; the schedule tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
-| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`); Web Push; version and About. |
+| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`; a paired browser is a row with a `browser:` address and no adapter); Web Push; version and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
 | `main.ts` | The composition root: the only file that imports adapters. |
@@ -43,6 +46,14 @@ Files are not rows: project and task folders under `/work/projects/<slug>/`, job
 An app is a job kept running under a name and a port (`bash` with `name` and `port`, or Keep as app in Tasks) until it is stopped or deleted; it restarts when it exits and dies with its task. A task replaces its own app by starting the same name again, and `job` starts, stops or deletes any task's app by name through the gate (kind `app`). Tasks, Apps acts on several at once (`POST /apps/bulk`, `bulkApps` in `core/src/jobs/apps.ts`).
 
 Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter `name` and `description`) and any other files; the box reads them at `/work/skills`. A task lists every skill's name and description in its system text and reads a file when it needs it; a change reaches a running task at its next turn, as a `context.updated` event after the conversation, so the prefix stays byte-stable. The agent suggests one with `skill_write`, with any other text files, as a `skill_suggestions` row (`core/src/skills/`) outside the box's mount; keeping it under Settings, Skills writes the whole folder in one step (`install`), replacing a skill of that name and its files. Keep sends what the user read, so a newer suggestion of that name is refused. Settings, Skills lists, edits, adds and removes them without asking; a removed skill is deleted, not moved to Trash, and backups keep earlier copies.
+
+## The user's own browser
+
+```
+agent-browser ─ CDP, loopback ─ relay (adapters/browser/relay.ts) ─ link ─ wss ─ extension/ ─ chrome.debugger ─ tab
+```
+
+`agentBrowser` drives both browsers. For the user's, it attaches to a relay that looks like a Chrome with only that task's tabs. The extension dials core, so core needs no way in to the user's computer. It checks each command against the task's sites, since Chrome's `debugger` permission does not limit an extension to hosts. A step waits while the browser is offline, and one cut off is never repeated: it is reported as "may or may not have happened".
 
 ## The event log
 
@@ -102,7 +113,8 @@ One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 
 ## Extending
 
-- **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `connection`) or null for a read. Run `bun run docs:gen`.
+- **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `site`, `address`, `connection`) or null for a read. Run `bun run docs:gen`.
+- **A program on another device** (the user's browser now; a desktop or phone later): it dials `/api/link` and pairs through `link/`, keeps its scopes in `grants/`, and gets a driver behind a port and a tool of its own, as `adapters/browser/user.ts` and `userBrowser/` do. Neither `link/` nor `grants/` changes.
 - **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
 - **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
 - **An environment variable**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.

@@ -1,10 +1,11 @@
 // The live browser view's connection: frames drawn on a canvas and acked once shown, tabs, who has control, and a reconnect after a drop.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { STORED, readStored, writeStored } from "./stored.ts";
+import { isBrowserTool } from "@cortex/shared";
 import type { FrameMeta, LiveClientMessage, LivePage, LiveControl, LiveServerMessage, LiveTab, ToolItem } from "@cortex/shared";
 
 /** A browser step that waits for the user to take over and hand back. */
-export const isHandover = (i: Pick<ToolItem, "tool" | "args">) => i.tool === "browser" && i.args.action === "handover";
+export const isHandover = (i: Pick<ToolItem, "tool" | "args">) => isBrowserTool(i.tool) && i.args.action === "handover";
 
 /** This tab's id for a task's browser, kept for the session so a reload or going back keeps its control. */
 function viewerId(taskId: string): string {

@@ -26,14 +26,20 @@ const Send = z.object({
   attachments: z.array(FileName).max(MAX_ATTACHMENTS).optional(),
 });
 const Retry = Send.omit({ attachments: true }).extend({ seq: z.number().int().positive() });
-const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
+const Create = z.object({
+  providerId: z.string().min(1).optional(),
+  model: z.string().min(1).max(300).optional(),
+  projectId: z.string().optional(),
+  browser: z.string().max(100).nullable().optional(),
+});
 const Patch = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE).optional(),
   mode: z.enum(["strict", "auto"]).optional(),
+  browser: z.string().max(100).nullable().optional(),
   providerId: z.string().min(1).optional(),
   model: z.string().min(1).max(300).optional(),
 });
-const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
+const Decide = z.object({ decision: z.enum(["approve", "deny"]), length: z.enum(["task", "always"]).optional() });
 const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
 const Move = z.object({ projectId: z.string().min(1) });
 
@@ -53,10 +59,11 @@ export function taskRoutes(o: ApiDeps) {
     const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : fallback.providerId ? { providerId: fallback.providerId, model: fallback.model } : null;
     if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);
-    return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model }), 201);
+    if (b.browser && !o.connections.browserKey(b.browser)) return c.json({ error: "No such browser" }, 404);
+    return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model, browser: b.browser ?? null }), 201);
   });
 
-  // The title and mode may change at any time (the mode applies to the next gated call); the model only while nothing runs.
+  // The title, mode and browser may change at any time (they apply to the next call; a browser added is offered from the next run); the model only while nothing runs.
   app.patch("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
     const b = await body(c, Patch);
@@ -69,6 +76,8 @@ export function taskRoutes(o: ApiDeps) {
       store.setTaskModel(id, b.providerId, b.model);
     }
     if (b.mode) store.setTaskMode(id, b.mode);
+    if (b.browser && !o.connections.browserKey(b.browser)) return c.json({ error: "No such browser" }, 404);
+    if (b.browser !== undefined) store.setTaskBrowser(id, b.browser);
     if (b.title) store.setTitle(id, b.title);
     return c.json(store.tasks().find((t) => t.id === id) ?? null);
   });
@@ -158,7 +167,7 @@ export function taskRoutes(o: ApiDeps) {
   app.post("/actions/:id", async (c) => {
     const b = await body(c, Decide);
     if (b instanceof Response) return b;
-    const r = runner.decide(c.req.param("id"), b.decision);
+    const r = runner.decide(c.req.param("id"), b.decision, b.length);
     r.done.catch((e) => console.error(`core: approving stopped: ${e instanceof Error ? e.message : e}`));
     if (r.ok) return c.json({ state: r.action.state }, 202);
     if (!r.action) return c.json({ error: "No such action" }, 404);

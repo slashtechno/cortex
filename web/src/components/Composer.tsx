@@ -249,7 +249,7 @@ export function Composer(o: {
             />
           </>
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-1">{o.controls}</div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{o.controls}</div>
         <div className="flex shrink-0 gap-1">
           {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
           {o.running && o.onStop && !text.trim() && !files.length ? (

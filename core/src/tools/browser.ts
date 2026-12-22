@@ -1,10 +1,11 @@
-// A headless browser the user can watch and take over: one session per task. Opening, reading, scrolling, hovering, waiting, tabs and screenshots run; clicks, typing, choices, keys, dialogs, scripts and files go through the gate; a hand-over waits for the user.
+// The browser tools, one session per task: Cortex's headless one, which the user can watch and take over, and the user's own, a site at a time. Opening, reading, scrolling, hovering, waiting, tabs and screenshots run; clicks, typing, choices, keys, dialogs, scripts and files go through the gate; a hand-over waits for the user.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
 import { BoxError, numbered } from "../ports/box.ts";
-import type { AgentStep, BrowserPage } from "../ports/browser.ts";
+import type { AgentStep, Browser, BrowserPage } from "../ports/browser.ts";
+import type { Task } from "../store/index.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
 
 const ACTIONS = [
@@ -41,7 +42,6 @@ const Schema = z.object({
   action: z.enum(ACTIONS),
   url: z.string().optional().describe("open: the http or https address"),
   target: z.string().optional().describe("An @eN reference; tab: a tab such as t2, or none to list them"),
-  label: z.string().max(120).optional().describe("The target as the page names it"),
   text: z.string().optional().describe("fill: text to type; select: the option; wait: text to wait for; dialog: a prompt's answer"),
   key: z.string().optional().describe("press: a key such as Enter or Escape"),
   direction: z.enum(["up", "down"]).optional().describe("scroll"),
@@ -51,7 +51,111 @@ const Schema = z.object({
   reason: z.string().max(200).optional().describe("handover: what the user should do"),
 });
 
-export const browser = defineTool({
+/** Keys that move about a page; any other may submit or change something. */
+const MOVES = /^(Tab|Shift\+Tab|Escape|Arrow(Up|Down|Left|Right)|PageUp|PageDown|Home|End)$/;
+/** Steps that fill in a form without sending it. */
+const TYPES = new Set(["fill", "select", "check", "uncheck"]);
+
+/** A browser other than Cortex's own: which sites a task may use there, and who has it. */
+export type OtherBrowser = {
+  browser: Browser;
+  live: ToolContext["services"]["browser"];
+  /** `refusal`: why the address can never be opened there. */
+  site(task: Pick<Task, "id" | "parentId">, url: string): { site: string; allowed: boolean; name: string } | { refusal: string };
+  /** The browser's name, for the card and the log. */
+  name(task: string): string | undefined;
+  /** A step starts, which may first wait for the browser; and ends, on this page if there is one. */
+  started(task: Pick<Task, "id" | "parentId">): void;
+  ended(task: Pick<Task, "id" | "parentId">, url: string | undefined): void;
+};
+
+type Args = z.infer<typeof Schema>;
+
+/** What the step does and to what. The element is named as the page names it, never as the model does, since the user and the reviewer decide by it. */
+function describe(a: Args, el: string): string {
+  switch (a.action) {
+    case "press":
+      return `press ${a.key ?? ""}`;
+    case "eval":
+      return `eval ${a.script ?? ""}`;
+    case "upload":
+      return `upload ${a.path ?? ""} to ${el}`;
+    case "select":
+      return `select "${a.text ?? ""}" in ${el}`;
+    case "dialog":
+      return `${a.accept === false ? "dismiss" : "accept"} the dialog${a.text ? ` with "${a.text}"` : ""}`;
+    default:
+      return `${a.action} ${el}`;
+  }
+}
+
+function browserTool(o: { name: string; description: string; actions: readonly Args["action"][]; other?: OtherBrowser }) {
+  const { other } = o;
+  const portOf = (ctx: { browser: Browser }) => other?.browser ?? ctx.browser;
+  return defineTool({
+    name: o.name,
+    description: o.description,
+    schema: Schema.extend({ action: z.enum(o.actions as [Args["action"], ...Args["action"][]]) }),
+    check(a, ctx) {
+      if (!other || a.action === "handover") return null;
+      const url = a.action === "open" ? (a.url ?? "") : other.browser.lastPage(ctx.task.id)?.url;
+      if (!url) return "No page is open in the user's browser. Open one first.";
+      const s = other.site(ctx.task, url);
+      if ("refusal" in s) return s.refusal;
+      return s.allowed || a.action === "open" ? null : `${s.site} is no longer allowed. Open the page again to ask the user.`;
+    },
+    gate(a, at) {
+      if (a.action === "handover") return { kind: "user", summary: `${o.name}: ${a.reason ?? "take over"}` };
+      const browser = portOf(at);
+      if (a.action === "open" && a.url) {
+        const s = other?.site(at.task, a.url);
+        if (s && "site" in s)
+          return s.allowed ? { kind: "look", target: { browser: s.name } } : { kind: "site", summary: `${o.name}: use ${s.site} in ${s.name}`, target: { browser: s.name, site: s.site, grant: true } };
+        return null;
+      }
+      const name = other?.name(at.task.id);
+      const where = name ? { browser: name } : {};
+      if (!CHANGES.has(a.action)) return name ? { kind: "look", target: where } : null;
+      const el = a.target ? browser.element(at.task.id, a.target) : null;
+      const element = el ? `${el.role} "${el.name}"` : undefined;
+      const page = browser.lastPage(at.task.id)?.url;
+      const site = page && URL.canParse(page) ? new URL(page).hostname : undefined;
+      const { url: _url, reason: _reason, ...rest } = a;
+      const args = Object.fromEntries(Object.entries({ ...rest, element, site }).filter(([, v]) => v !== undefined));
+      return {
+        kind: "browser",
+        action: a.action,
+        summary: `${o.name}: ${describe(a, element ?? a.target ?? "").trim()}${site ? ` on ${site}` : ""}`,
+        args,
+        ...(other && (TYPES.has(a.action) || (a.action === "click" && el?.role === "link") || (a.action === "press" && MOVES.test(a.key ?? ""))) ? { light: true } : {}),
+        ...(site || element || name ? { target: { ...where, ...(site ? { site } : {}), ...(element ? { element } : {}) } } : {}),
+      };
+    },
+    async run(a, given) {
+      const ctx = other ? { ...given, browser: other.browser, services: { ...given.services, browser: other.live } } : given;
+      const s = ctx.task.id;
+      const live = ctx.services.browser;
+      if (a.action === "handover") return handedBack(ctx);
+      other?.started(ctx.task);
+      try {
+        await live.whenFree(s, ctx.signal, () => ctx.onOutput(other ? "Waiting for your browser to come online.\n" : "Waiting while the user has the browser.\n"));
+        if (BY_REFERENCE.has(a.action) && live.stale(s)) throw new Error("The user used the browser since the page was last read, so its references may point elsewhere. Read the page, then act.");
+        const r = await step(a, ctx);
+        const page = ctx.browser.lastPage(s);
+        live.refresh(s);
+        if (a.action === "read" || !READS_AFTER.has(a.action) || !r.ok || page?.dialog) return r;
+        // The page as it is now, so a model never acts on a reference it has not seen.
+        const now = await ctx.browser.snapshot(s, ctx.signal);
+        live.fresh(s);
+        return { ...r, output: `${r.output}\n\n${at(now.page)}\n\n${now.text || "(nothing on the page)"}` };
+      } finally {
+        other?.ended(ctx.task, ctx.browser.lastPage(s)?.url);
+      }
+    },
+  });
+}
+
+export const browser = browserTool({
   name: "browser",
   description:
     "A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. " +
@@ -59,47 +163,30 @@ export const browser = defineTool({
     "click, fill, select, check, uncheck, hover, upload and download act on a reference; press sends a key; scroll moves the page; wait waits for text; dialog answers an alert; tab lists or switches tabs; back goes back. " +
     "Clicks, keys and moves return the page; screenshot shows it as an image, in the next step only. " +
     "Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in).",
-  schema: Schema,
-  gate(a) {
-    if (a.action === "handover") return { kind: "user", summary: `browser: ${a.reason ?? "take over"}` };
-    if (!CHANGES.has(a.action)) return null;
-    const el = a.label ? `"${a.label}"` : (a.target ?? "");
-    const what =
-      a.action === "press"
-        ? `press ${a.key ?? ""}`
-        : a.action === "eval"
-          ? `eval ${a.script ?? ""}`
-          : a.action === "upload"
-            ? `upload ${a.path ?? ""} to ${el}`
-            : a.action === "select"
-              ? `select "${a.text ?? ""}" in ${el}`
-              : a.action === "dialog"
-                ? `${a.accept === false ? "dismiss" : "accept"} the dialog${a.text ? ` with "${a.text}"` : ""}`
-                : `${a.action} ${el}`;
-    const args = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== undefined && k !== "url" && k !== "reason"));
-    return { kind: "browser", action: a.action, summary: `browser: ${what.trim()}`, args };
-  },
-  async run(a, ctx) {
-    const s = ctx.task.id;
-    const live = ctx.services.browser;
-    if (a.action === "handover") return handedBack(ctx);
-    await live.whenFree(s, ctx.signal, () => ctx.onOutput("Waiting while the user has the browser.\n"));
-    if (BY_REFERENCE.has(a.action) && live.stale(s)) throw new Error("The user used the browser since the page was last read, so its references may point elsewhere. Read the page, then act.");
-    const r = await step(a, ctx);
-    live.refresh(s);
-    if (a.action === "read" || !READS_AFTER.has(a.action) || !r.ok || ctx.browser.lastPage(s)?.dialog) return r;
-    // The page as it is now, so a model never acts on a reference it has not seen.
-    const { page, text } = await ctx.browser.snapshot(s, ctx.signal);
-    live.fresh(s);
-    return { ...r, output: `${r.output}\n\n${at(page)}\n\n${text || "(nothing on the page)"}` };
-  },
+  actions: ACTIONS,
 });
+
+/** Left out in the user's browser: a script could read anything the page can, and files would come from and go to their computer. */
+const NOT_THERE = new Set<Args["action"]>(["eval", "upload", "download"]);
+
+/** The same steps in the user's own browser, in place of `browser` in a task the user set to it. */
+export const userBrowser = (other: OtherBrowser) =>
+  browserTool({
+    name: "user_browser",
+    description:
+      "The user's own browser, where they are signed in. " +
+      "Use web_fetch for pages that need no sign-in or clicks. " +
+      "open a URL, then act on its @eN references; the other actions work on the open page. The first open of each site asks the user. " +
+      "handover asks the user to do a step themselves (a password, a code, a payment).",
+    actions: ACTIONS.filter((a) => !NOT_THERE.has(a)),
+    other,
+  });
 
 /** After a hand-over: the page as it is now, or where it was if the browser closed while waiting. */
 async function handedBack(ctx: ToolContext): Promise<ToolResult> {
   const s = ctx.task.id;
   await ctx.services.browser.handBack(s);
-  if (!(await ctx.browser.live(s))) {
+  if (!(await ctx.browser.isOpen(s))) {
     const last = ctx.browser.lastPage(s);
     return { ok: false, output: `The browser closed while waiting for the user${last ? `; it was at ${at(last)}` : ""}. Open the page again and hand over once more if needed.` };
   }
@@ -111,7 +198,7 @@ async function handedBack(ctx: ToolContext): Promise<ToolResult> {
 /** What a step did, a tab it brought to the front and a dialog it opened. */
 const done = (what: string, p: BrowserPage): ToolResult => ({
   ok: true,
-  output: `${what}${p.newTab ? ` It opened a new tab, ${p.newTab}, which is now in front.` : ""}${p.dialog ? ` A ${p.dialog} is open and blocks the page; answer it with dialog.` : ""}`,
+  output: `${what}${p.newTab ? ` It opened a new tab, ${p.newTab}, which is now in front.` : ""}${p.dialog ? ` A ${p.dialog} is open and blocks the page; answer it with dialog.` : ""}${p.held ? ` The page tried to go to ${p.held}, a site that is not allowed. To go there, open that address, which asks the user.` : ""}`,
 });
 
 async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolResult> {

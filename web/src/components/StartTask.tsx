@@ -9,6 +9,7 @@ import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { MODE_WORD } from "./ModeSwitch.tsx";
+import { BrowserPicker } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { Cpu, Folder } from "lucide-react";
 import { FormError } from "./Form.tsx";
@@ -28,10 +29,12 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const projectId = wanted && wanted !== "home" && projects.data?.some((p) => p.id === wanted && !p.isHome) ? wanted : null;
   const setProjectId = (id: string | null) => setPicked(id ?? "home");
   const [chosen, setChosen] = useState<ModelRef | null>(null);
+  const [browser, setBrowser] = useState<string | null>(null);
   // Each visit starts from the defaults: a model or project picked here is for the one task.
   useEffect(() => {
     setPicked(null);
     setChosen(null);
+    setBrowser(null);
   }, [location.key]);
   const project = projects.data?.find((p) => (projectId ? p.id === projectId : p.isHome));
   // A project's default model, else the default model, until one is chosen here.
@@ -43,8 +46,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const made = useRef<{ id: string; key: string } | null>(null);
   async function start(text: string, files: File[]) {
     if (!model || !project) throw new Error("Choose a model first.");
-    const key = `${project.id}:${model.providerId}:${model.model}`;
-    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, ...(projectId ? { projectId } : {}) })).id, key };
+    const key = `${project.id}:${model.providerId}:${model.model}:${browser}`;
+    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, ...(projectId ? { projectId } : {}) })).id, key };
     const { id } = made.current;
     await sendAttached(id, `projects/${project.slug}/${id}`, text, files);
     made.current = null;
@@ -64,6 +67,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         controls={
           <>
             <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet={<Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />} />
+            <BrowserPicker projectId={project?.id} value={browser} onChange={setBrowser} quiet />
             {(projects.data?.length ?? 0) > 1 && (
               <ProjectPicker
                 label="Project"

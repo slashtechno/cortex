@@ -21,6 +21,11 @@ export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
       calls.push(`${session} snapshot`);
       return { page: page(session), text: pages[at.get(session) ?? ""] ?? "" };
     },
+    element: (session, target) => {
+      const m = new RegExp(`- (\\w+) "([^"]*)" \\[ref=${target.replace("@", "")}\\]`).exec(pages[at.get(session) ?? ""] ?? "");
+      return m ? { role: m[1]!, name: m[2]! } : null;
+    },
+    isOpen: async (session) => at.has(session),
     async click(session, target) {
       calls.push(`${session} click ${target}`);
       return page(session);

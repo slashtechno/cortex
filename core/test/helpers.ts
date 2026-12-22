@@ -7,6 +7,7 @@ import { replay, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
 import { createApi } from "../src/http/index.ts";
 import { wireCore } from "../src/wire.ts";
+import type { MakeUserBrowser } from "../src/userBrowser/index.ts";
 import { openVault } from "../src/vault/index.ts";
 import { readAccessEnv } from "../src/access/env.ts";
 import type { Box } from "../src/ports/box.ts";
@@ -44,6 +45,8 @@ type RigOptions<B> = {
   connections?: Connections;
   web?: Web;
   browser?: Browser;
+  /** The user's own browser, once one is paired. */
+  makeUserBrowser?: MakeUserBrowser;
   now?: () => number;
   /** No provider or model choices, as on a first run. */
   bare?: boolean;
@@ -83,6 +86,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     connections: o.connections ?? noConnections,
     web,
     browser,
+    makeUserBrowser: o.makeUserBrowser ?? (() => fakeBrowser()),
     notifier,
     skills,
     guard: o.guard ?? (async (u) => new URL(u)),

@@ -99,6 +99,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         providerId: parent.providerId,
         model: parent.model,
         mode: store.task(parent.id)?.mode ?? parent.mode,
+        browser: store.task(parent.id)?.browser ?? null,
         kind: "child",
         parentId: parent.id,
         title: titleOf(o2.title) || titleOf(o2.prompt),

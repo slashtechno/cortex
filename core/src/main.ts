@@ -24,6 +24,7 @@ import { calendar } from "./adapters/calendar/index.ts";
 import { byKind } from "./ports/connections.ts";
 import { web } from "./adapters/web/index.ts";
 import { agentBrowser } from "./adapters/browser/index.ts";
+import { userBrowser } from "./adapters/browser/user.ts";
 import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
@@ -102,6 +103,8 @@ const onDelta = (taskId: string, d: Delta | null) => {
 // The Tailscale sidecar's target: core's HTTPS-fronted listener for Cortex. Only with the sidecar's compose setup.
 const tsTarget = process.env.CORTEX_TS_TARGET ?? null;
 const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
+// Names this install's browser sessions, so one Cortex never closes another's on the same machine.
+const owner = createHash("sha256").update(dataDir).digest("hex").slice(0, 8);
 const core = wireCore({
   sites: reach.sites,
   tailnet: tailscale({
@@ -122,7 +125,8 @@ const core = wireCore({
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.
   // Named by the data folder, so a restart finds its own earlier sessions.
-  browser: agentBrowser({ owner: createHash("sha256").update(dataDir).digest("hex").slice(0, 8) }),
+  browser: agentBrowser({ owner }),
+  makeUserBrowser: (b) => userBrowser({ ...b, owner }),
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),

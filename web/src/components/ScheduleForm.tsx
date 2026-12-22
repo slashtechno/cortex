@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, RECOMMENDED_LIMITS, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useProjects, useSettings } from "../lib/ownership.ts";
+import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { firstRepeat, initialWhen, toTiming } from "../lib/timing.ts";
 import { useZone } from "../lib/time.ts";
@@ -36,6 +37,9 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   // Unchosen, a new schedule's runs take its project's mode.
   const [chosenMode, setMode] = useState<Mode | null>(schedule?.mode ?? null);
   const mode = chosenMode ?? projects.data?.find((p) => p.id === projectId)?.mode ?? "strict";
+
+  const [browser, setBrowser] = useState<string | null>(schedule?.browser ?? null);
+  const browsers = useBrowsers(projectId ?? undefined);
 
   const timing = toTiming(w, zone);
 
@@ -74,6 +78,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         ...(projectId ? { projectId } : {}),
         notify,
         mode,
+        browser,
       };
       if (schedule) await api.updateSchedule(schedule.id, input);
       else await api.createSchedule(input);
@@ -137,6 +142,11 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           Approval mode for its runs
           <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
         </div>
+      )}
+      {!schedule?.targetTaskId && browsers.length > 0 && (
+        <Field label="Browser" hint="Runs use only sites in your browser that are always allowed.">
+          {(id) => <BrowserPicker id={id} projectId={projectId ?? undefined} value={browser} onChange={setBrowser} />}
+        </Field>
       )}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">

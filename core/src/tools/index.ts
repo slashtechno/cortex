@@ -12,6 +12,7 @@ import { skillWrite } from "./skill.ts";
 import { schedule } from "./schedule.ts";
 import { messageTask } from "./message.ts";
 import { browser } from "./browser.ts";
+export { userBrowser, type OtherBrowser } from "./browser.ts";
 import type { ToolSpec } from "./spec.ts";
 
 export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices, ContinuedChild, ChildOrder } from "./spec.ts";

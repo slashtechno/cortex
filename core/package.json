@@ -16,7 +16,6 @@
     "bowser": "2.15.1",
     "content-disposition": "3.1.0",
     "cron-parser": "5.10.1",
-    "css-tree": "3.2.1",
     "dbmate": "2.35.0",
     "eventsource-parser": "4.1.1",
     "hast-util-from-html": "2.1.0",
@@ -41,7 +40,6 @@
     "dev": "CORTEX_WEB_DEV=http://127.0.0.1:5173 bun --watch src/main.ts"
   },
   "devDependencies": {
-    "@types/css-tree": "2.3.11",
     "@types/write-file-atomic": "4.0.3"
   }
 }

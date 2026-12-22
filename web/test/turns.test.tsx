@@ -306,6 +306,7 @@ const summary = (id: string): TaskSummary => ({
   status: "idle",
   updatedAt: 1,
   mode: "strict",
+  browser: null,
   providerId: null,
   model: "m",
   userWrote: false,

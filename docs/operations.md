@@ -110,6 +110,23 @@ Turned on per device in Settings, Notifications, over HTTPS or localhost. iPhone
 
 "The browser's push service dropped this device" after Send a test: turn notifications off and on again on that device.
 
+## Your own browser
+
+Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chromium browser, version 125 or later. Open Cortex in that browser over HTTPS or on `localhost`.
+
+1. In Settings, Connections, press Add connection, then Your browser, and download the extension.
+2. Unzip it where it can stay. In `chrome://extensions`, turn on Developer mode, press Load unpacked and choose the folder.
+3. Back in Cortex, press Connect, click the Cortex icon in the browser's toolbar, then press Connect there.
+
+Then choose the browser by name in a task's message box. The first time the task needs a site, it asks: **This task**, **Always** or **Deny**. The connection's row lists the allowed sites, adds one, or removes one. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
+
+- **Choose it for a task:** every task starts in Cortex's isolated browser. Once yours is connected, the browser menu in the message box lists it by name; the task then works only in that one. Child tasks follow, and so do schedules the task makes. A schedule's form has the same menu.
+- **Choose per project:** "Offered in" on the connection's row.
+- **Stop it:** press Stop in the extension, or Cancel on Chrome's bar. Resume is in the extension.
+- **Offline:** a step waits until the browser is open and can reach Cortex.
+- **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`.
+- **Disconnect:** remove the row, or press Disconnect in the extension. Removing the row also forgets its sites.
+
 ## Shell in the box
 
 The box holds the workspace and runs every command a task starts. To look around or fix something by hand:

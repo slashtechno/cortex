@@ -1,9 +1,10 @@
-// Settings, Connections: MCP servers, mail accounts and calendar links, their tools with a per-tool setting, and which projects offer them.
+// Settings, Connections: MCP servers, mail accounts and calendar links, their tools with a per-tool setting, the user's own browser with its sites, and which projects offer them.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Globe, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
+import { browserStatus } from "../../lib/browserStatus.ts";
 import { count } from "../../lib/format.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
@@ -13,6 +14,7 @@ import { Button, Dialog, Field, FormActions, IconButton, Row, Select, Switch, Te
 import { Empty, Loading, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { SearchKey } from "../../components/SearchKey.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
+import { BrowserForm, ExtensionLink } from "../../components/connections/BrowserForm.tsx";
 import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
 import { DeviceCode } from "../../components/connections/DeviceCode.tsx";
 import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
@@ -20,6 +22,7 @@ import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
 import { SignIn } from "../../components/connections/SignIn.tsx";
+import { AllowSite, SiteList } from "../../components/connections/Sites.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -40,7 +43,7 @@ const POLICY_OPTIONS = [
   { value: "deny", label: "Deny", detail: "Also in Strict" },
 ];
 
-const ICON: Record<ConnectionKind, typeof Plug> = { mcp: Plug, mail: Mail, calendar: CalendarDays };
+const ICON: Record<ConnectionKind, typeof Plug> = { mcp: Plug, mail: Mail, calendar: CalendarDays, browser: Globe };
 /** What a row shows under its name: the account for mail, the host for a calendar, the URL for an MCP server. */
 const whereOf = (c: ConnectionSummary) => (c.kind === "mail" ? `${mailAccount(c.url).user} · ${mailAccount(c.url).host}` : c.kind === "calendar" ? `${hostOf(c.url)} · read-only` : c.url);
 
@@ -72,6 +75,12 @@ function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: Conne
   );
 }
 
+/** A row's state in a word: whether a browser is there, else whether the tools could be listed. */
+function statusOf(c: ConnectionSummary): { word: string; className: string } {
+  if (c.link) return browserStatus(c.link);
+  return c.status === "ready" ? { ...STATUS.ready, word: `${STATUS.ready.word} · ${count(c.tools.length, "tool")}` } : STATUS[c.status];
+}
+
 function ConnectionCard({ c }: { c: ConnectionSummary }) {
   const qc = useQueryClient();
   const projects = useProjects();
@@ -83,7 +92,8 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
   const [token, setToken] = useState("");
   const put = (next: ConnectionSummary) => void qc.setQueryData<ConnectionSummary[]>(["connections"], (all) => all?.map((x) => (x.id === next.id ? next : x)));
   const run = (what: string, fn: () => Promise<void>) => action.mutate({ what, fn });
-  const status = STATUS[c.status];
+  const status = statusOf(c);
+  const browser = c.kind === "browser";
   const Icon = ICON[c.kind];
   return (
     <section className="border-b border-rule py-3" aria-label={c.name}>
@@ -91,10 +101,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
         className="border-b-0 py-0"
         aside={
           <>
-            <span className={cn("text-2", status.className)}>
-              {status.word}
-              {c.status === "ready" && ` · ${count(c.tools.length, "tool")}`}
-            </span>
+            <span className={cn("text-2", status.className)}>{status.word}</span>
             {c.auth === "oauth" && (
               <Button
                 size="sm"
@@ -120,13 +127,15 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 {busy === "auth" ? "Opening" : c.device ? "Start again" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
               </Button>
             )}
-            <IconButton
-              icon={RefreshCw}
-              label={`Refresh ${c.name}`}
-              disabled={!!busy}
-              className={cn(busy === "refresh" && "motion-safe:[&>svg]:animate-spin")}
-              onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}
-            />
+            {!browser && (
+              <IconButton
+                icon={RefreshCw}
+                label={`Refresh ${c.name}`}
+                disabled={!!busy}
+                className={cn(busy === "refresh" && "motion-safe:[&>svg]:animate-spin")}
+                onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}
+              />
+            )}
             <IconButton icon={Trash2} label={`Remove ${c.name}`} className="text-fail" onClick={() => setRemoving(true)} />
           </>
         }
@@ -144,6 +153,18 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
       {c.device && <DeviceCode device={c.device} />}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3">
+          {c.link?.outdated && (
+            <p className="text-2 text-ink-2">
+              Replace the extension's folder with <ExtensionLink>the current one</ExtensionLink>, then press Reload in chrome://extensions.
+            </p>
+          )}
+          {browser && (
+            <div>
+              <p className="text-2 text-ink-3">Allowed sites</p>
+              <SiteList connectionId={c.id} grants={c.grants} empty="None yet. A task asks before it uses a site." />
+              <AllowSite connectionId={c.id} />
+            </div>
+          )}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
           {c.kind === "mcp" && <SignIn key={`${c.auth}:${c.header}:${c.clientId}`} c={c} onSaved={put} needsClient={needsClient} />}
           {c.kind === "mail" && (
@@ -162,7 +183,9 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
               </Button>
             </form>
           )}
-          <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
+          {!browser && (
+            <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
+          )}
           <div>
             <p className="text-2 text-ink-3">Offered in</p>
             <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
@@ -217,7 +240,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
         onOpenChange={setRemoving}
         title="Remove connection"
         path={`${c.name} · ${whereOf(c)}`}
-        detail="Its tools leave every task, and its sign-in is deleted."
+        detail={browser ? "Tasks can no longer use this browser, and its allowed sites are forgotten." : "Its tools leave every task, and its sign-in is deleted."}
         action="Remove"
         onConfirm={async () => {
           await api.deleteConnection(c.id);
@@ -250,15 +273,17 @@ export function Connections() {
     setAdding(false);
     await qc.invalidateQueries({ queryKey: ["connections"] });
     toast.add(
-      c.status === "ready"
-        ? { title: `${c.name} added`, description: count(c.tools.length, "tool") }
-        : c.status === "needs_auth"
-          ? { title: `${c.name} added`, description: "Authorize it to list its tools." }
-          : { title: `${c.name} added with an error`, type: "error" },
+      c.kind === "browser"
+        ? { title: `${c.name} connected`, description: "Choose it in a task's message box." }
+        : c.status === "ready"
+          ? { title: `${c.name} added`, description: count(c.tools.length, "tool") }
+          : c.status === "needs_auth"
+            ? { title: `${c.name} added`, description: "Authorize it to list its tools." }
+            : { title: `${c.name} added with an error`, type: "error" },
     );
   };
 
-  const AddForm = { mcp: McpForm, mail: MailForm, calendar: CalendarForm }[kind];
+  const AddForm = { mcp: McpForm, mail: MailForm, calendar: CalendarForm, browser: BrowserForm }[kind];
   return (
     <>
       <SectionTitle
@@ -270,10 +295,10 @@ export function Connections() {
       >
         Connections
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">MCP servers, mail and calendars whose tools tasks can use.</p>
+      <p className="mb-2 text-2 text-ink-3">MCP servers, mail, calendars and your own browser, for tasks to use.</p>
       <FormError error={connections.error} />
       {connections.isPending && <Loading />}
-      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account or a calendar." />}
+      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account, a calendar or your browser." />}
       {connections.data?.map((c) => (
         <ConnectionCard key={c.id} c={c} />
       ))}
@@ -286,6 +311,7 @@ export function Connections() {
               { value: "mcp", label: "MCP server" },
               { value: "mail", label: "Mail" },
               { value: "calendar", label: "Calendar" },
+              { value: "browser", label: "Your browser" },
             ]}
           />
         </div>

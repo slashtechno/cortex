@@ -1,6 +1,10 @@
 // The browser port: one headless browser session per task, driven by page references from its accessibility snapshot, and watched or driven by the user through its live view.
 /** `newTab`: a tab the step opened, which is now in front; `dialog`: an alert, confirm or prompt the step opened, which blocks the page until answered. */
-export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string };
+/** `held`: an address the page tried to leave for, which is not allowed. */
+export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string; held?: string };
+
+/** An element as the page describes it, from the last snapshot. */
+export type PageElement = { role: string; name: string };
 
 /** A step the agent takes on the page, beyond a click, typing or a key. */
 export type AgentStep =
@@ -28,6 +32,10 @@ export interface Browser {
   open(session: string, url: string, signal: AbortSignal): Promise<BrowserPage>;
   /** The page's accessibility tree, with @eN references to act on. */
   snapshot(session: string, signal: AbortSignal): Promise<{ page: BrowserPage; text: string }>;
+  /** What a reference stands for on the page last read; null when that page had none such. */
+  element(session: string, target: string): PageElement | null;
+  /** Whether the session has a browser open. */
+  isOpen(session: string): Promise<boolean>;
   click(session: string, target: string, signal: AbortSignal): Promise<BrowserPage>;
   fill(session: string, target: string, text: string, signal: AbortSignal): Promise<BrowserPage>;
   press(session: string, key: string, signal: AbortSignal): Promise<BrowserPage>;

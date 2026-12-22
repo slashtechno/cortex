@@ -117,6 +117,12 @@ export function createJobs(o: {
       return { job: store.job(id)!, ...log };
     },
 
+    /** Another task's read of an app: the latest output, leaving its own task's place alone. */
+    async peek(id: string, from?: number) {
+      const j = (await tracker.refresh(id, false))!;
+      return { job: j, ...(await box.jobLog(id, from ?? Math.max(0, j.logBytes - READ_BYTES), READ_BYTES)) };
+    },
+
     /** Waits for the job to end or `ms` to pass. An end seen here is told to the model by the caller, not by a notice. */
     async wait(task: Task, id: string, ms: number, signal: AbortSignal): Promise<Job> {
       owned(task, id);

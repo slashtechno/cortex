@@ -18,6 +18,8 @@ export type TaskSummary = {
   status: string;
   updatedAt: number;
   mode: Mode;
+  /** The user's own browser it works in, by its connection; null is the isolated one. It counts only while its project offers it. */
+  browser: string | null;
   providerId: string | null;
   model: string;
   /** Whether the user has written in it; a scheduled run they never answered is listed only on Home and under its schedule's runs. */
@@ -171,7 +173,7 @@ export type Rule = { id: string; tool: string; pattern: string | null; verdict: 
 
 export type ConnectionAuth = "none" | "token" | "oauth";
 /** What a connection reaches, told by its address: an MCP server, a mail account over IMAP, or a calendar link. */
-export type ConnectionKind = "mcp" | "mail" | "calendar";
+export type ConnectionKind = "mcp" | "mail" | "calendar" | "browser";
 /** `all`: holds every message (Gmail's All Mail), so choosing it is choosing everything. */
 export type MailboxInfo = { path: string; all: boolean };
 /** The allowlist entry that stands for every folder. */
@@ -215,7 +217,20 @@ export type ConnectionSummary = {
   listedAt: number | null;
   tools: ConnectionToolSummary[];
   projectIds: string[];
+  /** The user's own browser only. */
+  link: LinkState | null;
+  grants: Grant[];
 };
+
+/** `stopped`: the user stopped Cortex from the browser. `outdated`: the extension is older than this Cortex. */
+export type LinkState = { online: boolean; stopped: boolean; outdated: boolean };
+
+/** Leave to use one site through a connection: always, or in one task. */
+export type Grant = { id: string; scope: string; task: { id: string; title: string } | null; createdAt: number; usedAt: number | null };
+/** How long an approved site stays allowed. */
+export type GrantLength = "task" | "always";
+/** A code a program shows once to pair, and the time it stops working. */
+export type Pairing = { code: string; expiresAt: number };
 
 /** `allowLocal`: let it reach its own host on a private or local address. Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
 export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
@@ -276,6 +291,8 @@ export type ScheduleSummary = {
   enabled: boolean;
   /** The approval mode its runs work in. */
   mode: Mode;
+  /** The browser its runs use, as for a task. */
+  browser: string | null;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
@@ -301,8 +318,9 @@ export type ScheduleInput = {
   targetTaskId?: string | null;
   projectId?: string;
   notify?: boolean;
-  /** The user's choice in the form; a task's schedule takes the task's mode. */
+  /** The user's choices in the form; a task's schedule takes the task's. */
   mode?: Mode;
+  browser?: string | null;
 };
 
 /** The next run times of a schedule, for the form. */

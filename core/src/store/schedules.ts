@@ -20,6 +20,8 @@ export type Schedule = {
   enabled: boolean;
   /** The approval mode its runs work in. */
   mode: Mode;
+  /** The browser its runs use. */
+  browser: string | null;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
@@ -68,6 +70,7 @@ type Row = {
   notify: number;
   enabled: number;
   mode: Mode;
+  browser: string | null;
   last_at: number | null;
   last_status: Schedule["lastStatus"];
   last_result: string | null;
@@ -91,6 +94,7 @@ const toSchedule = (r: Row): Schedule => ({
   notify: !!r.notify,
   enabled: !!r.enabled,
   mode: r.mode,
+  browser: r.browser,
   lastAt: r.last_at,
   lastStatus: r.last_status,
   lastResult: r.last_result,
@@ -112,6 +116,7 @@ const COLUMNS: Record<keyof ScheduleRow, string> = {
   notify: "notify",
   enabled: "enabled",
   mode: "mode",
+  browser: "browser",
 };
 const encode = (k: keyof ScheduleRow, v: unknown) => (k === "timing" || (k === "source" && v) ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v ?? null));
 

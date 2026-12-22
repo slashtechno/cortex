@@ -14,6 +14,9 @@ export type Verdict = "run" | "ask" | "stage" | "deny";
 /** How a pending action ended: the user's tap, or the task moving on without it. */
 export type Decision = "approved" | "denied" | "expired";
 
+/** What a gated browser step acts on, read from the page rather than from the model's words. `browser`: which of the user's own it is, by its connection's name. `grant`: approving allows the site. */
+export type GateTarget = { browser?: string; site?: string; element?: string; grant?: true };
+
 export type JobState = "running" | "done" | "failed" | "stopped" | "lost";
 
 /** A background job as the log knows it: started by a call, ended by a notice or a `job` call. */
@@ -56,7 +59,7 @@ export type EventData = {
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean; contextWindow?: number };
   /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
   "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
-  "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };
+  "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string; target?: GateTarget };
   "tool.started": { callId: string; executionId: string };
   /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. `image`: an image it read, relative to the task's folder. */
   "tool.finished": {

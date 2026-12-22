@@ -1,15 +1,15 @@
 // The ask and stage flows over the `actions` table: park on a pending action or stage one, settle it once, close what a task moved on from.
-import { NOT_RUN, type Decision, type ToolCall } from "@cortex/shared";
+import { NOT_RUN, type Decision, type GateTarget, type ToolCall } from "@cortex/shared";
 import type { Action, Run, Store } from "../store/index.ts";
 import { openCalls } from "./calls.ts";
 import type { GateVerdict } from "./check.ts";
 
 /** Records the action and its verdict in one transaction. An asked one parks the run; a staged one lets it go on without the call, waiting for Approve or Deny. */
-export function hold(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; waits: "ask" | "stage" }): string {
+export function hold(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; waits: "ask" | "stage"; target?: GateTarget }): string {
   return store.tx(() => {
     const seq = store.task(o.run.taskId)!.seq + 1;
     const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason, waits: o.waits });
-    store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
+    store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId, ...(o.target ? { target: o.target } : {}) }, o.run.id);
     if (o.waits === "ask") store.parkRun(o.run.id);
     store.changed("action", actionId);
     return actionId;

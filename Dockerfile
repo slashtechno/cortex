@@ -9,10 +9,12 @@ COPY shared/package.json shared/
 COPY core/package.json core/
 COPY box/package.json box/
 COPY web/package.json web/
+COPY extension/package.json extension/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile --filter ./web
+    bun install --frozen-lockfile --filter ./web --filter ./extension
 COPY shared/src shared/src
 COPY web web
+COPY extension extension
 RUN cd web && bun run build
 
 FROM oven/bun:1.4.3
@@ -40,6 +42,7 @@ COPY shared/package.json shared/
 COPY core/package.json core/
 COPY box/package.json box/
 COPY web/package.json web/
+COPY extension/package.json extension/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --filter ./core --filter ./box
 COPY shared/src shared/src

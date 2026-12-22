@@ -1,4 +1,4 @@
-// Settings, Secrets: values go in and never come back. A command gets one only by naming it.
+// Settings, Secrets: values go in and never come back. A command gets one by naming it.
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
@@ -127,7 +127,7 @@ export function Secrets() {
       >
         Secrets
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Encrypted. A command gets one only by naming it; output is not redacted.</p>
+      <p className="mb-2 text-2 text-ink-3">Encrypted until a command uses one; then any task can read it. Output is not redacted.</p>
       <FormError error={secrets.error} />
       {secrets.isPending && <Loading />}
       {secrets.data?.length === 0 && <Empty title="No secrets" detail="Add a token, such as GITHUB_TOKEN." />}

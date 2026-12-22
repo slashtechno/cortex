@@ -12,6 +12,7 @@ const ASKS: Record<string, Ask> = {
   schedule: { title: "Schedule this", verb: "Schedule" },
   message_task: { title: "Message another task", verb: "Send" },
   browser: { title: "Take this browser step", verb: "Allow" },
+  user_browser: { title: "Take this step in your browser", verb: "Allow" },
 };
 const MAIL: Record<MailVerb, Ask> = {
   send: { title: "Send this email", verb: "Send" },
@@ -19,11 +20,13 @@ const MAIL: Record<MailVerb, Ask> = {
   deliver_to_self: { title: "Put this in your Inbox", verb: "Put in Inbox" },
 };
 
-export function askOf(t: Pick<ToolItem, "tool" | "args">): Ask {
+export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
+  if (t.target?.grant) return { title: `Use ${t.target.site} in ${t.target.browser ?? "your browser"}`, verb: "This task" };
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
   // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
   if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };
+  if (t.tool === "user_browser" && t.target?.browser) return { title: `Take this step in ${t.target.browser}`, verb: "Allow" };
   // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in notion".
   const c = connectionTool(t.tool);
   if (c) {

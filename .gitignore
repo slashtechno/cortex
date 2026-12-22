@@ -10,3 +10,5 @@ web/dist/
 .test-data/
 .pi-subagents/
 claude-plans/
+extension/dist/
+web/public/cortex-extension.zip

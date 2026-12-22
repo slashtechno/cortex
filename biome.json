@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["core/**", "box/**", "shared/**", "web/**", "scripts/**", "*.json", "!**/dist", "!web/public", "!**/*.sql"]
+    "includes": ["core/**", "box/**", "shared/**", "web/**", "extension/**", "scripts/**", "*.json", "!**/dist", "!web/public", "!**/*.sql"]
   },
   "formatter": {
     "enabled": true,
@@ -55,7 +55,7 @@
   "plugins": ["./scripts/lint/no-user-agent.grit"],
   "overrides": [
     {
-      "includes": ["web/src/**", "core/src/**", "shared/src/**", "box/src/**"],
+      "includes": ["web/src/**", "core/src/**", "shared/src/**", "box/src/**", "extension/src/**"],
       "plugins": ["./scripts/lint/no-emoji-text.grit"]
     }
   ]

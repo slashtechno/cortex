@@ -22,6 +22,7 @@ const Input = z.object({
   projectId: z.string().optional(),
   notify: z.boolean().optional(),
   mode: z.enum(["strict", "auto"]).optional(),
+  browser: z.string().max(100).nullable().optional(),
 });
 const Patch = Input.partial().extend({ enabled: z.boolean().optional() });
 const Bulk = z.object({ action: z.enum(["pause", "resume", "delete"]), ids: Ids });

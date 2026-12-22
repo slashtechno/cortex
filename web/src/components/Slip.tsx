@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import type { ToolItem } from "@cortex/shared";
+import type { GrantLength, ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer } from "../lib/asks.ts";
@@ -24,9 +24,9 @@ const DRAIN_MS = 200;
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 const HANDED: Record<Decided, string> = { approved: "Done", denied: "Skipped", expired: "Not run" };
 
-const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided> => {
+const decide = async (actionId: string, d: "approve" | "deny", length?: GrantLength): Promise<Decided> => {
   try {
-    return (await api.decide(actionId, d)).state as Decided;
+    return (await api.decide(actionId, d, length)).state as Decided;
   } catch (e) {
     // Another device settled it first: show what happened instead of an error.
     if (e instanceof ApiError && e.status === 409) return e.data.state === "approved" || e.data.state === "denied" ? e.data.state : "expired";
@@ -38,19 +38,21 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
 export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
-  const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
+  const decision = useMutation({ mutationFn: ({ d, length }: { d: "approve" | "deny"; length?: GrantLength }) => onDecide(item.actionId!, d, length), onSuccess: setLocal });
   // Always allow approves once its rule is saved, so the other buttons wait for it.
   const allow = useMutation({
     mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
-    onSuccess: () => item.actionId && decision.mutate("approve"),
+    onSuccess: () => item.actionId && decision.mutate({ d: "approve" }),
   });
-  const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
+  const busy = decision.isPending ? decision.variables.d : allow.isPending ? "approve" : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
-  const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
+  const tap = (d: "approve" | "deny", length?: GrantLength) => item.actionId && !busy && decision.mutate({ d, length });
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handover = isHandover(item);
   const links = useFileLinks();
   const ask = askOf(item);
+  const grant = !!item.target?.grant;
+  const theirs = item.tool === "user_browser";
   const rule = ruleOffer(item);
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
@@ -84,7 +86,13 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           {handover ? (
             <>
               <p className="text-3 font-medium text-ink">{String(item.args.reason ?? "Take over the browser")}</p>
-              <p className="mt-1 text-2 text-ink-2">Take control in the browser, then press Done.</p>
+              <p className="mt-1 text-2 text-ink-2">{theirs ? "Do this in your browser, in the tab group named Cortex, then press Done." : "Take control in the browser, then press Done."}</p>
+            </>
+          ) : grant ? (
+            <>
+              <p className="text-3 font-medium break-words text-ink">{ask.title}</p>
+              <p className="mt-1 font-mono text-2 break-all text-ink-2">{String(item.args.url ?? "")}</p>
+              <p className="mt-1 text-2 text-ink-2">The task could then read everything you can see on this site, and follow links and type there without asking. A malicious page could mislead it.</p>
             </>
           ) : (
             <>
@@ -109,7 +117,13 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
               <Button variant="quiet" onClick={() => tap("deny")} disabled={!!busy}>
                 {handover ? "Skip" : "Deny"}
               </Button>
+              {grant && (
+                <Button onClick={() => tap("approve", "always")} disabled={!!busy} title="Every task in projects that offer this browser">
+                  Always
+                </Button>
+              )}
               {handover &&
+                !theirs &&
                 (links ? (
                   <Button onClick={links.browser}>Open browser</Button>
                 ) : (

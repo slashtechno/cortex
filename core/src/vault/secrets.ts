@@ -1,4 +1,4 @@
-// Shell secrets: a command receives one only by naming it, and each use is recorded.
+// Shell secrets: given to a command that names them, which is recorded. Every command shares one user, so others can read them from it.
 import { FieldError, type SecretSummary, type SecretUse } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Vault } from "./index.ts";

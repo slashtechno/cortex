@@ -1,5 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { ChildStatus, Decision, Delta, GateBy, JobStatus, LoadedNote, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
+import type { ChildStatus, Decision, Delta, GateBy, GateTarget, JobStatus, LoadedNote, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
 /** `staged`: held for the user to approve while the run went on without it. */
 export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
@@ -13,6 +13,7 @@ export type ToolItem = {
   state: ToolState;
   output?: string;
   gate?: { verdict: Verdict; by: GateBy; reason: string };
+  target?: GateTarget;
   actionId?: string;
   decision?: Decision;
   /** When the user approved or denied it. */
@@ -135,9 +136,10 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
     case "tool.gated": {
-      const { verdict, by, reason, actionId } = e.data;
+      const { verdict, by, reason, actionId, target } = e.data;
       tool(e.data.callId, () => ({
         gate: { verdict, by, reason },
+        ...(target ? { target } : {}),
         ...(verdict === "ask" ? { state: "waiting" as const, actionId } : verdict === "stage" ? { state: "staged" as const, actionId, finishedAt: e.at } : {}),
       }));
       if (verdict === "ask") {

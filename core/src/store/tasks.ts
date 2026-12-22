@@ -1,11 +1,11 @@
 // Projects, tasks and the request ids that make a resent message or notice a no-op.
 import type { Database } from "bun:sqlite";
-import { clip, runState, toolSubject, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
+import { clip, runState, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
 import { HOME_PROJECT, newId } from "./db.ts";
 import { NO_REPLY } from "./schedules.ts";
 
 /** A call as a running child's latest step, short enough for its parent's line. */
-const stepOf = (c: ToolCall) => ({ tool: c.tool, subject: clip(toolSubject(c), 120) });
+const stepOf = (c: ToolCall, gated: EventData["tool.gated"] | null) => ({ tool: c.tool, subject: clip(toolSubject({ ...c, target: gated?.callId === c.callId ? gated.target : undefined }), 120) });
 
 export type Mode = "strict" | "auto";
 export type Task = {
@@ -19,6 +19,7 @@ export type Task = {
   providerId: string | null;
   model: string;
   mode: Mode;
+  browser: string | null;
   seq: number;
   epoch: number;
 };
@@ -38,6 +39,7 @@ type TaskRow = {
   provider_id: string | null;
   model: string;
   mode: Mode;
+  browser: string | null;
   seq: number;
   epoch: number;
   updated_at: number;
@@ -69,6 +71,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           providerId: r.provider_id,
           model: r.model,
           mode: r.mode,
+          browser: r.browser,
           seq: r.seq,
           epoch: r.epoch,
         }
@@ -125,12 +128,22 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /** Without a mode, the task takes its project's default. */
-    createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string; scheduleId?: string }): Task {
+    createTask(o: {
+      projectId?: string;
+      providerId?: string | null;
+      model: string;
+      title?: string;
+      mode?: Mode;
+      browser?: string | null;
+      kind?: TaskKind;
+      parentId?: string;
+      scheduleId?: string;
+    }): Task {
       const id = newId("t");
       const at = now();
       const projectId = o.projectId ?? HOME_PROJECT;
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
-      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, schedule_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, schedule_id, title, provider_id, model, mode, browser, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,
         projectId,
         o.kind ?? "chat",
@@ -140,6 +153,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
         o.providerId ?? null,
         o.model,
         mode,
+        o.browser ?? null,
         at,
         at,
       ]);
@@ -150,13 +164,14 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
     tasks(): TaskSummary[] {
       return db
-        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number; last_call: string | null }, []>(
+        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number; last_call: string | null; last_gated: string | null }, []>(
           `SELECT t.*, (SELECT s.id FROM schedules s WHERE s.id = t.schedule_id) AS live_schedule_id,
              (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
              EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote,
              CASE WHEN t.kind = 'child' AND EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued', 'running'))
                THEN (SELECT json_extract(e.data, '$.toolCalls[#-1]') FROM events e
-               WHERE e.task_id = t.id AND e.type = 'message.assistant' ORDER BY e.seq DESC LIMIT 1) END AS last_call
+               WHERE e.task_id = t.id AND e.type = 'message.assistant' ORDER BY e.seq DESC LIMIT 1) END AS last_call,
+             CASE WHEN t.kind = 'child' THEN (SELECT e.data FROM events e WHERE e.task_id = t.id AND e.type = 'tool.gated' ORDER BY e.seq DESC LIMIT 1) END AS last_gated
            FROM tasks t ORDER BY updated_at DESC`,
         )
         .all()
@@ -170,10 +185,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           status: t.status ?? "idle",
           updatedAt: t.updated_at,
           mode: t.mode,
+          browser: t.browser,
           providerId: t.provider_id,
           model: t.model,
           userWrote: t.user_wrote === 1,
-          ...(t.last_call && runState(t.status ?? "") === "running" ? { step: stepOf(JSON.parse(t.last_call) as ToolCall) } : {}),
+          ...(t.last_call && runState(t.status ?? "") === "running" ? { step: stepOf(JSON.parse(t.last_call) as ToolCall, t.last_gated ? JSON.parse(t.last_gated) : null) } : {}),
         }));
     },
 
@@ -221,6 +237,13 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     setTaskMode(id: string, mode: Mode) {
       const ids = family(id);
       db.run(`UPDATE tasks SET mode = ? WHERE id IN (${ids.map(() => "?").join(",")})`, [mode, ...ids]);
+      for (const t of ids) changed("task", t);
+    },
+
+    /** Its children work in the same browser. */
+    setTaskBrowser(id: string, browser: string | null) {
+      const ids = family(id);
+      db.run(`UPDATE tasks SET browser = ? WHERE id IN (${ids.map(() => "?").join(",")})`, [browser, ...ids]);
       for (const t of ids) changed("task", t);
     },
 

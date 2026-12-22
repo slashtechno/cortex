@@ -1,6 +1,6 @@
 // The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
-import { timedOut, type GateBy, type Rule, type Verdict } from "@cortex/shared";
+import { timedOut, type GateBy, type GateTarget, type Rule, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import { readOnlyCommand } from "./parse.ts";
@@ -20,7 +20,12 @@ export type GateInput =
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text, a key press, a script or a file moved. Opening and reading pages need no decision. */
-  | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }
+  /** `light`: moving or typing on a site the user allowed, which Auto runs without review. `target`: the site and element, as the page has them. */
+  | { kind: "browser"; action: string; summary: string; args: Record<string, unknown>; light?: boolean; target?: GateTarget }
+  /** Looking at a page in the user's own browser on a site they allowed: runs like a call with no gate, and the log keeps where. */
+  | { kind: "look"; target: GateTarget }
+  /** A site in the user's own browser the task may not use yet: asks in both modes, and refused when nobody is there. */
+  | { kind: "site"; summary: string; target: GateTarget }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. `always`: asks like `always` once denials are weighed. */
   | {
       kind: "connection";
@@ -60,11 +65,13 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
       ? v("ask", "mode", "Only the user can do this.")
       : v("deny", "mode", "Nobody is watching this run, so it cannot wait for the user. Finish without it and say what the user needs to do");
   const out = await decide(input, ctx);
+  if (input?.kind === "site" && out.verdict === "ask" && !ctx.attended)
+    return v("deny", "mode", "This site is not on the user's Always list, which is all a run nobody is watching may use. Finish without it and say they can allow it in Settings, Connections");
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }
 
 async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateContext): Promise<GateVerdict> {
-  if (!input) return v("run", "read", "Reads run without asking.");
+  if (!input || input.kind === "look") return v("run", "read", "Reads run without asking.");
   const command = input.kind === "shell" ? input.command : null;
 
   // Denials only tighten, so they hold in both modes.
@@ -73,6 +80,8 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
   if (input.kind === "suggest") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A suggestion does nothing until the user keeps it.");
   if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note and sending mail always ask.");
+
+  if (input.kind === "site") return v("ask", "mode", "Each site in your browser needs your leave first.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "connection", "Reads through a connection run without asking.");
@@ -100,6 +109,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "write") return v("run", "mode", "Auto runs file changes in the task's folder.");
   if (input.kind === "message") return v("run", "mode", "Auto sends messages to other tasks.");
   if (input.kind === "app") return v("run", "mode", "Auto starts, stops and deletes apps.");
+  if (input.kind === "browser" && input.light) return v("run", "mode", "Auto moves and types on sites you allowed.");
   if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");

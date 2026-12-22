@@ -23,8 +23,20 @@ export function mailCall(t: Pick<ToolItem, "tool" | "args">): MailCall | null {
 
 const str = (v: unknown) => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v));
 
+/** The browser tools: Cortex's own, and the user's. */
+export const isBrowserTool = (tool: string) => tool === "browser" || tool === "user_browser";
+
+/** A browser step names what the page itself calls the element once the gate has read it; before that, the reference it acts on. */
+function browserSubject(t: Pick<ToolItem, "args" | "target">): string {
+  const { action, reason, url, text, key, script, path } = t.args;
+  const element = t.target?.element ?? t.args.target;
+  const what = reason ?? url ?? script ?? key ?? (path && element ? `${str(path)} to ${str(element)}` : element) ?? text;
+  const site = t.target?.site;
+  return [action, what, site && !url ? `on ${site}` : undefined].filter(Boolean).map(str).join(" ");
+}
+
 /** The one thing that identifies a call: the command, the path, or a message's recipients and subject. */
-export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
+export function toolSubject(t: Pick<ToolItem, "tool" | "args" | "target">): string {
   if (t.tool === "bash") return str(t.args.command);
   const mail = mailCall(t);
   if (mail) return mail.to ? `${mail.to} · ${mail.subject}` : mail.subject;
@@ -36,7 +48,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "search_tasks") return str(t.args.query);
   if (t.tool === "read_task") return str(t.args.task);
   if (t.tool === "skill_write") return str(t.args.name);
-  if (t.tool === "browser") return [t.args.action, t.args.reason ?? t.args.url ?? (t.args.label ? `"${str(t.args.label)}"` : t.args.target) ?? t.args.key].filter(Boolean).map(str).join(" ");
+  if (isBrowserTool(t.tool)) return browserSubject(t);
   if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");
   if (typeof t.args.path === "string") return t.args.path;
   // Any other tool, MCP ones included: its query, address or name, else its first text argument, before raw JSON.

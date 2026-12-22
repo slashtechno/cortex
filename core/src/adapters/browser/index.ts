@@ -1,7 +1,7 @@
 // The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed by the live view once nobody uses it, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
 import { parse as parseDisposition } from "content-disposition";
-import type { AgentStep, Browser, BrowserPage, BrowserTab, UserStep } from "../../ports/browser.ts";
+import type { AgentStep, Browser, BrowserPage, BrowserTab, PageElement, UserStep } from "../../ports/browser.ts";
 import { publicAddresses } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
@@ -55,14 +55,31 @@ const launchArgs = (proxyPort: number) => [
   "--dns-prefetch-disable",
 ];
 
+const heldNote = (url: string) => `The page tried to go to ${url}, a site that is not allowed. To go there, open that address, which asks the user.`;
+
+/** A browser that already runs, reached over CDP, in place of one launched here. */
+export type Attach = {
+  /** Called before each step; it may wait for the browser to be reachable. True when the session must start over, as in another browser. */
+  before(session: string, signal: AbortSignal): Promise<boolean>;
+  endpoint(session: string): string;
+  allowed(session: string, url: string): boolean;
+  /** The address a page was held from leaving for since the last call. */
+  held(session: string): string | null;
+  /** The failure to report for a step that failed, when the browser knows better than agent-browser. */
+  failure(session: string, e: Error): Error;
+  closed(session: string): void;
+};
+
 /**
  * `pick` decides which addresses the browser may reach; it defaults to public addresses only.
  * `owner` names this install's sessions, so its sweep closes only its own and never another Cortex's on the same machine.
  */
-export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string } = {}): Browser {
+export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string; attach?: Attach } = {}): Browser {
+  const { attach } = o;
   const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
+  const elements = new Map<string, Record<string, PageElement>>();
   // The tabs each session had after its last step, so a tab a click opened is reported.
   const tabIds = new Map<string, Set<string>>();
   // agent-browser waits 30 s for each step's reply; a new session launches Chromium in a step of its own, so a slow start never fails the first real step.
@@ -84,8 +101,9 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   }
 
   /** Only http and https pages on allowed addresses, plus the blank page. */
-  async function allowed(url: string): Promise<boolean> {
+  async function allowed(session: string, url: string): Promise<boolean> {
     if (url === "about:blank") return true;
+    if (attach) return attach.allowed(session, url);
     const u = URL.canParse(url) ? new URL(url) : null;
     if (!u || (u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
     return pick(u.hostname, Number(u.port || (u.protocol === "https:" ? 443 : 80))).then(
@@ -104,6 +122,20 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     })().catch(() => {}));
 
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
+    if (!attach) return launchedBatch(session, steps, signal);
+    if (await attach.before(session, signal)) {
+      await forget(session);
+      seen.delete(session);
+      if (steps.some((s) => s.some((x) => /^@e\d+$/.test(x)))) throw new BrowserFailed("The user's browser restarted or was changed since the page was read. Read or open the page, then act.");
+    }
+    return launchedBatch(session, steps, signal).catch((e) => {
+      if (signal.aborted || e instanceof DialogOpen) throw e;
+      const held = attach.held(session);
+      throw held ? new BrowserFailed(heldNote(held)) : attach.failure(session, e as Error);
+    });
+  }
+
+  async function launchedBatch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
     let launch = launched.get(session);
     if (!launch) {
       // Opening the browser again while it starts does nothing, so a late reply is asked once more; a second one means the daemon is stuck.
@@ -127,14 +159,14 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   async function run(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
     await sweep();
-    proxy ??= startEgressProxy(pick);
-    const { port } = await proxy;
+    // A browser launched here goes out only through the proxy; an attached one is the user's own, on their network.
+    const reach = attach ? [] : launchArgs((await (proxy ??= startEgressProxy(pick))).port);
     const late = AbortSignal.timeout(STEP_MS * steps.length);
-    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "batch", "--json", "--bail"], {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), ...(attach ? ["--cdp", attach.endpoint(session)] : []), "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, AGENT_BROWSER_ARGS: launchArgs(port).join("\n"), ...(o.executable ? { AGENT_BROWSER_EXECUTABLE_PATH: o.executable } : {}) },
+      env: { ...process.env, AGENT_BROWSER_ARGS: reach.join("\n"), ...(o.executable ? { AGENT_BROWSER_EXECUTABLE_PATH: o.executable } : {}) },
       signal: AbortSignal.any([signal, late]),
     });
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -153,9 +185,9 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   /** Leaves a page the browser may not show, such as a file: or chrome: page or a private address the top frame landed on. */
   async function leaveIfRefused(session: string, page: BrowserPage, signal: AbortSignal) {
-    if (await allowed(page.url)) return;
+    if (await allowed(session, page.url)) return;
     await batch(session, [["open", "about:blank"]], signal).catch(() => {});
-    throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open: only public http and https addresses are allowed.`);
+    throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only public http and https addresses are allowed"}.`);
   }
 
   /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up and whether a new tab came to the front. */
@@ -172,6 +204,8 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     tabIds.set(session, new Set(tabs.map((t) => t.id)));
     const opened = before && tabs.find((t) => t.active && !before.has(t.id));
     const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
+    const held = attach?.held(session);
+    if (held) page.held = held;
     await leaveIfRefused(session, page, signal);
     seen.set(session, page);
     return page;
@@ -209,7 +243,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   async function user(session: string, step: UserStep, signal: AbortSignal): Promise<void> {
     switch (step.kind) {
       case "open":
-        if (!(await allowed(step.url))) throw new BrowserFailed(`${step.url} is not a public http or https address, so the browser may not open it.`);
+        if (!(await allowed(session, step.url))) throw new BrowserFailed(`${step.url} is not a public http or https address, so the browser may not open it.`);
         await act(session, [["open", step.url]], signal);
         return;
       case "back":
@@ -234,9 +268,22 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     }
   }
 
+  async function forget(session: string) {
+    launched.delete(session);
+    tabIds.delete(session);
+    elements.delete(session);
+    await cli(["--session", name(session), "close"]);
+  }
+
+  async function isOpen(session: string): Promise<boolean> {
+    await sweep();
+    return !!((await cli(["session", "list"]))?.sessions as string[] | undefined)?.includes(name(session));
+  }
+
   return {
     async open(session, url, signal) {
-      if (!(await allowed(url))) throw new BrowserFailed(`${url} is not a public http or https address, so the browser may not open it.`);
+      if (!(await allowed(session, url)))
+        throw new BrowserFailed(attach ? `${url} is not on a site this task may use.` : `${url} is not a public http or https address, so the browser may not open it.`);
       return act(session, [["open", url]], signal);
     },
     async snapshot(session, signal) {
@@ -252,6 +299,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
       const page = { url: String(r[0]?.result?.url ?? ""), title: String(r[1]?.result?.title ?? "") };
       await leaveIfRefused(session, page, signal);
       seen.set(session, page);
+      elements.set(session, (r[2]?.result?.refs ?? {}) as Record<string, PageElement>);
       const text = compactSnapshot(String(r[2]?.result?.snapshot ?? ""));
       // The loop caps the result and saves the rest to a file.
       return { page, text };
@@ -294,18 +342,17 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     },
     // The list is read first: asking a session that does not exist for its stream would start its daemon.
     async live(session) {
-      await sweep();
-      const list = await cli(["session", "list"]);
-      if (!(list?.sessions as string[] | undefined)?.includes(name(session))) return null;
+      if (attach || !(await isOpen(session))) return null;
       const status = await cli(["--session", name(session), "stream", "status"]);
       return status?.connected && typeof status.port === "number" ? `ws://127.0.0.1:${status.port}/${LIVE_QUERY}` : null;
     },
+    isOpen,
+    element: (session, target) => elements.get(session)?.[target.replace(/^@/, "")] ?? null,
     user,
     lastPage: (session) => seen.get(session) ?? null,
     async close(session) {
-      launched.delete(session);
-      tabIds.delete(session);
-      await cli(["--session", name(session), "close"]);
+      await forget(session);
+      attach?.closed(session);
     },
   };
 }

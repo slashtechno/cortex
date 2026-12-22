@@ -14,6 +14,7 @@ import { selectedRow, SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { useBrowsers } from "./BrowserPicker.tsx";
 import { MODE_WORD } from "./ModeSwitch.tsx";
 import { useToast } from "./Toaster.tsx";
 import { Clamp } from "./Clamp.tsx";
@@ -64,8 +65,10 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
   const suggested = scheduleState(w) === "suggested";
   // A paused or finished one says so by its section, and a one-off's timing is its next run.
   const next = w.enabled && w.nextAt && w.timing.kind !== "once" ? `next ${clock(w.nextAt, zone)}` : null;
+  // Isolated is what every run uses unless one of the user's is named here.
+  const browser = useBrowsers(w.projectId).find((b) => b.id === w.browser)?.name;
   // A follow-up runs in its task, in that task's mode.
-  const meta = [w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], !w.notify && "no notifications"])].filter(Boolean).join(" · ");
+  const meta = [w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], browser, !w.notify && "no notifications"])].filter(Boolean).join(" · ");
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (linked) row.current?.scrollIntoView({ block: "center" });

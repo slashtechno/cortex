@@ -33,6 +33,7 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
   status: "done",
   updatedAt: 1,
   mode: "strict",
+  browser: null,
   providerId: null,
   model: "m",
   userWrote: true,

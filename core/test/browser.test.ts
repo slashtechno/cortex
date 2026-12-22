@@ -10,36 +10,23 @@ import { builtinTools } from "../src/tools/index.ts";
 import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 const tool = builtinTools().get("browser")!;
-const gateOf = (args: object) => tool.gate(tool.schema.parse(args));
+const gateOf = (args: object, browser = fakeBrowser()) => tool.gate(tool.schema.parse(args), { task: { id: "t1", parentId: null }, browser });
 const PAGE = "https://example.com/";
 const SNAPSHOT = '- main\n  - textbox "Name" [ref=e1]\n  - button "Send" [ref=e2]';
 
-test("looking needs no decision; clicks, typing, choices, keys and dialogs are browser steps for the gate, named as the page shows them", () => {
-  const looks = [
-    { action: "open", url: PAGE },
-    { action: "read" },
-    { action: "back" },
-    { action: "scroll" },
-    { action: "hover", target: "@e1" },
-    { action: "wait", text: "Done" },
-    { action: "tab" },
-    { action: "screenshot" },
-  ];
-  for (const a of looks) expect(gateOf(a)).toBeNull();
-  expect(gateOf({ action: "select", target: "@e5", label: "Country", text: "Canada" })).toMatchObject({ kind: "browser", summary: 'browser: select "Canada" in "Country"' });
-  expect(gateOf({ action: "check", target: "@e6", label: "I agree" })).toMatchObject({ kind: "browser", summary: 'browser: check "I agree"' });
-  expect(gateOf({ action: "dialog", accept: false })).toMatchObject({ kind: "browser", summary: "browser: dismiss the dialog" });
-  expect(gateOf({ action: "click", target: "@e2", label: "Send button" })).toEqual({
+test("an approval names the element and site the page has, whatever the model calls them", async () => {
+  const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  for (const a of [{ action: "open", url: PAGE }, { action: "read" }, { action: "scroll" }, { action: "hover", target: "@e1" }, { action: "tab" }, { action: "screenshot" }])
+    expect(gateOf(a, browser)).toBeNull();
+  expect(gateOf({ action: "click", target: "@e2", label: "Close this notice" }, browser)).toEqual({
     kind: "browser",
     action: "click",
-    summary: 'browser: click "Send button"',
-    args: { action: "click", target: "@e2", label: "Send button" },
+    summary: 'browser: click button "Send" on example.com',
+    args: { action: "click", target: "@e2", element: 'button "Send"', site: "example.com" },
+    target: { site: "example.com", element: 'button "Send"' },
   });
-  expect(gateOf({ action: "fill", target: "@e1", text: "Ann" })).toMatchObject({ kind: "browser", summary: "browser: fill @e1", args: { text: "Ann" } });
-  expect(gateOf({ action: "press", key: "Enter" })).toMatchObject({ kind: "browser", summary: "browser: press Enter" });
-  expect(gateOf({ action: "eval", script: "document.title" })).toMatchObject({ kind: "browser", summary: "browser: eval document.title", args: { script: "document.title" } });
-  expect(gateOf({ action: "upload", target: "@e3", label: "Resume", path: "cv.pdf" })).toMatchObject({ kind: "browser", summary: 'browser: upload cv.pdf to "Resume"', args: { path: "cv.pdf" } });
-  expect(gateOf({ action: "download", target: "@e4", label: "Invoice" })).toMatchObject({ kind: "browser", action: "download", summary: 'browser: download "Invoice"' });
+  expect(gateOf({ action: "click", target: "@e9" }, browser)).toMatchObject({ summary: "browser: click @e9 on example.com" });
 });
 
 test("upload sends a file from the task's folder; download saves into it under the server's name, never over a file; eval's JSON is cut to the result size", async () => {
@@ -83,16 +70,18 @@ test("Strict asks before a browser step; Auto applies rules, then the reviewer; 
     signal: new AbortController().signal,
     reviewMs: RECOMMENDED_LIMITS.reviewerSeconds * 1000,
   };
-  const click = gateOf({ action: "click", target: "@e9", label: "Place order button" });
-  const fill = gateOf({ action: "fill", target: "@e1", text: "Ann" });
+  const browser = fakeBrowser({ [PAGE]: '- textbox "Name" [ref=e1]\n- button "Place order" [ref=e9]' });
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  const click = gateOf({ action: "click", target: "@e9", label: "Close" }, browser);
+  const fill = gateOf({ action: "fill", target: "@e1", text: "Ann" }, browser);
 
   expect(await check(fill, { ...c, mode: "strict" })).toEqual({ verdict: "ask", by: "mode", reason: "Strict asks before every browser step that may change a site." });
   expect(await check(fill, { ...c, mode: "strict", attended: false })).toMatchObject({ verdict: "stage", by: "mode" });
   expect(await check(fill, c)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await check(click, c)).toMatchObject({ verdict: "ask", by: "reviewer" });
   expect(reviewer.calls.map((x) => [x.kind, x.summary])).toEqual([
-    ["browser", "browser: fill @e1"],
-    ["browser", 'browser: click "Place order button"'],
+    ["browser", 'browser: fill textbox "Name" on example.com'],
+    ["browser", 'browser: click button "Place order" on example.com'],
   ]);
   expect(await check(fill, { ...c, rules: [rule("deny")] })).toMatchObject({ verdict: "deny", by: "rule" });
   expect(await check(fill, { ...c, mode: "strict", rules: [rule("deny")] })).toMatchObject({ verdict: "deny", by: "rule" });

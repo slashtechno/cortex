@@ -50,7 +50,7 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
         {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.tool} value={tool} onChange={(e) => setTool(e.target.value)} mono placeholder="bash or mcp__notes__*" />}
       </Field>
       {takesPattern && (
-        <Field label="Command pattern" error={errors.pattern} hint="* matches anything. Empty: any call.">
+        <Field label="Command pattern" error={errors.pattern} hint={verdict === "allow" ? "* matches anything. Empty: any call." : "Matches the command's text; a script can get around it."}>
           {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.pattern} value={pattern} onChange={(e) => setPattern(e.target.value)} mono placeholder="bun test*" />}
         </Field>
       )}

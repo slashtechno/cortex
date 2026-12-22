@@ -1,4 +1,4 @@
-// Connections (MCP servers, mail accounts, calendar links): add, edit, authorize, list tools, per-tool policy and which projects offer them.
+// Connections (MCP servers, mail accounts, calendar links, the user's browser): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
 import { noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
@@ -9,7 +9,7 @@ import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
 import { createDeviceSignIns } from "./device.ts";
 import { Invalid, NAME, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
-import { createSummary } from "./summary.ts";
+import { createSummary, type Linked } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
 export type Connections = ReturnType<typeof createConnections>;
@@ -19,13 +19,13 @@ export { Invalid, NeedsClient };
 const LIST_MS = 15_000;
 
 /** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
-export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void> }) {
+export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void>; linked?: Linked }) {
   const { store, vault, port } = o;
   const now = o.now ?? Date.now;
   const access = createAccess({ store, vault, guard: o.guard });
   const { credentials, oauthStore, guardFor, probe, check, target } = access;
   const device = createDeviceSignIns({ store, port, access, now, sleep: o.sleep ?? ((ms: number) => Bun.sleep(ms)), signedIn: (id) => api.refresh(id) });
-  const summary = createSummary({ store, access, device, now });
+  const summary = createSummary({ store, access, device, now, ...(o.linked ? { linked: o.linked } : {}) });
   const tools = createConnectionTools({ store, port, access });
 
   const need = (id: string) => {
@@ -34,7 +34,39 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     return c;
   };
 
+  const freeName = (raw: string): string => {
+    const name = raw.trim().toLowerCase();
+    if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
+    if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`, "name");
+    return name;
+  };
+
   const api = {
+    /** A name a new connection may take, tidied; throws when it may not. */
+    freeName,
+
+    /** Saves a browser the user just paired; `key` is what its extension proves it holds. A name taken since pairing began gets a number. */
+    addBrowser(name: string, label: string, key: string): string {
+      let free = name;
+      for (let n = 2; store.connectionNameTaken(free); n++) free = `${name.slice(0, 20)}-${n}`;
+      const c = store.createConnection({
+        name: free,
+        url: `browser:${encodeURIComponent(label)}`,
+        auth: "token",
+        header: null,
+        credentials: vault.seal(JSON.stringify({ token: key })),
+        allowHost: null,
+      });
+      store.setConnection(c.id, { status: "ready" });
+      return c.id;
+    },
+
+    /** A paired browser's key; null when it was removed. */
+    browserKey(id: string): string | null {
+      const c = store.connection(id);
+      return c && kindOf(c.url) === "browser" ? (credentials(c).token ?? null) : null;
+    },
+
     list: (): ConnectionSummary[] => store.connections().map(summary),
     get: (id: string): ConnectionSummary => summary(need(id)),
 
@@ -70,12 +102,11 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
 
     /** Saves the row, then lists its tools; an OAuth connection waits for Authorize. */
     async add(i: ConnectionInput): Promise<ConnectionSummary> {
-      const name = i.name.trim().toLowerCase();
-      if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
-      if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`, "name");
+      const name = freeName(i.name);
       const url = i.url.trim();
       if (!URL.canParse(url)) throw new Invalid(`${i.url} is not a valid URL.`, "url");
       const kind = kindOf(url);
+      if (kind === "browser") throw new Invalid("Connect a browser from its extension.", "url");
       const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
       try {
         await guardFor({ allowHost })(probe(url));
@@ -138,6 +169,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     /** Lets the connection reach its own host on a private or local address, and nothing else there; then lists its tools again. */
     async setAllowLocal(id: string, on: boolean): Promise<ConnectionSummary> {
       const c = need(id);
+      if (kindOf(c.url) === "browser") throw new Invalid("A browser has no address to allow.");
       store.setConnection(id, { allowHost: on ? new URL(c.url).host.toLowerCase() : null });
       return api.refresh(id);
     },
@@ -145,6 +177,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     setToken(id: string, token: string) {
       const c = need(id);
       if (c.auth !== "token") throw new Invalid("This connection does not use a token.");
+      if (kindOf(c.url) === "browser") throw new Invalid("Remove this browser and connect it again.");
       if (kindOf(c.url) === "calendar") throw new Invalid("Remove this calendar and add the new link.");
       store.setConnection(id, { credentials: vault.seal(JSON.stringify({ token })) });
     },
@@ -152,6 +185,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     /** Lists the server's tools again; a server that wants authorization marks the row for it. */
     async refresh(id: string): Promise<ConnectionSummary> {
       const c = need(id);
+      if (kindOf(c.url) === "browser") return api.get(id);
       const signal = AbortSignal.timeout(LIST_MS);
       try {
         await check(c);

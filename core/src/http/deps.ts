@@ -13,6 +13,8 @@ import type { Projects } from "../projects/index.ts";
 import type { SettingsApi } from "../settings/index.ts";
 import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
+import type { Link } from "../link/index.ts";
+import type { Grants } from "../grants/index.ts";
 import type { Secrets, Vault } from "../vault/index.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Search } from "../search/index.ts";
@@ -34,6 +36,8 @@ export type ApiDeps = {
   runner: Runner;
   models: Models;
   connections: Connections;
+  link: Link;
+  grants: Grants;
   secrets: Secrets;
   vault: Vault;
   box: Box;

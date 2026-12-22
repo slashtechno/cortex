@@ -12,11 +12,11 @@ const appLine = (j: Job, ctx: ToolContext) =>
 export const job = defineTool({
   name: "job",
   description:
-    "Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; start, stop or delete an app by name, any task's, and read this task's own app. Deleting an app keeps its files.",
+    "Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; read, start, stop or delete an app by name, any task's. Deleting an app keeps its files.",
   schema: z.object({
     action: z.enum(["list", "read", "wait", "stop", "start", "delete"]),
     id: z.string().optional().describe("This task's job id, such as j_k3x9m2pa"),
-    app: z.string().optional().describe("An app's name, for stop, start and delete, and read for this task's own"),
+    app: z.string().optional().describe("An app's name, for read, stop, start and delete"),
     from: z.number().int().min(0).optional().describe("read: byte offset to start from instead of the last read"),
     timeout: z.number().positive().max(600).optional().describe(`wait: seconds to wait (default ${WAIT_DEFAULT})`),
   }),
@@ -36,9 +36,7 @@ export const job = defineTool({
       if (!j) return { ok: false, output: `No app named ${a.app}. Use job with action "list" to see them.` };
       const mine = j.taskId === task.id;
       if (a.action === "read") {
-        // A log may hold what a command given secrets printed, so only the app's own task reads it.
-        if (!mine) return { ok: false, output: `App ${j.name} belongs to task "${jobs.titleOf(j)}"; only that task reads its output. The user sees it under Tasks, Apps.` };
-        const r = await jobs.read(task, j.id, a.from);
+        const r = mine ? await jobs.read(task, j.id, a.from) : await jobs.peek(j.id, a.from);
         const more = r.next < r.size ? ` ${r.size - r.next} more bytes; read again from ${r.next} to continue.` : "";
         return { ok: true, output: `${r.text || "(no new output)"}\n[${appLine(r.job, ctx)} Bytes ${r.from}-${r.next} of ${r.size}.${more}]` };
       }

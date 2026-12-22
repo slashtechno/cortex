@@ -1,7 +1,7 @@
 // Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString as textOf } from "mdast-util-to-string";
-import { clip, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+import { clip, isBrowserTool, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import { runReply, type Store } from "../store/index.ts";
 import type { Notifier, PushMessage, PushResult, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -41,14 +41,14 @@ const actionTag = (taskId: string, actionId: string) => `action:${taskId}:${acti
 export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool?: { tool: string; args: Record<string, unknown> }): PushMessage | null {
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
     // A hand-over opens straight to the task's browser, in the agent's words.
-    const handover = tool?.tool === "browser" && tool.args.action === "handover";
-    const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${clip(toolSubject(tool), 120)}`.trim() : "A call";
+    const handover = !!tool && isBrowserTool(tool.tool) && tool.args.action === "handover";
+    const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${clip(toolSubject({ ...tool, target: e.data.target }), 120)}`.trim() : "A call";
     return {
       kind: "show",
       tag: actionTag(taskId, e.data.actionId),
       title: handover ? "The browser waits for you" : STATE_WORD.waiting,
       body: `${taskTitle || "Untitled"}: ${what}`,
-      url: `/t/${taskId}${handover ? "?panel=browser" : ""}`,
+      url: `/t/${taskId}${handover && tool.tool === "browser" ? "?panel=browser" : ""}`,
     };
   }
   if (e.type === "action.settled") return { kind: "clear", tag: actionTag(taskId, e.data.actionId) };

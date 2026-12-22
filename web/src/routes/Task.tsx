@@ -10,6 +10,7 @@ import { ContextMeter } from "../components/ContextMeter.tsx";
 import { buttonClass } from "../components/Form.tsx";
 import { Inspector } from "../components/Inspector.tsx";
 import { useStop } from "../components/JobLog.tsx";
+import { BrowserPicker } from "../components/BrowserPicker.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
 import { Log } from "../components/log/Log.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
@@ -84,6 +85,11 @@ function TaskPage({ taskId }: { taskId: string }) {
     await qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
+  async function setBrowser(browser: string | null) {
+    await api.setTaskBrowser(taskId, browser);
+    await qc.invalidateQueries({ queryKey: ["tasks"] });
+  }
+
   // A child task works in its parent's folder.
   const folder = task && slug ? `projects/${slug}/${task.parentId ?? task.id}` : undefined;
   const known = useKnownFiles(view?.items, folder);
@@ -97,7 +103,7 @@ function TaskPage({ taskId }: { taskId: string }) {
       <div className="relative flex min-h-0 flex-1">
         <div className="@container relative flex min-w-0 flex-1 flex-col" inert={covered}>
           <TaskHeader taskId={taskId} task={task} view={view} side={side} folder={folder} zen={{ on: zen, onChange: setZen }} onLoaded={() => setLoaded(true)} />
-          {view && <Inspector context={view.context} open={loaded} onOpenChange={setLoaded} />}
+          {view && <Inspector taskId={task?.parentId ?? taskId} context={view.context} open={loaded} onOpenChange={setLoaded} />}
           <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
               {view ? (
@@ -136,6 +142,7 @@ function TaskPage({ taskId }: { taskId: string }) {
                   <>
                     <ModeSwitch value={task.mode} onChange={setMode} />
                     <TaskModel task={task} running={!!view?.run} />
+                    <BrowserPicker projectId={task.projectId} value={task.browser} onChange={setBrowser} quiet />
                     {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
                   </>
                 )

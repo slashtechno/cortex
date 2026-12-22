@@ -88,7 +88,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 
 ## Built-in tools
 
-Connection tools are added per project as `mcp__<connection>__<tool>`.
+Connection tools are added per project as `mcp__<connection>__<tool>`, and `user_browser` replaces `browser` in a task set to the user's own browser.
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
@@ -96,7 +96,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `read` | yes | Read a text file or an image (PNG, JPEG, WebP, GIF); an image shows in the next step only, so read it again to look again. Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |
-| `job` | yes | Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; start, stop or delete an app by name, any task's, and read this task's own app. Deleting an app keeps its files. |
+| `job` | yes | Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; read, start, stop or delete an app by name, any task's. Deleting an app keeps its files. |
 | `agent` | no | Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. With task, give one of this task's children its next instructions (a running child reads them in its current run), or stop it with stop. It returns at once; the child's reply arrives later as a notice, so do not poll it. read_task on this task lists its children. |
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file and return it as plain text, a part at a time (use offset for more). Private and local addresses are refused. |
@@ -109,3 +109,4 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
 | `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. It arrives as a notice from this task, and that task runs on it with its own approval mode. One message per task until the user writes again. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work, with any scripts or references beside them, that every task lists by name and description once the user keeps it under Settings, Skills. |
+| `user_browser` | no | The user's own browser, where they are signed in. Use web_fetch for pages that need no sign-in or clicks. open a URL, then act on its @eN references; the other actions work on the open page. The first open of each site asks the user. handover asks the user to do a step themselves (a password, a code, a payment). |

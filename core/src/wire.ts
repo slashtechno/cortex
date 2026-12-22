@@ -31,6 +31,9 @@ import { FETCH_HEAD_LINES, webFetch } from "./tools/web.ts";
 import { createSecrets, type Vault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
+import { createLink } from "./link/index.ts";
+import { createGrants } from "./grants/index.ts";
+import { createUserBrowser, type MakeUserBrowser } from "./userBrowser/index.ts";
 import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
 import { createMeaning } from "./search/meaning.ts";
@@ -54,6 +57,8 @@ export type WireOptions = {
   connections: ConnectionsPort;
   web: Web;
   browser: Browser;
+  /** Builds the browser port over the user's own browser. */
+  makeUserBrowser: MakeUserBrowser;
   notifier: Notifier;
   skills: SkillFiles;
   /** Checks connection and fetch addresses; tests allow their loopback servers. */
@@ -100,9 +105,43 @@ export function wireCore(o: WireOptions) {
     hostedWindow: () => settings.get().hostedWindow,
     listMs: LIST_MS,
   });
-  const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
+  const grants = createGrants({ store });
+  const link = createLink({
+    keyOf: (id) => connections.browserKey(id),
+    paired: (name, label, key) => connections.addBrowser(name, label, key),
+    changed: (id) => store.changed("connection", id),
+    now,
+  });
+  const stopHandover = store.onEvent((taskId, e) => {
+    if (e.type !== "tool.gated" || e.data.verdict !== "ask" || !e.data.actionId) return;
+    const a = store.action(e.data.actionId);
+    if (a?.tool === "user_browser" && a.args.action === "handover") userBrowser.handedOver(taskId);
+  });
+  const stopForget = store.onChanged((resource, id) => resource === "connection" && !store.connection(id) && link.forget(id));
+  const connections: ReturnType<typeof createConnections> = createConnections({
+    store,
+    vault,
+    port: o.connections,
+    guard: o.guard,
+    linked: { state: (id) => ({ ...link.state(id), stopped: userBrowser.stopped(id) }), grants: grants.list },
+    ...(o.now ? { now: o.now } : {}),
+    ...(o.sleep ? { sleep: o.sleep } : {}),
+  });
+  const access = createAccess({ store, tailnet: o.tailnet, sites: o.sites ?? [] });
+  const apps = createApps({ store, box, sites: o.sites ?? [], tailnet: () => access.tailnetHosts() });
+  const userBrowser = createUserBrowser({
+    store,
+    link,
+    grants,
+    make: o.makeUserBrowser,
+    // A site has no port, so an app's name counts on every port Cortex could serve it at.
+    ours: (host) =>
+      host === access.tailnetHost() || (o.sites ?? []).some((s) => s.url.hostname === host || [s.url.port, s.apps?.port].some((port) => !!apps.at(port ? `${host}:${port}` : host))) || !!apps.at(host),
+    idleMs: () => settings.get().browserIdleMinutes * 60_000,
+  });
   const builtins = builtinTools();
-  const toolsFor = (task: Pick<Task, "projectId">): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
+  const projectTools = (projectId: string): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
+  const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
   const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
   let runner: Runner | undefined;
@@ -117,9 +156,10 @@ export function wireCore(o: WireOptions) {
   };
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
+  const sourceAt = { task: { id: "", parentId: null }, browser: o.browser };
   /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
   const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
-    const spec = toolsFor({ projectId }).get(src.tool);
+    const spec = projectTools(projectId).get(src.tool);
     if (!spec) {
       const down = store.connections().find((c) => c.status !== "ready" && src.tool.startsWith(`mcp__${c.name}__`));
       return down
@@ -128,7 +168,8 @@ export function wireCore(o: WireOptions) {
     }
     const args = spec.schema.safeParse(src.args);
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
-    const gate = spec.gate(args.data);
+    // A watch's read belongs to no task, so nothing private came before it.
+    const gate = spec.gate(args.data, sourceAt);
     if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
       return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
     return { spec, args: args.data };
@@ -163,6 +204,7 @@ export function wireCore(o: WireOptions) {
     kind: "scheduled",
     parentId: null,
     scheduleId: w.id,
+    browser: w.browser,
     title: w.title,
     ...modelFor(w.projectId),
     mode: "strict",
@@ -175,7 +217,7 @@ export function wireCore(o: WireOptions) {
     const s = w.source!;
     const found = sourceSpec(w.projectId, s);
     if (typeof found === "string") throw new Error(found);
-    const verdict = await check(found.spec.gate(found.args), {
+    const verdict = await check(found.spec.gate(found.args, sourceAt), {
       tool: s.tool,
       mode: "strict",
       attended: false,
@@ -262,6 +304,7 @@ export function wireCore(o: WireOptions) {
       runner?.stop(child.id);
       return { ok: true, task: child };
     },
+    approved: (a, length) => userBrowser.approved(a, length),
     afterRun: (taskId) => {
       tasks.reportChildren(taskId);
       void titler(taskId);
@@ -277,13 +320,6 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, sites: o.sites ?? [] });
-  const apps = createApps({
-    store,
-    box,
-    sites: o.sites ?? [],
-    tailnet: () => access.tailnetHosts(),
-  });
   const backups = createBackups({
     archive: () => box.archive(),
     dataDir: o.dataDir,
@@ -340,6 +376,8 @@ export function wireCore(o: WireOptions) {
     secrets,
     models,
     connections,
+    link,
+    grants,
     tasks,
     jobs,
     runner: r,
@@ -391,7 +429,7 @@ export function wireCore(o: WireOptions) {
       const d = setInterval(daily, HOUR_MS);
       const e = setInterval(indexTick, FAST_MS);
       const first = setTimeout(daily, SLOW_MS);
-      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush());
+      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush(), stopForget(), stopHandover(), userBrowser.stop());
     },
   };
 }

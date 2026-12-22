@@ -4,7 +4,7 @@ import { Glob } from "bun";
 import { join } from "node:path";
 import { COMMANDS } from "../core/src/system/commands.ts";
 import { RECOMMENDED, Settings } from "../core/src/settings/index.ts";
-import { builtinTools, toToolDef } from "../core/src/tools/index.ts";
+import { builtinTools, toToolDef, userBrowser, type OtherBrowser } from "../core/src/tools/index.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const OUT = join(ROOT, "docs/reference.md");
@@ -122,9 +122,10 @@ function render(): string {
   out.push("| Setting | Recommended | Range | What it limits |", "|---|---|---|---|");
   for (const [k, p] of Object.entries(Settings.shape)) out.push(`| \`${k}\` | ${(RECOMMENDED as Record<string, number>)[k] ?? "-"} | ${p.minValue} to ${p.maxValue} | ${cell(p.description ?? "")} |`);
 
-  out.push("", "## Built-in tools", "", "Connection tools are added per project as `mcp__<connection>__<tool>`.", "");
+  out.push("", "## Built-in tools", "", "Connection tools are added per project as `mcp__<connection>__<tool>`, and `user_browser` replaces `browser` in a task set to the user's own browser.", "");
   out.push("| Tool | Reruns after a crash | Description |", "|---|---|---|");
-  for (const t of builtinTools().values()) out.push(`| \`${t.name}\` | ${t.replay === "safe" ? "yes" : "no"} | ${cell(toToolDef(t).description)} |`);
+  // Only its name and description are read here.
+  for (const t of [...builtinTools().values(), userBrowser({} as OtherBrowser)]) out.push(`| \`${t.name}\` | ${t.replay === "safe" ? "yes" : "no"} | ${cell(toToolDef(t).description)} |`);
   return `${out.join("\n")}\n`;
 }
 

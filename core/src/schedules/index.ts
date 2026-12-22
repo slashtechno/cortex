@@ -78,6 +78,7 @@ export function createSchedules(o: {
     notify: w.notify,
     enabled: w.enabled,
     mode: w.mode,
+    browser: w.browser,
     lastAt: w.lastAt,
     lastStatus: w.lastStatus,
     lastResult: w.lastResult,
@@ -97,6 +98,7 @@ export function createSchedules(o: {
     const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
     const projectId = target?.projectId ?? i.projectId ?? HOME_PROJECT;
     if (!store.project(projectId)) throw new Invalid("No such project.");
+    if (i.browser && !store.connection(i.browser)) throw new Invalid("That browser is no longer connected.");
     return projectId;
   }
 
@@ -145,7 +147,16 @@ export function createSchedules(o: {
     return store.tx(() => {
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
-      const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, mode: w.mode, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
+      const t = store.createTask({
+        projectId: w.projectId,
+        providerId: m.providerId,
+        model: m.model,
+        mode: w.mode,
+        browser: w.browser,
+        kind: "scheduled",
+        scheduleId: w.id,
+        title: `${w.title} · ${day}`,
+      });
       // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
       if (!w.instruction) {
         const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
@@ -285,6 +296,7 @@ export function createSchedules(o: {
         notify: i.notify ?? true,
         enabled: by.createdBy === "user" || !!i.targetTaskId,
         mode: i.mode ?? origin?.mode ?? store.project(projectId)!.mode,
+        browser: i.browser === undefined ? (origin?.browser ?? null) : i.browser,
       });
       return summary(w);
     },
@@ -301,6 +313,7 @@ export function createSchedules(o: {
         targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
         notify: i.notify ?? w.notify,
         mode: i.mode ?? w.mode,
+        browser: i.browser === undefined ? w.browser : i.browser,
       };
       const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
       const clean = validate(merged, target?.projectId ?? w.projectId);
@@ -312,6 +325,7 @@ export function createSchedules(o: {
         targetTaskId: merged.targetTaskId ?? null,
         notify: merged.notify ?? true,
         mode: merged.mode ?? w.mode,
+        browser: merged.browser ?? null,
         ...(target ? { projectId: target.projectId } : {}),
         ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), enabled: true } : {}),
       });

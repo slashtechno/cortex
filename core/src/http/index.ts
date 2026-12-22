@@ -1,5 +1,6 @@
 // The API: the Host and Origin checks, the session gate, then the route groups.
 import { compress } from "hono/compress";
+import { LINK_PATH } from "@cortex/shared";
 import { MIMEType } from "node:util";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
@@ -30,6 +31,7 @@ import { accessRoutes } from "./access.ts";
 import { storageRoutes } from "./storage.ts";
 import { aboutRoutes } from "./about.ts";
 import { browserRoutes } from "./browser.ts";
+import { linkRoutes } from "./link.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -75,6 +77,8 @@ export function createApi(o: ApiDeps) {
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
+    // The link proves itself with its own key and never reads a cookie, so only a web page has no business there.
+    if (c.req.path === LINK_PATH) return /^https?:/.test(origin ?? "") ? c.json({ error: "Cross-origin request refused" }, 403) : next();
     // A browser sends cookies with a WebSocket handshake from any page, so an upgrade must name Cortex's own origin.
     if (c.req.header("upgrade")?.toLowerCase() === "websocket" && !(origin && sameOrigin(origin, c.req.header("host")))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
@@ -110,5 +114,6 @@ export function createApi(o: ApiDeps) {
   app.route("/", storageRoutes(o));
   app.route("/", aboutRoutes(o));
   app.route("/", browserRoutes(o));
+  app.route("/", linkRoutes(o));
   return app;
 }

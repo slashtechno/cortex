@@ -7,6 +7,8 @@ export * from "./lines.ts";
 export * from "./mailAddress.ts";
 export * from "./hidden.ts";
 export * from "./browser.ts";
+export * from "./link.ts";
+export * from "./userBrowser.ts";
 export * from "./csp.ts";
 export * from "./count.ts";
 export * from "./zone.ts";

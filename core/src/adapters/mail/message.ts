@@ -2,7 +2,7 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime, { addressParser } from "postal-mime";
 import type { Recipients } from "@cortex/shared";
-import { visibleText } from "../../net/html.ts";
+import { textOfHtml } from "../../net/html.ts";
 
 /** `replyTo`: the message this answers, whose Message-ID and References keep the thread. Bcc never appears in the built message. */
 export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; replyTo?: Pick<Parsed, "messageId" | "references"> };
@@ -68,7 +68,7 @@ export async function parse(source: Uint8Array): Promise<Parsed> {
     messageId: m.messageId ?? "",
     references: (m.references ?? "").split(/\s+/).filter(Boolean),
     // A message with no plain part is read from its HTML.
-    text: (m.text ?? (m.html ? visibleText(m.html) : "")).trim(),
+    text: (m.text ?? (m.html ? textOfHtml(m.html) : "")).trim(),
     attachments: m.attachments.map((a) => a.filename ?? "(unnamed)"),
   };
 }

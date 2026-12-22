@@ -37,7 +37,8 @@ const TOOLS: Record<string, Spec> = {
   bash: { icon: SquareTerminal, verb: ["Run", "Ran"], noun: "command" },
   web_search: { icon: Search, verb: ["Search", "Searched"], noun: "search", sum: times("searched the web") },
   web_fetch: { icon: Globe, verb: ["Fetch", "Fetched"], noun: "page" },
-  browser: { icon: AppWindow, verb: ["Browser", "Browser"], noun: "browser step", sum: (n) => count(n, "browser step") },
+  user_browser: { icon: Globe, verb: ["Your browser", "Your browser"], noun: "step in your browser", sum: (n) => `${count(n, "step")} in your browser` },
+  browser: { icon: AppWindow, verb: ["Isolated browser", "Isolated browser"], noun: "browser step", sum: (n) => count(n, "browser step") },
   agent: { icon: Split, verb: ["Start", "Started"], noun: "child task" },
   remember: { icon: BookmarkPlus, verb: ["Remember", "Noted"], noun: "note", sum: (n) => `suggested ${count(n, "note")}` },
   forget: { icon: BookmarkMinus, verb: ["Forget", "Forgot"], noun: "note" },
@@ -89,12 +90,12 @@ function stat(t: Pick<ToolItem, "tool" | "args">): Stat | undefined {
 type ToolView = { icon: LucideIcon; verb: string; subject: string; path: string | null; stat?: Stat };
 
 /** `folder`: the task's folder, which a call's relative path is read against to link the file. */
-export function toolView(t: Pick<ToolItem, "tool" | "args" | "state" | "job" | "child">, folder?: string): ToolView {
+export function toolView(t: Pick<ToolItem, "tool" | "args" | "state" | "job" | "child" | "target">, folder?: string): ToolView {
   const s = spec(t);
   const raw = typeof t.args.path === "string" ? t.args.path : null;
   const path = raw && folder ? workspacePath(raw, folder) : null;
   const running = t.job?.state === "running" || t.child?.state === "running";
-  return { icon: s.icon, verb: s.verb[t.state === "ok" && !running ? 1 : 0], subject: toolSubject(t), path, stat: stat(t) };
+  return { icon: s.icon, verb: t.target?.browser ?? s.verb[t.state === "ok" && !running ? 1 : 0], subject: toolSubject(t), path, stat: stat(t) };
 }
 
 /** A folded run of calls in words: "Edited 2 files, read 3 files and ran 1 command"; writes lead, and past three kinds all but the first two are counted together. */
