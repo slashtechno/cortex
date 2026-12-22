@@ -87,6 +87,7 @@ async function forget() {
   link.stop();
   await tabs.releaseAll();
   await local.forget();
+  await sites.load();
   asks = [];
   await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
   await sites.clear();
@@ -104,6 +105,7 @@ async function connect() {
   if (cortex?.url === asked.url) link.stop();
   else if (cortex) await forget();
   await local.set({ cortex: asked });
+  await sites.load();
   await setStopped(false);
   await join(asked);
 }

@@ -4,12 +4,19 @@ import { local } from "./state.ts";
 
 export function createSites() {
   let list: string[] = [];
+  // Signed in to Cortex, a task could approve its own requests.
+  let own: string | null = null;
   const save = (next: string[]) => ((list = next.sort()), local.set({ sites: list }));
   /** What could be allowed: a site as it is written, and not allowed yet. */
-  const open = (site: string) => siteOf(`https://${site}`) === site && !list.includes(site);
+  const open = (site: string) => siteOf(`https://${site}`) === site && site !== own && !list.includes(site);
 
   return {
-    load: async () => void (list = (await local.get()).sites ?? []),
+    /** Again whenever the Cortex to work for changes. */
+    async load() {
+      const { cortex, sites = [] } = await local.get();
+      own = cortex ? siteOf(cortex.url) : null;
+      list = sites.filter((s) => s !== own);
+    },
     list: () => list,
     allows: (url: string) => list.includes(siteOf(url) ?? ""),
     open,
