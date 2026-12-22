@@ -2,6 +2,8 @@
 
 /** The element on Cortex's page that offers to connect a browser; its value is the name to connect as. */
 export const CONNECT_ATTRIBUTE = "data-cortex-connect";
+/** On the same page, `LINK_VERSION`. Never rename it: an extension of any age reads it to learn that it is out of date. */
+export const VERSION_ATTRIBUTE = "data-cortex-link-version";
 
 /** A site is an exact host, without the dot a name may end in: mail.example.com does not stand for drive.example.com. Null for anything but http and https. */
 export function siteOf(url: string): string | null {

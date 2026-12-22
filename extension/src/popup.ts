@@ -1,17 +1,19 @@
 // The popup: connects from a Cortex page, shows what Cortex is using, and stops it.
-import { CONNECT_ATTRIBUTE } from "@cortex/shared";
+import { CONNECT_ATTRIBUTE, LINK_VERSION, VERSION_ATTRIBUTE } from "@cortex/shared";
 import { originsOf, session, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ask = (m: PopupRequest) => chrome.runtime.sendMessage<PopupRequest, PopupReply>(m);
 
-/** The Cortex in front, if its page offers to connect. The address comes from the tab, never from the page. */
-async function offer(): Promise<Cortex | null> {
+/** The Cortex in front, if its page offers to connect; `mismatch` when it speaks another version. The address comes from the tab, never from the page. */
+async function offer(): Promise<Cortex | "mismatch" | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined || !tab.url?.startsWith("http")) return null;
-  const read = (attribute: string) => document.querySelector(`[${attribute}]`)?.getAttribute(attribute) ?? null;
-  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: read, args: [CONNECT_ATTRIBUTE] }).catch(() => []);
-  return r?.result ? { url: new URL(tab.url).origin, name: r.result } : null;
+  const read = (attributes: string[]) => attributes.map((a) => document.querySelector(`[${a}]`)?.getAttribute(a) ?? null);
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: read, args: [[CONNECT_ATTRIBUTE, VERSION_ATTRIBUTE]] }).catch(() => []);
+  const [name, version] = r?.result ?? [];
+  if (version && version !== String(LINK_VERSION)) return "mismatch";
+  return name ? { url: new URL(tab.url).origin, name } : null;
 }
 
 const STATUS = {
@@ -55,6 +57,11 @@ async function show(s: PopupState) {
   $("sites").replaceChildren();
   $("sites-title").hidden = true;
   const actions = $("actions");
+  if (found === "mismatch") {
+    $("title").textContent = "This extension is out of date";
+    $("detail").textContent = "Download it again on this page, replace its folder, then press Reload in chrome://extensions.";
+    return actions.replaceChildren();
+  }
   if (found && s.url !== found.url) {
     const asked = found;
     $("title").textContent = `Connect to ${new URL(asked.url).host}?`;
