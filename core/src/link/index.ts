@@ -109,6 +109,11 @@ export function createLink(o: { known: (connection: string) => boolean; added: (
 
     state: (connection: string): Pick<LinkState, "online" | "outdated"> => ({ online: live.has(connection), outdated: outdated.has(connection) }),
 
+    /** Core shuts down: every socket closes, and its programs dial again. */
+    stop() {
+      for (const [connection, l] of [...live]) drop(connection, l);
+    },
+
     /** The connection was removed: its socket closes and nothing waits on it. */
     forget(connection: string) {
       const l = live.get(connection);

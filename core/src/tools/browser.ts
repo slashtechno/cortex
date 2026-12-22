@@ -56,7 +56,7 @@ const MOVES = /^(Tab|Shift\+Tab|Escape|Arrow(Up|Down|Left|Right)|PageUp|PageDown
 /** Steps that fill in a form without sending it. */
 const TYPES = new Set(["fill", "select", "check", "uncheck"]);
 
-/** A browser other than Cortex's own: which sites a task may use there, and who has it. */
+/** A browser other than Cortex's own: which sites the user allows there, and who has it. */
 export type OtherBrowser = {
   browser: Browser;
   live: ToolContext["services"]["browser"];
@@ -64,9 +64,9 @@ export type OtherBrowser = {
   site(task: Pick<Task, "id" | "parentId">, url: string): { site: string; allowed: boolean; name: string } | { refusal: string };
   /** The browser's name, for the card and the log. */
   name(task: string): string | undefined;
-  /** A step starts, which may first wait for the browser; and ends, on this page if there is one. */
+  /** A step starts, which may first wait for the browser; and ends. */
   started(task: Pick<Task, "id" | "parentId">): void;
-  ended(task: Pick<Task, "id" | "parentId">, url: string | undefined): void;
+  ended(task: Pick<Task, "id" | "parentId">): void;
 };
 
 type Args = z.infer<typeof Schema>;
@@ -149,7 +149,7 @@ function browserTool(o: { name: string; description: string; actions: readonly A
         live.fresh(s);
         return { ...r, output: `${r.output}\n\n${at(now.page)}\n\n${now.text || "(nothing on the page)"}` };
       } finally {
-        other?.ended(ctx.task, ctx.browser.lastPage(s)?.url);
+        other?.ended(ctx.task);
       }
     },
   });
@@ -176,7 +176,7 @@ export const userBrowser = (other: OtherBrowser) =>
     description:
       "The user's own browser, where they are signed in. " +
       "Use web_fetch for pages that need no sign-in or clicks. " +
-      "open a URL, then act on its @eN references; the other actions work on the open page. The first open of each site asks the user. " +
+      "open a URL, then act on its @eN references; the other actions work on the open page. Only https addresses open, and a site the user has not allowed asks them first. " +
       "handover asks the user to do a step themselves (a password, a code, a payment).",
     actions: ACTIONS.filter((a) => !NOT_THERE.has(a)),
     other,

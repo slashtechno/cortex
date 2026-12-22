@@ -1,6 +1,6 @@
 // Connections (MCP servers, mail accounts, calendar links, the user's browser): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
-import { CONNECTION_NAME, noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { CONNECTION_NAME, noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type LinkState, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
@@ -9,7 +9,7 @@ import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
 import { createDeviceSignIns } from "./device.ts";
 import { Invalid, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
-import { createSummary, type Linked } from "./summary.ts";
+import { createSummary } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
 export type Connections = ReturnType<typeof createConnections>;
@@ -19,7 +19,7 @@ export { Invalid, NeedsClient };
 const LIST_MS = 15_000;
 
 /** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
-export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void>; linked?: Linked }) {
+export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void>; linked?: (id: string) => LinkState }) {
   const { store, vault, port } = o;
   const now = o.now ?? Date.now;
   const access = createAccess({ store, vault, guard: o.guard });

@@ -124,6 +124,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   // A loop a test left running (a run its last step queued) ends before the store closes, or it throws into whichever test runs next.
   const close = async () => {
     for (const end = Date.now() + DRAIN_MS; !core.runner.quiet() && Date.now() < end; ) await Promise.race([core.runner.idle(), Bun.sleep(DRAIN_MS)]);
+    core.link.stop();
     store.close();
     if (!o.dir) cleanup(dir);
   };

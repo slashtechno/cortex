@@ -1,4 +1,4 @@
-// The extension in a real Chromium behind a sign-in proxy, from connecting to a page that tries to leave the allowed site. Skipped unless CORTEX_LIVE_CHROMIUM names a Chromium or Chrome for Testing binary; needs `bun run --cwd extension build`.
+// The extension in a real Chromium behind a sign-in proxy, from connecting and allowing a site to a page that tries to leave it. Skipped unless CORTEX_LIVE_CHROMIUM names a Chromium or Chrome for Testing binary; needs `bun run --cwd extension build`.
 import { afterAll, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,16 +21,21 @@ test.skipIf(!executablePath)(
   "a task works on the allowed site only: a link, a redirect and a new tab never reach another, and a dropped connection or a closed Cortex tab resumes",
   async () => {
     const reached: string[] = [];
+    const profile = mkdtempSync(join(tmpdir(), "cortex-chromium-"));
+    ends.push(() => rmSync(profile, { recursive: true, force: true }));
+    const [key, cert] = [join(profile, "key.pem"), join(profile, "cert.pem")];
+    await Bun.$`openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=example.com -keyout ${key} -out ${cert}`.quiet();
     const site = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
+      tls: { key: Bun.file(key), cert: Bun.file(cert) },
       fetch(req) {
         const host = req.headers.get("host")!.split(":")[0]!;
         const { pathname } = new URL(req.url);
         reached.push(host);
-        if (pathname === "/away") return Response.redirect("http://other.example.org/redirected");
+        if (pathname === "/away") return Response.redirect("https://other.example.org/redirected");
         const html = `<title>${host}</title><input aria-label="Name"><button onclick="document.title = 'Clicked ' + event.isTrusted">Save</button>
-          <a href="http://other.example.org/">Leave</a> <a target="_blank" href="http://other.example.org/">New tab</a><iframe src="http://frame.example.net/"></iframe>`;
+          <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
         return new Response(html, { headers: { "content-type": "text/html" } });
       },
     });
@@ -51,18 +56,17 @@ test.skipIf(!executablePath)(
     const port = core.port!;
     ends.push(r.close, () => core.stop(true));
 
-    const profile = mkdtempSync(join(tmpdir(), "cortex-chromium-"));
-    ends.push(() => rmSync(profile, { recursive: true, force: true }));
-    // Chrome's question cannot be answered by a script, so the copy under test starts with the permission.
+    // Chrome's question cannot be answered by a script. A copy that requires every site can be given one, or lose it, on Chrome's own page for the extension.
     const extension = join(profile, "extension");
     cpSync(EXTENSION, extension, { recursive: true });
     const manifest = join(extension, "manifest.json");
-    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*", "http://127.0.0.1/*"] }));
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"] }));
     const context = await chromium.launchPersistentContext(join(profile, "data"), {
       executablePath,
       headless: false,
       args: [
         "--headless=new",
+        "--ignore-certificate-errors",
         // Without these, macOS asks for the keychain.
         "--use-mock-keychain",
         "--password-store=basic",
@@ -73,6 +77,17 @@ test.skipIf(!executablePath)(
     });
     ends.push(() => context.close());
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker", { timeout: 10_000 }));
+    const settings = await context.newPage();
+    await settings.goto("chrome://extensions");
+    const extensions = (method: string, ...args: unknown[]) =>
+      settings.evaluate(([m, a]) => (globalThis as unknown as { chrome: { developerPrivate: Record<string, (...a: unknown[]) => Promise<void>> } }).chrome.developerPrivate[m]!(...a), [
+        method,
+        args,
+      ] as const);
+    const extensionId = new URL(worker.url()).host;
+    await extensions("updateExtensionConfiguration", { extensionId, hostAccess: "ON_SPECIFIC_SITES" });
+    for (const own of ["http://localhost/*", "http://127.0.0.1/*"]) await extensions("addHostPermission", extensionId, own);
+    const permission = (change: "addHostPermission" | "removeHostPermission") => extensions(change, extensionId, "https://mail.example.com/*");
     const popup = await context.newPage();
     await popup.goto(new URL("popup.html", worker.url()).href);
     const tell = (m: object) => popup.evaluate((x) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<object> } } }).chrome.runtime.sendMessage(x), m);
@@ -97,8 +112,6 @@ test.skipIf(!executablePath)(
     for (let i = 0; i < 100 && !r.connections.list()[0]?.link?.online; i++) await Bun.sleep(50);
     const id = r.connections.list()[0]!.id;
     expect(r.connections.get(id)).toMatchObject({ name: "laptop", link: { online: true } });
-    r.grants.give(id, "mail.example.com", "always", null);
-
     // A tab of another address, such as a Cortex the browser has left, is told to stop and does not take the connection.
     const stray = await context.newPage();
     await stray.goto(`http://127.0.0.1:${port}/`);
@@ -128,16 +141,31 @@ test.skipIf(!executablePath)(
       await r.runner.idle();
       return view(r.store, task.id).items.findLast((i): i is ToolItem => i.kind === "tool")!;
     };
-    const open = () => step({ action: "open", url: "http://mail.example.com/" });
+    const open = () => step({ action: "open", url: "https://mail.example.com/" });
     const ref = (t: ToolItem, name: string) => `@${new RegExp(`"${name}"[^\\n]*?ref=(e\\d+)`).exec(t.output ?? "")?.[1]}`;
 
-    let page = await open();
-    expect(page.state).toBe("ok");
+    expect(await open()).toMatchObject({ state: "waiting", target: { site: "mail.example.com" } });
+    expect(await tell({ ask: "state" })).toMatchObject({ asks: ["mail.example.com"], sites: [] });
+    // Even a core that was taken over gets no further.
+    const forced = async (url: string) => {
+      const { tab } = await r.link.request<{ tab: number }>(id, { op: "newTab", task: "forced" });
+      return r.link.request(id, { op: "command", task: "forced", tab, method: "Page.navigate", params: { url } });
+    };
+    await expect(forced("https://mail.example.com/")).rejects.toThrow("does not allow that site");
+    await expect(forced(`${cortex}/settings`)).rejects.toThrow("does not allow that site");
+    expect(reached).toEqual([]);
+
+    const last = () => view(r.store, task.id).items.findLast((i): i is ToolItem => i.kind === "tool")!;
+    await permission("addHostPermission");
+    for (let i = 0; i < 200 && last().state !== "ok"; i++) await Bun.sleep(50);
+    let page = last();
+    expect(page).toMatchObject({ state: "ok" });
+    expect(page.output).not.toContain("drive.example.com");
     expect((await step({ action: "click", target: ref(page, "Save") })).output).toContain("Clicked true");
-    expect((await step({ action: "click", target: ref(page, "Leave") })).output).toContain("tried to go to http://other.example.org/");
-    expect((await step({ action: "open", url: "http://mail.example.com/away" })).output).toContain("tried to go to http://other.example.org/redirected");
+    expect((await step({ action: "click", target: ref(page, "Leave") })).output).toContain("tried to go to https://other.example.org/");
+    expect((await step({ action: "open", url: "https://mail.example.com/away" })).output).toContain("tried to go to https://other.example.org/redirected");
     page = await open();
-    expect((await step({ action: "click", target: ref(page, "New tab") })).output).toContain("tried to go to http://other.example.org/");
+    expect((await step({ action: "click", target: ref(page, "New tab") })).output).toContain("tried to go to https://other.example.org/");
     expect(reached).not.toContain("other.example.org");
 
     core.stop(true);
@@ -152,12 +180,21 @@ test.skipIf(!executablePath)(
     expect(await step({ action: "read" })).toMatchObject({ state: "ok" });
     expect(r.connections.list()).toHaveLength(1);
 
+    await permission("removeHostPermission");
+    for (let i = 0; i < 100 && r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
+    expect(await step({ action: "read" })).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
+    await expect(forced("https://mail.example.com/")).rejects.toThrow("does not allow that site");
+    await permission("addHostPermission");
+    for (let i = 0; i < 100 && !r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
+    await open();
+
     // In a hand-over the user may go where the task may not, as to sign in; and a deleted task gives its tab back.
     expect(await step({ action: "handover", reason: "Sign in" })).toMatchObject({ state: "waiting" });
     const theirs = context.pages().find((p) => p.url().includes("mail.example.com"))!;
-    await theirs.goto("http://login.example.net/");
+    await theirs.goto("https://login.example.net/");
     expect(reached).toContain("login.example.net");
     await r.lifecycle.deleteTask(task.id);
+    await r.link.request(id, { op: "release", task: "forced" });
     const tabs = async () => ((await tell({ ask: "state" })) as { tabs: number }).tabs;
     for (let i = 0; i < 100 && (await tabs()); i++) await Bun.sleep(50);
     expect(await tabs()).toBe(0);

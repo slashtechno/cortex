@@ -1,6 +1,5 @@
 // Connections: add, a mail account's folders and which of them it may use, authorize (OAuth, with the callback the authorization server sends the browser to), refresh, per-tool policy, projects, remove.
 import { Hono } from "hono";
-import { siteOf } from "@cortex/shared";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
@@ -29,7 +28,6 @@ const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), a
 const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
-const Allow = z.object({ site: z.string().max(300) });
 const Token = z.object({ token: z.string().min(1).max(10_000) });
 
 export function connectionRoutes(o: ApiDeps) {
@@ -121,22 +119,6 @@ export function connectionRoutes(o: ApiDeps) {
       return fail(c, e);
     }
   });
-
-  // Allows a site ahead of a task asking for it, always.
-  app.post("/connections/:id/grants", async (c) => {
-    const b = await body(c, Allow);
-    if (b instanceof Response) return b;
-    const id = c.req.param("id");
-    if (!connections.isBrowser(id)) return c.json({ error: "No such browser" }, 404);
-    const typed = b.site.trim();
-    const site = siteOf(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`);
-    if (!site?.includes(".")) return c.json({ error: "Enter a site such as mail.example.com.", field: "site" }, 400);
-    o.grants.give(id, site, "always", null);
-    return c.json(connections.get(id), 201);
-  });
-  app.delete("/connections/:id/grants/:grant", (c) =>
-    o.grants.remove(c.req.param("id"), c.req.param("grant")) ? c.json(connections.get(c.req.param("id"))) : c.json({ error: "This site was already removed." }, 404),
-  );
 
   // The redirect goes back to the origin the browser used, so it works behind any proxy or tunnel.
   app.post("/connections/:id/authorize", async (c) => {

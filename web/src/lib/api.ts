@@ -20,7 +20,6 @@ import type {
   ProviderSummary,
   Rule,
   RuleVerdict,
-  GrantLength,
   SecretSummary,
   SecretUse,
   SettingsState,
@@ -161,8 +160,6 @@ export const api = {
   refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
   setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),
   authorizeConnection: (id: string) => call<{ url: string } | { connection: ConnectionSummary }>("POST", `/connections/${id}/authorize`),
-  allowSite: (id: string, site: string) => call<ConnectionSummary>("POST", `/connections/${id}/grants`, { site }),
-  removeSite: (id: string, grant: string) => call<ConnectionSummary>("DELETE", `/connections/${id}/grants/${grant}`),
   setToolPolicy: (id: string, tool: string, policy: RuleVerdict | null) => call<ConnectionSummary>("PATCH", `/connections/${id}/tools/${encodeURIComponent(tool)}`, { policy }),
   setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
   /** Only these ids; approvals run oldest first. `count`: how many were still waiting. */
@@ -262,5 +259,5 @@ export const api = {
   backupUrl: (name: string) => `/api/backups/${encodeURIComponent(name)}`,
   deleteBackup: (name: string) => call<void>("DELETE", `/backups/${encodeURIComponent(name)}`),
   about: () => call<AboutState>("GET", "/about"),
-  decide: (actionId: string, decision: "approve" | "deny", length?: GrantLength) => call<{ state: string }>("POST", `/actions/${actionId}`, { decision, length }),
+  decide: (actionId: string, decision: "approve" | "deny") => call<{ state: string }>("POST", `/actions/${actionId}`, { decision }),
 };

@@ -39,7 +39,7 @@ const Patch = z.object({
   providerId: z.string().min(1).optional(),
   model: z.string().min(1).max(300).optional(),
 });
-const Decide = z.object({ decision: z.enum(["approve", "deny"]), length: z.enum(["task", "always"]).optional() });
+const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
 const Move = z.object({ projectId: z.string().min(1) });
 
@@ -167,7 +167,7 @@ export function taskRoutes(o: ApiDeps) {
   app.post("/actions/:id", async (c) => {
     const b = await body(c, Decide);
     if (b instanceof Response) return b;
-    const r = runner.decide(c.req.param("id"), b.decision, b.length);
+    const r = runner.decide(c.req.param("id"), b.decision);
     r.done.catch((e) => console.error(`core: approving stopped: ${e instanceof Error ? e.message : e}`));
     if (r.ok) return c.json({ state: r.action.state }, 202);
     if (!r.action) return c.json({ error: "No such action" }, 404);

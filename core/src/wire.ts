@@ -32,7 +32,6 @@ import { createSecrets, type Vault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createLink } from "./link/index.ts";
-import { createGrants } from "./grants/index.ts";
 import { createUserBrowser, type MakeUserBrowser } from "./userBrowser/index.ts";
 import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
@@ -105,7 +104,6 @@ export function wireCore(o: WireOptions) {
     hostedWindow: () => settings.get().hostedWindow,
     listMs: LIST_MS,
   });
-  const grants = createGrants({ store });
   const link = createLink({
     known: (id) => connections.isBrowser(id),
     added: (name, label) => connections.addBrowser(name, label),
@@ -122,7 +120,7 @@ export function wireCore(o: WireOptions) {
     vault,
     port: o.connections,
     guard: o.guard,
-    linked: { state: (id) => ({ ...link.state(id), stopped: userBrowser.stopped(id) }), grants: grants.list },
+    linked: (id) => ({ ...link.state(id), ...userBrowser.state(id) }),
     ...(o.now ? { now: o.now } : {}),
     ...(o.sleep ? { sleep: o.sleep } : {}),
   });
@@ -131,7 +129,7 @@ export function wireCore(o: WireOptions) {
   const userBrowser = createUserBrowser({
     store,
     link,
-    grants,
+    allowed: (actionId) => void runner?.decide(actionId, "approve"),
     make: o.makeUserBrowser,
     // A site has no port, so an app's name counts on every port Cortex could serve it at.
     ours: (host) =>
@@ -303,7 +301,6 @@ export function wireCore(o: WireOptions) {
       runner?.stop(child.id);
       return { ok: true, task: child };
     },
-    approved: (a, length) => userBrowser.approved(a, length),
     afterRun: (taskId) => {
       tasks.reportChildren(taskId);
       void titler(taskId);
@@ -376,7 +373,6 @@ export function wireCore(o: WireOptions) {
     models,
     connections,
     link,
-    grants,
     tasks,
     jobs,
     runner: r,
@@ -428,7 +424,9 @@ export function wireCore(o: WireOptions) {
       const d = setInterval(daily, HOUR_MS);
       const e = setInterval(indexTick, FAST_MS);
       const first = setTimeout(daily, SLOW_MS);
-      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush(), stopForget(), stopHandover(), userBrowser.stop());
+      return () => (
+        clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush(), stopForget(), stopHandover(), userBrowser.stop(), link.stop()
+      );
     },
   };
 }

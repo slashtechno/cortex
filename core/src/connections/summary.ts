@@ -1,15 +1,12 @@
 // A connection as the Settings page shows it: the row, its tools with what Auto does with each, and its sign-in state, never a credential.
-import { toolNameOf, type ConnectionSummary, type Grant, type LinkState } from "@cortex/shared";
+import { toolNameOf, type ConnectionSummary, type LinkState } from "@cortex/shared";
 import type { Connection, Store } from "../store/index.ts";
 import { alwaysAsks, kindOf } from "../ports/connections.ts";
 import type { Access } from "./access.ts";
 import type { DeviceSignIns } from "./device.ts";
 import { autoGate } from "./tools.ts";
 
-/** What a connected browser's row adds: whether it is there, and what it may be used for. */
-export type Linked = { state: (id: string) => LinkState; grants: (id: string) => Grant[] };
-
-export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked?: Linked }) {
+export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked?: (id: string) => LinkState }) {
   const { store, access, device, now } = o;
 
   function oauthSummary(c: Connection): Pick<ConnectionSummary, "clientId" | "device"> {
@@ -55,6 +52,6 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
       gate: autoGate(t, alwaysAsks(c.url, t.name)),
     })),
     projectIds: store.connectionProjects(c.id),
-    ...(o.linked && kindOf(c.url) === "browser" ? { link: o.linked.state(c.id), grants: o.linked.grants(c.id) } : { link: null, grants: [] }),
+    link: (kindOf(c.url) === "browser" && o.linked?.(c.id)) || null,
   });
 }

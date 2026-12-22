@@ -219,16 +219,10 @@ export type ConnectionSummary = {
   projectIds: string[];
   /** The user's own browser only. */
   link: LinkState | null;
-  grants: Grant[];
 };
 
-/** `stopped`: the user stopped Cortex from the browser. `outdated`: the extension is older than this Cortex. */
-export type LinkState = { online: boolean; stopped: boolean; outdated: boolean };
-
-/** Leave to use one site through a connection: always, or in one task. */
-export type Grant = { id: string; scope: string; task: { id: string; title: string } | null; createdAt: number; usedAt: number | null };
-/** How long an approved site stays allowed. */
-export type GrantLength = "task" | "always";
+/** `stopped`: the user stopped Cortex from the browser. `sites`: what they allow there, as it last said; null until it has. `outdated`: the extension is older than this Cortex. */
+export type LinkState = { online: boolean; stopped: boolean; sites: string[] | null; outdated: boolean };
 
 /** What a connection may be named: its tools carry the name. */
 export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;

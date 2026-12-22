@@ -3,8 +3,8 @@ import type { LinkFromCore, LinkFromProgram } from "@cortex/shared";
 
 /** `name`: what the user called this browser. `connection`: Cortex's id for it, once it has answered. */
 export type Cortex = { url: string; name: string; connection?: string };
-/** Tabs by task, with the sites core last said the task may use. */
-export type Tasks = Record<string, { sites: string[]; tabs: number[] }>;
+/** Tabs by task. */
+export type Tasks = Record<string, number[]>;
 export type LinkStatus = "offline" | "online" | "outdated";
 
 /** Between the script in the Cortex tab and the worker: `open` when its socket is, `stop` to end it, else the link's own messages. */
@@ -30,7 +30,7 @@ export const session = {
 /** The permission for a Cortex's address, which its script needs. */
 export const originsOf = (url: string) => ({ origins: [`${url}/*`] });
 
-/** What the popup shows. */
-export type PopupState = { host: string | null; url: string | null; status: LinkStatus; stopped: boolean; sites: string[]; tabs: number };
-export type PopupRequest = { ask: "state" } | { ask: "connect" } | { ask: "stop"; stopped: boolean } | { ask: "forget" };
+/** What the popup shows. `asks`: sites a task waits for. `offer`: the site in front, when it could be allowed. */
+export type PopupState = { host: string | null; url: string | null; status: LinkStatus; stopped: boolean; tabs: number; sites: string[]; asks: string[]; offer: string | null };
+export type PopupRequest = { ask: "state"; front?: string } | { ask: "connect" } | { ask: "stop"; stopped: boolean } | { ask: "forget" };
 export type PopupReply = PopupState | { error: string };

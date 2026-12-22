@@ -102,13 +102,15 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 **The user picks the browser, never the model.** A task works in the isolated browser unless the user sets it to one of theirs by name, in the task or in its schedule; it then has only that one. A model that could switch could be talked into it by a page. Core checks the choice at every call. Child tasks and schedules a task makes follow it, and removing a browser returns them to the isolated one.
 
-**A site is the boundary.** The first time a task opens a site it asks, in Strict and in Auto, and the user allows it for that task (and its child tasks) or always. A site is one exact host: `mail.example.com` does not include `drive.example.com`. A run nobody is watching uses only sites that are always allowed. Settings, Connections lists every allowed site with its last use; removing one holds from the next step.
+**A site is the boundary, and the browser keeps it.** The first time a task opens a site it waits, in Strict and in Auto, until the user allows the site in the extension. Chrome asks them once more and stores the answer as the extension's own site permission, which only a click there can add to. Core keeps no list and cannot allow a site, so a core that was taken over still gets only the sites already allowed. An approval recorded in core would be one it could forge.
 
-- Core checks the site before each step, and the extension checks it again before each command, so a page that moved is not acted on.
+A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`. It is allowed for every task set to that browser until the user removes it, in the extension or in Chrome's settings for it, which holds from the next command. A limit to one task would again be core's word, since the extension knows tasks only by what core says. A run nobody is watching is refused a site that is not allowed yet.
+
+- The extension checks the page's site before each command, so a page that moved is not acted on.
 - The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
-- Frames from other sites load, since pages break without them. Their text is not read and they are not acted on, but a screenshot shows them as the user would see them.
+- Frames from other sites load, since pages break without them. A task's steps leave out their text, but a screenshot shows them as the user would see them.
 - Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
-- The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: core supplies the list of sites, and its scripts can read what the page's own can, sign-in tokens in local storage included.
+- The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
 - It works only in tabs it opened, in a tab group named Cortex. Chrome shows a bar while it is attached. Cancel on that bar, or Stop in the extension, stops every task until Resume. Tabs are given back `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
@@ -118,13 +120,15 @@ On an allowed site, Auto runs reading, typing, choosing and following links with
 
 What it does not stop:
 
+- A core that was taken over can click inside any frame an allowed page holds, and read a frame from a sibling host (`drive.example.com` inside `mail.example.com`), which shares the page's process. Sites that refuse to be framed are out of its reach.
+- The extension comes from core, so a core that was taken over could offer a changed one. It does nothing until the user installs it.
 - The task reads everything the user can see on an allowed site, and that text goes to the model's provider.
 - What a task has read can leave it: in an address it opens, a search, a command or a form. Nothing tracks this, since a check on some of these ways would only look like a guarantee. Allow a site only if its contents may be in the task.
 - A page can mislead the model. On an allowed site it could then type, or follow a link that changes something, without a prompt. The page decides what counts as a link and what its controls are called.
 - Typing alone can save or send something on a site that does so without a button.
 - A site can load others by itself, in frames, images and scripts, as it does for the user.
 - The tool tells the model to hand passwords, codes and payments to the user. Nothing enforces it.
-- The extension trusts whatever answers at that address. On `localhost`, another program that takes Cortex's port while it is stopped could use the browser on any site.
+- The extension trusts whatever answers at that address. On `localhost`, another program that takes Cortex's port while it is stopped could use the allowed sites.
 - Anything holding a Cortex session can pose as the browser and show a task false pages. It could already do whatever the user can in Cortex.
 
 ## Fetches and connections

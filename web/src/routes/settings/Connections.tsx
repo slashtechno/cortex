@@ -22,7 +22,6 @@ import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
 import { SignIn } from "../../components/connections/SignIn.tsx";
-import { AllowSite, SiteList } from "../../components/connections/Sites.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -161,8 +160,12 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           {browser && (
             <div>
               <p className="text-2 text-ink-3">Allowed sites</p>
-              <SiteList connectionId={c.id} grants={c.grants} empty="None yet. A task asks before it uses a site." />
-              <AllowSite connectionId={c.id} />
+              {c.link?.sites?.map((s) => (
+                <p key={s} className="mt-1 font-mono text-2 break-all text-ink">
+                  {s}
+                </p>
+              ))}
+              <p className="mt-1 text-2 text-ink-2">{c.link?.sites ? "Allow or remove a site from the Cortex icon in that browser." : "Shown once this browser connects."}</p>
             </div>
           )}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}

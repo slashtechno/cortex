@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import type { GrantLength, ToolItem } from "@cortex/shared";
+import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer } from "../lib/asks.ts";
@@ -24,9 +24,9 @@ const DRAIN_MS = 200;
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 const HANDED: Record<Decided, string> = { approved: "Done", denied: "Skipped", expired: "Not run" };
 
-const decide = async (actionId: string, d: "approve" | "deny", length?: GrantLength): Promise<Decided> => {
+const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided> => {
   try {
-    return (await api.decide(actionId, d, length)).state as Decided;
+    return (await api.decide(actionId, d)).state as Decided;
   } catch (e) {
     // Another device settled it first: show what happened instead of an error.
     if (e instanceof ApiError && e.status === 409) return e.data.state === "approved" || e.data.state === "denied" ? e.data.state : "expired";
@@ -38,15 +38,15 @@ const decide = async (actionId: string, d: "approve" | "deny", length?: GrantLen
 export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
-  const decision = useMutation({ mutationFn: ({ d, length }: { d: "approve" | "deny"; length?: GrantLength }) => onDecide(item.actionId!, d, length), onSuccess: setLocal });
+  const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
   // Always allow approves once its rule is saved, so the other buttons wait for it.
   const allow = useMutation({
     mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
-    onSuccess: () => item.actionId && decision.mutate({ d: "approve" }),
+    onSuccess: () => item.actionId && decision.mutate("approve"),
   });
-  const busy = decision.isPending ? decision.variables.d : allow.isPending ? "approve" : null;
+  const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
-  const tap = (d: "approve" | "deny", length?: GrantLength) => item.actionId && !busy && decision.mutate({ d, length });
+  const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handover = isHandover(item);
   const links = useFileLinks();
@@ -92,7 +92,10 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
             <>
               <p className="text-3 font-medium break-words text-ink">{ask.title}</p>
               <p className="mt-1 font-mono text-2 break-all text-ink-2">{String(item.args.url ?? "")}</p>
-              <p className="mt-1 text-2 text-ink-2">The task could then read everything you can see on this site, and follow links and type there without asking. A malicious page could mislead it.</p>
+              <p className="mt-1 text-2 text-ink">In that browser, click the Cortex icon and press Allow. The task then continues.</p>
+              <p className="mt-1 text-2 text-ink-2">
+                Every task set to that browser could then read all you can see on this site, and follow links and type there without asking. A malicious page could mislead it.
+              </p>
             </>
           ) : (
             <>
@@ -117,11 +120,6 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
               <Button variant="quiet" onClick={() => tap("deny")} disabled={!!busy}>
                 {handover ? "Skip" : "Deny"}
               </Button>
-              {grant && (
-                <Button onClick={() => tap("approve", "always")} disabled={!!busy} title="Every task in projects that offer this browser">
-                  Always
-                </Button>
-              )}
               {handover &&
                 !theirs &&
                 (links ? (
@@ -133,9 +131,11 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
                     </Link>
                   )
                 ))}
-              <Button variant="primary" onClick={() => tap("approve")} disabled={!!busy}>
-                {handover ? (busy === "approve" ? "Handing back" : "Done") : ask.verb}
-              </Button>
+              {!grant && (
+                <Button variant="primary" onClick={() => tap("approve")} disabled={!!busy}>
+                  {handover ? (busy === "approve" ? "Handing back" : "Done") : ask.verb}
+                </Button>
+              )}
             </div>
             <p
               role="status"

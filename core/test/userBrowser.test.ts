@@ -1,6 +1,6 @@
 // The user's own browser: connecting, the leave to use a site, and the user's choice of browser.
 import { expect, test } from "bun:test";
-import { LINK_VERSION, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
+import { covers, LINK_VERSION, siteOf, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
 import type { FakeReply } from "../src/adapters/fake/model.ts";
 import { createLink } from "../src/link/index.ts";
@@ -28,13 +28,17 @@ async function connect(r: Rig, who: { connection: string } | { name: string; lab
   return { ...p, answer: await p.next() };
 }
 
-/** A rig with a browser that is online, and a task in Auto. */
+/** What the extension says: the sites its user allows. */
+const state = (...sites: string[]): LinkFromProgram => ({ type: "event", body: { event: "state", stopped: false, sites } });
+
+/** A rig with a browser that is online and allows no site, and a task in Auto. */
 async function connected(replies: FakeReply[]) {
   const theirs = fakeBrowser({ [MAIL]: '- link "Next" [ref=e1]\n- button "Delete" [ref=e2]' });
   const r = rig(replies, { makeUserBrowser: () => theirs, env: { CORTEX_URL: "http://cortex.example.com:8791" } });
   const program = await connect(r, { name: "laptop", label: "Chrome on macOS" });
   if (program.answer.type !== "ready") throw new Error(program.answer.type);
   const { connection } = program.answer;
+  program.say(state());
   const task = r.store.createTask({ model: "fake", mode: "auto", browser: connection });
   const say = async (text: string) => {
     r.send(task.id, text);
@@ -84,42 +88,50 @@ test("signing out ends a connection that is already open", async () => {
 test("a program's error reaches whoever asked, rather than the request waiting for its time limit", async () => {
   const { r, program, connection } = await connected([]);
   const asked = r.link.request(connection, { op: "tabs" });
-  const m = await program.next();
-  program.say({ type: "reply", id: m.type === "request" ? m.id : -1, error: "No such tab." });
+  let m = await program.next();
+  while (m.type !== "request" || (m.body as { op: string }).op !== "tabs") m = await program.next();
+  program.say({ type: "reply", id: m.id, error: "No such tab." });
   await expect(asked).rejects.toThrow("No such tab.");
   await r.close();
 });
 
 /** Cortex, also as an app's address with a port and with the dot a name may end in. */
-const OURS = ["http://localhost/settings", "http://localhost./", "http://cortex.example.com.:8791/", "http://p3000.cortex.example.com:8791/"];
+const OURS = ["http://localhost/settings", "https://localhost./", "https://cortex.example.com.:8791/", "https://p3000.cortex.example.com:8791/"];
 
-test("a site asks first even in Auto, runs once allowed, and stops at the next step once removed", async () => {
-  const { r, theirs, task, say, connection } = await connected([
-    use({ action: "open", url: MAIL }),
-    done,
-    use({ action: "read" }),
-    done,
-    ...OURS.flatMap((url) => [use({ action: "open", url }), done]),
-  ]);
+test("a site asks first even in Auto, goes on once the browser allows it, and stops at the next step once removed there", async () => {
+  const { r, theirs, program, task, say } = await connected([use({ action: "open", url: MAIL }), done, use({ action: "read" }), done, ...OURS.flatMap((url) => [use({ action: "open", url }), done])]);
   const [ask] = await say("Read my mail");
   expect(ask).toMatchObject({ state: "waiting", target: { browser: "laptop", site: "mail.example.com", grant: true } });
-  expect(theirs.calls).toEqual([]);
+  let told = await program.next();
+  while (told.type !== "request" || !(told.body as { sites?: string[] }).sites?.length) told = await program.next();
+  expect(told.body).toEqual({ op: "asks", sites: ["mail.example.com"] });
 
-  r.runner.decide(ask!.actionId!, "approve");
+  program.say(state("drive.example.com"));
+  await Bun.sleep(5);
+  expect(theirs.calls).toEqual([]);
+  program.say(state("mail.example.com"));
+  await Bun.sleep(5);
   await r.runner.idle();
-  expect(r.connections.get(connection).grants).toMatchObject([{ scope: "mail.example.com", task: { id: task.id } }]);
   expect(theirs.lastPage(task.id)?.url).toBe(MAIL);
 
-  r.grants.remove(connection, r.connections.get(connection).grants[0]!.id);
+  program.say(state());
   expect((await say("Again")).at(-1)).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
   // Cortex itself is refused outright: there the task could approve its own requests.
   for (const _ of OURS) expect((await say("Open settings")).at(-1)).toMatchObject({ state: "error" });
   await r.close();
 });
 
-test("a task not set to the user's browser cannot reach it, even on an always allowed site, and its child and schedules follow its choice", async () => {
-  const { r, theirs, task, say, connection } = await connected([done, use({ action: "open", url: MAIL }), done]);
-  r.grants.give(connection, "mail.example.com", "always", null);
+test("a site is one exact host over https, and never an address Cortex may answer at", () => {
+  expect(["https://Mail.example.com./x", "https://mail.example.com:8443/"].map(siteOf)).toEqual(["mail.example.com", "mail.example.com"]);
+  for (const url of ["http://mail.example.com/", "https://127.1/", "https://[::1]/", "https://localhost/", "https://a.localhost./", "https://user@mail.example.com/", "chrome://settings"])
+    expect(siteOf(url)).toBeNull();
+  expect(["mail.example.com", "example.com", "badexample.com"].map((s) => covers(["*.example.com"], s))).toEqual([true, true, false]);
+  expect(covers(["example.com"], "mail.example.com")).toBe(false);
+});
+
+test("a task not set to the user's browser cannot reach it, even on an allowed site, and its child and schedules follow its choice", async () => {
+  const { r, theirs, program, task, say, connection } = await connected([done, use({ action: "open", url: MAIL }), done]);
+  program.say(state("mail.example.com"));
   const child = r.tasks.spawnChild(r.store.task(task.id)!, { title: "Part", prompt: "Do a part" });
   await r.runner.idle();
   const w = r.schedules.create({ title: "Mail", instruction: "Read it", timing: { kind: "every", minutes: 60 } }, { createdBy: "agent", originTaskId: task.id });

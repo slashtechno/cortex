@@ -283,7 +283,9 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   return {
     async open(session, url, signal) {
       if (!(await allowed(session, url)))
-        throw new BrowserFailed(attach ? `${url} is not on a site this task may use.` : `${url} is not a public http or https address, so the browser may not open it.`);
+        throw new BrowserFailed(
+          attach ? `${url} is not on a site the user allows in their browser. Open it again to ask them.` : `${url} is not a public http or https address, so the browser may not open it.`,
+        );
       return act(session, [["open", url]], signal);
     },
     async snapshot(session, signal) {

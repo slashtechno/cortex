@@ -14,7 +14,7 @@ export type Verdict = "run" | "ask" | "stage" | "deny";
 /** How a pending action ended: the user's tap, or the task moving on without it. */
 export type Decision = "approved" | "denied" | "expired";
 
-/** What a gated browser step acts on, read from the page rather than from the model's words. `browser`: which of the user's own it is, by its connection's name. `grant`: approving allows the site. */
+/** What a gated browser step acts on, read from the page rather than from the model's words. `browser`: which of the user's own it is, by its connection's name. `grant`: it waits for the user to allow the site in that browser. */
 export type GateTarget = { browser?: string; site?: string; element?: string; grant?: true };
 
 export type JobState = "running" | "done" | "failed" | "stopped" | "lost";

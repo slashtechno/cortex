@@ -1,9 +1,6 @@
-// What a task has: the notes its prefix loaded, in the order the model sees them, the skills it lists, and the sites it alone may use in the user's browser.
-import { useQuery } from "@tanstack/react-query";
+// What a task has: the notes its prefix loaded, in the order the model sees them, and the skills it lists.
 import { Link } from "react-router";
 import type { TaskView } from "@cortex/shared";
-import { api } from "../lib/api.ts";
-import { SiteList } from "./connections/Sites.tsx";
 import { Dialog } from "./Form.tsx";
 
 function InspectorBody({ context }: { context: TaskView["context"] }) {
@@ -53,26 +50,11 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
   );
 }
 
-/** The sites the user allowed this task in their browser; nothing when there are none. */
-function TaskSites({ taskId }: { taskId: string }) {
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
-  return connections.data?.map((c) => {
-    const grants = c.grants.filter((g) => g.task?.id === taskId);
-    return grants.length ? (
-      <section key={c.id} className="mt-4">
-        <h3 className="text-2 font-medium text-ink-2">Sites allowed in {c.name}</h3>
-        <SiteList connectionId={c.id} grants={grants} />
-      </section>
-    ) : null;
-  });
-}
-
-/** The notes and skills loaded into a task and the sites it was allowed, opened from its menu. */
-export function Inspector({ taskId, context, open, onOpenChange }: { taskId: string; context: TaskView["context"]; open: boolean; onOpenChange: (open: boolean) => void }) {
+/** The notes and skills loaded into a task, opened from its menu. */
+export function Inspector({ context, open, onOpenChange }: { context: TaskView["context"]; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Loaded into this task">
       <InspectorBody context={context} />
-      {open && <TaskSites taskId={taskId} />}
     </Dialog>
   );
 }

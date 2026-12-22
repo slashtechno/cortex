@@ -103,7 +103,7 @@ function TaskPage({ taskId }: { taskId: string }) {
       <div className="relative flex min-h-0 flex-1">
         <div className="@container relative flex min-w-0 flex-1 flex-col" inert={covered}>
           <TaskHeader taskId={taskId} task={task} view={view} side={side} folder={folder} zen={{ on: zen, onChange: setZen }} onLoaded={() => setLoaded(true)} />
-          {view && <Inspector taskId={task?.parentId ?? taskId} context={view.context} open={loaded} onOpenChange={setLoaded} />}
+          {view && <Inspector context={view.context} open={loaded} onOpenChange={setLoaded} />}
           <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
               {view ? (

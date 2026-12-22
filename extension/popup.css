@@ -18,30 +18,15 @@ body {
     sans-serif;
   overflow-wrap: anywhere;
 }
-h1 {
+h1,
+h2 {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
 }
-h2 {
-  margin: 14px 0 4px;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
 p {
   margin: 4px 0 0;
   color: var(--ink-2);
-}
-ul {
-  max-height: 160px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  font:
-    12px / 1.7 ui-monospace,
-    monospace;
 }
 #error {
   color: var(--fail);
@@ -58,6 +43,30 @@ ul {
 #actions:empty {
   display: none;
 }
+#question:not(:empty) {
+  margin: -16px -16px 16px;
+  padding: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+#sites {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+#sites[hidden] {
+  display: none;
+}
+ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 button {
   height: 32px;
   padding: 0 10px;
@@ -67,6 +76,9 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+li button {
+  margin-right: -10px;
 }
 button.primary {
   border-color: var(--ink);
@@ -83,4 +95,13 @@ button:disabled {
 button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+#question button {
+  margin-top: 12px;
+}
+#more button {
+  margin-top: 10px;
+  height: auto;
+  min-height: 32px;
+  text-align: start;
 }

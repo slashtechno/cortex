@@ -1,16 +1,16 @@
-// The browser port over the user's own Chrome: the same agent-browser steps, sent through the relay and the link to the extension, on the sites a task may use.
-import { siteOf, type UserBrowserEvent } from "@cortex/shared";
+// The browser port over the user's own Chrome: the same agent-browser steps, sent through the relay and the link to the extension, on the sites the user allows there.
+import type { UserBrowserEvent } from "@cortex/shared";
 import type { Browser } from "../../ports/browser.ts";
 import { LinkLost, type Link } from "../../ports/link.ts";
 import { agentBrowser } from "./index.ts";
 import { startRelay } from "./relay.ts";
 
-/** `connectionOf`: the connected browser a task uses. `sites`: what the task may use there now. */
-export function userBrowser(o: { link: Link; connectionOf: (task: string) => string | null; sites: (task: string) => string[]; owner?: string }): Browser {
+/** `connectionOf`: the connected browser a task uses. `allowed`: whether it may be on this address there. */
+export function userBrowser(o: { link: Link; connectionOf: (task: string) => string | null; allowed: (task: string, url: string) => boolean; owner?: string }): Browser {
   const { link } = o;
   const held = new Map<string, string>();
-  // The tasks with tabs in a browser, and the sites it was last told for each, so it hears only of changes.
-  const inUse = new Map<string, { connection: string; sites: string }>();
+  // The browser each task has tabs in.
+  const inUse = new Map<string, string>();
   // Tasks whose browser restarted: agent-browser must start over with the tabs that are left.
   const stale = new Set<string>();
   const need = (task: string) => {
@@ -27,7 +27,7 @@ export function userBrowser(o: { link: Link; connectionOf: (task: string) => str
   };
 
   link.onReady((connection, fresh) => {
-    const tasks = [...inUse].filter(([, u]) => u.connection === connection).map(([task]) => task);
+    const tasks = [...inUse].filter(([, c]) => c === connection).map(([task]) => task);
     void link.request(connection, { op: "keep", tasks }).catch(() => {});
     if (!fresh) return;
     for (const task of tasks) {
@@ -47,24 +47,20 @@ export function userBrowser(o: { link: Link; connectionOf: (task: string) => str
       async before(task, signal) {
         const connection = need(task);
         const used = inUse.get(task);
-        const moved = !!used && used.connection !== connection;
+        const moved = !!used && used !== connection;
         // Before the wait, so the browser the user turned away from is let go at once.
         if (moved) {
           inUse.delete(task);
-          release(used.connection, task);
+          release(used, task);
         }
         await link.whenOnline(connection, signal);
         const over = stale.delete(task) || moved;
         if (over) started?.restart(task);
-        const sites = o.sites(task).join(" ");
-        if (over || inUse.get(task)?.sites !== sites) {
-          await link.request(connection, { op: "sites", task, sites: o.sites(task) });
-          inUse.set(task, { connection, sites });
-        }
+        inUse.set(task, connection);
         return over;
       },
       endpoint: (task) => relay().endpoint(task),
-      allowed: (task, url) => o.sites(task).includes(siteOf(url) ?? ""),
+      allowed: o.allowed,
       held(task) {
         const url = held.get(task) ?? null;
         held.delete(task);
@@ -79,7 +75,7 @@ export function userBrowser(o: { link: Link; connectionOf: (task: string) => str
         held.delete(task);
         stale.delete(task);
         inUse.delete(task);
-        if (used) release(used.connection, task);
+        if (used) release(used, task);
       },
     },
   });

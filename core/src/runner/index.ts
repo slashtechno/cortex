@@ -1,5 +1,5 @@
 // Claims queued runs and drives them through the loop; owns stop, resume, approvals, edit-and-retry, compaction and delete-while-running.
-import type { CompactResult, GrantLength } from "@cortex/shared";
+import type { CompactResult } from "@cortex/shared";
 import { newId, type Action, type Run } from "../store/index.ts";
 import { closeOpen, settle, type Settled } from "../gate/index.ts";
 import { compact, runLoop, runTool, MAYBE_RAN, type LoopDeps } from "../loop/index.ts";
@@ -16,9 +16,8 @@ const NO_USAGE = { input: 0, cached: 0, output: 0 };
 const HALT_WAIT_MS = 10_000;
 
 /** `afterRun` hears each loop that ends here, finished or parked; child tasks report to their parents through it. */
-/** `approved` hears a call the user approved before it runs, in the same transaction. */
-export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId: string) => void; approved?: (a: Action, length: GrantLength) => void }) {
-  const { store, bootId, afterRun, approved, ...rest } = o;
+export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId: string) => void }) {
+  const { store, bootId, afterRun, ...rest } = o;
   const live = new Map<string, { ctl: AbortController; done: Promise<void> }>();
   const compacting = new Set<string>();
   let applying: Promise<void> = Promise.resolve();
@@ -123,12 +122,8 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
      * a staged call has no run, so approving it runs the stored call with no model turn, and `done` resolves when its result is in the log.
      * Both go through one claim, so two taps settle it once.
      */
-    decide(actionId: string, decision: "approve" | "deny", length: GrantLength = "task"): Settled & { done: Promise<void> } {
-      const r = store.tx(() => {
-        const s = settle(store, actionId, decision === "approve" ? "approved" : "denied");
-        if (s.ok && decision === "approve") approved?.(s.action, length);
-        return s;
-      });
+    decide(actionId: string, decision: "approve" | "deny"): Settled & { done: Promise<void> } {
+      const r = settle(store, actionId, decision === "approve" ? "approved" : "denied");
       if (!r.ok) return { ...r, done: Promise.resolve() };
       if (r.action.waits === "stage") return { ...r, done: decision === "approve" ? apply(r.action) : Promise.resolve() };
       if (r.requeue) runner.start(r.requeue);

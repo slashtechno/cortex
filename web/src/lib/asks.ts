@@ -21,7 +21,7 @@ const MAIL: Record<MailVerb, Ask> = {
 };
 
 export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
-  if (t.target?.grant) return { title: `Use ${t.target.site} in ${t.target.browser ?? "your browser"}`, verb: "This task" };
+  if (t.target?.grant) return { title: `Use ${t.target.site} in ${t.target.browser ?? "your browser"}`, verb: "Allow" };
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
   // Where a note would load is part of what is approved; unset means every task, as the tool defaults.

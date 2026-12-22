@@ -24,7 +24,7 @@ export type GateInput =
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown>; light?: boolean; target?: GateTarget }
   /** Looking at a page in the user's own browser on a site they allowed: runs like a call with no gate, and the log keeps where. */
   | { kind: "look"; target: GateTarget }
-  /** A site in the user's own browser the task may not use yet: asks in both modes, and refused when nobody is there. */
+  /** A site the user does not allow in their own browser yet: asks in both modes, and refused when nobody is there. */
   | { kind: "site"; summary: string; target: GateTarget }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. `always`: asks like `always` once denials are weighed. */
   | {
@@ -66,7 +66,11 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
       : v("deny", "mode", "Nobody is watching this run, so it cannot wait for the user. Finish without it and say what the user needs to do");
   const out = await decide(input, ctx);
   if (input?.kind === "site" && out.verdict === "ask" && !ctx.attended)
-    return v("deny", "mode", "This site is not on the user's Always list, which is all a run nobody is watching may use. Finish without it and say they can allow it in Settings, Connections");
+    return v(
+      "deny",
+      "mode",
+      "The user does not allow this site in their browser yet, and nobody is watching this run. Finish without it and say how to allow it: open the site there, click the Cortex icon and press Allow",
+    );
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }
 
@@ -81,7 +85,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "suggest") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A suggestion does nothing until the user keeps it.");
   if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note and sending mail always ask.");
 
-  if (input.kind === "site") return v("ask", "mode", "Each site in your browser needs your leave first.");
+  if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "connection", "Reads through a connection run without asking.");

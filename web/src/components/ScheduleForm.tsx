@@ -144,7 +144,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         </div>
       )}
       {!schedule?.targetTaskId && browsers.length > 0 && (
-        <Field label="Browser" hint="Runs use only sites in your browser that are always allowed.">
+        <Field label="Browser" hint="In your browser, runs use only sites you already allow there.">
           {(id) => <BrowserPicker id={id} projectId={projectId ?? undefined} value={browser} onChange={setBrowser} />}
         </Field>
       )}

@@ -120,14 +120,16 @@ Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chro
 
 Keep Cortex open in a tab of that browser while tasks use it; a tab in the background is enough.
 
-Then choose the browser by name in a task's message box. The first time the task needs a site, it asks: **This task**, **Always** or **Deny**. The connection's row lists the allowed sites, adds one, or removes one. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
+Then choose the browser by name in a task's message box. The first time a task needs a site, it waits: in that browser, click the Cortex icon, press Allow and confirm in Chrome. The task then continues, and every task set to that browser can use the site until you remove it. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
 
 - **Choose it for a task:** every task starts in Cortex's isolated browser. Once yours is connected, the browser menu in the message box lists it by name; the task then works only in that one. Child tasks follow, and so do schedules the task makes. A schedule's form has the same menu.
+- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon and press Allow. Only `https` sites can be allowed.
+- **Remove a site:** click the Cortex icon and press Remove, or use the extension's site settings in Chrome. The connection's row in Settings lists the allowed sites.
 - **Choose per project:** "Offered in" on the connection's row.
 - **Stop it:** press Stop in the extension, or Cancel on Chrome's bar. Resume is in the extension.
 - **Offline:** a step waits until Cortex is open and signed in, in a tab of that browser.
 - **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`.
-- **Disconnect:** remove the row, or press Disconnect in the extension. Removing the row also forgets its sites.
+- **Disconnect:** remove the row, or press Disconnect in the extension. Either one also forgets its sites.
 
 ## Shell in the box
 
