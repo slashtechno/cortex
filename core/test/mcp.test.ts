@@ -31,7 +31,6 @@ function fakeServer() {
     return s;
   };
   const port = mcp({
-    guard: async () => {},
     transport: (t) => {
       targets.push(t);
       const [client, server] = InMemoryTransport.createLinkedPair();

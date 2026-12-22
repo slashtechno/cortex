@@ -49,6 +49,8 @@ try {
   console.error(`core: refusing to start. ${e.message}`);
   process.exit(1);
 }
+// The database, its backups and copies are for this user alone.
+chmodSync(dataDir, 0o700);
 const passwordFile = `${dataDir}/initial-password`;
 if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD)) {
   // The plaintext stays in the file; the log says only how to print it.
@@ -82,12 +84,12 @@ const makeModel: ModelFactory = (p) =>
 // One connections port: an MCP server, a mail account or a calendar link, by the address.
 const settings = createSettings(store);
 const connections = byKind({
-  mcp: mcp({ guard: publicOnly }),
+  mcp: mcp(),
   mail: mail(),
-  calendar: calendar({ guard: publicOnly, maxBytes: () => settings.get().calendarMb * 1024 ** 2, timeZone: () => settings.timeZone() }),
+  calendar: calendar({ maxBytes: () => settings.get().calendarMb * 1024 ** 2, timeZone: () => settings.timeZone() }),
 });
 let searchKey = (): string | null => null;
-const webPort = web({ guard: publicOnly, connections, searchKey: () => searchKey() });
+const webPort = web({ connections, searchKey: () => searchKey() });
 
 const deltas = new Map<string, Delta>();
 const deltaListeners = new Set<(taskId: string, d: Delta | null) => void>();

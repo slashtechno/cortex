@@ -1,7 +1,8 @@
-// Web search through Exa's MCP server, and page fetches through the URL guard with HTML read as text.
+// Web search through Exa's MCP server, and page fetches through the guarded fetch with HTML read as text.
 import type { Connections } from "../../ports/connections.ts";
 import type { FetchedPage, Web } from "../../ports/web.ts";
-import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
+import { guardedFetch, readCapped } from "../../net/fetch.ts";
+import type { PickAddress } from "../../net/egressProxy.ts";
 import { MIMEType } from "node:util";
 import { htmlText } from "../../net/html.ts";
 
@@ -23,8 +24,8 @@ const essence = (h: string | null) => {
 /** Whether a type is text: text/*, JSON or XML by name or by +json and +xml suffix; an Office file is a zip, not XML. */
 const isText = (t: string) => !t || t.startsWith("text/") || TEXT_TYPES.has(t) || t.endsWith("+json") || t.endsWith("+xml");
 
-export function web(o: { guard: Guard; connections: Connections; searchKey: () => string | null }): Web {
-  const get = guardedFetch(o.guard);
+export function web(o: { pick?: PickAddress; connections: Connections; searchKey: () => string | null }): Web {
+  const get = guardedFetch({ pick: o.pick });
   return {
     async search(query, { count, signal }) {
       const key = o.searchKey();

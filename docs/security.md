@@ -97,7 +97,7 @@ What it does not stop:
 
 ## Fetches and connections
 
-`web_fetch`, `web_search` and connection URLs go through the same address check, repeated on every redirect, with credentials dropped across origins. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
+`web_fetch`, `web_search` and connection URLs go through the same proxy, checked again on every redirect, with credentials dropped across origins. Where the environment sets a proxy for the scheme (`HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`, not SOCKS), they go out through that one instead, and it or a host in `NO_PROXY` is looked up a second time after the check: a network that allows only its own proxy would otherwise block them. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
 
 ## Connection sign-in
 

@@ -44,7 +44,7 @@ function authServer(o: { device?: Record<string, unknown>; registration?: boolea
 
 /** The real adapter's sign-in, with the tool listing answered here: it reports the token it would send. */
 function port(): { port: Connections; listedWith: unknown[] } {
-  const real = mcp({ guard: async () => {} });
+  const real = mcp({ pick: async () => ["127.0.0.1"] });
   const listedWith: unknown[] = [];
   return {
     listedWith,

@@ -1,4 +1,4 @@
-// MCP servers behind the connections port: a fresh client per use over Streamable HTTP, with the URL guard on every request.
+// MCP servers behind the connections port: a fresh client per use over Streamable HTTP, with the guarded fetch on every request.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { auth, discoverOAuthServerInfo, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -6,13 +6,12 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { NeedsAuth, NeedsClient, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
 import { pollDevice, startDevice } from "./device.ts";
-import { guardedFetch as guarded, type Guard } from "../../net/fetch.ts";
-import { allowingHost } from "../../net/ssrf.ts";
+import { guardedFetch } from "../../net/fetch.ts";
+import type { PickAddress } from "../../net/egressProxy.ts";
 
 /** `transport` replaces HTTP, for tests with an in-process server. */
-export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Transport }): Connections {
-  const guardedFetch = guarded(o.guard);
-  const fetchFor = (t: ConnectionTarget) => (t.allowHost ? guarded(allowingHost(t.allowHost, async (u) => (await o.guard(u)) as URL)) : guardedFetch);
+export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) => Transport } = {}): Connections {
+  const fetchFor = (t: ConnectionTarget) => guardedFetch({ allowHost: t.allowHost, pick: o.pick });
 
   async function withClient<T>(t: ConnectionTarget, fn: (c: Client) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const transport =

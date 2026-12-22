@@ -58,7 +58,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
   });
   try {
     const w = web({
-      guard: async (u) => new URL(u),
+      pick: async () => ["127.0.0.1"],
       connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
       searchKey: () => null,
     });
@@ -67,9 +67,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
     expect(page.text).toContain("Hello");
     expect(page.text).toContain("World bold");
     expect(page.text).not.toContain("alert");
-    const { publicOnly } = await import("../src/net/ssrf.ts");
     const blocked = web({
-      guard: publicOnly,
       connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
       searchKey: () => null,
     });

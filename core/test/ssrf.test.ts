@@ -86,10 +86,12 @@ test("every redirect hop is checked, a POST becomes a GET on 303, and credential
   });
   servers.push(main, other);
   // Loopback stands in for public here; the metadata address stays blocked.
-  const guard = async (u: string) => {
-    if (new URL(u).hostname === "169.254.169.254") throw new UnsafeUrl("blocked");
-  };
-  const f = guardedFetch(guard);
+  const f = guardedFetch({
+    pick: async (host) => {
+      if (host === "169.254.169.254") throw new UnsafeUrl("blocked");
+      return ["127.0.0.1"];
+    },
+  });
   const r = await f(`http://127.0.0.1:${main.port}/hop`, { method: "POST", body: "x", headers: { authorization: "Bearer t" } });
   expect(await r.text()).toBe("end");
   expect(seen.slice(-2)).toEqual([
@@ -105,7 +107,6 @@ test("every redirect hop is checked, a POST becomes a GET on 303, and credential
 });
 
 test("a connection's local network switch lets exactly its own host and port through; a redirect to any other local address is still refused", async () => {
-  const { allowingHost, publicOnly } = await import("../src/net/ssrf.ts");
   const other = Bun.serve({ port: 0, fetch: () => new Response("other") });
   const home: ReturnType<typeof Bun.serve> = Bun.serve({
     port: 0,
@@ -118,7 +119,7 @@ test("a connection's local network switch lets exactly its own host and port thr
     },
   });
   servers.push(other, home);
-  const f = guardedFetch(allowingHost(`127.0.0.1:${home.port}`, publicOnly));
+  const f = guardedFetch({ allowHost: `127.0.0.1:${home.port}` });
   expect(await (await f(`http://127.0.0.1:${home.port}/`)).text()).toBe("home");
   expect(await (await f(`http://127.0.0.1:${home.port}/same`)).text()).toBe("home");
   await expect(f(`http://127.0.0.1:${home.port}/away`)).rejects.toBeInstanceOf(UnsafeUrl);
@@ -126,5 +127,19 @@ test("a connection's local network switch lets exactly its own host and port thr
   await expect(f(`http://127.0.0.1:${other.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
   await expect(f(`http://user:pw@127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
   // Without the switch the connection's own host is refused too.
-  await expect(guardedFetch(publicOnly)(`http://127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
+  await expect(guardedFetch()(`http://127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
+});
+
+test("a guarded fetch connects to the address that was checked, with no second lookup, also when ALL_PROXY names a SOCKS proxy, which Bun ignores", async () => {
+  const site = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => new Response(req.headers.get("host")) });
+  servers.push(site);
+  // Only `pick` knows this name, so a lookup by anything else fails.
+  const f = guardedFetch({ pick: async () => ["127.0.0.1"] });
+  expect(await (await f(`http://rebind.test:${site.port}/`)).text()).toBe(`rebind.test:${site.port}`);
+  process.env.ALL_PROXY = "socks5://127.0.0.1:1";
+  try {
+    expect(await (await f(`http://rebind.test:${site.port}/`)).text()).toBe(`rebind.test:${site.port}`);
+  } finally {
+    delete process.env.ALL_PROXY;
+  }
 });

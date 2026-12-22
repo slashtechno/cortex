@@ -402,7 +402,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
   });
   const link = `http://127.0.0.1:${server.port}/secret-abc/basic.ics`;
   let zone = "America/Chicago";
-  const port = calendar({ guard: async () => {}, maxBytes: () => 1024 ** 2, timeZone: () => zone });
+  const port = calendar({ pick: async () => ["127.0.0.1"], maxBytes: () => 1024 ** 2, timeZone: () => zone });
   const a = await account();
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: port }) });
   try {

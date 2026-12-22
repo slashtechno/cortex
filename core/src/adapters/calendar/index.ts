@@ -3,8 +3,8 @@ import { DAY_MS, wallClock } from "@cortex/shared";
 import { CalendarDate, parseAbsolute, parseDate, parseDateTime, toZoned } from "@internationalized/date";
 import ical from "node-ical";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
-import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
-import { allowingHost } from "../../net/ssrf.ts";
+import { guardedFetch, readCapped } from "../../net/fetch.ts";
+import type { PickAddress } from "../../net/egressProxy.ts";
 
 const FETCH_MS = 20_000;
 // Page sizes: a narrower range or the text filter reaches the rest.
@@ -66,8 +66,8 @@ function momentOf(s: string, zone: string, end: boolean): number {
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 
 /** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. `timeZone`: the user's, which dates are read and times written in. */
-export function calendar(o: { guard: Guard; maxBytes: () => number; timeZone: () => string }): Connections {
-  const fetchFor = (t: ConnectionTarget) => guardedFetch(t.allowHost ? allowingHost(t.allowHost, async (u) => (await o.guard(u)) as URL) : o.guard);
+export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZone: () => string }): Connections {
+  const fetchFor = (t: ConnectionTarget) => guardedFetch({ allowHost: t.allowHost, pick: o.pick });
 
   /** The link is the credential, so no error repeats it. */
   async function load(t: ConnectionTarget, signal?: AbortSignal) {

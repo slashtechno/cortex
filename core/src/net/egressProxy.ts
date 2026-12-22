@@ -1,4 +1,4 @@
-// The browser's only way out: a forward proxy on loopback that checks every request's host and connects to the checked address itself.
+// The way out for the browser and for guarded fetches: a forward proxy on loopback that checks every request's host and connects to the checked address itself.
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import { connect, type Socket } from "node:net";
 
@@ -23,7 +23,7 @@ export type PickAddress = (host: string, port: number) => Promise<string[]>;
 
 export type EgressProxy = { port: number; close(): Promise<void> };
 
-const REFUSED = "Cortex refused this address: the browser may not reach private or local addresses.";
+const REFUSED = "Cortex refused this address: private and local addresses are blocked.";
 const PROXY_HEADERS = ["proxy-connection", "proxy-authorization"];
 
 /** host:port from a CONNECT target, parsed as an address: an IPv6 host must be bracketed, and its brackets are removed. */
@@ -66,6 +66,7 @@ export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {
       r.pipe(res);
     });
     up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502, { "content-type": "text/plain" }).end("The site did not answer.")));
+    res.on("close", () => up.destroy());
     req.pipe(up);
   });
 
@@ -100,4 +101,16 @@ export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {
       ok({ port, close: () => new Promise((done) => server.close(() => done())) });
     });
   });
+}
+
+const shared = new WeakMap<PickAddress, Promise<string>>();
+
+/** The proxy's address for fetches that share a `pick`, started on first use. */
+export function proxyUrl(pick: PickAddress): Promise<string> {
+  let url = shared.get(pick);
+  if (!url) {
+    url = startEgressProxy(pick).then((p) => `http://127.0.0.1:${p.port}`);
+    shared.set(pick, url);
+  }
+  return url;
 }

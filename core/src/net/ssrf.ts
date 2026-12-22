@@ -1,5 +1,4 @@
 // The addresses core must not reach for a user or a model: private, loopback, link-local, CGNAT and reserved ranges, as ipaddr.js names them.
-// The check resolves the name once and the connection resolves it again, so a name that changes its answer in between is not caught.
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
 import ipaddr from "ipaddr.js";
@@ -53,8 +52,8 @@ export async function publicAddresses(host: string, resolve: Resolve = resolveAl
 /** The first address `publicAddresses` gives, for a client that connects once. */
 export const publicAddress = async (host: string, resolve: Resolve = resolveAll): Promise<string> => (await publicAddresses(host, resolve))[0]!;
 
-/** Throws unless the URL is http(s) and its host resolves only to public addresses. */
-export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<URL> {
+/** An http(s) URL without credentials in it; throws for anything else. */
+export function webUrl(raw: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -63,6 +62,12 @@ export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<U
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new UnsafeUrl(`Only http and https addresses are allowed, not ${url.protocol}`);
   if (url.username || url.password) throw new UnsafeUrl("Addresses with a user name or password are not allowed.");
+  return url;
+}
+
+/** Throws unless the URL is http(s) and its host resolves only to public addresses. */
+export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<URL> {
+  const url = webUrl(raw);
   await publicAddresses(url.hostname, resolve);
   return url;
 }

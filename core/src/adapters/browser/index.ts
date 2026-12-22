@@ -3,9 +3,9 @@
 import { parse as parseDisposition } from "content-disposition";
 import type { AgentStep, Browser, BrowserPage, BrowserTab, UserStep } from "../../ports/browser.ts";
 import { publicAddresses } from "../../net/ssrf.ts";
-import { startEgressProxy, type EgressProxy, type PickAddress } from "./egressProxy.ts";
+import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
-export { startEgressProxy, type PickAddress } from "./egressProxy.ts";
+export { startEgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;

@@ -20,7 +20,6 @@ const updatesOf = async (call: Call): Promise<Update[]> => (await (await call("G
 function inbox(mail: { id: string; from: string; subject: string }[]) {
   const sent: unknown[] = [];
   const port = mcp({
-    guard: async () => {},
     transport: () => {
       const s = new McpServer({ name: "mail", version: "1.0.0" });
       s.registerTool("list_inbox", { description: "List new mail", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({
