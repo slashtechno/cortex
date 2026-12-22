@@ -1,13 +1,27 @@
 // MCP servers behind the connections port: a fresh client per use over Streamable HTTP, with the guarded fetch on every request.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { auth, discoverOAuthServerInfo, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth, discoverOAuthServerInfo, extractWWWAuthenticateParams, selectResourceURL, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { NeedsAuth, NeedsClient, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
 import { pollDevice, startDevice } from "./device.ts";
 import { guardedFetch } from "../../net/fetch.ts";
 import type { PickAddress } from "../../net/egressProxy.ts";
+
+/** Where the server's refusal says to sign in, and for what. A server may say it only there, not at a well-known address. */
+async function signInHint(url: string, fetchFn: typeof fetch): Promise<{ resourceMetadataUrl?: URL; scope?: string }> {
+  const res = await fetchFn(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "cortex", version: "0.0.0" } } }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  await res.body?.cancel();
+  const { resourceMetadataUrl, scope } = res.status === 401 ? extractWWWAuthenticateParams(res) : {};
+  return { ...(resourceMetadataUrl ? { resourceMetadataUrl } : {}), ...(scope ? { scope } : {}) };
+}
 
 /** `transport` replaces HTTP, for tests with an in-process server. */
 export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) => Transport } = {}): Connections {
@@ -83,28 +97,33 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     async authorize(t, redirectUrl) {
       const fetchFn = fetchFor(t);
       const saved = t.oauth.load();
-      const info = await discoverOAuthServerInfo(t.url, { fetchFn });
-      const meta = info.authorizationServerMetadata as
-        | { registration_endpoint?: string; client_id_metadata_document_supported?: boolean; device_authorization_endpoint?: string; token_endpoint?: string }
-        | undefined;
-      if (!saved.client && meta && !meta.registration_endpoint && !meta.client_id_metadata_document_supported)
-        throw new NeedsClient("This server does not register apps itself. Enter the Client ID of an OAuth app made for Cortex.");
+      const hint = await signInHint(t.url, fetchFn);
+      const info = await discoverOAuthServerInfo(t.url, { ...hint, fetchFn });
+      const meta = info.authorizationServerMetadata as { registration_endpoint?: string; device_authorization_endpoint?: string; token_endpoint?: string } | undefined;
+      if (!saved.client && meta && !meta.registration_endpoint) throw new NeedsClient("This server does not register apps itself. Enter the Client ID of an OAuth app made for Cortex.");
+      const provider = new StoredOAuth(t.oauth, redirectUrl, true);
       // An entered client signs in by device code when the server offers it: no callback address to register.
       if (saved.clientStatic && saved.client && meta?.device_authorization_endpoint && meta.token_endpoint) {
+        // Refuses a server that names another one's tokens.
+        await selectResourceURL(t.url, provider, info.resourceMetadata);
+        const scope = hint.scope ?? info.resourceMetadata?.scopes_supported?.join(" ");
         const device = await startDevice({
           endpoint: meta.device_authorization_endpoint,
           tokenEndpoint: meta.token_endpoint,
           client: saved.client as { client_id: string },
-          ...(info.resourceMetadata?.scopes_supported?.length ? { scope: info.resourceMetadata.scopes_supported.join(" ") } : {}),
+          ...(scope ? { scope } : {}),
+          ...(info.resourceMetadata ? { resource: info.resourceMetadata.resource } : {}),
           fetch: fetchFn,
           now: Date.now(),
         });
-        t.oauth.save({ ...t.oauth.load(), tokens: undefined, device });
-        return { device };
+        if (device) {
+          // The SDK reads the address even to refresh a token.
+          t.oauth.save({ ...t.oauth.load(), tokens: undefined, redirectUrl, device });
+          return { device };
+        }
       }
-      const provider = new StoredOAuth(t.oauth, redirectUrl, true);
       t.oauth.save({ ...t.oauth.load(), redirectUrl, device: undefined });
-      const r = await auth(provider, { serverUrl: t.url, fetchFn });
+      const r = await auth(provider, { ...hint, serverUrl: t.url, fetchFn });
       return r === "AUTHORIZED" || !provider.authorizationUrl ? null : { url: provider.authorizationUrl };
     },
 
@@ -118,8 +137,9 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     },
 
     async finishAuthorize(t, code) {
+      const fetchFn = fetchFor(t);
       const provider = new StoredOAuth(t.oauth, undefined, true);
-      const r = await auth(provider, { serverUrl: t.url, authorizationCode: code, fetchFn: fetchFor(t) });
+      const r = await auth(provider, { ...(await signInHint(t.url, fetchFn)), serverUrl: t.url, authorizationCode: code, fetchFn });
       if (r !== "AUTHORIZED") throw new NeedsAuth("The authorization server did not accept the code. Try again.");
       t.oauth.save({ ...t.oauth.load(), verifier: undefined, state: undefined });
     },

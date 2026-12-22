@@ -1,6 +1,17 @@
 // Connections (MCP servers, mail accounts, calendar links, the user's browser): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
-import { CONNECTION_NAME, noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type LinkState, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import {
+  CONNECTION_NAME,
+  noAnswer,
+  oauthCallback,
+  timedOut,
+  type ConnectionEdit,
+  type ConnectionInput,
+  type ConnectionSummary,
+  type LinkState,
+  type MailboxInfo,
+  type RuleVerdict,
+} from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
@@ -204,7 +215,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       if (c.auth !== "oauth") throw new Invalid("This connection does not use OAuth.");
       await guardFor(c)(c.url);
       device.cancel(id);
-      const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, `${origin.replace(/\/+$/, "")}/api/connections/${id}/oauth/callback`);
+      const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, oauthCallback(origin, id));
       if (!start) await api.refresh(id);
       else if ("device" in start) {
         store.setConnection(id, { status: "needs_auth", error: null });

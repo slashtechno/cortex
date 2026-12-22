@@ -4,8 +4,17 @@ import type { ConnectionKind } from "@cortex/shared";
 
 export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
 
-/** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. */
-export type DeviceFlow = { deviceCode: string; userCode: string; verificationUri: string; verificationUriComplete?: string; intervalSec: number; expiresAt: number; tokenEndpoint: string };
+/** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. `resource`: the server they are for (RFC 8707). */
+export type DeviceFlow = {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  verificationUriComplete?: string;
+  intervalSec: number;
+  expiresAt: number;
+  tokenEndpoint: string;
+  resource?: string;
+};
 
 /**
  * OAuth state kept sealed on the connection row: the client, tokens, and a flow in progress.

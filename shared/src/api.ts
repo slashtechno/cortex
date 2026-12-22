@@ -399,6 +399,8 @@ export const MAX_EVERY = 525_600;
 export const RECOVERY_CODES = 8;
 /** The header a connection's token goes in unless another is named. */
 export const TOKEN_HEADER = "Authorization";
+/** Where a provider sends the browser back after signing in to a connection. */
+export const oauthCallback = (origin: string, connection: string) => `${origin.replace(/\/+$/, "")}/api/connections/${connection}/oauth/callback`;
 
 /** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
 export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();

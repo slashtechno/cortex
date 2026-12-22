@@ -1,8 +1,9 @@
 // How an MCP connection signs in: the fields, shared by the add form and by a saved connection's row, where they change in place.
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
+import { oauthCallback, TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
+import { Command } from "../CopyButton.tsx";
 import { Field, FormActions, Select, TextInput, FormError } from "../Form.tsx";
 
 export type SignInValue = { auth: ConnectionAuth; header: string; token: string; clientId: string; clientSecret: string };
@@ -91,6 +92,12 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
       }}
     >
       <SignInFields value={value} onChange={setValue} saved={hasToken} client={client} />
+      {value.auth === "oauth" && client && (
+        <div className="min-w-0">
+          <p className="mb-1.5 text-2 text-ink-2">Callback URL, if the provider asks for one</p>
+          <Command label="Copy callback URL">{oauthCallback(location.origin, c.id)}</Command>
+        </div>
+      )}
       <FormError error={submit.error} />
       {changed && <FormActions submit="Save sign-in" busy="Saving" pending={submit.isPending} disabled={value.auth === "token" && !value.token && !hasToken} />}
     </form>

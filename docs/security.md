@@ -104,7 +104,7 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 **The browser keeps the boundary: allowed sites, in tabs of Cortex's group.** The extension checks both before every command. Core keeps no list and cannot allow a site, so a core that was taken over still gets only what the user allowed; an approval recorded in core would be one it could forge.
 
-- **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share tab. It ends when every tab that used the site has left the group.
+- **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share tab. It ends when every tab that used the site has left the group, or after a minute if none did.
 - **Always:** the user presses Always allow. It ends when they remove the site. A run nobody is watching is refused any site not allowed yet.
 
 Either covers every task set to that browser, since the extension knows tasks only by what core says. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
@@ -144,7 +144,7 @@ What it does not stop:
 
 ## Connection sign-in
 
-An MCP connection signs in with nothing, a token in a header, or OAuth, and the kind can be changed on its row; credentials of the old kind are deleted and tool settings are kept. OAuth registers Cortex with the server when the server allows it. A server that does not (GitHub's) needs the Client ID of an OAuth app, with an optional secret, sealed like any credential. With an entered client, sign-in uses a device code when the server offers one: the row shows a code to type at the provider's page while core asks for the tokens at the pace the server sets, so no callback address is needed. A restart during that wait leaves the code with "Start again". Refresh tokens are stored and used.
+An MCP connection signs in with nothing, a token in a header, or OAuth, and the kind can be changed on its row; credentials of the old kind are deleted and tool settings are kept. OAuth registers Cortex with the server when the server allows it. A server that does not (GitHub's) needs the Client ID of an OAuth app, with an optional secret, sealed like any credential. With an entered client, sign-in uses a device code when the server offers one: the row shows a code to type at the provider's page while core asks for the tokens at the pace the server sets, so no callback address is needed. A client the provider does not let sign in by code goes through the browser, back to the callback URL the row shows. Cortex finds the sign-in server from the server's refusal or its well-known address, and asks for tokens meant for that server only (`resource`). A restart during that wait leaves the code with "Start again". Refresh tokens are stored and used.
 
 ## Mail and calendar
 

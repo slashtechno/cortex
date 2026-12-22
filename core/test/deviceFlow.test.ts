@@ -7,7 +7,7 @@ import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 
 type Answer = { status?: number; body: Record<string, unknown> };
 
-function authServer(o: { device?: Record<string, unknown>; registration?: boolean } = {}) {
+function authServer(o: { device?: Record<string, unknown>; registration?: boolean; headerOnly?: boolean } = {}) {
   const tokens: Answer[] = [];
   const asked: { path: string; form: Record<string, string> }[] = [];
   const server: ReturnType<typeof Bun.serve> = Bun.serve({
@@ -15,19 +15,33 @@ function authServer(o: { device?: Record<string, unknown>; registration?: boolea
     async fetch(req): Promise<Response> {
       const base = `http://127.0.0.1:${server.port}`;
       const { pathname } = new URL(req.url);
-      if (pathname.startsWith("/.well-known/oauth-protected-resource")) return Response.json({ resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ["repo", "read:user"] });
+      if (o.headerOnly && pathname === "/mcp") {
+        if (req.method !== "POST") return new Response("no", { status: 405 });
+        if (req.headers.get("authorization") !== "Bearer fresh")
+          return new Response("no", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${base}/sign-in", scope="profile"` } });
+        const m = (await req.json()) as { id?: number; method: string };
+        if (m.id === undefined) return new Response(null, { status: 202 });
+        return Response.json({
+          jsonrpc: "2.0",
+          id: m.id,
+          result: m.method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "x", version: "1" } } : { tools: [] },
+        });
+      }
+      if (pathname === (o.headerOnly ? "/sign-in" : "/.well-known/oauth-protected-resource/mcp"))
+        return Response.json({ resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ["repo", "read:user"] });
       if (pathname.startsWith("/.well-known/oauth-authorization-server"))
         return Response.json({
           issuer: base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
           device_authorization_endpoint: `${base}/device`,
+          client_id_metadata_document_supported: true,
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
           ...(o.registration ? { registration_endpoint: `${base}/register` } : {}),
         });
-      if (req.method !== "POST") return new Response("no", { status: 404 });
+      if (req.method !== "POST" || pathname === "/mcp") return new Response("no", { status: 404 });
       const form = Object.fromEntries(new URLSearchParams(await req.text()));
       asked.push({ path: pathname, form });
       if (pathname === "/device")
@@ -102,7 +116,7 @@ test("a server that does not register apps asks for a client ID, then signs in b
     );
     const started = await (await call("POST", `/connections/${c.id}/authorize`)).json();
     expect(started.connection.device).toMatchObject({ userCode: "WDJB-MJHT", verificationUri: expect.stringContaining("/activate"), waiting: true });
-    expect(a.asked[0]).toEqual({ path: "/device", form: { client_id: "Iv1.abc", scope: "repo read:user" } });
+    expect(a.asked[0]).toEqual({ path: "/device", form: { client_id: "Iv1.abc", scope: "repo read:user", resource: a.url } });
 
     const ready = await done(c.id);
     expect(ready).toMatchObject({ status: "ready", device: null, clientId: "Iv1.abc", error: null });
@@ -110,7 +124,10 @@ test("a server that does not register apps asks for a client ID, then signs in b
     expect(listedWith).toEqual(["gho_1"]);
     // 5 s as the server set, then 5 s more after slow_down.
     expect(sleeps).toEqual([5000, 5000, 10000]);
-    expect(a.asked.at(-1)).toEqual({ path: "/token", form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "dev-1", client_id: "Iv1.abc", client_secret: "shh" } });
+    expect(a.asked.at(-1)).toEqual({
+      path: "/token",
+      form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "dev-1", client_id: "Iv1.abc", client_secret: "shh", resource: a.url },
+    });
   } finally {
     r.close();
     await a.server.stop(true);
@@ -195,6 +212,52 @@ test("a verification page that is not https is refused, so no other scheme reach
   }
 });
 
+/** The real adapter over state kept here, for a server that names its sign-in only in the refusal. */
+function headerOnly(o: { device?: Record<string, unknown> } = {}) {
+  const a = authServer({ ...o, headerOnly: true });
+  let state: ReturnType<OAuthStore["load"]> = {};
+  const oauth: OAuthStore = { load: () => structuredClone(state), save: (s) => void (state = s) };
+  return {
+    a,
+    port: mcp({ pick: async () => ["127.0.0.1"] }),
+    t: { url: a.url, allowHost: "127.0.0.1", oauth },
+    state: () => state,
+    enter: () => void (state = { client: { client_id: "abc" }, clientStatic: true }),
+  };
+}
+
+test("a server that names its sign-in only in its refusal asks for a client ID, and its device token names the server and is refreshed", async () => {
+  const { a, port, t, state, enter } = headerOnly();
+  try {
+    await expect(port.authorize(t, "https://cortex.example.com/callback")).rejects.toThrow("Client ID");
+    enter();
+    await port.authorize(t, "https://cortex.example.com/callback");
+    expect(a.asked.at(-1)).toEqual({ path: "/device", form: { client_id: "abc", scope: "profile", resource: a.url } });
+    a.tokens.push({ body: { access_token: "stale", refresh_token: "again", token_type: "bearer" } }, { body: { access_token: "fresh", token_type: "bearer" } });
+    expect(await port.pollAuthorize!(t)).toBe(true);
+    expect(await port.listTools(t)).toEqual([]);
+    expect(a.asked.at(-1)!.form).toMatchObject({ grant_type: "refresh_token", refresh_token: "again", resource: a.url });
+    expect(state().tokens).toMatchObject({ access_token: "fresh" });
+  } finally {
+    await a.server.stop(true);
+  }
+});
+
+test("a client that may not sign in by code goes through the browser, and the way back finds the same authorization server", async () => {
+  const { a, port, t, state, enter } = headerOnly({ device: { error: "unauthorized_client" } });
+  try {
+    enter();
+    const r = (await port.authorize(t, "https://cortex.example.com/callback")) as { url: string };
+    expect(Object.fromEntries(new URL(r.url).searchParams)).toMatchObject({ client_id: "abc", scope: "profile", resource: a.url });
+    a.tokens.push({ body: { access_token: "fresh", token_type: "bearer" } });
+    await port.finishAuthorize(t, "code-1");
+    expect(a.asked.at(-1)!.form).toMatchObject({ code: "code-1", resource: a.url });
+    expect(state().tokens).toMatchObject({ access_token: "fresh" });
+  } finally {
+    await a.server.stop(true);
+  }
+});
+
 // Bodies as GitHub documents them ("Authorizing OAuth apps", device flow): errors come with status 200.
 const GITHUB_DOCS = "https://docs.github.com/developers/apps/authorizing-oauth-apps#error-codes-for-the-device-flow";
 const github = (answers: (Record<string, unknown> | "drop" | 502)[]) => {
@@ -207,15 +270,15 @@ const github = (answers: (Record<string, unknown> | "drop" | 502)[]) => {
   }) as unknown as typeof fetch;
   return { fetchFn, sent };
 };
-const start = (fetchFn: typeof fetch) =>
-  startDevice({
+const start = async (fetchFn: typeof fetch) =>
+  (await startDevice({
     endpoint: "https://github.com/login/device/code",
     tokenEndpoint: "https://github.com/login/oauth/access_token",
     client: { client_id: "Iv1.abc" },
     scope: "repo read:user",
     fetch: fetchFn,
     now: 1_000,
-  });
+  }))!;
 
 test("GitHub's device answers: the code, pending, slow_down with its new interval, then a token", async () => {
   const g = github([

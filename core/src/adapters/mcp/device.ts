@@ -10,9 +10,11 @@ const post = (fetchFn: typeof fetch, url: string, form: Record<string, string>) 
 const httpsUrl = (v: unknown): string | undefined => (typeof v === "string" && URL.canParse(v) && new URL(v).protocol === "https:" ? v : undefined);
 const said = (b: Record<string, unknown>, fallback: string) => String(b.error_description ?? b.error ?? fallback);
 
-export async function startDevice(o: { endpoint: string; tokenEndpoint: string; client: Client; scope?: string; fetch: typeof fetch; now: number }): Promise<DeviceFlow> {
-  const res = await post(o.fetch, o.endpoint, { client_id: o.client.client_id, ...(o.scope ? { scope: o.scope } : {}) });
+/** Null when the provider does not let this client sign in by code. */
+export async function startDevice(o: { endpoint: string; tokenEndpoint: string; client: Client; scope?: string; resource?: string; fetch: typeof fetch; now: number }): Promise<DeviceFlow | null> {
+  const res = await post(o.fetch, o.endpoint, { client_id: o.client.client_id, ...(o.scope ? { scope: o.scope } : {}), ...(o.resource ? { resource: o.resource } : {}) });
   const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (b.error === "unauthorized_client") return null;
   if (!res.ok || b.error || typeof b.device_code !== "string" || typeof b.user_code !== "string" || !httpsUrl(b.verification_uri))
     throw new Error(`The authorization server did not start a sign-in: ${said(b, `it answered ${res.status}`)}`);
   return {
@@ -23,6 +25,7 @@ export async function startDevice(o: { endpoint: string; tokenEndpoint: string; 
     intervalSec: Number(b.interval) > 0 ? Number(b.interval) : 5,
     expiresAt: o.now + (Number(b.expires_in) > 0 ? Number(b.expires_in) : 900) * 1000,
     tokenEndpoint: o.tokenEndpoint,
+    ...(o.resource ? { resource: o.resource } : {}),
   };
 }
 
@@ -35,6 +38,7 @@ export async function pollDevice(d: DeviceFlow, client: Client, fetchFn: typeof 
     device_code: d.deviceCode,
     client_id: client.client_id,
     ...(client.client_secret ? { client_secret: client.client_secret } : {}),
+    ...(d.resource ? { resource: d.resource } : {}),
   }).catch(() => null);
   // A dropped connection or a server fault says nothing about the code: ask again until it expires.
   if (!res || res.status >= 500) return { wait: d };

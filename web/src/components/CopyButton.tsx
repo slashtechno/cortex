@@ -49,14 +49,14 @@ export const Words = ({ children }: { children: string }) =>
     ),
   );
 
-/** A command to run in a terminal, with Copy. */
-export function Command({ children, className }: { children: string; className?: string }) {
+/** Text to use elsewhere, such as a command for a terminal, with Copy. */
+export function Command({ children, label = "Copy command", className }: { children: string; label?: string; className?: string }) {
   return (
     <div className={cn("flex items-start gap-1 rounded-1 border border-rule bg-paper-sunk pl-2.5", className)}>
       <code className="min-w-0 flex-1 py-1.5 font-mono text-1 leading-5 text-ink">
         <Words>{children}</Words>
       </code>
-      <CopyButton text={children} label="Copy command" />
+      <CopyButton text={children} label={label} />
     </div>
   );
 }
