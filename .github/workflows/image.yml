@@ -49,7 +49,12 @@ jobs:
       - id: updates
         if: github.event_name == 'schedule'
         run: |
-          updates=$(docker run --rm --entrypoint sh "$IMAGE:latest" -c 'apt-get update -qq && apt-get -s dist-upgrade' | grep '^Inst' || true)
+          # A check that fails renews everything, so it never passes for "no updates".
+          if plan=$(docker run --rm --entrypoint sh "$IMAGE:latest" -c 'apt-get update -qq --error-on=any && apt-get -s dist-upgrade'); then
+            updates=$(grep '^Inst' <<< "$plan" || true)
+          else
+            updates='Inst unknown'
+          fi
           echo "$updates"
           if grep -qv '^Inst chromium' <<< "${updates:-Inst chromium}"; then stages=tools,browser,final; else stages=browser,final; fi
           echo "stages=$stages" >> "$GITHUB_OUTPUT"
