@@ -2,6 +2,8 @@
 
 /** The element on Cortex's page that offers to connect a browser; its value is the name to connect as. */
 export const CONNECT_ATTRIBUTE = "data-cortex-connect";
+/** Beside it when a browser is to take over a connection it had: that connection's id. */
+export const CONNECTION_ATTRIBUTE = "data-cortex-connection";
 /** On the same page, `LINK_VERSION`. Never rename it: an extension of any age reads it to learn that it is out of date. */
 export const VERSION_ATTRIBUTE = "data-cortex-link-version";
 
@@ -10,15 +12,10 @@ export function siteOf(url: string): string | null {
   if (!URL.canParse(url)) return null;
   const u = new URL(url);
   const host = u.hostname.replace(/\.+$/, "");
-  // Only the user may give a pattern, in Chrome's settings.
-  if (/\*|%2a/i.test(host)) return null;
   // A parsed host whose last label is a number is always an IPv4 address.
   if (u.protocol !== "https:" || u.username || u.password || host.startsWith("[") || /(^|\.)\d+$/.test(host) || /(^|\.)localhost$/.test(host)) return null;
   return host;
 }
-
-/** Whether a site is among those allowed. The user can also give Chrome `*.example.com`, which includes example.com, or `*`. */
-export const covers = (sites: string[], site: string) => sites.some((s) => s === "*" || s === site || (s.startsWith("*.") && `.${site}`.endsWith(s.slice(1))));
 
 export type UserTab = { tab: number; url: string; title: string };
 

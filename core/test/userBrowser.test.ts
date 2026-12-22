@@ -1,6 +1,6 @@
 // The user's own browser: connecting, the leave to use a site, and the user's choice of browser.
 import { expect, test } from "bun:test";
-import { covers, LINK_VERSION, siteOf, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
+import { LINK_VERSION, siteOf, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
 import type { FakeReply } from "../src/adapters/fake/model.ts";
 import { createLink } from "../src/link/index.ts";
@@ -123,20 +123,8 @@ test("a site asks first even in Auto, goes on once the browser allows it, and st
 
 test("a site is one exact host over https, and never an address Cortex may answer at", () => {
   expect(["https://Mail.example.com./x", "https://mail.example.com:8443/"].map(siteOf)).toEqual(["mail.example.com", "mail.example.com"]);
-  for (const url of [
-    "http://mail.example.com/",
-    "https://127.1/",
-    "https://[::1]/",
-    "https://localhost/",
-    "https://a.localhost./",
-    "https://user@mail.example.com/",
-    "https://*.example.com/",
-    "https://*/",
-    "chrome://settings",
-  ])
+  for (const url of ["http://mail.example.com/", "https://127.1/", "https://[::1]/", "https://localhost/", "https://a.localhost./", "https://user@mail.example.com/", "chrome://settings"])
     expect(siteOf(url)).toBeNull();
-  expect(["mail.example.com", "example.com", "badexample.com"].map((s) => covers(["*.example.com"], s))).toEqual([true, true, false]);
-  expect(covers(["example.com"], "mail.example.com")).toBe(false);
 });
 
 test("a task not set to the user's browser cannot reach it, even on an allowed site, and its child and schedules follow its choice", async () => {

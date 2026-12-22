@@ -10,6 +10,8 @@ const SCRIPT = { id: "link", js: ["page.js"] };
 let stopped = false;
 let asks: string[] = [];
 const sites = createSites();
+// Its scripts in pages have no use for what is stored.
+void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 const loaded = Promise.all([local.get().then((s) => (stopped = !!s.stopped)), sites.load()]);
 const waiting = () => (stopped || link.status() !== "online" ? [] : asks.filter(sites.open));
 
@@ -35,15 +37,14 @@ const link = createLink({
     await loaded;
     tell();
   },
-  removed: () => void inTurn(() => forget()),
+  removed: () => void inTurn(forget),
   changed,
 });
 
 const tell = () => link.event({ event: "state", stopped, sites: sites.list() });
 
-/** The user allowed a site or took one back, here or in Chrome's settings. */
+/** The user allowed a site or took one back. */
 async function sitesChanged() {
-  await sites.load();
   await tabs.recheck();
   tell();
   changed();
@@ -81,14 +82,15 @@ async function join({ url }: Cortex) {
 }
 
 /** Leaves Cortex. Its sites were allowed for it alone, so the next one starts with none. */
-async function forget(next?: Cortex) {
+async function forget() {
+  const { cortex } = await local.get();
   link.stop();
   await tabs.releaseAll();
   await local.forget();
   asks = [];
   await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
-  await sites.clear(next);
-  await sites.load();
+  await sites.clear();
+  if (cortex) await chrome.permissions.remove(originsOf(cortex.url)).catch(() => {});
   changed();
 }
 
@@ -98,9 +100,10 @@ async function connect() {
   if (!asked || !(await chrome.permissions.contains(originsOf(asked.url)))) return;
   await session.answered();
   const { cortex } = await local.get();
-  if (cortex) await forget(asked);
+  // The same Cortex under another of its connections keeps the sites.
+  if (cortex?.url === asked.url) link.stop();
+  else if (cortex) await forget();
   await local.set({ cortex: asked });
-  await sites.load();
   await setStopped(false);
   await join(asked);
 }
@@ -111,6 +114,7 @@ async function state(front?: string): Promise<PopupState> {
   return {
     host: cortex ? new URL(cortex.url).host : null,
     url: cortex?.url ?? null,
+    connection: cortex?.connection ?? null,
     status: link.status(),
     stopped,
     tabs: await tabs.count(),
@@ -122,8 +126,14 @@ async function state(front?: string): Promise<PopupState> {
 
 async function answer(r: PopupRequest): Promise<PopupReply> {
   if (r.ask === "connect") await inTurn(connect);
+  if (r.ask === "allow" || r.ask === "remove")
+    await inTurn(async () => {
+      await loaded;
+      await sites[r.ask](r.site);
+      await sitesChanged();
+    });
   if (r.ask === "stop") await setStopped(r.stopped);
-  if (r.ask === "forget") await inTurn(() => forget());
+  if (r.ask === "forget") await inTurn(forget);
   return state(r.ask === "state" ? r.front : undefined);
 }
 
@@ -135,14 +145,13 @@ chrome.runtime.onMessage.addListener((m: PopupRequest, sender, reply: (r: PopupR
 });
 
 // Chrome's question closes the popup, so the answer is acted on here.
-chrome.permissions.onAdded.addListener(() => void inTurn(async () => (await connect(), await sitesChanged())));
+chrome.permissions.onAdded.addListener(() => void inTurn(connect));
 // The user can also take the permission back in Chrome's own settings.
 chrome.permissions.onRemoved.addListener(
   () =>
     void inTurn(async () => {
       const { cortex } = await local.get();
       if (cortex && !(await chrome.permissions.contains(originsOf(cortex.url)))) await forget();
-      await sitesChanged();
     }),
 );
 // Chrome drops the script when the extension is updated or reloaded.

@@ -56,11 +56,11 @@ test.skipIf(!executablePath)(
     const port = core.port!;
     ends.push(r.close, () => core.stop(true));
 
-    // Chrome's question cannot be answered by a script. A copy that requires every site can be given one, or lose it, on Chrome's own page for the extension.
+    // Chrome's question about Cortex's address cannot be answered by a script, so the copy under test starts with the permission.
     const extension = join(profile, "extension");
     cpSync(EXTENSION, extension, { recursive: true });
     const manifest = join(extension, "manifest.json");
-    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"] }));
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*", "http://127.0.0.1/*"] }));
     const context = await chromium.launchPersistentContext(join(profile, "data"), {
       executablePath,
       headless: false,
@@ -77,17 +77,6 @@ test.skipIf(!executablePath)(
     });
     ends.push(() => context.close());
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker", { timeout: 10_000 }));
-    const settings = await context.newPage();
-    await settings.goto("chrome://extensions");
-    const extensions = (method: string, ...args: unknown[]) =>
-      settings.evaluate(([m, a]) => (globalThis as unknown as { chrome: { developerPrivate: Record<string, (...a: unknown[]) => Promise<void>> } }).chrome.developerPrivate[m]!(...a), [
-        method,
-        args,
-      ] as const);
-    const extensionId = new URL(worker.url()).host;
-    await extensions("updateExtensionConfiguration", { extensionId, hostAccess: "ON_SPECIFIC_SITES" });
-    for (const own of ["http://localhost/*", "http://127.0.0.1/*"]) await extensions("addHostPermission", extensionId, own);
-    const permission = (change: "addHostPermission" | "removeHostPermission") => extensions(change, extensionId, "https://mail.example.com/*");
     const popup = await context.newPage();
     await popup.goto(new URL("popup.html", worker.url()).href);
     const tell = (m: object) => popup.evaluate((x) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<object> } } }).chrome.runtime.sendMessage(x), m);
@@ -104,11 +93,12 @@ test.skipIf(!executablePath)(
       return p;
     };
     const first = await cortexTab();
-    await popup.evaluate((asked) => (globalThis as unknown as { chrome: { storage: { session: { set(v: object): Promise<void> } } } }).chrome.storage.session.set({ asked }), {
-      url: cortex,
-      name: "laptop",
-    });
-    expect(await tell({ ask: "connect" })).not.toHaveProperty("error");
+    const connect = async (connection?: string) => {
+      const asked = { url: cortex, name: "laptop", ...(connection ? { connection } : {}) };
+      await popup.evaluate((asked) => (globalThis as unknown as { chrome: { storage: { session: { set(v: object): Promise<void> } } } }).chrome.storage.session.set({ asked }), asked);
+      expect(await tell({ ask: "connect" })).not.toHaveProperty("error");
+    };
+    await connect();
     for (let i = 0; i < 100 && !r.connections.list()[0]?.link?.online; i++) await Bun.sleep(50);
     const id = r.connections.list()[0]!.id;
     expect(r.connections.get(id)).toMatchObject({ name: "laptop", link: { online: true } });
@@ -156,7 +146,7 @@ test.skipIf(!executablePath)(
     expect(reached).toEqual([]);
 
     const last = () => view(r.store, task.id).items.findLast((i): i is ToolItem => i.kind === "tool")!;
-    await permission("addHostPermission");
+    await tell({ ask: "allow", site: "mail.example.com" });
     for (let i = 0; i < 200 && last().state !== "ok"; i++) await Bun.sleep(50);
     let page = last();
     expect(page).toMatchObject({ state: "ok" });
@@ -180,11 +170,11 @@ test.skipIf(!executablePath)(
     expect(await step({ action: "read" })).toMatchObject({ state: "ok" });
     expect(r.connections.list()).toHaveLength(1);
 
-    await permission("removeHostPermission");
+    await tell({ ask: "remove", site: "mail.example.com" });
     for (let i = 0; i < 100 && r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
     expect(await step({ action: "read" })).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
     await expect(forced("https://mail.example.com/")).rejects.toThrow("does not allow that site");
-    await permission("addHostPermission");
+    await tell({ ask: "allow", site: "mail.example.com" });
     for (let i = 0; i < 100 && !r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
     await open();
 
@@ -198,6 +188,14 @@ test.skipIf(!executablePath)(
     const tabs = async () => ((await tell({ ask: "state" })) as { tabs: number }).tabs;
     for (let i = 0; i < 100 && (await tabs()); i++) await Bun.sleep(50);
     expect(await tabs()).toBe(0);
+
+    // An extension that was reinstalled has forgotten everything, and takes over the row it had, without the sites.
+    await tell({ ask: "forget" });
+    for (let i = 0; i < 100 && r.connections.get(id).link?.online; i++) await Bun.sleep(50);
+    await connect(id);
+    for (let i = 0; i < 100 && !r.connections.get(id).link?.online; i++) await Bun.sleep(50);
+    expect(r.connections.list()).toMatchObject([{ id, name: "laptop", link: { online: true } }]);
+    expect(await tell({ ask: "state" })).toMatchObject({ connection: id, sites: [] });
   },
   60_000,
 );

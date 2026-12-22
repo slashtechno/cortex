@@ -1,5 +1,5 @@
 // The user's own browser as tasks use it: which connected browser a task works in, the sites the user allows there, and the tool. The browser keeps that list and holds every step to it; core's copy only decides whether to ask.
-import { covers, siteOf, STOPPED, type LinkState, type UserBrowserEvent } from "@cortex/shared";
+import { siteOf, STOPPED, type LinkState, type UserBrowserEvent } from "@cortex/shared";
 import type { Browser } from "../ports/browser.ts";
 import { kindOf } from "../ports/connections.ts";
 import type { Link } from "../ports/link.ts";
@@ -40,7 +40,7 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     if (!c) return { refusal: "The user's browser is no longer chosen for this task." };
     const { stopped, sites } = told.get(c) ?? NOTHING;
     // Before the browser has said, the step goes to it, and it refuses what is not allowed.
-    return stopped ? { refusal: STOPPED } : { site: host, allowed: !sites || covers(sites, host), name: nameOf(c) };
+    return stopped ? { refusal: STOPPED } : { site: host, allowed: !sites || sites.includes(host), name: nameOf(c) };
   }
 
   /** Lets go on what waited for a site the user has allowed since, and tells each browser what still waits. */

@@ -80,7 +80,7 @@ function statusOf(c: ConnectionSummary): { word: string; className: string } {
   return c.status === "ready" ? { ...STATUS.ready, word: `${STATUS.ready.word} · ${count(c.tools.length, "tool")}` } : STATUS[c.status];
 }
 
-function ConnectionCard({ c }: { c: ConnectionSummary }) {
+function ConnectionCard({ c, onReconnect }: { c: ConnectionSummary; onReconnect: () => void }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [open, setOpen] = useState(c.status !== "ready");
@@ -166,6 +166,14 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 </p>
               ))}
               <p className="mt-1 text-2 text-ink-2">{c.link?.sites ? "Allow or remove a site from the Cortex icon in that browser." : "Shown once this browser connects."}</p>
+            </div>
+          )}
+          {c.link && !c.link.online && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-2 text-ink-2">Reinstalled the extension? Connect it as this browser again.</p>
+              <Button size="sm" onClick={onReconnect}>
+                Reconnect
+              </Button>
             </div>
           )}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
@@ -259,6 +267,7 @@ export function Connections() {
   const toast = useToast();
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
   const [adding, setAdding] = useState(false);
+  const [reconnecting, setReconnecting] = useState<ConnectionSummary | null>(null);
   const [kind, setKind] = useState<ConnectionKind>("mcp");
   const [params, setParams] = useSearchParams();
 
@@ -274,6 +283,7 @@ export function Connections() {
 
   const added = async (c: ConnectionSummary) => {
     setAdding(false);
+    setReconnecting(null);
     await qc.invalidateQueries({ queryKey: ["connections"] });
     toast.add(
       c.kind === "browser"
@@ -303,7 +313,7 @@ export function Connections() {
       {connections.isPending && <Loading />}
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account, a calendar or your browser." />}
       {connections.data?.map((c) => (
-        <ConnectionCard key={c.id} c={c} />
+        <ConnectionCard key={c.id} c={c} onReconnect={() => setReconnecting(c)} />
       ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a connection">
         <div className="mb-4">
@@ -319,6 +329,9 @@ export function Connections() {
           />
         </div>
         <AddForm onDone={added} onCancel={() => setAdding(false)} />
+      </Dialog>
+      <Dialog open={!!reconnecting} onOpenChange={(open) => !open && setReconnecting(null)} title={`Reconnect ${reconnecting?.name ?? ""}`}>
+        {reconnecting && <BrowserForm again={reconnecting} onDone={added} onCancel={() => setReconnecting(null)} />}
       </Dialog>
       <SearchKey />
     </>

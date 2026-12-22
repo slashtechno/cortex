@@ -1,4 +1,4 @@
-// What outlives the service worker: the Cortex to work for and Stop on disk, the tabs it works in for as long as Chrome runs.
+// What outlives the service worker: the Cortex to work for, the allowed sites and Stop on disk, the tabs it works in for as long as Chrome runs.
 import type { LinkFromCore, LinkFromProgram } from "@cortex/shared";
 
 /** `name`: what the user called this browser. `connection`: Cortex's id for it, once it has answered. */
@@ -12,12 +12,12 @@ export const LINK_PORT = "link";
 export type FromPage = LinkFromCore | { type: "open" };
 export type ToPage = LinkFromProgram | { type: "stop" };
 
-type Local = { cortex?: Cortex; stopped?: boolean };
+type Local = { cortex?: Cortex; sites?: string[]; stopped?: boolean };
 /** `asked`: the Cortex being connected while Chrome asks about its address. */
 type Session = { tasks?: Tasks; group?: number; asked?: Cortex };
 
 export const local = {
-  get: () => chrome.storage.local.get<Local>(["cortex", "stopped"]),
+  get: () => chrome.storage.local.get<Local>(["cortex", "sites", "stopped"]),
   set: (v: Local) => chrome.storage.local.set(v),
   forget: () => chrome.storage.local.remove("cortex"),
 };
@@ -31,6 +31,16 @@ export const session = {
 export const originsOf = (url: string) => ({ origins: [`${url}/*`] });
 
 /** What the popup shows. `asks`: sites a task waits for. `offer`: the site in front, when it could be allowed. */
-export type PopupState = { host: string | null; url: string | null; status: LinkStatus; stopped: boolean; tabs: number; sites: string[]; asks: string[]; offer: string | null };
-export type PopupRequest = { ask: "state"; front?: string } | { ask: "connect" } | { ask: "stop"; stopped: boolean } | { ask: "forget" };
+export type PopupState = {
+  host: string | null;
+  url: string | null;
+  connection: string | null;
+  status: LinkStatus;
+  stopped: boolean;
+  tabs: number;
+  sites: string[];
+  asks: string[];
+  offer: string | null;
+};
+export type PopupRequest = { ask: "state"; front?: string } | { ask: "connect" } | { ask: "allow" | "remove"; site: string } | { ask: "stop"; stopped: boolean } | { ask: "forget" };
 export type PopupReply = PopupState | { error: string };
