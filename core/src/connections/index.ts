@@ -71,16 +71,16 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     /** Saves the row, then lists its tools; an OAuth connection waits for Authorize. */
     async add(i: ConnectionInput): Promise<ConnectionSummary> {
       const name = i.name.trim().toLowerCase();
-      if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).");
-      if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`);
+      if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
+      if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`, "name");
       const url = i.url.trim();
-      if (!URL.canParse(url)) throw new Invalid(`${i.url} is not a valid URL.`);
+      if (!URL.canParse(url)) throw new Invalid(`${i.url} is not a valid URL.`, "url");
       const kind = kindOf(url);
       const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
       try {
         await guardFor({ allowHost })(probe(url));
       } catch (e) {
-        throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`);
+        throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`, "url");
       }
       if (kind === "mail") {
         if (!new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");

@@ -1,23 +1,28 @@
-// An app under Tasks: its name, owner, address and state, with Open, Stop or Start, Delete and its log; in select mode, a checkbox instead.
+// An app under Tasks: its name, port and state, Open, and a menu with Stop or Start and Delete; its address, command and log fold out below. In select mode, a checkbox instead.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { cn } from "../lib/cn.ts";
-import { ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
-import { Chevron } from "./Fold.tsx";
+import { Circle, CirclePlay, CircleStop, ExternalLink, LoaderCircle, Play, Trash2 } from "lucide-react";
 import type { AppState, AppSummary } from "@cortex/shared";
+import { Words } from "./CopyButton.tsx";
 import { api } from "../lib/api.ts";
+import { cn } from "../lib/cn.ts";
 import { duration, count } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
-import { StatusGlyph, type State } from "./Status.tsx";
-import { Disclosure } from "./Fold.tsx";
+import { Chevron, Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Button, Checkbox, LinkButton, errorText } from "./Form.tsx";
+import { Checkbox, LinkButton, Warning, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
-import { useToast } from "./Toaster.tsx";
+import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
+import { RowText } from "./RowLink.tsx";
+import { selectedRow } from "./SelectionBar.tsx";
+import { useToast } from "./Toaster.tsx";
 
-const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle" };
-const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped" };
+const STATE = {
+  running: { word: "Running", icon: CirclePlay, look: "text-ok" },
+  restarting: { word: "Restarting", icon: LoaderCircle, look: "motion-safe:animate-spin" },
+  stopped: { word: "Stopped", icon: Circle, look: "text-ink-3" },
+} satisfies Record<AppState, unknown>;
 
 /** The address a port opens at, as a link, or why there is none from here. */
 export function AppAddress({ url, className }: { url: string | null; className?: string }) {
@@ -29,83 +34,81 @@ export function AppAddress({ url, className }: { url: string | null; className?:
   );
 }
 
-export function AppRow({ app, now, path, initiallyOpen = false, selection = null }: { app: AppSummary; now: number; path: string; initiallyOpen?: boolean; selection?: Selection | null }) {
+/** `path`: the project and task the app belongs to. */
+export function AppRow({ app, path, initiallyOpen = false, selection = null }: { app: AppSummary; path: string; initiallyOpen?: boolean; selection?: Selection | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
-  const action = useMutation({
-    mutationFn: async ({ fn }: { label: string; fn: () => Promise<unknown> }) => {
-      await fn();
+  const [deleting, setDeleting] = useState(false);
+  const live = app.state !== "stopped";
+  const toggle = useMutation({
+    mutationFn: async (stop: boolean) => {
+      await (stop ? api.stopApp(app.id) : api.startApp(app.id));
       await qc.invalidateQueries({ queryKey: ["apps"] });
     },
-    onError: (e, { label }) => toast.add({ title: `${label} failed`, description: errorText(e), type: "error" }),
+    onError: (e, stop) => toast.add({ title: `${stop ? "Stop" : "Start"} failed`, description: errorText(e), type: "error" }),
   });
-  const busy = action.isPending ? action.variables.label : null;
-  const [deleting, setDeleting] = useState(false);
-  const live = app.state === "running" || app.state === "restarting";
-
-  const act = (label: string, fn: () => Promise<unknown>) => action.mutate({ label, fn });
+  const { word, icon: Icon, look } = STATE[app.state];
+  const state = [word, live && `up ${duration(Date.now() - app.startedAt)}`, app.restarts > 0 && count(app.restarts, "restart")].filter(Boolean).join(" · ");
+  const owned = `${path} / ${app.name}`;
 
   return (
-    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-2", selection?.has(app.id) && "bg-ink-wash")}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection?.has(app.id) && selectedRow)}>
+      <div className="flex items-center gap-2">
         {selection && <Checkbox label={`Select ${app.name}`} checked={selection.has(app.id)} onChange={() => selection.toggle(app.id)} />}
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${app.id}-log`}
+          onClick={() => setOpen(!open)}
+          className="press -ml-1.5 flex min-h-[var(--row)] min-w-0 flex-1 items-center gap-2 rounded-1 px-1.5 py-1 text-left"
+        >
+          <Icon size={16} strokeWidth={1.75} aria-hidden className={cn("shrink-0", look)} />
+          <RowText
+            title={
+              <>
+                {app.name} <span className="font-mono text-1 text-ink-3">:{app.port}</span>
+              </>
+            }
+            detail={toggle.isPending ? (toggle.variables ? "Stopping" : "Starting") : state}
+          />
           <Chevron open={open} className="text-ink-3" />
-          <StatusGlyph state={STATE[app.state]} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-3 text-ink">
-              {app.name} <span className="font-mono text-1 text-ink-3">:{app.port}</span>
-            </span>
-            <MiddleTruncate text={path} className="font-mono text-1 text-ink-3" />
-          </span>
         </button>
-        <span className="font-mono text-1 text-ink-3 tabular-nums">
-          {WORD[app.state]}
-          {live && ` · up ${duration(now - app.startedAt)}`}
-          {app.restarts > 0 && ` · ${count(app.restarts, "restart")}`}
-        </span>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6">
-        <AppAddress url={app.url} className="min-w-0 flex-1 basis-48" />
         {!selection && live && app.url && (
-          <LinkButton variant="primary" className="h-8 px-3 text-2" href={app.url}>
+          <LinkButton size="sm" href={app.url}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
           </LinkButton>
         )}
-        {selection ? null : live ? (
-          <Button variant="quiet" className="h-8 text-2" disabled={busy !== null} onClick={() => act("Stop", () => api.stopApp(app.id))}>
-            <Square size={14} strokeWidth={1.75} aria-hidden /> {busy === "Stop" ? "Stopping" : "Stop"}
-          </Button>
-        ) : (
-          <Button variant="outline" className="h-8 text-2" disabled={busy !== null} onClick={() => act("Start", () => api.startApp(app.id))}>
-            <Play size={14} strokeWidth={1.75} aria-hidden /> {busy === "Start" ? "Starting" : "Start"}
-          </Button>
-        )}
         {!selection && (
-          <Button variant="danger" className="h-8 text-2" disabled={busy !== null} onClick={() => setDeleting(true)}>
-            Delete
-          </Button>
+          <MenuButton label={`${app.name} menu`}>
+            <MenuItem className={menuItem} disabled={toggle.isPending} onClick={() => toggle.mutate(live)}>
+              {live ? <CircleStop size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {live ? "Stop" : "Start"}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+              <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+            </MenuItem>
+          </MenuButton>
         )}
       </div>
-      {live && app.listening === false && (
-        <p className="mt-1 flex items-center gap-1.5 pl-6 text-2 text-signal-ink">
-          <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Nothing listens on port {app.port} on 0.0.0.0, so the app does not answer.
-        </p>
-      )}
+      {live && app.listening === false && <Warning className="mt-0 mb-2 ml-6">Nothing listens on port {app.port} on 0.0.0.0, so the app does not answer.</Warning>}
       <Disclosure open={open} id={`${app.id}-log`}>
-        <div className="pb-1 pl-6">
-          <p className="font-mono text-1 break-words whitespace-pre-wrap text-ink-3">{app.command}</p>
+        <div className="grid gap-1 pb-2 pl-6">
+          <MiddleTruncate text={owned} className="font-mono text-1 text-ink-3" />
+          <AppAddress url={app.url} />
+          <p className="font-mono text-1 break-words whitespace-pre-wrap text-ink-3">
+            <Words>{app.command}</Words>
+          </p>
           {open && <JobLogTail id={app.id} running={live} />}
         </div>
       </Disclosure>
       <Confirm
         open={deleting}
         onOpenChange={setDeleting}
-        title={`Delete ${app.name}?`}
-        path={path}
+        title="Delete app"
+        path={owned}
         detail={live ? "It stops. Its files stay." : "Its files stay."}
-        action="Delete app"
+        action="Delete"
         onConfirm={async () => {
           await api.deleteApp(app.id);
           await qc.invalidateQueries({ queryKey: ["apps"] });

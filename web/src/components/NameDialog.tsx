@@ -1,7 +1,7 @@
 // One name in a dialog: renaming a task, a file or a passkey, or naming a new folder; a failure keeps the text with the reason under it.
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button, Dialog, Field, TextInput } from "./Form.tsx";
+import { Dialog, Field, FormActions, TextInput } from "./Form.tsx";
 
 /** `errorOf` words a failure for this kind of name, such as a clash. */
 export function NameDialog(o: {
@@ -27,16 +27,9 @@ export function NameDialog(o: {
     <Dialog open={o.open} onOpenChange={o.onOpenChange} title={o.title}>
       <form onSubmit={submit} className="grid gap-4">
         <Field label={o.label} error={error}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} autoFocus value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={o.maxLength} invalid={!!error} />}
+          {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={o.maxLength} invalid={!!error} />}
         </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="quiet" onClick={() => o.onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" disabled={save.isPending || !clean || clean === o.initial}>
-            {o.action}
-          </Button>
-        </div>
+        <FormActions submit={o.action} pending={save.isPending} disabled={!clean || clean === o.initial} onCancel={() => o.onOpenChange(false)} />
       </form>
     </Dialog>
   );

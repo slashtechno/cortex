@@ -17,7 +17,7 @@ export function LocalSwitch({ name, host, checked, onChange, disabled }: { name:
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
-        title="Allow a local address?"
+        title="Allow local address"
         path={host}
         detail={`${name || "This connection"} can reach ${host} only. Other local addresses stay blocked.`}
         action="Allow"

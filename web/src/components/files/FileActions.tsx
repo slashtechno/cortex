@@ -7,8 +7,9 @@ import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { baseName, filePath, parent } from "../../lib/files.ts";
 import { Confirm } from "../Confirm.tsx";
-import { Button, Dialog, errorText, FormError } from "../Form.tsx";
+import { Dialog, errorText, FormActions, FormError } from "../Form.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "../Menu.tsx";
+import { MiddleTruncate } from "../MiddleTruncate.tsx";
 import { FolderPicker } from "./FolderPicker.tsx";
 
 /** A name clash reads the same wherever it happens. */
@@ -41,19 +42,25 @@ function PlaceDialog({ path, isDir, verb, onClose, onDone }: { path: string; isD
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${verb === "move" ? "Move" : "Copy"} ${name}`}>
-      <div className="grid gap-4">
-        <FolderPicker value={to} onChange={(p) => (setTo(p), place.reset())} {...(isDir ? { exclude: path } : {})} />
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={verb === "move" ? "Move to" : "Copy to"}>
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (to) place.mutate(to);
+        }}
+      >
+        <MiddleTruncate text={name} className="-mt-3 font-mono text-1 text-ink-3" />
+        <FolderPicker value={to} onChange={(p) => (setTo(p), place.reset())} exclude={isDir ? path : undefined} />
         <FormError error={place.error && fileError(place.error, name)} />
-        <div className="flex justify-end gap-2">
-          <Button variant="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={place.isPending || !to || (verb === "move" && to === parent(path))} onClick={() => to && place.mutate(to)}>
-            {verb === "move" ? "Move here" : "Copy here"}
-          </Button>
-        </div>
-      </div>
+        <FormActions
+          submit={verb === "move" ? "Move here" : "Copy here"}
+          busy={verb === "move" ? "Moving" : "Copying"}
+          pending={place.isPending}
+          disabled={!to || (verb === "move" && to === parent(path))}
+          onCancel={onClose}
+        />
+      </form>
     </Dialog>
   );
 }
@@ -91,7 +98,7 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
         <NameDialog
           open
           onOpenChange={(o) => !o && setOpen(null)}
-          title={`Rename ${name}`}
+          title={isDir ? "Rename folder" : "Rename file"}
           label="Name"
           initial={name}
           action="Rename"
@@ -105,7 +112,7 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
           })}
         />
       )}
-      {(open === "move" || open === "copy") && <PlaceDialog path={path} isDir={isDir} verb={open} onClose={() => setOpen(null)} {...(open === "move" && onMoved ? { onDone: onMoved } : {})} />}
+      {(open === "move" || open === "copy") && <PlaceDialog path={path} isDir={isDir} verb={open} onClose={() => setOpen(null)} onDone={open === "move" ? onMoved : undefined} />}
       <Confirm
         open={open === "trash"}
         onOpenChange={(o) => !o && setOpen(null)}

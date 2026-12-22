@@ -2,18 +2,19 @@
 import { prependItems, reduce, withDelta, type ItemsPage, type StreamFrame, type TaskView } from "@cortex/shared";
 import { checkBuild } from "./build.ts";
 
-export type StreamState = { view: TaskView | null; connected: boolean };
+/** `dropped`: a connection was made and then lost, unlike one still being made. */
+export type StreamState = { view: TaskView | null; connected: boolean; dropped: boolean };
 
 const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
 
-/** `prepend` puts a "Load earlier" page in front of the held items, and says whether it did. */
-export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
+/** `prepend` puts a "Load earlier" page in front of the held items, and says whether it did. `before`: the tab has connected before, so failing to connect is a lost connection. */
+export function openStream(o: { taskId: string | null; before?: boolean; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
   close: () => void;
   prepend: (page: ItemsPage, epoch: number) => boolean;
 } {
-  let state: StreamState = { view: null, connected: false };
+  let state: StreamState = { view: null, connected: false, dropped: false };
   let closed = false;
   // A closed stream says nothing more: its task is no longer the one on screen.
   const emit = (next: StreamState) => closed || o.onView((state = next));
@@ -22,15 +23,16 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let backoff = 500;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let opened = false;
+  const lost = () => emit({ ...state, connected: false, dropped: opened || !!o.before });
   const heard = () => {
     clearTimeout(watchdog);
     watchdog = setTimeout(() => {
-      emit({ ...state, connected: false });
+      lost();
       connect();
     }, SILENCE_LIMIT);
   };
 
-  let opened = false;
   function connect() {
     clearTimeout(timer);
     es?.close();
@@ -39,7 +41,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     es.addEventListener("ping", heard);
     es.onopen = () => {
       backoff = 500;
-      emit({ ...state, connected: true });
+      emit({ ...state, connected: true, dropped: false });
       // A reconnect may follow a deploy, and anything may have changed while the link was down.
       void checkBuild();
       o.onChanged(opened ? "*" : "task", "*");
@@ -47,7 +49,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     };
     // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.
     es.onerror = () => {
-      emit({ ...state, connected: false });
+      lost();
       // EventSource cannot see a 401; the caller checks whether the session ended.
       o.onDrop?.();
       if (es?.readyState === EventSource.CLOSED && !closed) {
@@ -59,7 +61,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
       heard();
       const f = JSON.parse(m.data) as StreamFrame;
       if (f.type === "changed") return o.onChanged(f.resource, f.id);
-      if (f.type === "snapshot") return emit({ view: keepEarlier(state.view, f.view), connected: true });
+      if (f.type === "snapshot") return emit({ view: keepEarlier(state.view, f.view), connected: true, dropped: false });
       if (!state.view) return;
       // An event from another epoch means the log was rewritten; the server's fresh snapshot follows.
       if (f.type === "event") {

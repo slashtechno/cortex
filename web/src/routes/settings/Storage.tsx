@@ -2,15 +2,16 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, HardDrive, Trash2, TriangleAlert } from "lucide-react";
+import { Download, HardDrive, Trash2 } from "lucide-react";
 import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel, useSettings } from "../../lib/ownership.ts";
-import { Button, Row, FormError } from "../../components/Form.tsx";
+import { Button, buttonClass, iconClass, IconButton, Row, FormError, Warning } from "../../components/Form.tsx";
+import { Command } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { SectionTitle, Loading } from "../../components/Page.tsx";
+import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { Clamp } from "../../components/Clamp.tsx";
 
@@ -33,7 +34,7 @@ export function Storage() {
     },
   });
 
-  if (storage.error) return <FormError error={storage.error} />;
+  if (loadError(storage)) return <FormError error={loadError(storage)} />;
   if (!s) return <Loading />;
   const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
@@ -59,9 +60,9 @@ export function Storage() {
             <div className={over ? "h-full bg-signal" : "h-full bg-ink-2"} style={{ width: `${pct ?? 0}%` }} />
           </div>
           {over && (
-            <p className="mt-2 flex items-center gap-1.5 text-2 text-signal-ink">
-              <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> The disk is {pct}% full. Cortex is using {bytes(s.workspace.bytes)} of it.
-            </p>
+            <Warning>
+              The disk is {pct}% full. Cortex is using {bytes(s.workspace.bytes)} of it.
+            </Warning>
           )}
         </div>
       ) : (
@@ -86,7 +87,7 @@ export function Storage() {
       <SectionTitle>Trash</SectionTitle>
       <Row
         aside={
-          <Link to="/files?view=trash" className="press inline-flex h-8 items-center rounded-1 px-2.5 text-2 text-ink-2">
+          <Link to="/files?view=trash" className={buttonClass("quiet", "sm")}>
             Open Trash
           </Link>
         }
@@ -99,7 +100,7 @@ export function Storage() {
 
       <SectionTitle
         aside={
-          <Button variant="primary" className="h-8 text-2" disabled={backUp.isPending || s.backingUp} onClick={() => backUp.mutate()}>
+          <Button size="sm" disabled={backUp.isPending || s.backingUp} onClick={() => backUp.mutate()}>
             {backUp.isPending || s.backingUp ? "Backing up" : "Back up now"}
           </Button>
         }
@@ -109,17 +110,13 @@ export function Storage() {
       <p className="text-2 text-ink-2">
         Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${dateTime(s.lastBackupAt, zone)})` : "never"}
       </p>
-      <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
-        <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
-        <span>
-          {s.secretsKeyInData
-            ? "Backups are not encrypted and hold the secrets key. Keep them private."
-            : "Backups are not encrypted; saved keys open only with CORTEX_SECRETS_KEY. Keep them private."}
-        </span>
-      </p>
-      <p className="mt-2 text-2 text-ink-3">
-        Restore with Cortex stopped: <code className="font-mono text-1 break-all">docker compose run --rm restore /data/backups/&lt;file&gt;</code>
-      </p>
+      <Warning>
+        {s.secretsKeyInData ? "Backups are not encrypted and hold the secrets key. Keep them private." : "Backups are not encrypted; saved keys open only with CORTEX_SECRETS_KEY. Keep them private."}
+      </Warning>
+      <div className="mt-3 grid gap-1">
+        <p className="text-2 text-ink-3">Restore with Cortex stopped</p>
+        <Command>{"docker compose run --rm restore /data/backups/<file>"}</Command>
+      </div>
       {s.backupError && (
         <div role="alert" className="mt-2">
           <Clamp lines={3} className="text-2 break-words text-fail">
@@ -128,32 +125,35 @@ export function Storage() {
         </div>
       )}
       <FormError error={backUp.error} className="mt-2" />
-      <ul className="mt-2">
-        {s.backups.map((b) => (
-          <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2">
-            <span className="min-w-0 flex-1 basis-56">
-              <span className="block truncate text-3 text-ink">{dateTime(b.createdAt, zone)}</span>
-              <span className="block truncate font-mono text-1 text-ink-3">
-                {KIND[b.kind]} · {bytes(b.bytes)}
-              </span>
-            </span>
-            <a href={api.backupUrl(b.name)} download className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">
-              <Download size={14} strokeWidth={1.75} aria-hidden /> Download
-            </a>
-            <Button variant="danger" className="h-8 text-2" onClick={() => setRemoving(b.name)}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
-            </Button>
-          </li>
-        ))}
-        {s.backups.length === 0 && <li className="py-2 text-2 text-ink-3">No backups yet.</li>}
-      </ul>
+      {s.backups.length === 0 && <Empty title="No backups" />}
+      {s.backups.map((b) => {
+        const at = dateTime(b.createdAt, zone);
+        return (
+          <Row
+            key={b.name}
+            aside={
+              <>
+                <a href={api.backupUrl(b.name)} download aria-label={`Download the backup of ${at}`} title="Download" className={iconClass()}>
+                  <Download size={16} strokeWidth={1.75} aria-hidden />
+                </a>
+                <IconButton icon={Trash2} label={`Delete the backup of ${at}`} className="text-fail" onClick={() => setRemoving(b.name)} />
+              </>
+            }
+          >
+            <p className="truncate text-3 text-ink">{at}</p>
+            <p className="truncate font-mono text-1 text-ink-3">
+              {KIND[b.kind]} · {bytes(b.bytes)}
+            </p>
+          </Row>
+        );
+      })}
       <Confirm
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
-        title="Delete this backup?"
+        title="Delete backup"
         path={`data/backups/${removing ?? ""}`}
         detail="The file is removed for good."
-        action="Delete backup"
+        action="Delete"
         onConfirm={async () => {
           await api.deleteBackup(removing!);
           await qc.invalidateQueries({ queryKey: ["storage"] });

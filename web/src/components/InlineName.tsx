@@ -38,7 +38,11 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
         placeholder={o.placeholder}
         maxLength={NAME_CHARS}
         onChange={(e) => (setValue(e.target.value), rename.reset())}
-        onKeyDown={(e) => e.key === "Escape" && o.onDone()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          o.onDone();
+        }}
         onBlur={() => !rename.error && save()}
         className="h-8 w-full rounded-1 border border-rule-strong bg-raised px-2 text-3 text-ink outline-none focus:border-ink"
       />

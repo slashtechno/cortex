@@ -8,7 +8,7 @@ import { ArrowUpRight, Folder, FolderOpen } from "lucide-react";
 import { Chevron } from "../Fold.tsx";
 import { fileIcon } from "../../lib/fileKind.ts";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
-import { cn } from "../../lib/cn.ts";
+import { cn, HOVER_REVEAL } from "../../lib/cn.ts";
 import { bytes } from "../../lib/format.ts";
 import { holder, movable, type Row } from "../../lib/files.ts";
 import { FileMenu } from "./FileActions.tsx";
@@ -32,7 +32,7 @@ function TreeRow({
   open,
   selected,
   target = false,
-  empty,
+  note,
   style,
   onActivate,
   projects,
@@ -53,7 +53,8 @@ function TreeRow({
   selected: boolean;
   /** The folder uploads and new folders go to. */
   target?: boolean;
-  empty: boolean;
+  /** What an open folder with no rows says: Empty or Loading. */
+  note?: string;
   style: CSSProperties;
   onActivate: () => void;
   projects: ProjectSummary[];
@@ -111,12 +112,12 @@ function TreeRow({
         ) : (
           <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
         )}
-        {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : empty && <span className="text-1 text-ink-3">Empty</span>}
+        {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : note && <span className="shrink-0 text-1 text-ink-3">{note}</span>}
       </button>
       {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}
       {movable(row) && (
-        <span className="shrink-0 opacity-100 [@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100 [@media(pointer:fine)]:has-[[data-popup-open]]:opacity-100">
-          <FileMenu path={row.path} isDir={row.type === "dir"} projects={projects} tasks={tasks} {...(onMoved ? { onMoved } : {})} />
+        <span className={cn("shrink-0", HOVER_REVEAL, "group-focus-within:opacity-100 has-[[data-popup-open]]:opacity-100")}>
+          <FileMenu path={row.path} isDir={row.type === "dir"} projects={projects} tasks={tasks} onMoved={onMoved} />
         </span>
       )}
       {row.kind === "task" && row.taskId && (
@@ -155,7 +156,7 @@ export function FileTree({
     if (remember) writeStored(remember, [...expanded]);
   }, [remember, expanded]);
   useEffect(() => setExpanded((e) => (initial.every((p) => e.has(p)) ? e : new Set([...e, ...initial]))), [initial]);
-  const { rows, errors, isEmpty, projects, tasks } = useFileRows(expanded);
+  const { rows, errors, noteFor, projects, tasks } = useFileRows(expanded);
   const scroll = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({ count: rows.length, getScrollElement: () => scroll.current, estimateSize: () => ROW, overscan: 12 });
 
@@ -239,7 +240,7 @@ export function FileTree({
               open={isOpen}
               selected={selected === row.path}
               target={row.path === folder}
-              empty={row.type === "dir" && isOpen && isEmpty(row.path)}
+              note={row.type === "dir" && isOpen ? noteFor(row.path) : undefined}
               style={{ top: vi.start, height: ROW }}
               onActivate={() => activate(row)}
               index={vi.index}
@@ -247,8 +248,8 @@ export function FileTree({
               onFocusRow={() => setFocus(vi.index)}
               projects={projects}
               tasks={tasks}
-              {...(drops ? { drops } : {})}
-              {...(onMoved ? { onMoved: (to: string | null) => onMoved(row.path, to) } : {})}
+              drops={drops}
+              onMoved={onMoved && ((to) => onMoved(row.path, to))}
             />
           );
         })}

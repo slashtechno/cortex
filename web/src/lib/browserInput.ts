@@ -5,7 +5,7 @@ type Mods = { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boo
 type Rect = { left: number; top: number; width: number; height: number };
 
 /** Chrome's modifier bits: Alt 1, Ctrl 2, Meta 4, Shift 8. The browser runs on Linux, so Command is sent as Control. */
-export const modifierBits = (e: Mods) => (e.altKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.shiftKey ? 8 : 0);
+const modifierBits = (e: Mods) => (e.altKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.shiftKey ? 8 : 0);
 
 /** A point on the shown frame, in the page's CSS pixels. */
 export function toPage(clientX: number, clientY: number, rect: Rect, meta: FrameMeta) {

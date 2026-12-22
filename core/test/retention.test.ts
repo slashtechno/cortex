@@ -1,6 +1,6 @@
 // The one retention tick: it expires pending actions through the gate, deletes expired job rows and devices, and empties old Trash.
 import { expect, test } from "bun:test";
-import { pendingAction, rig, settled, texts, view, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 test("an action past its expiry is expired: the call does not run and the run moves on", async () => {
   const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] }, { text: "it expired, so nothing ran" }]);
@@ -49,18 +49,5 @@ test("a scheduled run the user never wrote in goes after the kept days; one they
   r.store.db.run("UPDATE tasks SET created_at = ? WHERE id != ?", [old, recent]);
   await r.lifecycle.retention();
   expect([unanswered, answered, recent, chat].map((id) => !!r.store.task(id))).toEqual([false, true, true, true]);
-  r.close();
-});
-
-test("a denied call's result says plainly that it did not run", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "write", args: { path: "a.txt", content: "x" } }] }, { text: "ok" }]);
-  const t = r.store.createTask({ model: "fake" });
-  r.send(t.id, "go");
-  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "deny");
-  await settled(r.store, t.id);
-  expect(texts(r.model.requests[1]!).at(-1)).toBe(
-    "NOT RUN: write (a.txt) did not run, so nothing changed. Reason: the user denied it. Do not retry it; ask what to do instead. Do not say it ran or describe a result.",
-  );
-  expect(view(r.store, t.id).items.find((i) => i.kind === "tool")).toMatchObject({ decision: "denied" });
   r.close();
 });

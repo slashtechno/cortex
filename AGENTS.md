@@ -18,6 +18,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Finish the scope.** Small adjacent work belongs in the current change; defer only what is large and orthogonal.
 - **Derive, don't store.** A view that can be computed from rows (a list, a count, a label) is computed where it is shown, never kept as a second copy that can drift.
 - **Comments are one terse line** explaining a non-obvious why, never history or a restatement of the code.
+- **Few tests, each for a named bug.** Never pin constants, wording or class names. When behavior changes, edit or delete its tests; never weaken one just to make it pass.
 - **Never personify the agent**, in prompts or UI copy: no "You are...", no first person, no avatar.
 
 ## Pillars

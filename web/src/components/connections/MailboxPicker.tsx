@@ -1,8 +1,7 @@
 // Which mail folders a connection may use: a switch per folder, or All mail, which stands for every message.
-import { TriangleAlert } from "lucide-react";
 import { EVERY_MAILBOX, type MailboxInfo } from "@cortex/shared";
 import { isEverything, pickable } from "../../lib/mail.ts";
-import { Switch } from "../Form.tsx";
+import { Switch, Warning } from "../Form.tsx";
 
 export function MailboxPicker({ all, value, onChange, hint, disabled }: { all: MailboxInfo[]; value: string[]; onChange: (next: string[]) => void; hint: string; disabled?: boolean }) {
   const everything = isEverything(value);
@@ -27,11 +26,7 @@ export function MailboxPicker({ all, value, onChange, hint, disabled }: { all: M
           <span>All mail</span>
         </label>
       </div>
-      {everything && (
-        <p className="flex items-center gap-1.5 text-2 text-signal-ink">
-          <TriangleAlert size={14} strokeWidth={1.75} aria-hidden className="shrink-0" /> Cortex can read, move and flag every message in this account.
-        </p>
-      )}
+      {everything && <Warning>Cortex can read, move and flag every message in this account.</Warning>}
     </fieldset>
   );
 }

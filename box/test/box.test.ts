@@ -111,6 +111,8 @@ test("upload: a body is written as it arrives, a clash is refused unless it repl
   const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers: auth, body });
   const path = "projects/home/t_up/in/data.bin";
   expect(await (await put(path, "x".repeat(200_000))).json()).toEqual({ path, size: 200_000, created: true });
+  expect(await (await put("projects/home/t_up/.gitkeep", "")).json()).toMatchObject({ size: 0, created: true });
+  expect(existsSync(join(root, "projects/home/t_up/.gitkeep"))).toBe(true);
   expect((await put(path, "again")).status).toBe(409);
   expect(await (await put(path, "again", "&overwrite=1")).json()).toEqual({ path, size: 5, created: false });
   expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers: auth })).text()).toBe("again");

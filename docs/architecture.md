@@ -102,7 +102,7 @@ One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 
 ## Extending
 
-- **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `connection`) or null for a read. Update the tool list in `core/test/tasks.test.ts` and run `bun run docs:gen`.
+- **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `connection`) or null for a read. Run `bun run docs:gen`.
 - **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
 - **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
 - **An environment variable**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.

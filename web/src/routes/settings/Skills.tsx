@@ -3,17 +3,17 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
-import { Chevron } from "../../components/Fold.tsx";
 import type { SkillDetail, SkillSuggestion, SkillSummary } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
-import { area, control } from "../../lib/control.ts";
+import { api, loadError } from "../../lib/api.ts";
+import { control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
-import { Button, errorText, Field, FormError } from "../../components/Form.tsx";
-import { Disclosure } from "../../components/Fold.tsx";
+import { Button, buttonClass, errorText, Field, FormError, IconButton, Row, TextArea } from "../../components/Form.tsx";
+import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Empty, SectionTitle } from "../../components/Page.tsx";
+import { Measure } from "../../components/Entry.tsx";
+import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { clampStyle } from "../../components/Clamp.tsx";
 
@@ -50,17 +50,19 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
         </div>
       )}
       {shown.map((s) => (
-        <Link key={s.name} to={`${BASE}/${s.name}`} className="press -mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-1 border-b border-rule px-2 py-3">
-          <span className="min-w-0 flex-1 basis-60">
-            <span className="block font-mono text-2 text-ink">{s.name}</span>
-            <span className="text-2 break-words text-ink-2" style={clampStyle(2)}>
-              {s.description || "No description"}
+        <div key={s.name} className="border-b border-rule">
+          <Link to={`${BASE}/${s.name}`} className="press -mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-1 px-2 py-3">
+            <span className="min-w-0 flex-1 basis-60">
+              <span className="block font-mono text-2 text-ink">{s.name}</span>
+              <span className="text-2 break-words text-ink-2" style={clampStyle(2)}>
+                {s.description || "No description"}
+              </span>
             </span>
-          </span>
-          <span className="font-mono text-1 text-ink-3 tabular-nums">
-            {files(s.files)} · {bytes(s.bytes)} · {ago(s.updatedAt)}
-          </span>
-        </Link>
+            <Measure>
+              {files(s.files)} · {bytes(s.bytes)} · {ago(s.updatedAt)}
+            </Measure>
+          </Link>
+        </div>
       ))}
       {skills.length > 0 && shown.length === 0 && <Empty title="No skill matches" />}
     </>
@@ -72,22 +74,36 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const decide = useMutation({
-    mutationFn: (keep: boolean) => (keep ? api.keepSkill(s) : api.discardSkill(s.name)),
-    onSuccess: (_, keep) => {
-      for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
-      if (keep) toast.add({ title: "Skill kept", description: APPLY });
+  const [removing, setRemoving] = useState(false);
+  const refresh = () => {
+    for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
+  };
+  const keep = useMutation({
+    mutationFn: () => api.keepSkill(s),
+    onSuccess: () => {
+      refresh();
+      toast.add({ title: "Skill kept", description: APPLY });
     },
     onError: (e) => {
       void qc.invalidateQueries({ queryKey: ["skillSuggestions"] });
-      toast.add({ title: "Not changed", description: errorText(e), type: "error" });
+      toast.add({ title: "Not kept", description: errorText(e), type: "error" });
     },
   });
   const id = `suggested-${s.name}`;
   return (
     <li className="border-b border-rule py-3">
-      <div className="flex flex-wrap items-start gap-2">
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex min-w-0 flex-1 basis-60 items-start gap-1.5 rounded-1 px-1 text-left">
+      <Row
+        className="border-b-0 py-0"
+        aside={
+          <>
+            <Button size="sm" disabled={keep.isPending} onClick={() => keep.mutate()}>
+              <Check size={14} strokeWidth={1.75} aria-hidden /> Keep
+            </Button>
+            <IconButton icon={Trash2} label={`Delete ${s.name}`} className="text-fail" onClick={() => setRemoving(true)} />
+          </>
+        }
+      >
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex w-full items-start gap-1.5 rounded-1 px-1 text-left">
           <Chevron open={open} className="mt-1 text-ink-3" />
           <span className="min-w-0">
             <span className="block font-mono text-2 text-ink">{s.name}</span>
@@ -99,15 +115,19 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
             )}
           </span>
         </button>
-        <div className="flex gap-1">
-          <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-            <Check size={14} strokeWidth={1.75} aria-hidden /> Keep
-          </Button>
-          <Button variant="quiet" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
-            <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
-          </Button>
-        </div>
-      </div>
+      </Row>
+      <Confirm
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Delete skill"
+        path={s.name}
+        detail="The suggestion is deleted; no task has used it."
+        action="Delete"
+        onConfirm={async () => {
+          await api.discardSkill(s.name);
+          refresh();
+        }}
+      />
       <Disclosure open={open} id={id}>
         {[["SKILL.md", s.text] as const, ...Object.entries(s.files)].map(([path, text]) => (
           <div key={path} className="mt-2">
@@ -122,7 +142,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
 
 function SuggestedSkills() {
   const suggestions = useQuery({ queryKey: ["skillSuggestions"], queryFn: api.skillSuggestions });
-  if (suggestions.error) return <FormError error={suggestions.error} />;
+  if (loadError(suggestions)) return <FormError error={loadError(suggestions)} />;
   if (!suggestions.data?.length) return null;
   return (
     <section aria-label="Suggested skills" className="mb-6">
@@ -146,7 +166,7 @@ export function Skills() {
       <SuggestedSkills />
       <SectionTitle
         aside={
-          <Link to={`${BASE}?new`} className="press inline-flex h-9 items-center gap-1.5 rounded-1 border border-rule-strong px-3 text-3 text-ink">
+          <Link to={`${BASE}?new`} className={buttonClass("outline", "sm")}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> New skill
           </Link>
         }
@@ -155,6 +175,7 @@ export function Skills() {
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Instructions every task lists by name and description. {APPLY}</p>
       <FormError error={skills.error} />
+      {skills.isPending && <Loading />}
       {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or keep one a task suggests." />}
       {skills.data && <SkillList skills={skills.data} />}
     </>
@@ -195,14 +216,14 @@ export function SkillEditor() {
     navigate(LIST, { replace: true });
     qc.removeQueries({ queryKey: ["skill", name] });
     void qc.invalidateQueries({ queryKey: ["skills"] });
-    toast.add({ title: `${name} removed`, description: APPLY });
+    toast.add({ title: `${name} deleted`, description: APPLY });
   }
 
   const d = skill.data;
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={LIST} className="press -ml-2 inline-flex h-9 items-center gap-1 rounded-1 px-2 text-3 text-ink-2">
+        <Link to={LIST} className={cn(buttonClass("quiet"), "-ml-2 gap-1 px-2 max-lg:hidden")}>
           <ChevronLeft size={16} strokeWidth={1.75} aria-hidden /> Skills
         </Link>
         <span className="min-w-0 flex-1 truncate font-mono text-2 text-ink">{name ?? "new skill"}</span>
@@ -210,13 +231,13 @@ export function SkillEditor() {
           <Confirm
             trigger={
               <Button variant="danger">
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Remove
+                <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
               </Button>
             }
-            title="Remove skill"
+            title="Delete skill"
             path={`skills/${name}`}
             detail={`Deletes the folder and its ${files(d.files)} (${bytes(d.bytes)}). Backups keep earlier copies.`}
-            action="Remove"
+            action="Delete"
             onConfirm={remove}
           />
         )}
@@ -225,13 +246,14 @@ export function SkillEditor() {
         </Button>
       </div>
       <FormError error={skill.error} />
+      {name && skill.isPending && <Loading />}
       {(!name || d) && (
         <Field label="SKILL.md" error={save.error} hint={name ? APPLY : "Name: lowercase letters, digits and -. The description says when to use it."}>
           {(id, described) => (
-            <textarea
+            <TextArea
               id={id}
               aria-describedby={described}
-              aria-invalid={!!save.error || undefined}
+              invalid={!!save.error}
               value={text}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -241,7 +263,7 @@ export function SkillEditor() {
                 }
               }}
               spellCheck={false}
-              className={cn(area, "min-h-[55dvh] resize-y font-mono text-2 leading-relaxed aria-[invalid=true]:border-fail")}
+              className="min-h-[55dvh] resize-y font-mono text-2 leading-relaxed"
             />
           )}
         </Field>
@@ -250,13 +272,17 @@ export function SkillEditor() {
         <div>
           <SectionTitle>{`Other files · ${d.others.length + d.more}`}</SectionTitle>
           {d.others.map((f) => (
-            <div key={f.path} className="flex items-baseline gap-3 border-b border-rule py-2">
-              <span className="min-w-0 flex-1 font-mono text-2 break-all text-ink">{f.path}</span>
-              <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">
-                {f.files ? `${files(f.files)} · ` : ""}
-                {bytes(f.bytes)}
-              </span>
-            </div>
+            <Row
+              key={f.path}
+              aside={
+                <Measure>
+                  {f.files ? `${files(f.files)} · ` : ""}
+                  {bytes(f.bytes)}
+                </Measure>
+              }
+            >
+              <p className="font-mono text-2 break-all text-ink">{f.path}</p>
+            </Row>
           ))}
           {d.more > 0 && <p className="py-2 text-2 text-ink-3">and {d.more} more</p>}
         </div>

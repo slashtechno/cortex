@@ -28,7 +28,7 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
       {group("fact", "Facts")}
       {!!context?.more && (
         <p className="text-2 text-ink-3">
-          {context.more} more {context.more === 1 ? "note was" : "notes were"} left out to fit; the task finds them with memory_search.
+          {context.more} more {context.more === 1 ? "note was" : "notes were"} left out to fit. The task can still search for them.
         </p>
       )}
       {!!skills.length && (
@@ -43,12 +43,9 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
           </ul>
         </section>
       )}
-      <p className="text-2 text-ink-3">
-        Notes and skills were fixed when the task started.{" "}
-        <Link to="/settings/memory" className="underline underline-offset-2">
-          Memory settings
-        </Link>
-      </p>
+      <Link to="/settings/memory" className="justify-self-start text-2 text-ink-3 underline underline-offset-2">
+        Memory settings
+      </Link>
     </div>
   );
 }

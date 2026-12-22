@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, onUnauthorized } from "../lib/api.ts";
+import { FormError } from "./Form.tsx";
+import { Loading } from "./Page.tsx";
 
 export function AuthGate() {
   const qc = useQueryClient();
@@ -13,15 +15,10 @@ export function AuthGate() {
   const { pathname } = useLocation();
   useEffect(() => onUnauthorized(() => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false })), [qc]);
   const error = auth.error ?? setup.error;
-  if (error)
-    return (
-      <p role="alert" className="p-6 text-3 text-fail">
-        {error.message}
-      </p>
-    );
-  if (!auth.data) return null;
-  if (!signedIn) return <Navigate to="/login" replace />;
-  if (!setup.data) return null;
+  if (error) return <FormError error={error} className="p-6 text-3" />;
+  if (auth.data && !signedIn) return <Navigate to="/login" replace />;
+  // Fades in late, so a fast start shows nothing in between.
+  if (!auth.data || !setup.data) return <Loading className="flex min-h-dvh items-center justify-center transition-opacity delay-500 starting:opacity-0" />;
   if (!setup.data.done && pathname !== "/setup" && !pathname.startsWith("/settings")) return <Navigate to="/setup" replace />;
   return <Outlet />;
 }

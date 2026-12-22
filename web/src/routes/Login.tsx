@@ -6,6 +6,8 @@ import { KeyRound } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { autofillAvailable, cancelPasskey, isAbort, passkeyBlocked, passkeyError, signInWithPasskey } from "../lib/passkey.ts";
 import { errorText } from "../components/Form.tsx";
+import { Command } from "../components/CopyButton.tsx";
+import { TabTitle } from "../components/Page.tsx";
 
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
@@ -149,9 +151,10 @@ function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; on
       )}
       {blocked && <p className="mt-3 text-2 text-ink-3">{blocked}</p>}
       {firstLogin && (
-        <p className="mt-6 border-t border-rule pt-4 text-2 leading-relaxed text-ink-2">
-          First sign-in? Get the password with <code className="font-mono text-1 break-all text-ink">docker compose exec core cortex password show</code>
-        </p>
+        <div className="mt-6 grid gap-1.5 border-t border-rule pt-4">
+          <p className="text-2 text-ink-2">First sign-in? Get the password with</p>
+          <Command>docker compose exec core cortex password show</Command>
+        </div>
       )}
     </form>
   );
@@ -183,6 +186,7 @@ export function Login() {
   }
   return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-10">
+      <TabTitle title="Sign in" />
       {auth.error ? (
         <p role="alert" className="text-3 text-fail">
           {auth.error.message}

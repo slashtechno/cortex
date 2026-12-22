@@ -14,7 +14,7 @@ function viewerId(taskId: string): string {
   return id;
 }
 
-export type LiveState = { open: boolean; last: LivePage | null; control: LiveControl };
+type LiveState = { open: boolean; last: LivePage | null; control: LiveControl };
 
 export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasElement | null>) {
   const [link, setLink] = useState<"connecting" | "live" | "lost">("connecting");

@@ -1,6 +1,6 @@
 // Auto-mode pieces in a DOM: held calls are one checklist that names messages and settles into lines, gate notes say who decided, a slip names its secrets, and a reasoning-only reply offers Retry.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { TaskView, ToolItem } from "@cortex/shared";
+import { emptyView, type TaskView, type ToolItem } from "@cortex/shared";
 import { installDom } from "./dom.ts";
 
 let dom: ReturnType<typeof installDom>;
@@ -11,8 +11,8 @@ let Query: typeof import("@tanstack/react-query");
 let WaitingList: typeof import("../src/components/WaitingList.tsx").WaitingList;
 let messageNames: typeof import("../src/lib/waiting.ts").messageNames;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
-let ToolArgs: typeof import("../src/components/ToolLine.tsx").ToolArgs;
-let Log: typeof import("../src/routes/Task.tsx").Log;
+let ToolArgs: typeof import("../src/components/log/ToolArgs.tsx").ToolArgs;
+let Log: typeof import("../src/components/log/Log.tsx").Log;
 let ModeSwitch: typeof import("../src/components/ModeSwitch.tsx").ModeSwitch;
 let Toast: typeof import("@base-ui/react/toast").Toast;
 
@@ -24,8 +24,9 @@ beforeAll(async () => {
   Query = await import("@tanstack/react-query");
   ({ WaitingList } = await import("../src/components/WaitingList.tsx"));
   ({ messageNames } = await import("../src/lib/waiting.ts"));
-  ({ ToolLine, ToolArgs } = await import("../src/components/ToolLine.tsx"));
-  ({ Log } = await import("../src/routes/Task.tsx"));
+  ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
+  ({ ToolArgs } = await import("../src/components/log/ToolArgs.tsx"));
+  ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ ModeSwitch } = await import("../src/components/ModeSwitch.tsx"));
   ({ Toast } = await import("@base-ui/react/toast"));
 });
@@ -155,6 +156,18 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
   const answered = wrap(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, at: Date.now(), text: "Because.", thinking: "" }] } }));
   expect(answered.queryByText("No reply text")).toBeNull();
   answered.unmount();
+});
+
+test("a failed run the user's message started offers Retry; one a notice started does not, as a retry would drop everything since that message", () => {
+  const user = { kind: "user" as const, seq: 1, at: 1, text: "Check the build" };
+  const error = { kind: "error" as const, seq: 9, text: "The operation timed out." };
+  const log = (items: TaskView["items"]) => wrap(React.createElement(Log, { view: { ...emptyView(), status: "error", items }, onRetry: async () => {} }));
+  const own = log([user, error]);
+  expect(own.queryByText("Retry")).not.toBeNull();
+  own.unmount();
+  const woken = log([user, { kind: "assistant", seq: 2, at: 2, text: "Green." }, { kind: "notice", seq: 3, at: 3, source: "schedule", text: "Follow-up: check again" }, error]);
+  expect(woken.queryByText("Retry")).toBeNull();
+  woken.unmount();
 });
 
 test("the mode switch shows the pending choice and an error that keeps the old mode", async () => {

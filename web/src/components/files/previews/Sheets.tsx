@@ -10,6 +10,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? "" : v instanceof 
 export default function Sheets({ path, data }: { path: string; data: ArrayBuffer }) {
   const sheets = useQuery({
     queryKey: ["xlsx", path, data.byteLength],
+    retry: false,
     queryFn: async () => (await readXlsxFile(new Blob([data]))).map((s) => ({ name: s.sheet, rows: s.data.map((r) => r.map(cell)) })),
   });
   if (sheets.error) return <FormError error={sheets.error} />;

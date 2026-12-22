@@ -5,7 +5,7 @@ import { byMeaningOnly, type ProjectSummary, type TaskHit } from "@cortex/shared
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
-import { projectLabel } from "../lib/ownership.ts";
+import { projectLabel, taskTitle, useProjects } from "../lib/ownership.ts";
 
 /** The id the text field names in aria-activedescendant for the highlighted row. */
 export const hitId = (listId: string, i: number) => `${listId}-${i}`;
@@ -32,6 +32,11 @@ export function TaskHits({
   onPickProject?: (p: ProjectSummary) => void;
   className?: string;
 }) {
+  const all = useProjects().data;
+  const projectOf = (h: TaskHit) => {
+    const p = all?.find((x) => x.id === h.projectId);
+    return p ? projectLabel(p) : h.projectName;
+  };
   // Keys reach the rows through the text field that owns them, and the field keeps focus so typing and the arrow keys go on working.
   const option = (i: number, onClick: () => void) => ({
     id: hitId(id, i),
@@ -65,12 +70,12 @@ export function TaskHits({
               <span className="min-w-0 flex-1 truncate text-3 text-ink">
                 {/* A child names its parent first, as its own title is often generic. */}
                 {h.parentTitle && <span className="text-ink-3">{h.parentTitle} / </span>}
-                {h.taskTitle || "Untitled"}
+                {taskTitle({ title: h.taskTitle })}
               </span>
               <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{ago(h.at)}</span>
             </div>
             <p className="truncate font-mono text-1 text-ink-3">
-              {h.projectName}
+              {projectOf(h)}
               {h.role && <> · {h.role === "user" ? "you wrote" : "reply"}</>}
               {byMeaningOnly(h) && <> · close in meaning</>}
             </p>

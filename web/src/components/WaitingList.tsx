@@ -1,13 +1,12 @@
 // The calls a run left for the user, as one checklist at the end of the task: the ticked ones are approved and the rest denied.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Chevron } from "./Fold.tsx";
 import type { ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { waitingLine } from "../lib/waiting.ts";
 import { Entry } from "./Entry.tsx";
-import { RawArgs, ToolArgs } from "./ToolLine.tsx";
-import { Disclosure } from "./Fold.tsx";
+import { RawArgs, ToolArgs } from "./log/ToolArgs.tsx";
+import { Chevron, Disclosure } from "./Fold.tsx";
 import { Button, Checkbox, FormError } from "./Form.tsx";
 
 type Decide = typeof api.decideAll;
@@ -52,7 +51,7 @@ export function WaitingList({ items, names, onDecide = api.decideAll }: { items:
   const tick = (id: string) => setUnticked((s) => (s.delete(id) ? new Set(s) : new Set(s).add(id)));
   return (
     <Entry label="asks" state="waiting">
-      <section aria-label="Waiting for you" className="-mx-1 mt-0.5 rounded-2 border border-signal bg-signal-wash px-3 py-3">
+      <section aria-label="Waiting for you" className="mt-0.5 rounded-2 border border-signal bg-signal-wash px-3 py-3">
         <p className="text-3 font-medium text-ink">{items.length === 1 ? "Waiting for you" : `${items.length} waiting for you`}</p>
         <ul className="mt-1">
           {items.map((t) => (

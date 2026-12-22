@@ -1,5 +1,5 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
-import { decisionModel, noAnswer, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
+import { decisionModel, FieldError, noAnswer, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Provider, Store, Task } from "../store/index.ts";
 import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
@@ -8,7 +8,7 @@ import type { Vault } from "../vault/index.ts";
 
 export type Models = ReturnType<typeof createModels>;
 
-export class Invalid extends Error {}
+export class Invalid extends FieldError {}
 export class NoModel extends Error {}
 
 const OLLAMA_CLOUD_URL = "https://ollama.com";
@@ -34,16 +34,16 @@ const trimUrl = (u: string) => u.trim().replace(/\/+$/, "");
 
 function cleanInput(i: ProviderInput): { name: string; url: string; options: Provider["options"] } {
   const name = i.name.replace(/\s+/g, " ").trim();
-  if (!name) throw new Invalid("Give the provider a name.");
+  if (!name) throw new Invalid("Give the provider a name.", "name");
   // Ollama's own client adds /api, so an address pasted with it would ask for /api/api.
   const url = i.kind === "ollama-cloud" ? OLLAMA_CLOUD_URL : i.kind === "ollama" ? trimUrl(i.url).replace(/\/api$/, "") : trimUrl(i.url);
-  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Invalid("Enter an http or https address, such as http://localhost:11434.");
+  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Invalid("Enter an http or https address, such as http://localhost:11434.", "url");
   // Loading options exist only for a server the user runs; hosted servers manage loading themselves.
   // No window: Ollama's own setting decides it.
   const numCtx = i.kind === "ollama" ? i.options?.numCtx : undefined;
   const options: Provider["options"] = i.kind === "ollama" ? { ...(numCtx === undefined ? {} : { numCtx }), keepAlive: i.options?.keepAlive?.trim() || KEEP_ALIVE } : {};
-  if (numCtx !== undefined && !(Number.isInteger(numCtx) && numCtx > 0)) throw new Invalid("The context window must be a positive whole number of tokens.");
-  if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive)) throw new Invalid("Keep loaded takes a duration such as 15m, 2h or -1 for always.");
+  if (numCtx !== undefined && !(Number.isInteger(numCtx) && numCtx > 0)) throw new Invalid("The context window must be a positive whole number of tokens.", "numCtx");
+  if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive)) throw new Invalid("Keep loaded takes a duration such as 15m, 2h or -1 for always.", "keepAlive");
   return { name, url, options };
 }
 
@@ -100,7 +100,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     /** Saves the provider; a key is sealed. The caller tests it with `list`. */
     add(i: ProviderInput): ProviderSummary {
       const c = cleanInput(i);
-      if (i.kind === "ollama-cloud" && !i.apiKey) throw new Invalid("Ollama Cloud needs an API key from ollama.com/settings/keys.");
+      if (i.kind === "ollama-cloud" && !i.apiKey) throw new Invalid("Ollama Cloud needs an API key from ollama.com/settings/keys.", "apiKey");
       return summary(store.createProvider({ kind: i.kind, ...c, apiKey: i.apiKey ? vault.seal(i.apiKey) : null }));
     },
 

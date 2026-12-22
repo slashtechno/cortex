@@ -35,7 +35,7 @@ export type TaskItem =
   | { kind: "notice"; seq: number; at: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
   /** The task was given its changed notes, skills or project. */
-  | { kind: "context"; seq: number; at: number; notes: number }
+  | { kind: "context"; seq: number; at: number }
   | { kind: "error"; seq: number; text: string };
 
 /** An input that wakes the agent and so starts a turn: the user's message, or a notice from another task, a schedule, a child or a job. */
@@ -111,7 +111,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       v.window = { used: e.data.summary ? null : (v.window?.used ?? null), size: v.window?.size ?? null, system: estimateTokens(e.data.system), tools: estimateTokens(JSON.stringify(e.data.tools)) };
       break;
     case "context.updated":
-      push({ kind: "context", seq: e.seq, at: e.at, notes: e.data.notes.length });
+      push({ kind: "context", seq: e.seq, at: e.at });
       v.context = { notes: e.data.notes, more: e.data.notesMore, skills: e.data.skills };
       break;
     case "message.user":

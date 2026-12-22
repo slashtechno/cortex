@@ -1,46 +1,67 @@
 // The task page's side panel: a file's preview, the file tree open at the task's folder, or the live browser. Beside the conversation from xl, over it below.
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ExternalLink, X } from "lucide-react";
 import { ancestors } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import type { TaskItem, ToolItem } from "@cortex/shared";
-import { toolSubject } from "../lib/format.ts";
+import { toolView } from "../lib/toolView.ts";
 import { hm, useZone } from "../lib/time.ts";
 import type { Panel } from "../lib/panel.ts";
 import { BrowserPanel } from "./BrowserPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
 import { FileTree } from "./files/FileTree.tsx";
-import { IconButton } from "./Form.tsx";
+import { buttonClass, IconButton } from "./Form.tsx";
 
 /** The step in this task that last wrote the file, as a link to it in the log. */
 function WrittenBy({ item }: { item: ToolItem }) {
   const { search } = useLocation();
   const zone = useZone();
   const at = item.finishedAt ?? item.startedAt;
+  const { verb, subject } = toolView(item);
   return (
-    <p>
-      Written by this task:{" "}
-      <Link to={{ search, hash: String(item.seq) }} className="font-mono text-1 text-ink-2 underline underline-offset-2">
-        {item.tool} {toolSubject(item)}
+    <p className="flex min-w-0 items-baseline gap-1.5">
+      <span className="shrink-0">Written by</span>
+      <Link to={{ search, hash: String(item.seq) }} title="Show in the log" className="min-w-0 truncate text-ink-2 underline underline-offset-2">
+        {verb}
+        <span className="ml-1.5 font-mono text-1">{subject}</span>
       </Link>
-      {at ? ` · ${hm(at, zone)}` : ""}
+      {at && <span className="shrink-0 font-mono text-1 tabular-nums">{hm(at, zone)}</span>}
     </p>
   );
 }
 
-type Props = { taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onUp: (path: string) => void; onClose: () => void };
+/** `covering`: it lies over the conversation, so it takes the focus and Escape closes it. */
+type Props = { covering: boolean; taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onUp: (path: string) => void; onClose: () => void };
 
-export function TaskPanel({ taskId, items, panel, onOpen, onUp, onClose }: Props) {
+export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClose }: Props) {
   const projects = useProjects();
   const tasks = useTasks();
   const path = panel.kind === "browser" ? "" : panel.path;
   const initial = useMemo(() => [...ancestors(path), path], [path]);
   const writer = panel.kind === "file" ? items.findLast((i): i is ToolItem => i.kind === "tool" && !!i.filesChanged?.includes(panel.path)) : undefined;
+  const aside = useRef<HTMLElement>(null);
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => {
+    if (covering && !aside.current!.contains(document.activeElement)) aside.current!.focus();
+  }, [covering, panel.kind, path]);
+  // Closed with the focus inside, it goes back to what opened the panel.
+  useEffect(
+    () => () => {
+      if (document.activeElement === document.body && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
   return (
     <aside
+      ref={aside}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        // The browser's page takes Escape itself; a dialog opened from here is outside the aside.
+        if (covering && e.key === "Escape" && !e.defaultPrevented && panel.kind !== "browser" && e.currentTarget.contains(e.target as Node)) onClose();
+      }}
       aria-label={panel.kind === "file" ? "File" : panel.kind === "browser" ? "Browser" : "Files"}
-      className="absolute inset-0 z-20 flex min-h-0 flex-col bg-paper pb-[env(safe-area-inset-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
+      className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[env(safe-area-inset-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
       {panel.kind === "browser" ? (
         <BrowserPanel taskId={taskId} items={items} onClose={onClose} />
@@ -48,20 +69,20 @@ export function TaskPanel({ taskId, items, panel, onOpen, onUp, onClose }: Props
         <FilePreview
           key={`${panel.path}:${panel.line ?? ""}`}
           path={panel.path}
-          {...(panel.line ? { line: panel.line } : {})}
+          line={panel.line}
           projects={projects.data ?? []}
           tasks={tasks.data ?? []}
           closeAlways
           onClose={onClose}
           onBack={() => onUp(panel.path)}
           onMoved={(to) => (to ? onOpen({ kind: "file", path: to }) : onClose())}
-          {...(writer ? { origin: <WrittenBy item={writer} /> } : {})}
+          origin={writer && <WrittenBy item={writer} />}
         />
       ) : (
         <>
           <div className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
             <p className="min-w-0 flex-1 truncate text-3 font-medium">Files</p>
-            <Link to={`/files?open=${encodeURIComponent(panel.path)}`} className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">
+            <Link to={`/files?open=${encodeURIComponent(panel.path)}`} className={buttonClass("quiet", "sm")}>
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
             </Link>
             <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />

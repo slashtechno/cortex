@@ -3,7 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
 import type { ProjectSummary } from "@cortex/shared";
-import { Button, Dialog, errorText, FormError } from "./Form.tsx";
+import { Dialog, FormActions, FormError } from "./Form.tsx";
+import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { NAME_CHARS } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
@@ -19,7 +20,6 @@ export function TaskMenu(o: {
   live: boolean;
   /** Omitted for a child task, which moves with its parent. */
   move?: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void> };
-  onStop: () => Promise<void>;
   onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   /** Opens the task's folder beside the conversation. */
@@ -34,13 +34,12 @@ export function TaskMenu(o: {
   const [followUp, setFollowUp] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
-  const toast = useToast();
-  const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
+  const stop = useStop({ ids: [o.taskId] });
 
   return (
     <>
       <MenuButton label="Task menu">
-        <MenuItem className={menuItem} disabled={!o.live} onClick={() => void o.onStop().catch(failed("Stop failed"))}>
+        <MenuItem className={menuItem} disabled={!o.live || stop.isPending} onClick={() => stop.mutate()}>
           <CircleStop size={16} strokeWidth={1.75} aria-hidden /> Stop run
         </MenuItem>
         <MenuSeparator />
@@ -122,14 +121,7 @@ function MoveForm({ projects, current, onMove, onDone }: { projects: ProjectSumm
     <form onSubmit={submit} className="grid gap-4">
       <ProjectPicker label="Project" value={to} onChange={setTo} projects={others} />
       <FormError error={move.error} />
-      <div className="flex justify-end gap-2">
-        <Button variant="quiet" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button variant="primary" type="submit" disabled={move.isPending || !to}>
-          {move.isPending ? "Moving" : "Move"}
-        </Button>
-      </div>
+      <FormActions submit="Move" busy="Moving" pending={move.isPending} disabled={!to} onCancel={onDone} />
     </form>
   );
 }

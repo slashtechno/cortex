@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { TOKEN_HEADER, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, TextInput, FormError } from "../Form.tsx";
+import { Button, Field, fieldErrors, FormActions, TextInput, FormError } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { SignInFields, type SignInValue } from "./SignIn.tsx";
 
@@ -13,7 +13,7 @@ const PRESETS = [
   { name: "linear", label: "Linear", url: "https://mcp.linear.app/mcp" },
 ];
 
-export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
+export function McpForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: TOKEN_HEADER, token: "", clientId: "", clientSecret: "" });
@@ -23,6 +23,7 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
       onDone(await api.addConnection({ name, url, auth: signIn.auth, ...(signIn.auth === "token" ? { header: signIn.header, token: signIn.token } : {}), ...(local ? { allowLocal: true } : {}) }));
     },
   });
+  const errors = fieldErrors(submit.error, "name", "url");
   return (
     <form
       className="grid gap-4"
@@ -33,54 +34,29 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
     >
       <div className="flex flex-wrap items-center gap-2">
         {PRESETS.map((p) => (
-          <button
+          <Button
             key={p.name}
-            type="button"
+            size="sm"
             aria-pressed={url === p.url}
             onClick={() => (setName(p.name), setUrl(p.url), setSignIn((s) => ({ ...s, auth: "oauth" })))}
-            className="press h-8 rounded-1 border border-rule-strong px-3 text-2 text-ink aria-pressed:bg-ink-wash"
+            className="aria-pressed:bg-ink-wash"
           >
             {p.label}
-          </button>
+          </Button>
         ))}
       </div>
-      <Field label="Name">
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            value={name}
-            onChange={(e) => setName(e.target.value.toLowerCase())}
-            className="font-mono text-2"
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="notion"
-          />
-        )}
+      <Field label="Name" error={errors.name}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono placeholder="notion" />}
       </Field>
-      <Field label="MCP server URL">
+      <Field label="MCP server URL" error={errors.url}>
         {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            inputMode="url"
-            className="font-mono text-2"
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="https://mcp.notion.com/mcp"
-          />
+          <TextInput id={id} aria-describedby={d} invalid={!!errors.url} value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" mono placeholder="https://mcp.notion.com/mcp" />
         )}
       </Field>
       <SignInFields value={signIn} onChange={setSignIn} />
       <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
-      <FormError error={submit.error} />
-      <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={submit.isPending || !name || !url}>
-          {submit.isPending ? "Connecting" : "Add connection"}
-        </Button>
-      </div>
+      <FormError error={errors.form} />
+      <FormActions submit="Add connection" busy="Connecting" pending={submit.isPending} disabled={!name || !url} onCancel={onCancel} />
     </form>
   );
 }

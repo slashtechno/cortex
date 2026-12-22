@@ -221,6 +221,10 @@
     min-width: 32px;
     min-height: 32px;
   }
+  /* The taller buttons would cover the code box's top border. */
+  [data-streamdown="code-block-actions"] {
+    margin-top: -4px;
+  }
 }
 
 /* Press is an ink wash, never a scale. */
@@ -237,6 +241,7 @@
 /* Prose in the log column. */
 .prose-log {
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .prose-log :where(p, ul, ol, pre, blockquote, table) {
   margin: 0 0 0.75em;
@@ -284,14 +289,19 @@
   padding-left: 0.75em;
   color: var(--ink-2);
 }
-.prose-log table {
+/* Streamdown styles its own tables; these are for other HTML, such as a Word preview. */
+.prose-log table:not([data-streamdown]) {
   border-collapse: collapse;
   font-size: var(--text-3);
 }
-.prose-log :where(th, td) {
-  border-bottom: 1px solid var(--rule);
-  padding: 0.25em 0.75em 0.25em 0;
+.prose-log :where(th, td):not([data-streamdown]) {
+  border: 1px solid var(--rule);
+  padding: 0.25em 0.75em;
   text-align: left;
+}
+/* `anywhere` would let a table squeeze its columns to one letter instead of scrolling. */
+.prose-log :where(th, td) {
+  overflow-wrap: break-word;
 }
 .prose-log .katex-display {
   overflow-x: auto;

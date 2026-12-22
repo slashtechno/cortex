@@ -8,6 +8,7 @@ import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
+import { MODE_WORD } from "./ModeSwitch.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { Cpu, Folder } from "lucide-react";
 import { FormError } from "./Form.tsx";
@@ -58,8 +59,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         onSend={start}
         draft="new"
         attach
-        {...(fill ? { fill } : {})}
-        {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
+        fill={fill}
+        focusKey={(location.state as { compose?: boolean } | null)?.compose ? location.key : undefined}
         controls={
           <>
             <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet={<Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />} />
@@ -69,7 +70,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
                 value={project?.id ?? ""}
                 onChange={(v) => setProjectId(projects.data!.find((p) => p.id === v)?.isHome ? null : v)}
                 projects={projects.data!}
-                detail={(p) => (p.mode === "auto" ? "Auto" : "Strict")}
+                detail={(p) => MODE_WORD[p.mode]}
                 quiet={<Folder size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />}
               />
             )}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProviderInput, ProviderKind, ProviderModels, ProviderSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { Button, Field, Select, TextInput, FormError } from "./Form.tsx";
+import { Field, fieldErrors, FormActions, Select, TextInput, FormError } from "./Form.tsx";
 
 export const KIND_LABEL: Record<ProviderKind, string> = { ollama: "Ollama", "ollama-cloud": "Ollama Cloud", "openai-compatible": "OpenAI-compatible" };
 const KIND_DETAIL: Record<ProviderKind, string> = {
@@ -46,6 +46,8 @@ export function ProviderForm({
     },
   });
 
+  const errors = fieldErrors(save.error, "name", "url", "apiKey", "numCtx", "keepAlive");
+
   return (
     <form
       className="grid gap-4"
@@ -66,19 +68,20 @@ export function ProviderForm({
           )}
         </Field>
       )}
-      <Field label="Name">{(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} placeholder={KIND_LABEL[kind]} autoComplete="off" />}</Field>
+      <Field label="Name" error={errors.name}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value)} placeholder={KIND_LABEL[kind]} autoComplete="off" />}
+      </Field>
       {kind !== "ollama-cloud" && (
-        <Field label="Address" hint={kind === "ollama" ? "This machine or another on your network." : "Usually ends in /v1."}>
+        <Field label="Address" error={errors.url} hint={kind === "ollama" ? "This machine or another on your network." : "Usually ends in /v1."}>
           {(id, d) => (
             <TextInput
               id={id}
               aria-describedby={d}
+              invalid={!!errors.url}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-2"
+              mono
               placeholder={kind === "ollama" ? (setup.data?.ollamaUrl ?? undefined) : "https://openrouter.ai/api/v1"}
             />
           )}
@@ -87,32 +90,26 @@ export function ProviderForm({
       {kind !== "ollama" && (
         <Field
           label="API key"
+          error={errors.apiKey}
           hint={initial?.hasKey ? "Saved. Enter a new one to replace it." : kind === "ollama-cloud" ? "Create one at ollama.com/settings/keys." : "Leave empty for a server without keys."}
         >
-          {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} />}
+          {(id, d) => (
+            <TextInput id={id} aria-describedby={d} invalid={!!errors.apiKey} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} />
+          )}
         </Field>
       )}
       {kind === "ollama" && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Context window" hint="Tokens per request. Empty uses the server's.">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={numCtx} onChange={(e) => setNumCtx(e.target.value)} inputMode="numeric" className="font-mono text-2" />}
+          <Field label="Context window" error={errors.numCtx} hint="Tokens per request. Empty uses the server's.">
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.numCtx} type="number" min={1} step={1} value={numCtx} onChange={(e) => setNumCtx(e.target.value)} mono />}
           </Field>
-          <Field label="Keep loaded" hint="Such as 15m or 2h.">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={keepAlive} onChange={(e) => setKeepAlive(e.target.value)} className="font-mono text-2" spellCheck={false} />}
+          <Field label="Keep loaded" error={errors.keepAlive} hint="Such as 15m or 2h.">
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.keepAlive} value={keepAlive} onChange={(e) => setKeepAlive(e.target.value)} mono />}
           </Field>
         </div>
       )}
-      <FormError error={save.error} />
-      <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && (
-          <Button variant="quiet" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-        <Button variant="primary" type="submit" disabled={save.isPending}>
-          {save.isPending ? "Checking" : (submitLabel ?? (initial ? "Save" : "Add provider"))}
-        </Button>
-      </div>
+      <FormError error={errors.form} />
+      <FormActions submit={submitLabel ?? (initial ? "Save" : "Add provider")} busy="Checking" pending={save.isPending} onCancel={onCancel} />
     </form>
   );
 }

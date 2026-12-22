@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Select, TextInput, FormError } from "../Form.tsx";
+import { Field, FormActions, Select, TextInput, FormError } from "../Form.tsx";
 
 export type SignInValue = { auth: ConnectionAuth; header: string; token: string; clientId: string; clientSecret: string };
 
@@ -20,9 +20,7 @@ export function SignInFields({ value, onChange, saved = false, client = false }:
       <Field label="Sign-in">{(id) => <Select id={id} value={value.auth} onChange={(v) => onChange({ ...value, auth: v as ConnectionAuth })} options={OPTIONS} />}</Field>
       {value.auth === "token" && (
         <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Field label="Header">
-            {(id) => <TextInput id={id} value={value.header} onChange={(e) => onChange({ ...value, header: e.target.value })} className="font-mono text-2" spellCheck={false} />}
-          </Field>
+          <Field label="Header">{(id) => <TextInput id={id} value={value.header} onChange={(e) => onChange({ ...value, header: e.target.value })} mono />}</Field>
           <Field label="Token" hint={value.header.toLowerCase() === "authorization" ? "Sent as Bearer <token>." : undefined}>
             {(id, d) => (
               <TextInput
@@ -42,17 +40,7 @@ export function SignInFields({ value, onChange, saved = false, client = false }:
       {value.auth === "oauth" && client && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Client ID" hint="GitHub: create an OAuth app at github.com/settings/developers.">
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                value={value.clientId}
-                onChange={(e) => onChange({ ...value, clientId: e.target.value })}
-                className="font-mono text-2"
-                spellCheck={false}
-                autoComplete="off"
-              />
-            )}
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value })} mono />}
           </Field>
           <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">
             {(id, d) => (
@@ -99,18 +87,12 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        submit.mutate();
+        if (changed) submit.mutate();
       }}
     >
       <SignInFields value={value} onChange={setValue} saved={hasToken} client={client} />
       <FormError error={submit.error} />
-      {changed && (
-        <div>
-          <Button variant="primary" type="submit" disabled={submit.isPending || (value.auth === "token" && !value.token && !hasToken)}>
-            {submit.isPending ? "Saving" : "Save sign-in"}
-          </Button>
-        </div>
-      )}
+      {changed && <FormActions submit="Save sign-in" busy="Saving" pending={submit.isPending} disabled={value.auth === "token" && !value.token && !hasToken} />}
     </form>
   );
 }

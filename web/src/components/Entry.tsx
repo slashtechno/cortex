@@ -1,7 +1,7 @@
 // One line of the log: a mono label in the margin, content in the column, state on the rail.
 import { createContext, useContext, type ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
-import { railClass, type State } from "./Status.tsx";
+import { markClass, type State } from "./Status.tsx";
 import { hm, useZone } from "../lib/time.ts";
 
 /** True around the first entry of a turn's reply, which carries the turn's label. */
@@ -19,11 +19,30 @@ export const Time = ({ at, className }: { at: number; className?: string }) => (
   </time>
 );
 
-/** `rail: false` drops the rail and its indent, for the user's own message. `time`: when it was written, under the label in the margin. */
-export function Entry({ label, state = "idle", rail = true, time, children, className }: { label?: ReactNode; state?: State; rail?: boolean; time?: number; children: ReactNode; className?: string }) {
+const GAP = { xs: "pb-1", sm: "pb-2", md: "pb-3", lg: "pb-5" } as const;
+
+/** `rail: false` drops the rail and its indent, for the user's own message. `time`: when it was written, under the label in the margin. `gap`: the space below. */
+export function Entry({
+  label,
+  state = "idle",
+  rail = true,
+  gap = "lg",
+  time,
+  children,
+  className,
+}: {
+  label?: ReactNode;
+  state?: State;
+  rail?: boolean;
+  gap?: keyof typeof GAP;
+  time?: number;
+  children: ReactNode;
+  className?: string;
+}) {
   const starts = useContext(TurnStart) && label === undefined;
   const turnTime = useContext(TurnTime);
   const seq = useContext(EntrySeq);
+  const mark = rail && markClass(state);
   const at = starts ? turnTime : time;
   // Phones hide the margin, so a turn's reply and a timed input with a rail repeat label and time on a line of their own.
   const inline = starts ? TURN_LABEL : rail && time !== undefined ? label : null;
@@ -33,10 +52,10 @@ export function Entry({ label, state = "idle", rail = true, time, children, clas
         {starts ? TURN_LABEL : label}
         {at !== undefined && <Time at={at} className="block" />}
       </div>
-      <div className={cn("relative pb-5", rail && "pl-4", rail && railClass(state))}>
-        {state === "running" && (
-          <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-[2px] w-[2px] overflow-hidden">
-            <span className="run-mark block h-1/4 w-full bg-signal" />
+      <div className={cn("relative", GAP[gap], rail && "border-l border-rule-strong pl-4")}>
+        {mark && (
+          <span aria-hidden className={cn("pointer-events-none absolute inset-y-0 -left-px w-0.5 overflow-hidden", mark)}>
+            {state === "running" && <span className="run-mark block h-1/4 w-full bg-signal" />}
           </span>
         )}
         {inline && (

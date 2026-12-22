@@ -35,7 +35,7 @@ export function TaskModel({ task, running }: { task: TaskSummary; running: boole
       </button>
       <Dialog open={open} onOpenChange={setOpen} title="Model">
         <div className="grid gap-3">
-          <ModelPicker label="Model" value={value} onChange={(m) => change.mutate(m)} lists={lists.data} />
+          <ModelPicker label="Model" value={value} onChange={(m) => change.mutate(m)} lists={lists.data} disabled={running || change.isPending} />
           {!task.providerId && <p className="text-2 text-ink-2">Its provider was removed, so it runs on the default model.</p>}
           {running && <p className="text-2 text-signal-ink">Stop the task or wait to change its model.</p>}
           {!running && <p className="text-2 text-ink-3">Applies from the next message.</p>}

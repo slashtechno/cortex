@@ -36,8 +36,12 @@ export function TimeZone() {
         aside={
           zone && (
             <>
-              {device !== zone && <Button onClick={() => choose.mutate(device)}>Use this device's zone ({device})</Button>}
-              <Select label="Time zone" search value={zone} onChange={(v) => choose.mutate(v)} options={options} mono className="w-64 max-sm:w-full" />
+              {device !== zone && (
+                <Button onClick={() => choose.mutate(device)} disabled={choose.isPending}>
+                  Use this device's zone ({device})
+                </Button>
+              )}
+              <Select label="Time zone" search value={zone} onChange={(v) => choose.mutate(v)} options={options} disabled={choose.isPending} mono className="w-64 max-sm:w-full" />
             </>
           )
         }

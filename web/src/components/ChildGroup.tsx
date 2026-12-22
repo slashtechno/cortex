@@ -14,11 +14,11 @@ export function ChildGroup({ items }: { items: ToolItem[] }) {
   const parts = (["waiting", "running", "failed", "done"] as const).filter((s) => tally(s)).map((s) => `${tally(s)} ${STATE_WORD[s].toLowerCase()}`);
   const state: State = tally("waiting") ? "waiting" : tally("running") ? "running" : tally("failed") ? "failed" : "done";
   return (
-    <Entry state={state} className="[&>div:last-child]:pb-1">
+    <Entry state={state} gap="xs">
       <p className="pb-1 text-2 text-ink-2">
         {count(new Set(items.map((t) => t.child?.id)).size, "child task")} · {parts.join(", ")}
       </p>
-      <div className="grid gap-0.5 border-l border-rule pl-3">
+      <div className="grid gap-0.5 border-l border-rule pl-4">
         {items.map((t) => (
           <ToolLine key={t.callId} item={t} bare />
         ))}

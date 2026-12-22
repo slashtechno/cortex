@@ -88,8 +88,7 @@ export function useModelLists() {
   return { data, error: providers.error, isFetching: providers.isFetching || lists.some((q) => q.isFetching) };
 }
 
-/** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. */
-/** `errors` false: where a provider that cannot be reached is shown elsewhere, as on Home. */
+/** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. `errors` false: where a provider that cannot be reached is shown elsewhere, as on Home. */
 export function ModelListNotes({ lists, errors = true }: { lists: ModelList[]; errors?: boolean }) {
   const notes = lists.filter((p) => (p.error ? errors : !p.pending && !p.models.length));
   if (!notes.length) return null;
@@ -121,6 +120,7 @@ export function ModelPicker({
   placeholder,
   label,
   quiet,
+  disabled,
 }: {
   id?: string;
   value: ModelRef | null;
@@ -132,6 +132,7 @@ export function ModelPicker({
   label?: string;
   /** The icon of a frameless trigger, in a bar such as the composer's. */
   quiet?: ReactNode;
+  disabled?: boolean;
 }) {
   const groups = pickerGroups(lists, value, use);
   const key = refKey(value);
@@ -150,7 +151,7 @@ export function ModelPicker({
       filters={TAGS}
       search
       placeholder={groups.length ? (placeholder ?? "Choose a model") : NONE[use]}
-      disabled={!groups.length}
+      disabled={disabled || !groups.length}
     />
   );
 }

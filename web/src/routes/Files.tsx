@@ -11,7 +11,7 @@ import { useProjects, useTasks } from "../lib/ownership.ts";
 import { useUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
 import { SearchButton } from "../components/Shell.tsx";
-import { PageHeader, Tabs, Empty } from "../components/Page.tsx";
+import { Page, PageHeader, Tabs, Empty } from "../components/Page.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
 import { NameDialog } from "../components/NameDialog.tsx";
@@ -58,7 +58,7 @@ export function Files() {
   };
 
   return (
-    <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
+    <Page>
       <PageHeader title="Files">
         <SearchButton />
         <Tabs
@@ -75,12 +75,12 @@ export function Files() {
       ) : (
         <div className="flex min-h-0 flex-1">
           <div className={cn("flex min-h-0 w-full flex-col lg:w-[26rem] lg:shrink-0 lg:border-r lg:border-rule", selected && "max-lg:hidden")}>
-            <div className="flex flex-wrap items-center gap-2 border-b border-rule px-3 py-2">
+            <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
               <MiddleTruncate text={where} className="flex-1 basis-32 font-mono text-1 text-ink-3" />
-              <Button onClick={() => picker.current?.click()} className="h-8 px-2.5 text-2">
+              <Button size="sm" onClick={() => picker.current?.click()}>
                 <Upload size={14} strokeWidth={1.75} aria-hidden /> Upload
               </Button>
-              <Button onClick={() => setNaming(true)} className="h-8 px-2.5 text-2">
+              <Button size="sm" onClick={() => setNaming(true)}>
                 <FolderPlus size={14} strokeWidth={1.75} aria-hidden /> New folder
               </Button>
               <input
@@ -111,15 +111,7 @@ export function Files() {
             />
           </div>
           {selected ? (
-            <FilePreview
-              key={`${selected}:${line ?? ""}`}
-              path={selected}
-              {...(line ? { line } : {})}
-              projects={projects.data ?? []}
-              tasks={tasks.data ?? []}
-              onClose={() => select(null)}
-              onMoved={select}
-            />
+            <FilePreview key={`${selected}:${line ?? ""}`} path={selected} line={line} projects={projects.data ?? []} tasks={tasks.data ?? []} onClose={() => select(null)} onMoved={select} />
           ) : (
             <div className="hidden flex-1 lg:flex">
               <Empty title="Choose a file" detail="Its contents show here." />
@@ -143,6 +135,6 @@ export function Files() {
           })}
         />
       )}
-    </div>
+    </Page>
   );
 }

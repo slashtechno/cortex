@@ -109,8 +109,8 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
 
   // A file's bytes written from the request body as they arrive; `overwrite=1` replaces an existing file.
   app.put("/raw", async (c) => {
-    if (!c.req.raw.body) throw new BoxError("invalid", "The request has no body");
-    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body, c.req.query("overwrite") === "1"));
+    // An empty file arrives as no body.
+    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body ?? new Blob([]).stream(), c.req.query("overwrite") === "1"));
   });
 
   // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up before a promotion kills it.

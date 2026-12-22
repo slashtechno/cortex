@@ -5,6 +5,7 @@ import type { Impact } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { bytes, count } from "../lib/format.ts";
 import { Confirm } from "./Confirm.tsx";
+import { Checkbox } from "./Form.tsx";
 
 /** The sentence under the path, from the impact counts. */
 export function impactText(kind: "project" | "task", i: Impact | undefined): string {
@@ -54,8 +55,9 @@ export function DeleteConfirm(o: {
       onConfirm={() => o.onConfirm({ deleteNotes: o.kind === "task" && notes > 0 && withNotes })}
     >
       {o.kind === "task" && notes > 0 && (
+        // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox renders its control inside the label
         <label className="mt-3 flex items-start gap-2 text-3 text-ink">
-          <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
+          <Checkbox checked={withNotes} onChange={setWithNotes} label={`Also delete the ${count(notes, "note")} it saved`} />
           <span>
             Also delete the {count(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise {notes === 1 ? "it stays" : "they stay"} in Memory.</span>
           </span>

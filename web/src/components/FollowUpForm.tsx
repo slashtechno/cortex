@@ -1,14 +1,13 @@
 // A follow-up: what to do in this task later, once, and the task's other follow-ups.
-import { cn } from "../lib/cn.ts";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { MAX_INSTRUCTION, MAX_TITLE, clip, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { area } from "../lib/control.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { initialWhen, toTiming } from "../lib/timing.ts";
-import { Button, Field, FormError, iconClass } from "./Form.tsx";
+import { Confirm } from "./Confirm.tsx";
+import { Field, FormActions, FormError, IconButton, TextArea } from "./Form.tsx";
 import { WhenFields } from "./WhenFields.tsx";
 
 /** A title from the instruction's first line, as the Scheduled list shows it. */
@@ -35,15 +34,8 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
       onDone();
     },
   });
-  const remove = useMutation({
-    mutationFn: async (id: string) => {
-      await api.deleteSchedule(id);
-      await qc.invalidateQueries({ queryKey: ["schedules"] });
-    },
-  });
   function submit(e: FormEvent) {
     e.preventDefault();
-    remove.reset();
     save.mutate();
   }
 
@@ -51,14 +43,13 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
     <form onSubmit={submit} className="grid gap-4">
       <Field label="What to do">
         {(id, d) => (
-          <textarea
+          <TextArea
             id={id}
             aria-describedby={d}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder="Check whether the build finished"
             required
-            className={area}
             maxLength={MAX_INSTRUCTION}
           />
         )}
@@ -74,23 +65,24 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
                   {x.title}
                 </span>
                 <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt, zone) : x.timingText}</span>
-                <button type="button" aria-label={`Delete ${x.title}`} onClick={() => remove.mutate(x.id)} className={cn(iconClass("sm"), "text-ink-3")}>
-                  <Trash2 size={14} strokeWidth={1.75} aria-hidden />
-                </button>
+                <Confirm
+                  trigger={<IconButton icon={Trash2} label={`Delete ${x.title}`} size="sm" className="text-fail" />}
+                  title="Delete follow-up"
+                  path={x.title}
+                  detail="Stops it for good. This task stays."
+                  action="Delete"
+                  onConfirm={async () => {
+                    await api.deleteSchedule(x.id);
+                    await qc.invalidateQueries({ queryKey: ["schedules"] });
+                  }}
+                />
               </li>
             ))}
           </ul>
         </section>
       )}
-      <FormError error={save.error ?? remove.error} />
-      <div className="flex justify-end gap-2">
-        <Button variant="quiet" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button variant="primary" type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving" : schedule ? "Save" : "Schedule"}
-        </Button>
-      </div>
+      <FormError error={save.error} />
+      <FormActions submit={schedule ? "Save" : "Schedule"} busy="Saving" pending={save.isPending} onCancel={onDone} />
     </form>
   );
 }

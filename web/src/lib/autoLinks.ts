@@ -6,7 +6,7 @@ import { baseName } from "./files.ts";
 import { fileHref, fileTarget, lineNumber, workspacePath } from "./panel.ts";
 
 /** Each way a reply may name a known file: its path from the task's folder, and its file name when no other known file shares it. */
-export function mentionNames(folder: string, known: ReadonlySet<string>): Map<string, string> {
+function mentionNames(folder: string, known: ReadonlySet<string>): Map<string, string> {
   const names = new Map<string, string>();
   const shared = new Set<string>();
   for (const p of known) {

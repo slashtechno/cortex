@@ -4,12 +4,12 @@ import { useState } from "react";
 import type { ConnectionSummary, MailboxInfo } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { MAIL_PRESETS, firstChoice, mailUrl } from "../../lib/mail.ts";
-import { Button, Field, Select, TextInput, FormError } from "../Form.tsx";
+import { Field, fieldErrors, FormActions, Select, TextInput, FormError } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { AddressPicker } from "./AddressPicker.tsx";
 import { MailboxPicker } from "./MailboxPicker.tsx";
 
-export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
+export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
   const [provider, setProvider] = useState("gmail");
   const [name, setName] = useState("mail");
   const [user, setUser] = useState("");
@@ -42,6 +42,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
       submit.reset();
     };
 
+  const errors = fieldErrors(submit.error, "name");
   return (
     <form
       className="grid gap-4"
@@ -52,40 +53,18 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
         <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={edit(setProvider)} options={MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />}</Field>
-        <Field label="Name">
-          {(id) => <TextInput id={id} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} className="font-mono text-2" spellCheck={false} autoComplete="off" />}
+        <Field label="Name" error={errors.name}>
+          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
         </Field>
       </div>
       {!preset.host && (
         <Field label="IMAP server" hint="Host, with a port if it is not 993.">
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              value={server}
-              onChange={(e) => edit(setServer)(e.target.value)}
-              className="font-mono text-2"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="imap.example.com"
-            />
-          )}
+          {(id, d) => <TextInput id={id} aria-describedby={d} value={server} onChange={(e) => edit(setServer)(e.target.value)} mono placeholder="imap.example.com" />}
         </Field>
       )}
       {!preset.host && (
         <Field label="SMTP server" hint="For sending. Host, with a port if it is not 587.">
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              value={smtp}
-              onChange={(e) => edit(setSmtp)(e.target.value)}
-              className="font-mono text-2"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="smtp.example.com"
-            />
-          )}
+          {(id, d) => <TextInput id={id} aria-describedby={d} value={smtp} onChange={(e) => edit(setSmtp)(e.target.value)} mono placeholder="smtp.example.com" />}
         </Field>
       )}
       <Field label={preset.host ? "Email address" : "User name"}>
@@ -107,13 +86,15 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
       {!preset.host && <LocalSwitch name={name} host={hostOf(url)} checked={allowLocal} onChange={edit(setLocal)} />}
       {folders && <MailboxPicker all={folders} value={chosen} onChange={setChosen} hint={preset.folders} disabled={submit.isPending} />}
       {folders && <AddressPicker value={addresses} onChange={setAddresses} disabled={submit.isPending} />}
-      <FormError error={submit.error} />
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <p className="min-w-0 flex-1 basis-48 text-2 text-ink-3">Sending asks you before every message.</p>
-        <Button variant="primary" type="submit" disabled={submit.isPending || !name || !url || !pass}>
-          {submit.isPending ? (folders ? "Adding" : "Signing in") : folders ? "Add connection" : "Sign in and list folders"}
-        </Button>
-      </div>
+      <FormError error={errors.form} />
+      <FormActions
+        submit={folders ? "Add connection" : "Sign in and list folders"}
+        busy={folders ? "Adding" : "Signing in"}
+        pending={submit.isPending}
+        disabled={!name || !url || !pass}
+        onCancel={onCancel}
+        note="Sending asks you before every message."
+      />
     </form>
   );
 }

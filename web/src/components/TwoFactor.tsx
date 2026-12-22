@@ -2,14 +2,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { Copy, ShieldCheck } from "lucide-react";
+import { Check, Copy, ShieldCheck } from "lucide-react";
 import { RECOVERY_CODES, type TotpSetup } from "@cortex/shared";
-import { api, ApiError } from "../lib/api.ts";
-import { Button, Dialog, Field, FormError, Row, TextInput, errorText } from "./Form.tsx";
-import { useToast } from "./Toaster.tsx";
-
-type Errors = { password?: string; code?: string; form?: string };
-const fieldError = (e: unknown): Errors => (!e ? {} : e instanceof ApiError && (e.field === "password" || e.field === "code") ? { [e.field]: e.message } : { form: errorText(e) });
+import { api } from "../lib/api.ts";
+import { Button, Dialog, Field, fieldErrors, FormActions, FormError, Row, TextInput } from "./Form.tsx";
+import { Command, useCopy } from "./CopyButton.tsx";
+import { Loading } from "./Page.tsx";
 
 function useQr(text: string | null) {
   const [src, setSrc] = useState<string | null>(null);
@@ -26,7 +24,8 @@ function useQr(text: string | null) {
 }
 
 function RecoveryCodes({ codes }: { codes: string[] }) {
-  const toast = useToast();
+  const { copied, copy } = useCopy();
+  const Icon = copied ? Check : Copy;
   return (
     <div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-1 border border-rule bg-paper-sunk p-3 font-mono text-2 text-ink tabular-nums">
@@ -34,17 +33,8 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
           <li key={c}>{c}</li>
         ))}
       </ul>
-      <Button
-        variant="quiet"
-        className="mt-2 h-8 text-2"
-        onClick={() =>
-          navigator.clipboard.writeText(codes.join("\n")).then(
-            () => toast.add({ title: "Recovery codes copied" }),
-            (e) => toast.add({ title: "Copying failed", description: errorText(e), type: "error" }),
-          )
-        }
-      >
-        <Copy size={14} strokeWidth={1.75} aria-hidden /> Copy codes
+      <Button variant="quiet" size="sm" className="mt-2" onClick={() => void copy(codes.join("\n"))}>
+        <Icon size={14} strokeWidth={1.75} aria-hidden /> {copied ? "Copied" : "Copy codes"}
       </Button>
     </div>
   );
@@ -80,7 +70,7 @@ function Setup({ onDone }: { onDone: () => void }) {
       setStep("codes");
     },
   });
-  const errors = fieldError(enable.error);
+  const errors = fieldErrors(enable.error, "code");
 
   if (step === "codes") return <CodesShown lead="Two-factor is on." codes={codes} onDone={onDone} />;
 
@@ -103,25 +93,11 @@ function Setup({ onDone }: { onDone: () => void }) {
         </div>
         <Field label="Code from the app" error={errors.code}>
           {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              invalid={!!errors.code}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="font-mono text-2"
-            />
+            <TextInput id={id} aria-describedby={d} invalid={!!errors.code} inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} mono />
           )}
         </Field>
         <FormError error={errors.form} />
-        <div className="flex justify-end">
-          <Button variant="primary" type="submit" disabled={enable.isPending || !code}>
-            {enable.isPending ? "Checking" : "Turn on"}
-          </Button>
-        </div>
+        <FormActions submit="Turn on" busy="Checking" pending={enable.isPending} disabled={!code} onCancel={onDone} />
       </form>
     );
 
@@ -130,6 +106,7 @@ function Setup({ onDone }: { onDone: () => void }) {
       needsCode={false}
       verb="Continue"
       busyVerb="Checking"
+      onCancel={onDone}
       onSubmit={async (password) => {
         setSetup(await api.beginTotp(password));
         setStep("scan");
@@ -139,11 +116,23 @@ function Setup({ onDone }: { onDone: () => void }) {
 }
 
 /** The password, and a code when `needsCode`, for a change that must not come from a borrowed signed-in browser. */
-export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode: boolean; verb: string; busyVerb: string; onSubmit: (password: string, code?: string) => Promise<void> }) {
+export function ReauthForm({
+  needsCode,
+  verb,
+  busyVerb,
+  onSubmit,
+  onCancel,
+}: {
+  needsCode: boolean;
+  verb: string;
+  busyVerb: string;
+  onSubmit: (password: string, code?: string) => Promise<void>;
+  onCancel: () => void;
+}) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const submit = useMutation({ mutationFn: () => onSubmit(password, needsCode ? code : undefined) });
-  const errors = fieldError(submit.error);
+  const errors = fieldErrors(submit.error, "password", "code");
   return (
     <form
       className="grid gap-4"
@@ -168,17 +157,11 @@ export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode:
       </Field>
       {needsCode && (
         <Field label="Code" error={errors.code} hint="From the authenticator app, or a recovery code.">
-          {(id, d) => (
-            <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono text-2" />
-          )}
+          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} mono />}
         </Field>
       )}
       <FormError error={errors.form} />
-      <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={submit.isPending || !password || (needsCode && !code)}>
-          {submit.isPending ? busyVerb : verb}
-        </Button>
-      </div>
+      <FormActions submit={verb} busy={busyVerb} pending={submit.isPending} disabled={!password || (needsCode && !code)} onCancel={onCancel} />
     </form>
   );
 }
@@ -193,6 +176,7 @@ function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string
       needsCode
       verb={verb}
       busyVerb={busyVerb}
+      onCancel={onDone}
       onSubmit={async (password, code) => {
         const fresh = await submit(password, code ?? "");
         await qc.invalidateQueries({ queryKey: ["totp"] });
@@ -211,20 +195,21 @@ export function TwoFactor() {
   return (
     <>
       <FormError error={totp.error} />
+      {totp.isPending && <Loading />}
       {t && (
         <Row
           aside={
             t.enabled ? (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setOpen("codes")}>
+              <>
+                <Button size="sm" onClick={() => setOpen("codes")}>
                   New codes
                 </Button>
-                <Button variant="outline" onClick={() => setOpen("disable")}>
+                <Button size="sm" onClick={() => setOpen("disable")}>
                   Turn off
                 </Button>
-              </div>
+              </>
             ) : (
-              <Button variant="primary" onClick={() => setOpen("setup")}>
+              <Button size="sm" onClick={() => setOpen("setup")}>
                 Set up
               </Button>
             )
@@ -238,9 +223,10 @@ export function TwoFactor() {
         </Row>
       )}
       {t?.enabled && (
-        <p className="mt-2 text-2 text-ink-3">
-          Lost the app and the codes? On the server: <code className="font-mono text-1 break-all">cortex two-factor off</code>
-        </p>
+        <div className="mt-2 grid gap-1">
+          <p className="text-2 text-ink-3">Lost the app and the codes? On the server:</p>
+          <Command>cortex two-factor off</Command>
+        </div>
       )}
       <Dialog open={open === "setup"} onOpenChange={(o) => !o && setOpen(null)} title="Set up two-factor">
         {open === "setup" && <Setup onDone={() => setOpen(null)} />}

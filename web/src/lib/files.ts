@@ -1,6 +1,6 @@
 // Paths under /work/projects, read back into their owners, and the tree flattened into rows for a virtual list.
 import type { FileEntry, ProjectSummary, TaskSummary } from "@cortex/shared";
-import { ownershipPath, projectLabel, ROOT } from "./ownership.ts";
+import { ownershipPath, projectLabel, ROOT, taskTitle } from "./ownership.ts";
 
 export type Row = { path: string; name: string; label: string; depth: number; type: FileEntry["type"]; size: number | null; kind: "project" | "task" | "shared" | "entry"; taskId?: string };
 
@@ -17,6 +17,8 @@ function ownerOfPath(path: string, projects: ProjectSummary[]) {
 
 export function filePath(path: string, projects: ProjectSummary[], tasks: TaskSummary[]): string {
   const o = ownerOfPath(path, projects);
+  // A deleted task's folder has only its id to go by.
+  if (o.projectId && o.taskId && !tasks.some((t) => t.id === o.taskId)) return ownershipPath(projects, tasks, { projectId: o.projectId, taskId: null, file: `Task folder/${o.file}` });
   // A deleted project's items in Trash keep their folder names.
   if (!o.projectId) return [ROOT, ...path.split("/").slice(1)].join(" / ");
   return ownershipPath(projects, tasks, { ...o, file: o.file || undefined });
@@ -39,7 +41,7 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
       rows.push({
         path,
         name: e.name,
-        label: task ? task.title || "Untitled" : e.name,
+        label: task ? taskTitle(task) : e.name,
         depth,
         type: e.type,
         size: e.type === "dir" ? null : e.size,

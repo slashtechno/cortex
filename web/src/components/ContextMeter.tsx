@@ -7,15 +7,15 @@ import { Button, errorText, quietChipClass } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
 import { useSettings } from "../lib/ownership.ts";
 
-export type Tone = "ok" | "warn" | "full";
+type Tone = "ok" | "warn" | "full";
 
 /** Amber from 70%, red from 90%. */
-export const toneFor = (percent: number): Tone => (percent >= 90 ? "full" : percent >= 70 ? "warn" : "ok");
+const toneFor = (percent: number): Tone => (percent >= 90 ? "full" : percent >= 70 ? "warn" : "ok");
 
 const TONE: Record<Tone, string> = { ok: "text-ink-2", warn: "text-signal", full: "text-fail" };
 
 const compactNumber = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-export const formatTokens = (n: number) => compactNumber.format(n).toLowerCase();
+const formatTokens = (n: number) => compactNumber.format(n).toLowerCase();
 
 // The ring's radius in a 16 px box, leaving room for its 2 px stroke.
 const R = 6;

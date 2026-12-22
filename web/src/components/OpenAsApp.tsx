@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppWindow } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
-import { Button, Dialog, Field, TextInput, FormError } from "./Form.tsx";
+import { loopback } from "../lib/ports.ts";
+import { Button, Dialog, Field, FormActions, TextInput, FormError } from "./Form.tsx";
 
 /** A hostname label from a title: lowercase letters, digits and dashes, at most 30. */
 const suggest = (title: string) => slugify(title).slice(0, 30).split("-").filter(Boolean).join("-");
@@ -13,7 +14,6 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const loopback = address.startsWith("127.") || address === "[::1]";
 
   const save = useMutation({
     mutationFn: async () => {
@@ -30,7 +30,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
     <>
       <Button
         variant="quiet"
-        className="h-8 text-2"
+        size="sm"
         onClick={() => {
           setName(suggest(title) || "app");
           save.reset();
@@ -48,30 +48,12 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
           }}
         >
           <Field label="Name" error={error.name} hint="Up to 40 lowercase letters, digits and dashes.">
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                invalid={!!error.name}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono text-2"
-              />
-            )}
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!error.name} value={name} onChange={(e) => setName(e.target.value)} mono />}
           </Field>
           <p className="text-2 text-ink-2">It restarts if it exits, until you stop or delete it.</p>
-          {loopback && <p className="text-2 text-signal-ink">It listens on {address} only; listen on 0.0.0.0 to be reachable.</p>}
+          {loopback({ address }) && <p className="text-2 text-signal-ink">It listens on {address} only; listen on 0.0.0.0 to be reachable.</p>}
           <FormError error={error.form} />
-          <div className="flex justify-end gap-2">
-            <Button variant="quiet" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" disabled={save.isPending || !name}>
-              {save.isPending ? "Saving" : "Keep as app"}
-            </Button>
-          </div>
+          <FormActions submit="Keep as app" busy="Saving" pending={save.isPending} disabled={!name} onCancel={() => setOpen(false)} />
         </form>
       </Dialog>
     </>

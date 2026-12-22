@@ -1,14 +1,14 @@
 // Settings, Limits: runs, context, memory, background work and storage. Each shows its recommended value.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, type SettingsState, type Settings as Values } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
-import { FormError } from "../../components/Form.tsx";
+import { FormActions, FormError, TextInput } from "../../components/Form.tsx";
 import { useSettings } from "../../lib/ownership.ts";
 
-export type Field = { key: keyof Values; label: string; unit: string; detail?: string };
+type Field = { key: keyof Values; label: string; unit: string; detail?: string };
 
 const GROUPS: { title: string; fields: Field[] }[] = [
   {
@@ -66,32 +66,40 @@ const FIELDS = GROUPS.flatMap((g) => g.fields);
 
 function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Field; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
   const id = `setting-${f.key}`;
+  const advised = `Recommended ${recommended.toLocaleString()}${f.unit.startsWith("%") ? "" : " "}${f.unit}`;
   return (
     <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <label htmlFor={id} className="text-3 text-ink">
           {f.label}
         </label>
-        {f.detail && <p className="text-2 text-ink-3">{f.detail}</p>}
+        <p id={`${id}-rec`} className="text-2 text-ink-3 tabular-nums">
+          {f.detail && `${f.detail} `}
+          {Number(value) === recommended && value ? (
+            `${advised}.`
+          ) : (
+            <button type="button" title="Use the recommended value" onClick={() => onChange(String(recommended))} className="press hit rounded-1 text-ink-2 underline underline-offset-2">
+              {advised}
+            </button>
+          )}
+        </p>
       </div>
       <div className="flex items-center gap-2 sm:justify-end">
-        <input
+        <TextInput
           id={id}
           type="number"
-          inputMode="numeric"
+          mono
+          required
           min={min}
           max={max}
           step={1}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-describedby={`${id}-rec`}
-          className="h-8 w-24 rounded-1 border border-rule-strong bg-raised px-2 text-right font-mono text-2 text-ink tabular-nums outline-none focus:border-ink"
+          className="h-8 w-24 px-2 text-right tabular-nums"
         />
         <span className="w-14 text-2 text-ink-3">{f.unit}</span>
       </div>
-      <p id={`${id}-rec`} className="text-2 text-ink-3 tabular-nums sm:col-span-2">
-        Recommended {recommended}
-      </p>
     </div>
   );
 }
@@ -100,10 +108,8 @@ export function Limits() {
   const qc = useQueryClient();
   const toast = useToast();
   const settings = useSettings();
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (settings.data) setDraft(Object.fromEntries(Object.entries(settings.data.values).map(([k, v]) => [k, String(v)])));
-  }, [settings.data]);
+  // Only what the user changed; every other field shows the saved value.
+  const [draft, setDraft] = useState<Partial<Record<keyof Values, string>>>({});
   const s = settings.data;
   const dirty = !!s && Object.entries(draft).some(([k, v]) => String(s.values[k as keyof Values]) !== v);
 
@@ -118,6 +124,7 @@ export function Limits() {
     },
     onSuccess: (saved) => {
       qc.setQueryData(["settings"], saved);
+      setDraft({});
       // Storage shows the volume warning.
       void qc.invalidateQueries({ queryKey: ["storage"] });
       toast.add({ title: "Settings saved" });
@@ -129,7 +136,7 @@ export function Limits() {
       <NumberField
         key={f.key}
         f={f}
-        value={draft[f.key] ?? ""}
+        value={draft[f.key] ?? String(s.values[f.key])}
         recommended={RECOMMENDED_LIMITS[f.key]}
         min={s.bounds[f.key].min}
         max={s.bounds[f.key].max}
@@ -153,17 +160,11 @@ export function Limits() {
               {g.fields.map(field)}
             </Fragment>
           ))}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={!dirty || save.isPending} className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper disabled:opacity-40">
-              {save.isPending ? "Saving" : "Save"}
-            </button>
-            {dirty && !save.isPending && (
-              <button type="button" onClick={() => setDraft(Object.fromEntries(Object.entries(s.values).map(([k, v]) => [k, String(v)])))} className="press h-9 rounded-1 px-3 text-3 text-ink-2">
-                Discard changes
-              </button>
-            )}
-            <FormError error={save.error} />
-          </div>
+          {(dirty || save.error) && (
+            <div className="sticky bottom-0 border-t border-rule bg-paper py-3">
+              <FormActions submit="Save" busy="Saving" pending={save.isPending} disabled={!dirty} onCancel={() => (setDraft({}), save.reset())} note={<FormError error={save.error} />} />
+            </div>
+          )}
         </form>
       )}
     </>

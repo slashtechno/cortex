@@ -71,6 +71,9 @@ export class ApiError extends Error {
   }
 }
 
+/** A query's error, unless it is an outage and older data is still on screen: the Reconnecting pill reports that. */
+export const loadError = (q: { error: Error | null; data?: unknown }) => (q.data !== undefined && q.error instanceof ApiError && (!q.error.status || q.error.status >= 502) ? null : q.error);
+
 const unauthorized = new Set<() => void>();
 /** Called when any request answers 401, so the app can show the login page. */
 export const onUnauthorized = (fn: () => void) => (unauthorized.add(fn), () => void unauthorized.delete(fn));

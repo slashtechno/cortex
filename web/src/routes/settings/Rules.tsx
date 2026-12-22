@@ -2,43 +2,99 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { ruleTakesPattern, type RuleVerdict } from "@cortex/shared";
+import { ruleTakesPattern, type Rule, type RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Dialog, Field, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
-import { Empty, SectionTitle } from "../../components/Page.tsx";
+import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
+import { Words } from "../../components/CopyButton.tsx";
+import { Confirm } from "../../components/Confirm.tsx";
+import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
+import { useToast } from "../../components/Toaster.tsx";
 
 const VERDICT: Record<RuleVerdict, string> = { allow: "Allow", ask: "Ask", deny: "Deny" };
 const VERDICT_DETAIL: Record<RuleVerdict, string | undefined> = { allow: undefined, ask: undefined, deny: "Also in Strict" };
 const VERDICT_CLASS: Record<RuleVerdict, string> = { allow: "text-ok", ask: "text-signal-ink", deny: "text-fail" };
 
-export function Rules() {
+function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const qc = useQueryClient();
-  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   const [verdict, setVerdict] = useState<RuleVerdict>("allow");
   const [tool, setTool] = useState("bash");
   const [pattern, setPattern] = useState("");
-  const [adding, setAdding] = useState(false);
   const takesPattern = ruleTakesPattern(tool);
   const add = useMutation({
     mutationFn: async () => {
       await api.addRule({ tool: tool.trim(), pattern: (takesPattern && pattern.trim()) || null, verdict });
-      setPattern("");
-      setAdding(false);
       await qc.invalidateQueries({ queryKey: ["rules"] });
+      onDone();
     },
   });
-  const remove = useMutation({
-    mutationFn: async (id: string) => {
-      await api.deleteRule(id);
-      await qc.invalidateQueries({ queryKey: ["rules"] });
-    },
-  });
+  const errors = fieldErrors(add.error, "tool", "pattern");
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        add.mutate();
+      }}
+    >
+      <Field label="Verdict">
+        {(id) => (
+          <Select
+            id={id}
+            value={verdict}
+            onChange={(v) => setVerdict(v as RuleVerdict)}
+            options={(Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] }))}
+          />
+        )}
+      </Field>
+      <Field label="Tool" error={errors.tool} hint="File and web reads, searches and agent always run.">
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.tool} value={tool} onChange={(e) => setTool(e.target.value)} mono placeholder="bash or mcp__notes__*" />}
+      </Field>
+      {takesPattern && (
+        <Field label="Command pattern" error={errors.pattern} hint="* matches anything. Empty: any call.">
+          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.pattern} value={pattern} onChange={(e) => setPattern(e.target.value)} mono placeholder="bun test*" />}
+        </Field>
+      )}
+      <FormError error={errors.form} />
+      <FormActions submit="Add rule" busy="Adding" pending={add.isPending} disabled={!tool.trim()} onCancel={onCancel} />
+    </form>
+  );
+}
 
+function RuleRow({ r }: { r: Rule }) {
+  const qc = useQueryClient();
+  const [removing, setRemoving] = useState(false);
+  const call = r.pattern ?? "any call";
+  return (
+    <Row aside={<IconButton icon={Trash2} label={`Delete rule ${r.verdict} ${r.tool} ${call}`} className="text-fail" onClick={() => setRemoving(true)} />}>
+      <p className="font-mono text-2 break-words text-ink-2">
+        <span className={VERDICT_CLASS[r.verdict]}>{r.verdict}</span> <span className="text-ink">{r.tool}</span>{" "}
+        <span className={r.pattern ? undefined : "text-ink-3"}>{r.pattern ? <Words>{r.pattern}</Words> : call}</span>
+      </p>
+      <Confirm
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Delete rule"
+        path={`${r.verdict} ${r.tool} ${call}`}
+        detail="Matching calls go back to the task's mode."
+        action="Delete"
+        onConfirm={async () => {
+          await api.deleteRule(r.id);
+          await qc.invalidateQueries({ queryKey: ["rules"] });
+        }}
+      />
+    </Row>
+  );
+}
+
+export function Rules() {
+  const toast = useToast();
+  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules });
+  const [adding, setAdding] = useState(false);
   return (
     <>
       <SectionTitle
         aside={
-          <Button onClick={() => setAdding(true)}>
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> Add rule
           </Button>
         }
@@ -46,65 +102,15 @@ export function Rules() {
         Rules
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Override Auto for matching calls.</p>
+      <FormError error={rules.error} />
+      {rules.isPending && <Loading />}
+      {rules.data?.length === 0 && <Empty title="No rules" detail="Auto uses its defaults." />}
+      {rules.data?.map((r) => (
+        <RuleRow key={r.id} r={r} />
+      ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a rule">
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add.mutate();
-          }}
-        >
-          <Field label="Verdict">
-            {(id) => (
-              <Select
-                id={id}
-                value={verdict}
-                onChange={(v) => setVerdict(v as RuleVerdict)}
-                options={(Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] }))}
-              />
-            )}
-          </Field>
-          <Field label="Tool" hint="File and web reads, searches and agent always run.">
-            {(id, d) => (
-              <TextInput id={id} aria-describedby={d} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />
-            )}
-          </Field>
-          {takesPattern && (
-            <Field label="Command pattern" hint="* matches anything. Empty: any call.">
-              {(id, d) => (
-                <TextInput id={id} aria-describedby={d} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test*" />
-              )}
-            </Field>
-          )}
-          <FormError error={add.error} />
-          <div>
-            <Button variant="primary" type="submit" disabled={!tool.trim() || add.isPending}>
-              Add rule
-            </Button>
-          </div>
-        </form>
+        <RuleForm onDone={() => (setAdding(false), toast.add({ title: "Rule added" }))} onCancel={() => setAdding(false)} />
       </Dialog>
-      <div>
-        <FormError error={rules.error} />
-        {rules.data?.length === 0 && <Empty title="No rules" detail="Auto uses its defaults." />}
-        <FormError error={remove.error} />
-        {rules.data?.map((r) => (
-          <Row
-            key={r.id}
-            aside={
-              <Button variant="danger" aria-label={`Delete rule ${r.verdict} ${r.tool} ${r.pattern ?? ""}`} onClick={() => remove.mutate(r.id)}>
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden />
-              </Button>
-            }
-          >
-            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-mono text-2">
-              <span className={VERDICT_CLASS[r.verdict]}>{r.verdict}</span>
-              <span className="text-ink">{r.tool}</span>
-              {r.pattern ? <span className="min-w-0 break-all text-ink-2">{r.pattern}</span> : <span className="text-ink-3">any call</span>}
-            </p>
-          </Row>
-        ))}
-      </div>
     </>
   );
 }

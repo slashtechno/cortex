@@ -85,13 +85,13 @@ export function fileRoutes(o: ApiDeps) {
 
   // An upload: the body streams through to the box and is never held here; its bytes are counted as they pass, since a chunked body names no length.
   app.put("/files/raw", async (c) => {
-    if (!c.req.raw.body) return c.json({ error: "Send the file as the request body." }, 400);
     const mb = o.settings.get().uploadMb;
     const max = mb * 1024 ** 2;
     const tooBig = () => c.json({ error: `A file can be at most ${mb} MB (Settings, Limits).` }, 413);
     if (Number(c.req.header("content-length")) > max) return tooBig();
     let size = 0;
-    const counted = c.req.raw.body.pipeThrough(
+    // An empty file arrives as no body.
+    const counted = (c.req.raw.body ?? new Blob([]).stream()).pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, out) {
           size += chunk.byteLength;

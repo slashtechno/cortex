@@ -29,7 +29,7 @@ export function PortRow({ l, jobs, apps }: { l: ListenerSummary; jobs: JobSummar
         {!app && loopback(l) && <span className="block text-2 text-signal-ink">Listens on {l.address} only; listen on 0.0.0.0 to open it.</span>}
       </span>
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
-      {job?.state === "running" && !job.name && <StopButton id={job.id} />}
+      {job?.state === "running" && !job.name && <StopButton ids={[job.id]} job />}
     </li>
   );
 }

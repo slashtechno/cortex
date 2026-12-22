@@ -1,9 +1,8 @@
 // Settings, Models: the model servers, then the default for new tasks, the one for background work, the Auto reviewer and the search model.
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelChoices, ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, FormError, Row, errorText } from "../../components/Form.tsx";
+import { Button, FormError, Row } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { ModelListNotes, ModelPicker, useModelLists, type ModelUse } from "../../components/ModelPicker.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -28,23 +27,21 @@ function IndexStatus() {
     </>
   );
 }
+
 export function Models() {
   const qc = useQueryClient();
   const toast = useToast();
   const lists = useModelLists();
   const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
-  const [errors, setErrors] = useState<Partial<Record<keyof ModelChoices, string>>>({});
-
-  async function choose(key: keyof ModelChoices, ref: ModelRef | null) {
-    setErrors((e) => ({ ...e, [key]: undefined }));
-    try {
-      qc.setQueryData(["choices"], await api.setChoices({ [key]: ref }));
-      await qc.invalidateQueries({ queryKey: ["setup"] });
-      toast.add({ title: ref ? `${CHOICES.find((c) => c.key === key)!.label} model set to ${ref.model}` : `${CHOICES.find((c) => c.key === key)!.label} model cleared` });
-    } catch (e) {
-      setErrors((x) => ({ ...x, [key]: errorText(e) }));
-    }
-  }
+  const choose = useMutation({
+    mutationFn: ({ key, ref }: { key: keyof ModelChoices; ref: ModelRef | null }) => api.setChoices({ [key]: ref }),
+    onSuccess: (next, { key, ref }) => {
+      qc.setQueryData(["choices"], next);
+      void qc.invalidateQueries({ queryKey: ["setup"] });
+      const { label } = CHOICES.find((c) => c.key === key)!;
+      toast.add({ title: ref ? `${label} model set to ${ref.model}` : `${label} model cleared` });
+    },
+  });
 
   return (
     <>
@@ -66,13 +63,14 @@ export function Models() {
               <ModelPicker
                 label={`${c.label} model`}
                 value={choices.data?.[c.key] ?? null}
-                onChange={(r) => void choose(c.key, r)}
+                onChange={(ref) => choose.mutate({ key: c.key, ref })}
                 lists={lists.data}
-                {...(c.use ? { use: c.use } : {})}
+                use={c.use}
+                disabled={choose.isPending}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />
               {c.key !== "default" && choices.data?.[c.key] && (
-                <Button variant="quiet" onClick={() => void choose(c.key, null)}>
+                <Button variant="quiet" disabled={choose.isPending} onClick={() => choose.mutate({ key: c.key, ref: null })}>
                   Clear
                 </Button>
               )}
@@ -82,7 +80,7 @@ export function Models() {
           <p className="text-3 text-ink">{c.label}</p>
           <p className="text-2 text-ink-3">{c.detail}</p>
           {c.key === "search" && choices.data?.search && <IndexStatus />}
-          <FormError error={errors[c.key]} />
+          {choose.variables?.key === c.key && <FormError error={choose.error} />}
         </Row>
       ))}
     </>

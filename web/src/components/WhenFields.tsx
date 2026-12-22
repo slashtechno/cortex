@@ -65,18 +65,7 @@ export function WhenFields({ value: w, onChange: setW, only }: { value: WhenStat
         )}
         {w.when === "cron" && (
           <Field label="Cron" hint="minute hour day month weekday">
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                value={w.cron}
-                onChange={(e) => setW({ ...w, cron: e.target.value })}
-                className="font-mono text-2"
-                spellCheck={false}
-                autoCapitalize="off"
-                required
-              />
-            )}
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={w.cron} onChange={(e) => setW({ ...w, cron: e.target.value })} mono required />}
           </Field>
         )}
       </div>

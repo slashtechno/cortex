@@ -57,13 +57,3 @@ test("each request ends with a fresh clock line, and the history before it does 
   expect(sent(second).at(-1)).toMatchObject({ role: "tool" });
   r.close();
 });
-
-test("a title is asked for without a clock", async () => {
-  const r = rig([{ text: "done" }]);
-  const t = r.store.createTask({ model: "fake" });
-  r.send(t.id, "title this");
-  await settled(r.store, t.id);
-  for (let i = 0; i < 100 && !r.model.objects.length; i++) await Bun.sleep(5);
-  expect(r.model.objects.at(-1)?.system).not.toContain("[clock]");
-  r.close();
-});

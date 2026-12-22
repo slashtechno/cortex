@@ -6,7 +6,7 @@ import { api } from "./api.ts";
 import { useTasks } from "./ownership.ts";
 
 /** Which queries a changed row touches. Tasks shows runs, jobs and ports, so activity follows tasks and jobs. */
-export const TOUCHES: Record<string, string[]> = {
+const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
   // A deleted task clears the schedule rows that linked to it.
   task: ["tasks", "activity", "needs", "updates", "search", "searchIndex", "schedules"],
@@ -44,21 +44,26 @@ function invalidate(qc: QueryClient, resource: string) {
   }
 }
 
-const IDLE: StreamState = { view: null, connected: false };
+const IDLE: StreamState = { view: null, connected: false, dropped: false };
 
 /** The open task's live view; list queries are invalidated by the same connection. `loadEarlier` resolves to whether a page joined the items. */
 export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<boolean> } {
   const qc = useQueryClient();
   const [held, setHeld] = useState<{ taskId: string | null; state: StreamState }>({ taskId, state: IDLE });
   // The first render after a navigation still holds the last task's view; it is never shown under another task.
-  const state = held.taskId === taskId ? held.state : IDLE;
+  const state = held.taskId === taskId ? held.state : { ...IDLE, dropped: held.state.dropped };
   const stream = useRef<ReturnType<typeof openStream> | null>(null);
   // One page at a time: a second ask while one is in flight shares it rather than fetching the same page again.
   const paging = useRef<Promise<boolean> | null>(null);
+  const connected = useRef(false);
   useEffect(() => {
     const s = openStream({
       taskId,
-      onView: (next) => setHeld({ taskId, state: next }),
+      before: connected.current,
+      onView: (next) => {
+        connected.current ||= next.connected;
+        setHeld({ taskId, state: next });
+      },
       onChanged: (resource) => invalidate(qc, resource),
       onDrop: () =>
         void api.auth().then(
@@ -101,7 +106,7 @@ export function useTaskGone(taskId: string | null): boolean {
 }
 
 /** How long typing pauses before a search or a preview asks the server. */
-export const TYPING_MS = 300;
+const TYPING_MS = 300;
 
 /** `value` once it has stayed the same for `ms`; compared by its JSON, so an object rebuilt each render still settles. */
 export function useDebounced<T>(value: T, ms = TYPING_MS): T {

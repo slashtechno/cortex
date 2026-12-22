@@ -8,19 +8,20 @@ import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
 import { closeRun, closeStale } from "../lib/push.ts";
-import { useProjects, useTasks, useNeeds } from "../lib/ownership.ts";
+import { needsCount, projectLabel, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
-import { FormError, iconClass } from "./Form.tsx";
+import { FormError, IconButton } from "./Form.tsx";
+import { useModelLists } from "./ModelPicker.tsx";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { SEARCH_KEY } from "../lib/keys.ts";
 
-const LiveContext = createContext<ReturnType<typeof useLive>>({ view: null, connected: false, loadEarlier: async () => false });
+const LiveContext = createContext<ReturnType<typeof useLive>>({ view: null, connected: false, dropped: false, loadEarlier: async () => false });
 export const useLiveView = () => useContext(LiveContext);
 
 const SearchContext = createContext<() => void>(() => {});
 /** Opens the task search palette. */
-export const useOpenSearch = () => useContext(SearchContext);
+const useOpenSearch = () => useContext(SearchContext);
 
 /** The palette, opened by Cmd/Ctrl+K anywhere; it offers the project of the open task or project view as a narrower scope. */
 function SearchHost({ taskId, children }: { taskId: string | null; children: ReactNode }) {
@@ -42,19 +43,14 @@ function SearchHost({ taskId, children }: { taskId: string | null; children: Rea
   return (
     <SearchContext value={() => setOpen(true)}>
       {children}
-      <SearchPalette open={open} onOpenChange={setOpen} project={p ? { id: p.id, name: p.name } : null} />
+      <SearchPalette open={open} onOpenChange={setOpen} project={p ? { id: p.id, name: projectLabel(p) } : null} />
     </SearchContext>
   );
 }
 
 /** Search in a top-level page's header on narrow screens, where the rail and its Search entry are hidden. */
 export function SearchButton() {
-  const open = useOpenSearch();
-  return (
-    <button type="button" onClick={open} aria-label="Search" className={cn(iconClass("lg"), "text-ink-2 md:hidden")}>
-      <Search size={18} strokeWidth={1.75} aria-hidden />
-    </button>
-  );
+  return <IconButton icon={Search} label="Search" size="lg" onClick={useOpenSearch()} className="md:hidden" />;
 }
 
 /** The rail's Search entry, with its shortcut. */
@@ -73,7 +69,12 @@ export function SignOut({ className }: { className?: string }) {
   const signOut = useMutation({ mutationFn: api.logout, onSuccess: () => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false }) });
   return (
     <div className={className}>
-      <button type="button" onClick={() => signOut.mutate()} className="press flex h-[var(--row)] w-full items-center gap-2 rounded-1 px-3 text-3 text-ink-2">
+      <button
+        type="button"
+        disabled={signOut.isPending}
+        onClick={() => signOut.mutate()}
+        className="press flex h-[var(--row)] w-full items-center gap-2 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-40"
+      >
         <LogOut size={16} strokeWidth={1.75} aria-hidden /> Sign out
       </button>
       <FormError error={signOut.error} className="px-3" />
@@ -91,10 +92,11 @@ const DESTINATIONS: Destination[] = [
   { to: "/settings", label: "Settings", icon: Settings, bar: true },
 ];
 
-/** How many things wait for a decision, beside Home; this device's notifications for tasks that no longer wait close. */
+/** How many rows Needs you has, beside Home; this device's notifications for tasks that no longer wait close. */
 function Waiting() {
   const needs = useNeeds();
-  const n = needs.data?.tasks.reduce((sum, t) => sum + t.count, 0) ?? 0;
+  const lists = useModelLists();
+  const n = needs.data ? needsCount(needs.data, (lists.data ?? []).filter((p) => p.error).length) : 0;
   const key = needs.data?.tasks.map((t) => t.taskId).join(",");
   useEffect(() => {
     if (key !== undefined) void closeStale(new Set(key ? key.split(",") : [])).catch(() => {});
@@ -186,11 +188,13 @@ export function Shell() {
                 <SignOut />
               </div>
             </aside>
-            {/* A task page fills the screen below the Reconnecting line, so the composer stays in view. */}
-            <main className={cn("min-w-0 flex-1", taskId ? "flex h-dvh flex-col" : "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
-              {!live.connected && taskId && !gone && (
-                <div role="status" className="flex items-center gap-2 border-b border-rule bg-signal-wash px-4 py-2 text-2 text-signal-ink">
-                  <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
+            <main className={cn("flex min-w-0 flex-1 flex-col", taskId ? "h-dvh overflow-clip" : "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
+              {/* Over the page header, so losing the connection moves nothing and covers no content. */}
+              {live.dropped && (
+                <div role="status" className="pointer-events-none sticky top-3 z-40 flex h-0 shrink-0 justify-center">
+                  <p className="flex h-8 items-center gap-2 rounded-full border border-rule-strong bg-signal-wash px-3 text-2 text-signal-ink">
+                    <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
+                  </p>
                 </div>
               )}
               <Outlet />

@@ -2,7 +2,7 @@
 import { EVERY_MAILBOX, type MailboxInfo } from "@cortex/shared";
 
 /** `smtp`: the server that sends, when it is not the IMAP host with smtp. for imap. */
-export type MailPreset = {
+type MailPreset = {
   id: string;
   label: string;
   host: string;

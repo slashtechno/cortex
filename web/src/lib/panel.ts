@@ -25,7 +25,7 @@ export function parsePanel(v: string | null, line?: string | null): Panel | null
   return kind === "folder" ? { kind, path } : null;
 }
 
-export const panelParam = (p: Panel) => (p.kind === "browser" ? "browser" : `${p.kind}:${p.path}`);
+const panelParam = (p: Panel) => (p.kind === "browser" ? "browser" : `${p.kind}:${p.path}`);
 
 /** The panel and its controls. A file opened from the folder view is its own history entry, so Back returns to the tree; any other change replaces the entry, and Close goes back past every entry the panel added. */
 export function usePanel() {
@@ -62,7 +62,7 @@ export function usePanel() {
 export const FileLinks = createContext<{ folder: string; known: ReadonlySet<string>; open: (path: string, line?: number) => void; browser: () => void } | null>(null);
 
 /** Every workspace file a task's log names: what its calls changed, read or wrote, and what its messages attached. */
-export function knownFiles(items: readonly TaskItem[], folder: string): Set<string> {
+function knownFiles(items: readonly TaskItem[], folder: string): Set<string> {
   const out = new Set<string>();
   const add = (p: unknown) => {
     const w = typeof p === "string" ? workspacePath(p, folder) : null;

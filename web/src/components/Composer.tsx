@@ -10,7 +10,7 @@ import { useTaskSearch } from "../lib/search.ts";
 import { isSendKey, SEND_KEY } from "../lib/keys.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
-import { FormError, IconButton, iconClass } from "./Form.tsx";
+import { FormError, IconButton } from "./Form.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 export const STOP_RUN_HINT = "Stops this run. Background jobs and schedules keep going.";
@@ -28,12 +28,13 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
     <li className="inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-1 border border-rule pr-0.5 pl-0.5 font-mono text-1 text-ink-2">
       {url ? <img src={url} alt="" className="size-6 shrink-0 rounded-[2px] object-cover" /> : <span className="w-1.5 shrink-0" />}
       <MiddleTruncate text={file.name} />
-      <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} className={cn(iconClass("xs"), "text-ink-3")}>
-        <X size={14} strokeWidth={1.75} aria-hidden />
-      </button>
+      <IconButton icon={X} label={`Remove ${file.name}`} size="xs" onClick={onRemove} className="text-ink-3" />
     </li>
   );
 }
+
+/** Send and Stop, which share one place. */
+const mainButton = "hit inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-30";
 
 const hasFiles = (d: DataTransfer) => d.types.includes("Files");
 
@@ -81,6 +82,7 @@ export function Composer(o: {
   running?: boolean;
   onSend: (text: string, files: File[]) => Promise<void>;
   onStop?: () => void;
+  stopping?: boolean;
   autoFocus?: boolean;
   focusKey?: string;
   fill?: { text: string; key: number };
@@ -206,7 +208,7 @@ export function Composer(o: {
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         aria-controls={mention ? pickerId : undefined}
         aria-autocomplete="list"
-        {...(hits.length ? { "aria-activedescendant": hitId(pickerId, nav.active) } : {})}
+        aria-activedescendant={hits.length ? hitId(pickerId, nav.active) : undefined}
         onKeyDown={onKey}
         onPaste={onPaste}
         placeholder={o.placeholder}
@@ -251,7 +253,7 @@ export function Composer(o: {
         <div className="flex shrink-0 gap-1">
           {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
           {o.running && o.onStop && !text.trim() && !files.length ? (
-            <button type="button" onClick={o.onStop} aria-label="Stop run" title={STOP_RUN_HINT} className={cn(iconClass("md"), "bg-ink text-paper")}>
+            <button type="button" onClick={o.onStop} disabled={o.stopping} aria-label="Stop run" title={STOP_RUN_HINT} className={mainButton}>
               <Square size={12} strokeWidth={2} fill="currentColor" aria-hidden />
             </button>
           ) : (
@@ -261,7 +263,7 @@ export function Composer(o: {
               aria-label="Send"
               aria-keyshortcuts={SEND_KEY.aria}
               title={`Send (${SEND_KEY.label})`}
-              className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
+              className={mainButton}
             >
               <ArrowUp size={16} strokeWidth={2} aria-hidden />
             </button>

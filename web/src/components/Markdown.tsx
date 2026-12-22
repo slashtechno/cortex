@@ -47,7 +47,7 @@ const components: Components = {
     const target = fileTarget(props.href);
     if (!target) return <Link {...props} />;
     return (
-      <FileLink path={target.path} {...(target.line ? { line: target.line } : {})} className="underline underline-offset-2">
+      <FileLink path={target.path} line={target.line} className="underline underline-offset-2">
         {props.children}
       </FileLink>
     );
@@ -66,9 +66,10 @@ const components: Components = {
   },
 };
 
-export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+/** `folder`: where relative links and images start, for a document kept elsewhere than the open task's folder. */
+export function Markdown({ text, streaming = false, folder: own }: { text: string; streaming?: boolean; folder?: string }) {
   const links = useFileLinks();
-  const folder = links?.folder;
+  const folder = own ?? links?.folder;
   const known = links?.known;
   const remark = useMemo(() => [...remarkBase, remarkLinks(folder, known)] as never, [folder, known]);
   return (

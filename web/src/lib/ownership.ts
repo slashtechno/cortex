@@ -1,6 +1,6 @@
-// The ownership path, cortex / project / task / job, shown in mono wherever something owned is named or deleted.
+// The ownership path, cortex / project / task, shown in mono wherever something owned is named or deleted.
 import { useQuery } from "@tanstack/react-query";
-import type { ProjectSummary, TaskSummary } from "@cortex/shared";
+import type { NeedsYou, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 import { settingsQuery } from "./queries.ts";
 
@@ -8,14 +8,16 @@ import { settingsQuery } from "./queries.ts";
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
 
 /** A project's name for a list row; Home goes unnamed there. */
-export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string) => {
+export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string | undefined) => {
   const p = projects?.find((x) => x.id === id);
   return p && !p.isHome ? projectLabel(p) : null;
 };
 
+export const taskTitle = (t: { title: string } | undefined) => t?.title || "Untitled";
+
 export const ROOT = "cortex";
 
-export type Owner = { projectId?: string | null; taskId?: string | null; jobId?: string | null; file?: string };
+export type Owner = { projectId?: string | null; taskId?: string | null; file?: string };
 
 export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], o: Owner): string {
   const task = o.taskId ? tasks.find((t) => t.id === o.taskId) : undefined;
@@ -23,9 +25,8 @@ export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], 
   const parent = task?.parentId ? tasks.find((t) => t.id === task.parentId) : undefined;
   const parts = [ROOT];
   if (project) parts.push(projectLabel(project));
-  if (parent) parts.push(parent.title || "Untitled");
-  if (o.taskId) parts.push(task ? task.title || "Untitled" : o.taskId);
-  if (o.jobId) parts.push(o.jobId);
+  if (parent) parts.push(taskTitle(parent));
+  if (o.taskId) parts.push(task ? taskTitle(task) : o.taskId);
   // The file's own folders read like the owners before them.
   if (o.file) parts.push(...o.file.split("/").filter(Boolean));
   return parts.join(" / ");
@@ -51,6 +52,12 @@ export function rootOf(tasks: readonly TaskSummary[]): (id: string | null) => st
 /** Tasks whose calls wait for the user, which a list keeps in view whatever their run did. */
 export function useNeeds(enabled = true) {
   return useQuery({ queryKey: ["needs"], queryFn: api.needs, enabled });
+}
+
+/** The rows in Needs you, for its heading and the nav's badge; `unreachable`: the providers that cannot be reached. */
+export function needsCount({ tasks, failed, schedules, suggested }: NeedsYou, unreachable: number): number {
+  // Suggested notes and skills share one row.
+  return tasks.length + failed.length + schedules.length + unreachable + (suggested.notes || suggested.skills ? 1 : 0) + (suggested.schedules ? 1 : 0);
 }
 
 export function useTasks() {

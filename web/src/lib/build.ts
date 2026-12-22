@@ -4,7 +4,7 @@ import { STORED, readStored, writeStored } from "./stored.ts";
 declare const __BUILD_ID__: string | undefined;
 
 /** Null under `vite dev` and in tests, where nothing is built. */
-export const BUILD_ID: string | null = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : null;
+const BUILD_ID: string | null = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : null;
 
 /** True only when both ids are known and differ; an unreadable answer says nothing. */
 export function isNewBuild(running: string | null, served: unknown): boolean {

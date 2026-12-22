@@ -1,7 +1,7 @@
 // Every app under Tasks, with Select for Stop, Start and Delete on several at once.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play, Square, Trash2 } from "lucide-react";
+import { CircleStop, Play, Trash2 } from "lucide-react";
 import type { AppSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { count } from "../lib/format.ts";
@@ -17,7 +17,7 @@ type Action = "stop" | "start" | "delete";
 const DONE: Record<Action, string> = { stop: "Stopped", start: "Started", delete: "Deleted" };
 const live = (a: AppSummary) => a.state !== "stopped";
 
-export function AppList({ apps, now, pathOf, linked }: { apps: AppSummary[]; now: number; pathOf: (a: AppSummary) => string; linked: string }) {
+export function AppList({ apps, pathOf, linked }: { apps: AppSummary[]; pathOf: (a: AppSummary) => string; linked: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [selecting, setSelecting] = useState(false);
@@ -35,7 +35,8 @@ export function AppList({ apps, now, pathOf, linked }: { apps: AppSummary[]; now
       selection.clear();
       setSelecting(false);
     },
-    onError: (e) => toast.add({ title: "Could not change them", description: errorText(e), type: "error" }),
+    // Confirm shows a failed delete itself.
+    onError: (e, action) => action !== "delete" && toast.add({ title: "Could not change them", description: errorText(e), type: "error" }),
   });
   return (
     <section aria-label="Apps">
@@ -51,17 +52,17 @@ export function AppList({ apps, now, pathOf, linked }: { apps: AppSummary[]; now
           ]}
         >
           {target("stop").length > 0 && (
-            <Button variant="quiet" disabled={run.isPending} onClick={() => run.mutate("stop")}>
-              <Square size={16} strokeWidth={1.75} aria-hidden /> Stop
+            <Button variant="quiet" size="sm" disabled={run.isPending} onClick={() => run.mutate("stop")}>
+              <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop
             </Button>
           )}
           {target("start").length > 0 && (
-            <Button variant="quiet" disabled={run.isPending} onClick={() => run.mutate("start")}>
-              <Play size={16} strokeWidth={1.75} aria-hidden /> Start
+            <Button variant="quiet" size="sm" disabled={run.isPending} onClick={() => run.mutate("start")}>
+              <Play size={14} strokeWidth={1.75} aria-hidden /> Start
             </Button>
           )}
-          <Button variant="danger" disabled={!picked.length || run.isPending} onClick={() => setConfirm(true)}>
-            <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+          <Button variant="danger" size="sm" disabled={!picked.length || run.isPending} onClick={() => setConfirm(true)}>
+            <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
           </Button>
           <Confirm
             open={confirm}
@@ -76,7 +77,7 @@ export function AppList({ apps, now, pathOf, linked }: { apps: AppSummary[]; now
       )}
       <ul>
         {apps.map((a) => (
-          <AppRow key={a.id} app={a} now={now} path={pathOf(a)} initiallyOpen={linked === `#${a.id}`} selection={selecting ? selection : null} />
+          <AppRow key={a.id} app={a} path={pathOf(a)} initiallyOpen={linked === `#${a.id}`} selection={selecting ? selection : null} />
         ))}
       </ul>
     </section>

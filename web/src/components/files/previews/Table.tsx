@@ -12,7 +12,7 @@ function Grid({ rows }: { rows: string[][] }) {
   if (!head) return <p className="text-2 text-ink-3">No rows.</p>;
   return (
     <>
-      <div className="overflow-auto rounded-1 border border-rule">
+      <div className="max-h-[70dvh] overflow-auto rounded-1 border border-rule">
         <table className="min-w-full border-collapse font-mono text-1 tabular-nums">
           <thead className="sticky top-0 bg-paper-sunk">
             <tr>

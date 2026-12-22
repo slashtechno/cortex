@@ -24,7 +24,7 @@ function parts(at: number, zone: string, o: Intl.DateTimeFormatOptions): Record<
 }
 
 /** The calendar day a moment falls on in a zone, as a count of days, so two moments' days can be compared and subtracted. */
-export function dayNumber(at: number, zone: string): number {
+function dayNumber(at: number, zone: string): number {
   const p = parts(at, zone, { year: "numeric", month: "numeric", day: "numeric" });
   return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) / DAY_MS;
 }
@@ -47,6 +47,10 @@ export function dayLabel(at: number, zone: string, now = Date.now()): string {
   const ago = dayNumber(now, zone) - dayNumber(at, zone);
   return ago === 0 ? "Today" : ago === 1 ? "Yesterday" : day(at, zone, now);
 }
+
+/** The day line a list shows above a moment: where its day differs from the moment before it (`last`), and above the first unless that is today. */
+export const dayBreak = (at: number, last: number | undefined, zone: string, now = Date.now()): string | null =>
+  dayNumber(at, zone) === dayNumber(last ?? now, zone) ? null : dayLabel(at, zone, now);
 
 /** "14:02" today, "Mon 7 Dec, 14:02" on another day. */
 export function clock(at: number, zone: string, now = Date.now()): string {

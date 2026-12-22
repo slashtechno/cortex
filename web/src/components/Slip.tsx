@@ -10,15 +10,16 @@ import { askOf, ruleOffer } from "../lib/asks.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
-import { RawArgs, ToolArgs, ToolLine } from "./ToolLine.tsx";
+import { RawArgs, ToolArgs } from "./log/ToolArgs.tsx";
+import { ToolLine } from "./ToolLine.tsx";
 import { Button, buttonClass, FormError } from "./Form.tsx";
 
 type Decided = "approved" | "denied" | "expired";
 type Phase = "open" | "resolved" | "draining" | "done";
 
 /** A resolved slip shows its decision this long, then drains away over `DRAIN_MS`. */
-export const HOLD_MS = 600;
-export const DRAIN_MS = 200;
+const HOLD_MS = 600;
+const DRAIN_MS = 200;
 
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 const HANDED: Record<Decided, string> = { approved: "Done", denied: "Skipped", expired: "Not run" };
@@ -33,8 +34,7 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
   }
 };
 
-/** A tool call with an action: a slip while it waits (and while it resolves in view), a plain tool line otherwise. */
-/** `taskId`: outside the task page, where a hand-over links to the task's browser. */
+/** A tool call with an action: a slip while it waits (and while it resolves in view), a plain tool line otherwise. `taskId`: outside the task page, where a hand-over links to the task's browser. */
 export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
@@ -72,7 +72,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const resolved = phase !== "open";
   return (
     <Entry label="asks" state={resolved ? "done" : "waiting"}>
-      <div className="relative -mx-1 mt-0.5 px-3 py-3">
+      <div className="relative mt-0.5 px-3 py-3">
         <div
           aria-hidden
           className={cn(

@@ -14,6 +14,7 @@ const KEYS = [
   "CustomEvent",
   "MutationObserver",
   "IntersectionObserver",
+  "ResizeObserver",
   "NodeFilter",
   "localStorage",
   "sessionStorage",

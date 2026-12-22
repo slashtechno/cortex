@@ -6,7 +6,6 @@ import { scheduleState, type Timing, type Update } from "@cortex/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
-import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
@@ -402,14 +401,17 @@ test("source items: a JSON list gives one item per element by id; a page is one 
   expect(describeTiming({ kind: "every", minutes: 120 }, "UTC")).toBe("Every 2 hours");
 });
 
-test("Watching starts empty", () => {
-  const r = rig([]);
-  expect(r.schedules.list()).toEqual([]);
+test("a scheduled run is not offered the tool that makes schedules", async () => {
+  const r = rig([{ text: "ok" }, { text: "ok" }]);
+  const offered = async (kind: "chat" | "scheduled") => {
+    const t = r.store.createTask({ model: "fake", kind });
+    r.send(t.id, "go");
+    await settled(r.store, t.id);
+    return r.model.requests.at(-1)!.tools.map((x) => x.name);
+  };
+  expect(await offered("chat")).toContain("schedule");
+  expect(await offered("scheduled")).not.toContain("schedule");
   r.close();
-});
-
-test("a scheduled run is not offered the tool that makes schedules", () => {
-  expect(builtinTools().get("schedule")?.kinds).toEqual(["chat"]);
 });
 
 test("the user's clock reads as a day, a time and the zone with its offset", () => {

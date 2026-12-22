@@ -1,7 +1,7 @@
 // Checks and tidies what a user types for a connection: its name, token header, mail folders and address patterns.
-import { EVERY_MAILBOX, TOKEN_HEADER, badAddressPattern, type ConnectionInput } from "@cortex/shared";
+import { EVERY_MAILBOX, FieldError, TOKEN_HEADER, badAddressPattern, type ConnectionInput } from "@cortex/shared";
 
-export class Invalid extends Error {}
+export class Invalid extends FieldError {}
 
 export const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 

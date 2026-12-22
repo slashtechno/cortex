@@ -11,7 +11,7 @@ import { Button, FormError } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
 import { Composer } from "../components/Composer.tsx";
-import { Loading } from "../components/Page.tsx";
+import { Loading, TabTitle } from "../components/Page.tsx";
 
 const STEPS = ["Provider", "Model", "First task"] as const;
 
@@ -69,6 +69,7 @@ export function Setup() {
 
   return (
     <div className="min-h-dvh bg-paper">
+      <TabTitle title="Set up" />
       <div className="mx-auto flex w-full max-w-xl flex-col px-[var(--gutter)] pt-10 pb-16 md:pt-20">
         <p className="font-mono text-2 font-medium text-ink">cortex</p>
         <h1 className="mt-6 text-5 font-semibold tracking-tight">Set up a model</h1>
@@ -84,8 +85,8 @@ export function Setup() {
                   Ollama answers at <span className="font-mono text-2">{s.ollama}</span>.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => addDetected.mutate(s.ollama!)}>
-                    Use this Ollama
+                  <Button variant="primary" disabled={addDetected.isPending} onClick={() => addDetected.mutate(s.ollama!)}>
+                    {addDetected.isPending ? "Adding" : "Use this Ollama"}
                   </Button>
                   <Button variant="quiet" onClick={() => setUseDetected(false)}>
                     Add another provider
@@ -109,12 +110,12 @@ export function Setup() {
               <div className="min-w-0 flex-1 basis-64">
                 <ModelPicker label="Default model" value={model} onChange={setModel} lists={lists.data} />
               </div>
-              <Button variant="quiet" onClick={() => void qc.invalidateQueries({ queryKey: ["models"] })}>
+              <Button variant="quiet" disabled={lists.isFetching} onClick={() => void qc.invalidateQueries({ queryKey: ["models"] })}>
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(lists.isFetching && "motion-safe:animate-spin")} /> Check again
               </Button>
             </div>
             <div>
-              <Button variant="primary" disabled={!model} onClick={() => model && chooseModel.mutate(model)}>
+              <Button variant="primary" disabled={!model || chooseModel.isPending} onClick={() => model && chooseModel.mutate(model)}>
                 Continue
               </Button>
             </div>

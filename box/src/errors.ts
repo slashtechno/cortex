@@ -10,20 +10,21 @@ export class BoxError extends Error {
   }
 }
 
-const ERRNO: Record<string, BoxErrorCode> = {
-  ENOENT: "not_found",
-  EEXIST: "exists",
-  ENOTEMPTY: "exists",
-  EISDIR: "is_directory",
-  ENOTDIR: "not_directory",
-  ENOSPC: "no_space",
-  EACCES: "permission_denied",
-  EPERM: "permission_denied",
+/** Worded here, since the system's own message carries the path on this machine. */
+const ERRNO: Record<string, [BoxErrorCode, string]> = {
+  ENOENT: ["not_found", "No such file or folder"],
+  EEXIST: ["exists", "Something with that name already exists"],
+  ENOTEMPTY: ["exists", "A folder with that name already exists"],
+  EISDIR: ["is_directory", "That is a folder"],
+  ENOTDIR: ["not_directory", "A file is in the path where a folder should be"],
+  ENOSPC: ["no_space", "The disk is full"],
+  EACCES: ["permission_denied", "Permission denied"],
+  EPERM: ["permission_denied", "Permission denied"],
 };
 
 export function toFailure(e: unknown): { status: number; body: BoxFailure } {
-  const code: BoxErrorCode = e instanceof BoxError ? e.code : (ERRNO[(e as { code?: string }).code ?? ""] ?? "unknown");
-  const message = e instanceof Error ? e.message : String(e);
+  const text = e instanceof Error ? e.message : String(e);
+  const [code, message]: [BoxErrorCode, string] = e instanceof BoxError ? [e.code, text] : (ERRNO[(e as { code?: string }).code ?? ""] ?? ["unknown", text]);
   const status = code === "not_found" ? 404 : code === "invalid" || code === "outside_root" ? 400 : code === "no_space" ? 507 : code === "unknown" ? 500 : 409;
   return { status, body: { error: { code, message } } };
 }

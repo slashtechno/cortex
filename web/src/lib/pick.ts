@@ -1,6 +1,6 @@
 // What a searchable select shows: the options that match every typed word and every chosen tag, in their groups.
-export type Pickable = { label: unknown; text?: string; tags?: string[] };
-export type PickGroup<O> = { label: string; options: O[] };
+type Pickable = { label: unknown; text?: string; tags?: string[] };
+type PickGroup<O> = { label: string; options: O[] };
 
 /** Past this many options a select gets a search field. */
 export const SEARCH_FROM = 8;

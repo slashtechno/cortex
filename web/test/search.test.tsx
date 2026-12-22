@@ -69,7 +69,7 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
   globalThis.fetch = (async (url: string) => {
     if (String(url) === "/api/projects") return new Response(JSON.stringify(projects), { headers: { "content-type": "application/json" } });
     asked.push(String(url));
-    const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", seq: null, role: null, snippet: "" })], semantic: "off" };
+    const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", projectId: "p_home", projectName: "Home", seq: null, role: null, snippet: "" })], semantic: "off" };
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   }) as never;
   const qc = new Query.QueryClient();
@@ -96,6 +96,7 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
   await view.findByText("Tomatoes");
   expect(asked).toEqual(["/api/search?q=tomatoes"]);
   expect(view.getByText("tomatoes").tagName).toBe("MARK");
+  expect(view.getAllByRole("option")[1]!.textContent).toContain("General");
   expect(view.getAllByRole("option")[0]!.getAttribute("aria-selected")).toBe("true");
 
   rtl.fireEvent.click(view.getByRole("radio", { name: "Garden" }));
@@ -145,7 +146,8 @@ test("a task link opens in the app, in a reply and in the user's own message", a
 });
 
 test("typing @ in the composer finds tasks other than this one, and Enter inserts a link instead of sending", async () => {
-  globalThis.fetch = (async () => {
+  globalThis.fetch = (async (url: string) => {
+    if (String(url) === "/api/projects") return new Response("[]", { headers: { "content-type": "application/json" } });
     const body: SearchResult = { hits: [hit({ taskId: "t_self", taskTitle: "This task" }), hit({})], semantic: "off" };
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   }) as never;

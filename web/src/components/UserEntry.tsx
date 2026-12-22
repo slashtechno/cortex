@@ -8,7 +8,7 @@ import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
 import { isSendKey, SEND_KEY } from "../lib/keys.ts";
-import { errorText, iconClass } from "./Form.tsx";
+import { Button, errorText, IconButton } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
@@ -34,7 +34,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
 
   if (editing)
     return (
-      <Entry label="you" rail={false} className="[&>div:last-child]:pb-3">
+      <Entry label="you" rail={false} gap="md">
         <div className="rounded-2 border border-ink bg-raised">
           <textarea
             ref={ref}
@@ -61,26 +61,19 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
                 "Replaces this message and everything after it."
               )}
             </p>
-            <button type="button" onClick={() => setEditing(false)} className="press h-8 rounded-1 px-2.5 text-2 text-ink-2">
+            <Button variant="quiet" size="sm" onClick={() => setEditing(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={retry}
-              aria-keyshortcuts={SEND_KEY.aria}
-              title={`Retry (${SEND_KEY.label})`}
-              disabled={retryMutation.isPending || !draft.trim()}
-              className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40"
-            >
+            </Button>
+            <Button variant="primary" size="sm" onClick={retry} aria-keyshortcuts={SEND_KEY.aria} title={`Retry (${SEND_KEY.label})`} disabled={retryMutation.isPending || !draft.trim()}>
               {retryMutation.isPending ? "Retrying" : "Retry"}
-            </button>
+            </Button>
           </div>
         </div>
       </Entry>
     );
 
   return (
-    <Entry label="you" rail={false} {...(at !== undefined ? { time: at } : {})} className="group [&>div:last-child]:pb-3">
+    <Entry label="you" rail={false} time={at} gap="md" className="group">
       {/* On phones a message too wide to share its line puts the time and actions under it. */}
       <div className="flex items-start gap-1 max-md:flex-wrap">
         <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
@@ -119,17 +112,16 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
           {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
           {text && <CopyButton text={text} label="Copy message" className={cn("mt-1 shrink-0", HOVER_REVEAL)} />}
           {onRetry && (
-            <button
-              type="button"
-              aria-label="Edit and retry"
+            <IconButton
+              icon={Pencil}
+              label="Edit and retry"
+              size="sm"
               onClick={() => {
                 setDraft(text);
                 setEditing(true);
               }}
-              className={cn(iconClass("md"), "mt-1 text-ink-3", HOVER_REVEAL)}
-            >
-              <Pencil size={14} strokeWidth={1.75} aria-hidden />
-            </button>
+              className={cn("mt-1 size-8 text-ink-3", HOVER_REVEAL)}
+            />
           )}
         </div>
       </div>

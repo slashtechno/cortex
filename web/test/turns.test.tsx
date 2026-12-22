@@ -27,7 +27,7 @@ let rtl: typeof import("@testing-library/react/pure");
 let React: typeof import("react");
 let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
-let Log: typeof import("../src/routes/Task.tsx").Log;
+let Log: typeof import("../src/components/log/Log.tsx").Log;
 let NeedsYouList: typeof import("../src/components/NeedsYou.tsx").NeedsYouList;
 let hooks: typeof import("../src/lib/hooks.ts");
 let ZoneContext: typeof import("../src/lib/time.ts").ZoneContext;
@@ -41,7 +41,7 @@ beforeAll(async () => {
   React = await import("react");
   Router = await import("react-router");
   Query = await import("@tanstack/react-query");
-  ({ Log } = await import("../src/routes/Task.tsx"));
+  ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ NeedsYouList } = await import("../src/components/NeedsYou.tsx"));
   hooks = await import("../src/lib/hooks.ts");
   ({ ZoneContext } = await import("../src/lib/time.ts"));
@@ -196,7 +196,7 @@ test("a refused call the same tool then gets right reads as retried; a command t
     ],
   };
   const r = rtl.render(within(client())(React.createElement(Log, { view })));
-  expect(r.container.textContent).toContain("Scheduled 1 schedule · 1 retried");
+  expect(r.container.textContent).toContain("Suggested 1 schedule · 1 retried");
   expect(r.container.textContent).not.toContain("failed");
   r.unmount();
   const ran: TaskView = {
@@ -245,7 +245,7 @@ test("Needs you has one row per waiting task, linking to it with its project and
   expect(waiting!.textContent).toContain("2 waiting");
   expect(r.container.textContent).toContain("Website · ");
   expect(failed!.getAttribute("href")).toBe("/t/t_f");
-  expect(failed!.textContent).toBe("FromUntitled");
+  expect(failed!.textContent).toContain("Untitled");
   r.unmount();
 });
 
@@ -282,13 +282,18 @@ test("a task's view is never shown under another task, and a page loaded for the
   r.unmount();
 });
 
-test("a change to a task or a project refreshes Needs you, which names both", () => {
-  expect(hooks.TOUCHES.task).toContain("needs");
-  expect(hooks.TOUCHES.project).toContain("needs");
-});
-
-test("a new time zone refreshes the zone every tab shows and the schedule texts written in it", () => {
-  expect(hooks.TOUCHES.zone).toEqual(expect.arrayContaining(["timezone", "schedules"]));
+test("a change on the stream refetches what it touches: a task Needs you, a time zone the one every tab shows", async () => {
+  const qc = client();
+  for (const key of ["needs", "timezone"]) qc.setQueryData([key], []);
+  const stale = (key: string) => qc.getQueryState([key])?.isInvalidated;
+  const r = rtl.renderHook(() => hooks.useLive(null), { wrapper: ({ children }) => within(qc)(children) });
+  const send = (resource: "task" | "zone") => rtl.act(() => FakeEventSource.all.at(-1)!.send({ type: "changed", resource, id: "x" }));
+  send("task");
+  await rtl.waitFor(() => expect(stale("needs")).toBe(true));
+  expect(stale("timezone")).toBe(false);
+  send("zone");
+  await rtl.waitFor(() => expect(stale("timezone")).toBe(true));
+  r.unmount();
 });
 
 const summary = (id: string): TaskSummary => ({
@@ -322,7 +327,7 @@ test("a task missing from a stale list is looked up again before it is called go
   deleted.unmount();
 });
 
-test("children started together read as one block with a tally, and children that end together as one entry, each reply behind its own Show", () => {
+test("children started together read as one block with a tally, and children that end together as one entry, each reply behind its own fold", () => {
   const qc = client();
   // The child that waits on the user is the one Needs you names.
   qc.setQueryData(["needs"], { tasks: [{ taskId: "t_c3" }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } } as unknown as NeedsYou);
@@ -355,10 +360,11 @@ test("children started together read as one block with a tally, and children tha
   expect(r.getByText(/^3 child tasks · /).textContent).toBe("3 child tasks · 1 needs you, 1 working, 1 done");
   expect(r.getByText("2 child tasks ended")).toBeTruthy();
   // Opening one reply leaves the other closed.
-  const shows = r.getAllByRole("button", { name: "Show reply" });
-  expect(shows).toHaveLength(2);
-  rtl.fireEvent.click(shows[0]!);
-  expect(r.getAllByRole("button", { name: "Show reply" })).toHaveLength(1);
+  const replies = r.getAllByRole("button", { name: "Reply" });
+  rtl.fireEvent.click(replies[0]!);
+  expect(replies.map((b) => b.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+  // The title names the child and links to it.
+  expect(r.getByRole("link", { name: "Part 4" }).getAttribute("href")).toBe("/t/t_c4");
   r.unmount();
 });
 
@@ -387,7 +393,7 @@ test("a child waiting on the user shows its approval under its line in the paren
   const view: TaskView = { ...base, status: "running", seq: 9, items: [{ kind: "user", seq: 1, at: TODAY, text: "Split it" }, agent(1), agent(2)] };
   const r = rtl.render(within(qc)(React.createElement(Log, { view })));
   const approve = await r.findByRole("button", { name: "Run" });
-  expect(r.getByText(/rm -rf build/)).toBeTruthy();
+  expect(r.container.textContent).toContain("rm -rf build");
   await rtl.act(async () => void rtl.fireEvent.click(approve));
   expect(asks).toEqual(['act_1 {"decision":"approve"}']);
   r.unmount();

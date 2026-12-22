@@ -88,11 +88,11 @@ function advance(ms: number) {
   }
 }
 
-function open(taskId: string | null = "t_1") {
+function open(taskId: string | null = "t_1", before = false) {
   const states: StreamState[] = [];
   const changed: string[] = [];
   let drops = 0;
-  const { close, prepend } = openStream({ taskId, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
+  const { close, prepend } = openStream({ taskId, before, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
   return { states, changed, close, prepend, drops: () => drops, last: () => states.at(-1)!, es: () => FakeEventSource.all.at(-1)! };
 }
 
@@ -146,6 +146,24 @@ test("when the browser gives up (CLOSED), it reconnects with growing backoff and
   s.es().fail(true);
   advance(20_000);
   expect(FakeEventSource.all).toHaveLength(4);
+});
+
+test("dropped means a made connection was lost: not a first one still being made, and a later task that cannot connect is dropped until it does", () => {
+  const first = open();
+  first.es().fail(true);
+  expect(first.last().dropped).toBe(false);
+  advance(500);
+  first.es().open();
+  first.es().fail(true);
+  expect(first.last().dropped).toBe(true);
+  first.close();
+  const next = open("t_2", true);
+  next.es().fail(true);
+  expect(next.last().dropped).toBe(true);
+  advance(500);
+  next.es().open();
+  expect(next.last().dropped).toBe(false);
+  next.close();
 });
 
 test("35 s of silence counts as a dead connection and reconnects; pings keep it alive", () => {

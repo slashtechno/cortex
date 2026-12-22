@@ -1,11 +1,12 @@
 // Form primitives on Base UI: labelled fields, text inputs, selects with groups, switches, checkboxes, buttons and a dialog.
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useId, useRef, type ComponentProps, type ReactNode } from "react";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Check, Minus, X, type LucideIcon } from "lucide-react";
+import { Check, Minus, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { backdrop, control } from "../lib/control.ts";
+import { ApiError } from "../lib/api.ts";
+import { area, backdrop, control } from "../lib/control.ts";
 import { errorText } from "../lib/format.ts";
 
 export { Select, type Option, type OptionGroup } from "./Select.tsx";
@@ -16,17 +17,14 @@ export function Field({
   hint,
   error,
   children,
-  id,
 }: {
   label: ReactNode;
   hint?: ReactNode;
   /** A message, or a failed request's error. */
   error?: unknown;
   children: (id: string, describedBy: string | undefined) => ReactNode;
-  id?: string;
 }) {
-  const auto = useId();
-  const fid = id ?? auto;
+  const fid = useId();
   const note = error || hint ? `${fid}-note` : undefined;
   return (
     // Rows keep their own height, so a field beside a taller one (one with a hint) still lines up with it.
@@ -36,7 +34,7 @@ export function Field({
       </label>
       {children(fid, note)}
       {error ? (
-        <p id={note} role="alert" className="text-2 text-fail">
+        <p id={note} role="alert" className="text-2 wrap-anywhere text-fail">
           {errorText(error)}
         </p>
       ) : hint ? (
@@ -48,8 +46,15 @@ export function Field({
   );
 }
 
-export function TextInput({ className, invalid, ...p }: ComponentProps<"input"> & { invalid?: boolean }) {
-  return <input aria-invalid={invalid || undefined} className={cn(control, className)} {...p} />;
+const MACHINE_TEXT = { spellCheck: false, autoComplete: "off", autoCapitalize: "off" } as const;
+
+/** `mono`: text for a machine, such as a name, an address or a pattern, which the browser leaves uncorrected. */
+export function TextInput({ className, invalid, mono, ...p }: ComponentProps<"input"> & { invalid?: boolean; mono?: boolean }) {
+  return <input aria-invalid={invalid || undefined} className={cn(control, mono && "font-mono text-2", className)} {...(mono && MACHINE_TEXT)} {...p} />;
+}
+
+export function TextArea({ className, invalid, ...p }: ComponentProps<"textarea"> & { invalid?: boolean }) {
+  return <textarea aria-invalid={invalid || undefined} className={cn(area, className)} {...p} />;
 }
 
 export function Switch({ checked, onChange, label, disabled, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; id?: string }) {
@@ -101,23 +106,26 @@ export function Checkbox({
 }
 
 const BUTTON = {
-  primary: "h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper disabled:opacity-40",
-  quiet: "press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-40",
-  outline: "press h-9 rounded-1 border border-rule-strong px-3 text-3 text-ink disabled:opacity-40",
-  danger: "press h-9 rounded-1 px-3 text-3 text-fail disabled:opacity-40",
+  primary: "bg-ink font-medium text-paper",
+  quiet: "press text-ink-2",
+  outline: "press border border-rule-strong text-ink",
+  danger: "press text-fail",
 } as const;
+const BUTTON_SIZE = { sm: "h-8 px-2.5 text-2", md: "h-9 px-3 text-3" } as const;
+type ButtonLook = { variant?: keyof typeof BUTTON; size?: keyof typeof BUTTON_SIZE };
 
 /** A button's look, for a router link or other element that acts as one. */
-export const buttonClass = (variant: keyof typeof BUTTON = "outline") => cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant]);
+export const buttonClass = (variant: keyof typeof BUTTON = "outline", size: keyof typeof BUTTON_SIZE = "md") =>
+  cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-1 disabled:opacity-40", BUTTON[variant], BUTTON_SIZE[size], variant === "primary" && size === "md" && "px-4");
 
 /** A labelled control in a task's header: its icon, a word and a value. */
 export const chipClass =
-  "press inline-flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-1 border border-rule px-2 text-2 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink data-[popup-open]:bg-ink-wash";
+  "press inline-flex h-8 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-1 border border-rule px-2 text-2 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink data-[popup-open]:bg-ink-wash";
 /** A chip without a frame, for a bar that has its own, such as the composer's. */
 export const quietChipClass = cn(chipClass, "border-transparent hover:bg-ink-wash");
 
-export function Button({ variant = "outline", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BUTTON }) {
-  return <button type="button" className={cn(buttonClass(variant), className)} {...p} />;
+export function Button({ variant, size, className, ...p }: ComponentProps<"button"> & ButtonLook) {
+  return <button type="button" className={cn(buttonClass(variant, size), className)} {...p} />;
 }
 
 const ICON = { xs: ["size-6", 12], sm: ["size-7", 14], md: ["size-8", 16], lg: ["size-9", 18] } as const;
@@ -135,24 +143,31 @@ export function IconButton({ icon: Icon, label, size = "md", className, ...p }: 
 }
 
 /** A button that is a link to another site: a new tab that gets no handle on this one. */
-export function LinkButton({ variant = "outline", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof BUTTON }) {
-  return <a target="_blank" rel="noreferrer" className={cn(buttonClass(variant), className)} {...p} />;
+export function LinkButton({ variant, size, className, ...p }: ComponentProps<"a"> & ButtonLook) {
+  return <a target="_blank" rel="noreferrer" className={cn(buttonClass(variant, size), className)} {...p} />;
 }
 
 /** A centered dialog on wide screens, a sheet from the bottom on narrow ones. */
 export function Dialog({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: ReactNode }) {
+  const popup = useRef<HTMLDivElement>(null);
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdrop} />
-        <BaseDialog.Popup className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-rule-strong bg-raised p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float transition-[opacity,translate] duration-[var(--dur-sheet)] ease-[var(--ease-drawer)] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2 sm:data-[ending-style]:translate-y-[-48%] sm:data-[starting-style]:translate-y-[-48%]">
-          <div className="mb-4 flex items-center gap-2">
-            <BaseDialog.Title className="flex-1 text-4 font-semibold">{title}</BaseDialog.Title>
-            <BaseDialog.Close aria-label="Close" className="press -mr-2 inline-flex size-8 items-center justify-center rounded-1 text-ink-3">
+        <BaseDialog.Popup
+          ref={popup}
+          // The first control, except on touch, where a focused field would raise the keyboard over the form.
+          initialFocus={() => (matchMedia("(pointer: coarse)").matches ? popup.current : true)}
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-rule-strong bg-raised p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float transition-[opacity,translate] duration-[var(--dur-sheet)] ease-[var(--ease-drawer)] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2 sm:data-[ending-style]:translate-y-[-48%] sm:data-[starting-style]:translate-y-[-48%]"
+        >
+          <BaseDialog.Title className="mb-4 pr-8 text-4 font-semibold wrap-anywhere">{title}</BaseDialog.Title>
+          {children}
+          {/* Last in the page, so opening focuses the content. */}
+          <div className="absolute top-4 right-3">
+            <BaseDialog.Close aria-label="Close" className={cn(iconClass("md"), "text-ink-3")}>
               <X size={16} strokeWidth={1.75} aria-hidden />
             </BaseDialog.Close>
           </div>
-          {children}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
@@ -173,9 +188,59 @@ export function Row({ children, aside, stack, className }: { children: ReactNode
 export function FormError({ error, className }: { error: unknown; className?: string }) {
   if (!error) return null;
   return (
-    <p role="alert" className={cn("text-2 text-fail", className)}>
+    <p role="alert" className={cn("text-2 wrap-anywhere text-fail", className)}>
       {errorText(error)}
     </p>
+  );
+}
+
+/** A failed request's error by the form field it names; one that names none of `fields` is under `form`. */
+export function fieldErrors<F extends string>(e: unknown, ...fields: F[]): { [K in F | "form"]?: string } {
+  if (!e) return {};
+  const at = e instanceof ApiError ? fields.find((f) => f === e.field) : undefined;
+  return { [at ?? "form"]: errorText(e) } as { [K in F | "form"]?: string };
+}
+
+/** Something to know before going on, in an amber box. */
+export function Warning({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={cn("mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink", className)}>
+      <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </p>
+  );
+}
+
+/** The end of a form: a note at the left, then Cancel and the submit button. `busy`: the submit button's word while `pending`. */
+export function FormActions({
+  submit,
+  busy = submit,
+  pending,
+  disabled,
+  onCancel,
+  note,
+}: {
+  submit: string;
+  busy?: string;
+  pending: boolean;
+  disabled?: boolean;
+  onCancel?: () => void;
+  note?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {note && <div className="mr-auto min-w-0 text-2 text-ink-3">{note}</div>}
+      <div className="ml-auto flex shrink-0 gap-2">
+        {onCancel && (
+          <Button variant="quiet" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" type="submit" disabled={pending || disabled}>
+          {pending ? busy : submit}
+        </Button>
+      </div>
+    </div>
   );
 }
 

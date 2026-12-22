@@ -1,9 +1,9 @@
 // Shell secrets: a command receives one only by naming it, and each use is recorded.
-import type { SecretSummary, SecretUse } from "@cortex/shared";
+import { FieldError, type SecretSummary, type SecretUse } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Vault } from "./index.ts";
 
-export class SecretRefused extends Error {}
+export class SecretRefused extends FieldError {}
 
 export type Secrets = ReturnType<typeof createSecrets>;
 
@@ -24,8 +24,8 @@ export function createSecrets(o: { store: Store; vault: Vault }) {
 
     set(name: string, value: string): string {
       const bad = validSecretName(name);
-      if (bad) throw new SecretRefused(bad);
-      if (!value) throw new SecretRefused("The value is empty.");
+      if (bad) throw new SecretRefused(bad, "name");
+      if (!value) throw new SecretRefused("The value is empty.", "value");
       return store.putSecret(name, vault.seal(value));
     },
 

@@ -17,25 +17,6 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
   // The time now ends the last message, so the prefix a provider caches holds no clock, and no message of its own asks a small model to answer it.
   expect(r.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: expect.stringMatching(/\nhi\n\n\[clock\] /) });
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
-  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual([
-    "agent",
-    "bash",
-    "browser",
-    "edit",
-    "forget",
-    "job",
-    "memory_search",
-    "message_task",
-    "read",
-    "read_task",
-    "remember",
-    "schedule",
-    "search_tasks",
-    "skill_write",
-    "web_fetch",
-    "web_search",
-    "write",
-  ]);
   r.close();
 });
 

@@ -3,7 +3,6 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, RECOMMENDED_LIMITS, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { area } from "../lib/control.ts";
 import { useProjects, useSettings } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { firstRepeat, initialWhen, toTiming } from "../lib/timing.ts";
@@ -11,7 +10,7 @@ import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { MODES } from "./ModeSwitch.tsx";
 import { Segmented } from "./Segmented.tsx";
-import { Button, Field, Select, Switch, TextInput, FormError } from "./Form.tsx";
+import { Field, FormActions, FormError, Select, Switch, TextArea, TextInput } from "./Form.tsx";
 
 const WEB = "web_fetch";
 // The source choice for a schedule that runs every time it is due.
@@ -94,14 +93,13 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
       <Field label="What to do" hint={sourced ? "Optional. Empty: lists what is new." : undefined}>
         {(id, d) => (
-          <textarea
+          <TextArea
             id={id}
             aria-describedby={d}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder="Summarize my calendar and anything due today"
             required={!sourced}
-            className={area}
             maxLength={MAX_INSTRUCTION}
           />
         )}
@@ -124,27 +122,15 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         <>
           {tool === WEB && (
             <Field label="Address">
-              {(id) => (
-                <TextInput id={id} type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/status" required className="font-mono text-2" />
-              )}
+              {(id) => <TextInput id={id} type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/status" required mono />}
             </Field>
           )}
           <Field label="Only when" hint="Optional. Empty: every change counts.">
-            {(id, d) => (
-              <textarea
-                id={id}
-                aria-describedby={d}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="The status is no longer operational"
-                className={area}
-                maxLength={MAX_FILTER}
-              />
-            )}
+            {(id, d) => <TextArea id={id} aria-describedby={d} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="The status is no longer operational" maxLength={MAX_FILTER} />}
           </Field>
         </>
       )}
-      <WhenFields value={w} onChange={setW} {...(schedule?.targetTaskId ? { only: "once" as const } : sourced ? { only: "repeat" as const } : {})} />
+      <WhenFields value={w} onChange={setW} only={schedule?.targetTaskId ? "once" : sourced ? "repeat" : undefined} />
       {/* A follow-up runs in its task, in that task's mode. */}
       {!schedule?.targetTaskId && (
         <div className="flex items-center justify-between gap-3 text-3">
@@ -158,14 +144,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         <Switch checked={notify} onChange={setNotify} label="Send a notification with each update" />
       </label>
       <FormError error={save.error} />
-      <div className="flex justify-end gap-2">
-        <Button variant="quiet" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button variant="primary" type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving" : schedule ? "Save" : "Schedule"}
-        </Button>
-      </div>
+      <FormActions submit={schedule ? "Save" : "Schedule"} busy="Saving" pending={save.isPending} onCancel={onDone} />
     </form>
   );
 }

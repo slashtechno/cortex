@@ -1,18 +1,18 @@
 // Settings, Secrets: values go in and never come back. A command gets one only by naming it.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { SecretSummary } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
-import { Button, Dialog, Field, Row, TextInput, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Disclosure } from "../../components/Fold.tsx";
+import { Disclosure, FoldButton } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
-function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void }) {
+function SecretForm({ name: fixed, onDone, onCancel }: { name?: string; onDone: () => void; onCancel: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(fixed ?? "");
   const [value, setValue] = useState("");
@@ -20,6 +20,7 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
     mutationFn: () => api.putSecret(name.trim(), value),
     onSuccess: (all) => (qc.setQueryData(["secrets"], all), onDone()),
   });
+  const errors = fieldErrors(save.error, ...(fixed ? [] : ["name" as const]), "value");
   return (
     <form
       className="grid gap-4"
@@ -29,31 +30,15 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
       }}
     >
       {!fixed && (
-        <Field label="Environment variable">
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              value={name}
-              onChange={(e) => setName(e.target.value.toUpperCase())}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-2"
-              placeholder="GITHUB_TOKEN"
-            />
-          )}
+        <Field label="Environment variable" error={errors.name}>
+          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toUpperCase())} mono placeholder="GITHUB_TOKEN" />}
         </Field>
       )}
-      <Field label="Value">{(id) => <TextInput id={id} type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} />}</Field>
-      <FormError error={save.error} />
-      <div className="flex justify-end gap-2">
-        <Button variant="quiet" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button variant="primary" type="submit" disabled={save.isPending || !value || !name.trim()}>
-          {fixed ? "Replace" : "Add secret"}
-        </Button>
-      </div>
+      <Field label="Value" error={errors.value}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.value} type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} />}
+      </Field>
+      <FormError error={errors.form} />
+      <FormActions submit={fixed ? "Replace" : "Add secret"} busy={fixed ? "Replacing" : "Adding"} pending={save.isPending} disabled={!value || !name.trim()} onCancel={onCancel} />
     </form>
   );
 }
@@ -61,7 +46,7 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
 function Uses({ secret }: { secret: SecretSummary }) {
   const zone = useZone();
   const uses = useQuery({ queryKey: ["secret-uses", secret.id, secret.uses], queryFn: () => api.secretUses(secret.id) });
-  if (uses.error) return <FormError error={uses.error} />;
+  if (loadError(uses)) return <FormError error={loadError(uses)} />;
   if (!uses.data) return <Loading />;
   return (
     <ul className="grid gap-0.5 font-mono text-1 text-ink-3">
@@ -83,41 +68,38 @@ function SecretRow({ s }: { s: SecretSummary }) {
   const [open, setOpen] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const usesId = useId();
   return (
     <Row
       aside={
         <>
-          <Button variant="quiet" onClick={() => setReplacing(true)}>
-            Replace
-          </Button>
-          <Button variant="danger" aria-label={`Delete ${s.name}`} onClick={() => setRemoving(true)}>
-            <Trash2 size={14} strokeWidth={1.75} aria-hidden />
-          </Button>
+          <IconButton icon={Pencil} label={`Replace ${s.name}`} onClick={() => setReplacing(true)} />
+          <IconButton icon={Trash2} label={`Delete ${s.name}`} className="text-fail" onClick={() => setRemoving(true)} />
         </>
       }
     >
       <p className="flex items-center gap-2 font-mono text-2 text-ink">
         <KeyRound size={14} strokeWidth={1.75} aria-hidden className="text-ink-3" /> {s.name}
       </p>
-      <p className="text-2 text-ink-3">
-        {s.lastUsedAt ? (
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1 rounded-1 px-1 underline-offset-2 hover:underline">
+      {s.lastUsedAt ? (
+        <>
+          <FoldButton open={open} onToggle={() => setOpen(!open)} controls={usesId}>
             Used {s.uses === 1 ? "once" : `${s.uses} times`}, last {ago(s.lastUsedAt)}
-          </button>
-        ) : (
-          "Not used yet"
-        )}
-      </p>
-      <Disclosure open={open} id={`uses-${s.id}`}>
-        <div className="pt-2">{open && <Uses secret={s} />}</div>
-      </Disclosure>
+          </FoldButton>
+          <Disclosure open={open} id={usesId}>
+            <div className="pt-2">{open && <Uses secret={s} />}</div>
+          </Disclosure>
+        </>
+      ) : (
+        <p className="text-2 text-ink-3">Not used yet</p>
+      )}
       <Dialog open={replacing} onOpenChange={setReplacing} title={`Replace ${s.name}`}>
-        <SecretForm name={s.name} onDone={() => (setReplacing(false), toast.add({ title: `${s.name} replaced` }))} />
+        <SecretForm name={s.name} onDone={() => (setReplacing(false), toast.add({ title: `${s.name} replaced` }))} onCancel={() => setReplacing(false)} />
       </Dialog>
       <Confirm
         open={removing}
         onOpenChange={setRemoving}
-        title={`Delete ${s.name}?`}
+        title="Delete secret"
         path={s.name}
         detail="Commands that name it will not run until it is added again."
         action="Delete"
@@ -138,7 +120,7 @@ export function Secrets() {
     <>
       <SectionTitle
         aside={
-          <Button onClick={() => setAdding(true)}>
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> Add secret
           </Button>
         }
@@ -147,12 +129,13 @@ export function Secrets() {
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Encrypted. A command gets one only by naming it; output is not redacted.</p>
       <FormError error={secrets.error} />
+      {secrets.isPending && <Loading />}
       {secrets.data?.length === 0 && <Empty title="No secrets" detail="Add a token, such as GITHUB_TOKEN." />}
       {secrets.data?.map((s) => (
         <SecretRow key={s.id} s={s} />
       ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a secret">
-        <SecretForm onDone={() => (setAdding(false), toast.add({ title: "Secret added" }))} />
+        <SecretForm onDone={() => (setAdding(false), toast.add({ title: "Secret added" }))} onCancel={() => setAdding(false)} />
       </Dialog>
     </>
   );

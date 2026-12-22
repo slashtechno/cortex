@@ -1,0 +1,118 @@
+// A call's arguments as a preview for its kind (a command, a file, a change, a message, a schedule), and as sent on demand.
+import { Fragment, useId, useState } from "react";
+import { continuesHere, describeTiming, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
+import { count } from "../../lib/format.ts";
+import { useZone } from "../../lib/time.ts";
+import { Code } from "../code/Code.tsx";
+import { Words } from "../CopyButton.tsx";
+import { Disclosure, FoldButton } from "../Fold.tsx";
+import { Block, CodeBlock, codeBox, Pre } from "./CodeBlock.tsx";
+
+export function ToolArgs({ item }: { item: ToolItem }) {
+  const a = item.args;
+  if (item.tool === "bash")
+    return (
+      <>
+        <CodeBlock label="command" copy={String(a.command ?? "")}>
+          <Pre>
+            <Words>{String(a.command ?? "")}</Words>
+          </Pre>
+        </CodeBlock>
+        {Array.isArray(a.secrets) && a.secrets.length > 0 && (
+          <p className="mt-2 text-2 text-ink-3">
+            Secrets · <span className="text-ink-2">{a.secrets.map(String).join(", ")}</span>
+          </p>
+        )}
+      </>
+    );
+  const mail = mailCall(item);
+  if (mail) return <MailArgs mail={mail} />;
+  if (item.tool === "write")
+    return (
+      <CodeBlock label={`content · ${String(a.path ?? "")}`} copy={String(a.content ?? "")}>
+        <Code name={String(a.path ?? "")} text={String(a.content ?? "")} />
+      </CodeBlock>
+    );
+  if (item.tool === "schedule") return <ScheduleArgs a={a} />;
+  if (item.tool === "edit")
+    return (
+      <CodeBlock label={`change · ${String(a.path ?? "")}`} copy={String(a.new_text ?? "")}>
+        {/* A fragment, not the file: its line numbers would mislead, and each side ends a line so no end-of-file note shows. */}
+        <Code name={String(a.path ?? "")} before={`${String(a.old_text ?? "")}\n`} text={`${String(a.new_text ?? "")}\n`} numbers={false} />
+      </CodeBlock>
+    );
+  // A read names its file in the line; its output is the file, shown below.
+  if (item.tool === "read") return null;
+  return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
+}
+
+/** The arguments each preview shows in full; a call with only these needs no raw view. Schedules and mail are reformatted, so they always offer one. */
+const SHOWN: Record<string, string[]> = { bash: ["command", "secrets"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
+
+/** The arguments as sent, behind a toggle, for a call whose preview reformats them or leaves some out. */
+export function RawArgs({ item }: { item: ToolItem }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const shown = SHOWN[item.tool];
+  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : item.tool !== "schedule" && !mailCall(item)) return null;
+  return (
+    <div className="mt-2">
+      {/* The box around it has no margin for the chevron to hang in. */}
+      <FoldButton open={open} onToggle={() => setOpen(!open)} controls={id} className="ml-0">
+        Arguments as sent
+      </FoldButton>
+      <Disclosure open={open} id={id}>
+        <div className={`${codeBox} max-h-72`}>
+          <Pre>{JSON.stringify(item.args, null, 2)}</Pre>
+        </div>
+      </Disclosure>
+    </div>
+  );
+}
+
+/** A message as it will go out: every recipient, the subject and the whole body. */
+function MailArgs({ mail }: { mail: MailCall }) {
+  const rows: [string, string | undefined][] = [
+    ["to", mail.verb === "deliver_to_self" ? "your Inbox" : mail.to],
+    ["cc", mail.cc],
+    ["bcc", mail.bcc],
+    ["subject", mail.subject],
+    ["replies to", mail.replyTo],
+    ["forwards", mail.forward && `${mail.forward}, its text quoted below`],
+  ];
+  return (
+    <>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        {rows.map(([k, v]) =>
+          v ? (
+            <Fragment key={k}>
+              <dt className="font-mono text-1 text-ink-3">{k}</dt>
+              <dd className="min-w-0 text-3 break-words text-ink">{v}</dd>
+            </Fragment>
+          ) : null,
+        )}
+      </dl>
+      <Block label="body">{mail.body}</Block>
+    </>
+  );
+}
+
+/** When a schedule call runs, in the words its row will use: "Every Monday at 09:00", "In 30 minutes". */
+function scheduleWhen(a: Record<string, unknown>, zone: string): string {
+  // A repeat wins over a start time given with it, as the tool reads it.
+  if (a.every_minutes != null) return describeTiming({ kind: "every", minutes: Number(a.every_minutes) }, zone);
+  if (a.cron != null) return describeTiming({ kind: "cron", expr: String(a.cron) }, zone);
+  if (a.in_minutes != null) return `In ${count(Number(a.in_minutes), "minute")}`;
+  const at = Date.parse(String(a.at));
+  return Number.isFinite(at) ? describeTiming({ kind: "once", at }, zone) : String(a.at ?? "");
+}
+
+/** A schedule call: when it runs, then what it does; the title is the card's own. */
+function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
+  const zone = useZone();
+  return (
+    <Block label={`${scheduleWhen(a, zone)} · ${continuesHere(a) ? "Continues this task" : "Runs as its own task"}`}>
+      {[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}
+    </Block>
+  );
+}

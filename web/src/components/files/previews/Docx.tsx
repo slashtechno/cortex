@@ -8,6 +8,7 @@ import { FormError } from "../../Form.tsx";
 export default function Docx({ path, data }: { path: string; data: ArrayBuffer }) {
   const html = useQuery({
     queryKey: ["docx", path, data.byteLength],
+    retry: false,
     queryFn: async () => DOMPurify.sanitize((await mammoth.convertToHtml({ arrayBuffer: data })).value),
   });
   if (html.error) return <FormError error={html.error} />;

@@ -5,10 +5,9 @@ import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X
 import type { TaskItem, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-import { control as field } from "../lib/control.ts";
 import { addressOf, keyMessage, mouseMessage, toPage, wheelMessage } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
-import { Button, IconButton, errorText, iconClass } from "./Form.tsx";
+import { Button, errorText, IconButton, TextInput } from "./Form.tsx";
 import { Clamp } from "./Clamp.tsx";
 
 const TAP_SLOP = 8;
@@ -219,7 +218,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           />
         ))}
         <form onSubmit={go} className="ml-1 min-w-0 flex-1">
-          <input
+          <TextInput
+            mono
             aria-label="Address"
             value={address}
             onChange={(e) => setTyped(e.target.value)}
@@ -228,10 +228,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             readOnly={open && !mine}
             placeholder="Search or address"
             inputMode="url"
-            autoCapitalize="off"
             autoCorrect="off"
-            spellCheck={false}
-            className={cn(field, "h-8 font-mono text-2", open && !mine && "text-ink-2")}
+            className={cn("h-8", open && !mine && "text-ink-2")}
           />
         </form>
         <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />
@@ -279,33 +277,24 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           )}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
-          {mine && (
-            <button
-              type="button"
-              aria-label="Keyboard"
-              onClick={() => typer.current?.focus()}
-              className="press hidden size-8 items-center justify-center rounded-1 text-ink-2 pointer-coarse:inline-flex"
-            >
-              <Keyboard size={16} strokeWidth={1.75} aria-hidden />
-            </button>
-          )}
+          {mine && <IconButton icon={Keyboard} label="Keyboard" onClick={() => typer.current?.focus()} className="pointer-fine:hidden" />}
           {open && !mine && (
-            <Button variant={busy ? "primary" : "outline"} className="h-8" onClick={take}>
+            <Button variant={busy ? "primary" : "outline"} size="sm" onClick={take}>
               Take control
             </Button>
           )}
           {mine && !busy && (
-            <Button className="h-8" onClick={giveBack}>
+            <Button size="sm" onClick={giveBack}>
               Hand back
             </Button>
           )}
           {busy && (
             <>
-              <Button variant="quiet" className="h-8" disabled={deciding} onClick={() => void decide("deny")}>
+              <Button variant="quiet" size="sm" disabled={deciding} onClick={() => void decide("deny")}>
                 Skip
               </Button>
               {mine && (
-                <Button variant="primary" className="h-8" disabled={deciding} onClick={() => void decide("approve")}>
+                <Button variant="primary" size="sm" disabled={deciding} onClick={() => void decide("approve")}>
                   {deciding ? "Handing back" : "Done"}
                 </Button>
               )}
@@ -314,10 +303,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
         </div>
         {error && (
           <p role="alert" className="flex w-full items-center gap-2 text-fail">
-            <span className="min-w-0 flex-1">{error}</span>
-            <button type="button" aria-label="Dismiss" onClick={dismiss} className={cn(iconClass("xs"))}>
-              <X size={13} strokeWidth={1.75} aria-hidden />
-            </button>
+            <span className="min-w-0 flex-1 wrap-anywhere">{error}</span>
+            <IconButton icon={X} label="Dismiss" size="xs" onClick={dismiss} />
           </p>
         )}
       </div>
@@ -361,7 +348,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           <div className="absolute inset-x-0 bottom-4 flex justify-center px-4">
             <p className="flex items-center gap-3 rounded-2 border border-rule-strong bg-raised px-3 py-2 text-2 shadow-float">
               Take control to use the page
-              <Button variant="primary" className="h-7 px-3" onClick={() => (setHint(false), take())}>
+              <Button variant="primary" size="sm" onClick={() => (setHint(false), take())}>
                 Take control
               </Button>
             </p>

@@ -68,7 +68,7 @@ test("a denied call does not run, and the model is told", async () => {
   const done = await settled(r.store, t.id);
   expect(r.box.execs).toHaveLength(0);
   expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", decision: "denied" });
-  expect(lastSent(r.model.requests[1]!)).toMatchObject({ role: "tool", text: expect.stringContaining("denied") });
+  expect(lastSent(r.model.requests[1]!)).toMatchObject({ role: "tool", text: expect.stringMatching(/^NOT RUN.*denied/s) });
   r.close();
 });
 

@@ -19,10 +19,17 @@ export function ProjectModel({ project: p, open, onOpenChange }: { project: Proj
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={`Default model · ${projectLabel(p)}`}>
       <div className="grid gap-3">
-        <ModelPicker label="Default model" value={p.model} onChange={(m) => save.mutate(m)} lists={lists.data} placeholder={fallback ? `The default model (${fallback.model})` : "The default model"} />
+        <ModelPicker
+          label="Default model"
+          value={p.model}
+          onChange={(m) => save.mutate(m)}
+          lists={lists.data}
+          disabled={save.isPending}
+          placeholder={fallback ? `The default model (${fallback.model})` : "The default model"}
+        />
         <p className="text-2 text-ink-3">For new tasks here; existing tasks keep theirs.</p>
         {p.model && (
-          <Button variant="quiet" className="justify-self-start" onClick={() => save.mutate(null)}>
+          <Button variant="quiet" className="justify-self-start" disabled={save.isPending} onClick={() => save.mutate(null)}>
             Use the default model
           </Button>
         )}

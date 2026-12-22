@@ -13,7 +13,7 @@ let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let Composer: typeof import("../src/components/Composer.tsx").Composer;
 let InlineName: typeof import("../src/components/InlineName.tsx").InlineName;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
-let Log: typeof import("../src/routes/Task.tsx").Log;
+let Log: typeof import("../src/components/log/Log.tsx").Log;
 let emptyView: typeof import("@cortex/shared").emptyView;
 let ApprovalItem: typeof import("../src/components/Slip.tsx").ApprovalItem;
 let FileLinks: typeof import("../src/lib/panel.ts").FileLinks;
@@ -31,7 +31,7 @@ beforeAll(async () => {
   ({ Composer } = await import("../src/components/Composer.tsx"));
   ({ InlineName } = await import("../src/components/InlineName.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
-  ({ Log } = await import("../src/routes/Task.tsx"));
+  ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ emptyView } = await import("@cortex/shared"));
   ({ ApprovalItem } = await import("../src/components/Slip.tsx"));
   ({ FileLinks } = await import("../src/lib/panel.ts"));

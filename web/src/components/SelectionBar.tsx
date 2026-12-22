@@ -41,15 +41,18 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
   );
 }
 
+/** A selected row: a wash that reaches past the text on both sides. */
+export const selectedRow = "-mx-2 bg-ink-wash px-2";
+
 /** The button that turns select mode on, and reads Cancel while it is on. */
 export function SelectToggle({ selecting, onChange }: { selecting: boolean; onChange: (on: boolean) => void }) {
   return (
-    <Button variant={selecting ? "outline" : "quiet"} aria-pressed={selecting} onClick={() => onChange(!selecting)}>
+    <Button size="sm" variant={selecting ? "outline" : "quiet"} aria-pressed={selecting} onClick={() => onChange(!selecting)}>
       {selecting ? (
         "Cancel"
       ) : (
         <>
-          <ListChecks size={16} strokeWidth={1.75} aria-hidden /> Select
+          <ListChecks size={14} strokeWidth={1.75} aria-hidden /> Select
         </>
       )}
     </Button>

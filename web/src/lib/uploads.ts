@@ -25,7 +25,7 @@ export function useUploads() {
     for (let n = o.keepBoth ? 2 : 1; n < 50; n++) {
       const name = n === 1 ? u.name : numbered(u.name, n);
       try {
-        await api.upload(`${u.folder}/${name}`, u.file, { ...(o.overwrite ? { overwrite: true } : {}), onProgress: (fraction) => patch(u.id, { fraction }) });
+        await api.upload(`${u.folder}/${name}`, u.file, { overwrite: o.overwrite, onProgress: (fraction) => patch(u.id, { fraction }) });
         patch(u.id, null);
         return void qc.invalidateQueries({ queryKey: ["files"] });
       } catch (e) {

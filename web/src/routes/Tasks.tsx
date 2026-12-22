@@ -5,10 +5,9 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
 import { runState, STATE_WORD, type Activity, type AppSummary, type JobSummary, type ListenerSummary, type State, type TaskSummary } from "@cortex/shared";
-import { api } from "../lib/api.ts";
-import { ago } from "../lib/format.ts";
+import { api, loadError } from "../lib/api.ts";
 import { newTaskLink } from "../lib/nav.ts";
-import { listed, projectNameOf, rootOf, useNeeds, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
+import { listed, projectNameOf, rootOf, taskTitle, useNeeds, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
 import { byPort } from "../lib/ports.ts";
 import { StopButton } from "../components/JobLog.tsx";
 import { AppList } from "../components/AppList.tsx";
@@ -17,7 +16,8 @@ import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../com
 import { PortRow } from "../components/PortRow.tsx";
 import { ProjectTree } from "../components/ProjectTree.tsx";
 import { SearchButton } from "../components/Shell.tsx";
-import { StatusGlyph } from "../components/Status.tsx";
+import { RowLink } from "../components/RowLink.tsx";
+import { Words } from "../components/CopyButton.tsx";
 import { Clamp } from "../components/Clamp.tsx";
 
 /** The groups, in the order they are shown; a waiting task is never under Working. */
@@ -34,25 +34,20 @@ function JobLine({ job }: { job: JobSummary }) {
     <li className="flex items-center gap-3 py-1">
       <div className="min-w-0 flex-1">
         <Clamp lines={2} className="font-mono text-1 break-words text-ink-2">
-          {job.command}
+          <Words>{job.command}</Words>
         </Clamp>
       </div>
-      <StopButton id={job.id} small />
+      <StopButton ids={[job.id]} job />
     </li>
   );
 }
 
 type Row = { task: TaskSummary; ports: ListenerSummary[]; jobs: JobSummary[]; waiting: boolean };
 
-function TaskRow({ row: { task: t, ports, jobs, waiting }, project, activity, apps, now }: { row: Row; project: string | null; activity: Activity | undefined; apps: AppSummary[]; now: number }) {
+function TaskRow({ row: { task: t, ports, jobs, waiting }, project, activity, apps }: { row: Row; project: string | null; activity: Activity | undefined; apps: AppSummary[] }) {
   return (
     <li className="border-b border-rule py-0.5">
-      <Link to={`/t/${t.id}`} className="press -mx-1.5 flex min-h-[var(--row)] min-w-0 items-center gap-2 rounded-1 px-1.5 py-1">
-        <StatusGlyph state={waiting ? "waiting" : runState(t.status)} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-3 text-ink">{t.title || "Untitled"}</span>
-        <span className="shrink-0 text-2 text-ink-3 tabular-nums">{ago(t.updatedAt, now)}</span>
-      </Link>
-      {project && <p className="truncate pb-1 pl-6 text-2 text-ink-3">{project}</p>}
+      <RowLink to={`/t/${t.id}`} state={waiting ? "waiting" : runState(t.status)} title={taskTitle(t)} detail={project} at={t.updatedAt} />
       {ports.length + jobs.length > 0 && (
         <ul className="pl-6">
           {ports.map((l) => (
@@ -77,11 +72,10 @@ function ByState({ schedule }: { schedule: string | null }) {
   const needs = useNeeds();
   const pathOf = useOwnership();
   const { hash } = useLocation();
-  const now = Date.now();
   useEffect(() => {
     if (hash && apps.data) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
   }, [hash, apps.data]);
-  if (tasks.error) return <FormError error={tasks.error} />;
+  if (loadError(tasks)) return <FormError error={loadError(tasks)} />;
   if (!tasks.data) return <Loading />;
 
   // Children show inside their parent's task, so their ports, jobs and waiting calls count on the parent's row.
@@ -103,7 +97,7 @@ function ByState({ schedule }: { schedule: string | null }) {
     <>
       <FormError error={activity.error ?? apps.error} className="mb-4" />
       {activity.data?.listenersError && <FormError error={new Error(`Open ports could not be read: ${activity.data.listenersError}`)} className="mb-4" />}
-      {!!apps.data?.length && <AppList apps={apps.data} now={now} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} linked={hash} />}
+      {!!apps.data?.length && <AppList apps={apps.data} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId })} linked={hash} />}
       {!rows.length && (schedule ? <Empty title="No runs" detail="Its runs show here once it has run." /> : <Empty title="No tasks yet" detail="Start one from Home or New task." />)}
       {GROUPS.map(({ state, title }) => {
         const group = rows.filter((r) => groupOf(r) === state);
@@ -114,7 +108,7 @@ function ByState({ schedule }: { schedule: string | null }) {
             </SectionTitle>
             <ul>
               {group.map((r) => (
-                <TaskRow key={r.task.id} row={r} project={projectNameOf(projects.data, r.task.projectId)} activity={activity.data} apps={apps.data ?? []} now={now} />
+                <TaskRow key={r.task.id} row={r} project={projectNameOf(projects.data, r.task.projectId)} activity={activity.data} apps={apps.data ?? []} />
               ))}
             </ul>
           </section>
@@ -144,10 +138,10 @@ export function Tasks() {
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: !!schedule });
   const title = schedules.data?.find((w) => w.id === schedule)?.title;
   return (
-    <div className="flex flex-col">
+    <>
       <PageHeader title="Tasks">
         <SearchButton />
-        <Link {...newTaskLink()} aria-label="New task" className={cn(iconClass("lg"), "border border-rule-strong bg-raised text-ink")}>
+        <Link {...newTaskLink()} aria-label="New task" title="New task" className={cn(iconClass("lg"), "border border-rule-strong bg-raised text-ink md:hidden")}>
           <SquarePen size={16} strokeWidth={1.75} aria-hidden />
         </Link>
       </PageHeader>
@@ -173,6 +167,6 @@ export function Tasks() {
         )}
         {schedule || by === "state" ? <ByState schedule={schedule} /> : <ProjectTree className="-mx-3 pb-6" focus={params.get("project")} />}
       </PageBody>
-    </div>
+    </>
   );
 }

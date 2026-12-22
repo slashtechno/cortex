@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
-import { Button, Field, TextInput, FormError } from "../../components/Form.tsx";
+import { Field, fieldErrors, FormActions, TextInput, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { TwoFactor } from "../../components/TwoFactor.tsx";
@@ -23,8 +23,7 @@ export function Account() {
       toast.add({ title: "Password changed", description: "Other devices were signed out." });
     },
   });
-  const e = save.error;
-  const errors: { current?: string; confirm?: string; form?: unknown } = !e ? {} : e instanceof ApiError && (e.field === "current" || e.field === "confirm") ? { [e.field]: e.message } : { form: e };
+  const errors = fieldErrors(save.error, "current", "confirm");
 
   return (
     <>
@@ -48,14 +47,8 @@ export function Account() {
           {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.confirm} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
         </Field>
         <FormError error={errors.form} />
-        <div>
-          <Button variant="primary" type="submit" disabled={save.isPending || !current || !next || !confirm}>
-            {save.isPending ? "Changing" : "Change password"}
-          </Button>
-        </div>
-        <p className="text-2 text-ink-3">Signs out every other device.</p>
+        <FormActions submit="Change password" busy="Changing" pending={save.isPending} disabled={!current || !next || !confirm} note="Signs out every other device." />
       </form>
-      <SectionTitle>Passkeys</SectionTitle>
       <Passkeys />
       <SectionTitle>Two-factor sign-in</SectionTitle>
       <TwoFactor />

@@ -2,58 +2,62 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
-import { Button, Field, TextInput, errorText } from "./Form.tsx";
+import { Confirm } from "./Confirm.tsx";
+import { Button, Field, IconButton, TextInput } from "./Form.tsx";
 import { SectionTitle } from "./Page.tsx";
 import { useToast } from "./Toaster.tsx";
+import { Trash2 } from "lucide-react";
 
 export function SearchKey() {
   const qc = useQueryClient();
   const toast = useToast();
   const state = useQuery({ queryKey: ["searchKey"], queryFn: api.searchKey });
   const [key, setKey] = useState("");
+  const [removing, setRemoving] = useState(false);
   const save = useMutation({
     mutationFn: api.setSearchKey,
-    onSuccess: (next, value) => (qc.setQueryData(["searchKey"], next), setKey(""), toast.add({ title: value ? "Search key saved" : "Search key removed" })),
+    onSuccess: (next, value) => (qc.setQueryData(["searchKey"], next), setKey(""), toast.add({ title: value ? "Search key saved" : "Search key deleted" })),
   });
-  const error = save.error && errorText(save.error);
+  const saved = state.data?.hasKey;
   return (
     <>
       <SectionTitle>Web search</SectionTitle>
       <form
-        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           if (key.trim()) save.mutate(key.trim());
         }}
       >
-        <Field label="Exa API key">
-          {(id) => (
-            <TextInput
-              id={id}
-              aria-describedby="search-key-note"
-              type="password"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              autoComplete="off"
-              placeholder={state.data?.hasKey ? "Enter a new key to replace it" : ""}
-            />
+        <Field label="Exa API key" error={save.error ?? state.error} hint={saved ? "Saved." : "Optional. Without one, searches use Exa's free tier."}>
+          {(id, d) => (
+            <div className="flex items-center gap-2">
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                invalid={!!save.error}
+                type="password"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                autoComplete="off"
+                placeholder={saved ? "Enter a new key to replace it" : ""}
+              />
+              <Button variant="primary" type="submit" disabled={!key.trim() || save.isPending}>
+                {save.isPending ? "Saving" : "Save"}
+              </Button>
+              {saved && <IconButton icon={Trash2} label="Delete the Exa API key" className="text-fail" onClick={() => setRemoving(true)} />}
+            </div>
           )}
         </Field>
-        <div className="flex gap-2">
-          <Button variant="primary" type="submit" disabled={!key.trim()}>
-            Save
-          </Button>
-          {state.data?.hasKey && (
-            <Button variant="danger" onClick={() => save.mutate(null)}>
-              Remove
-            </Button>
-          )}
-        </div>
       </form>
-      {/* Under the row, so the buttons line up with the input. */}
-      <p id="search-key-note" role={error ? "alert" : undefined} className={error ? "mt-1 text-2 text-fail" : "mt-1 text-2 text-ink-3"}>
-        {error ?? (state.data?.hasKey ? "Saved." : "Optional. Without one, searches use Exa's free tier.")}
-      </p>
+      <Confirm
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Delete search key"
+        path="Exa API key"
+        detail="Searches use Exa's free tier until a key is saved again."
+        action="Delete"
+        onConfirm={async () => void (await save.mutateAsync(null))}
+      />
     </>
   );
 }

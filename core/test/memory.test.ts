@@ -132,7 +132,7 @@ test("a task loads Home's and its project's notes; a later change reaches its ne
   expect(r.store.events(t.id).filter((e) => e.type === "context.updated")).toHaveLength(1);
   const v = view(r.store, t.id);
   expect(v.context?.notes.map((n) => n.text)).toEqual(["Use the garden journal.", "Added later.", "Has a cat.", "Lives in Lisbon."]);
-  expect(v.items.filter((i) => i.kind === "context")).toMatchObject([{ notes: 4 }]);
+  expect(v.items.filter((i) => i.kind === "context")).toHaveLength(1);
   // A task in another project does not load the garden's notes.
   const o = r.store.createTask({ model: "fake" });
   expect(r.notes.render(o.projectId).text).not.toContain("garden");

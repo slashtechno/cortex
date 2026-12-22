@@ -1,5 +1,5 @@
 // Memory: what tasks suggested, to keep or delete; each scope's notes, how much of every task's prefix they take, adding one and deleting one, with Undo.
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, Trash2 } from "lucide-react";
@@ -8,9 +8,9 @@ import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { projectLabel, useProjects } from "../../lib/ownership.ts";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Button, Dialog, Field, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
-import { Empty, SectionTitle } from "../../components/Page.tsx";
+import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 /** "Loaded into every task: about 410 / 500 tokens", with a bar; counts are estimates. */
@@ -34,21 +34,19 @@ function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
 }
 
 /** `scope`: the project it loads in, named on a suggestion, which lists every project's; `onKeep` makes it a suggestion's row. */
-function NoteRow({ n, scope, onKeep, onDelete }: { n: NoteSummary; scope?: string; onKeep?: () => void; onDelete: (n: NoteSummary) => Promise<void> }) {
+function NoteRow({ n, scope, onKeep, keeping, onDelete }: { n: NoteSummary; scope?: string; onKeep?: () => void; keeping?: boolean; onDelete: (n: NoteSummary) => Promise<void> }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <Row
       aside={
-        <div className="flex gap-1">
+        <>
           {onKeep && (
-            <Button variant="outline" onClick={onKeep}>
+            <Button size="sm" disabled={keeping} onClick={onKeep}>
               <Check size={14} strokeWidth={1.75} aria-hidden /> Keep
             </Button>
           )}
-          <Button variant="quiet" onClick={() => setConfirm(true)}>
-            <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
-          </Button>
-        </div>
+          <IconButton icon={Trash2} label="Delete note" className="text-fail" onClick={() => setConfirm(true)} />
+        </>
       }
     >
       <p className="text-3 break-words text-ink">{n.text}</p>
@@ -69,7 +67,7 @@ function NoteRow({ n, scope, onKeep, onDelete }: { n: NoteSummary; scope?: strin
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
-        title={`Delete ${n.kind}`}
+        title="Delete note"
         path={n.text}
         detail={n.keptAt ? "Later tasks stop loading it." : "No task loads it."}
         action="Delete"
@@ -79,19 +77,60 @@ function NoteRow({ n, scope, onKeep, onDelete }: { n: NoteSummary; scope?: strin
   );
 }
 
+function NoteForm({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<NoteKind>("instruction");
+  const [text, setText] = useState("");
+  const add = useMutation({
+    mutationFn: () => api.addNote({ projectId, kind, text }),
+    onSuccess: (m) => (qc.setQueryData(["memory", projectId], m), onClose()),
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        add.mutate();
+      }}
+      className="grid gap-4"
+    >
+      <Field label="Kind">
+        {(id) => (
+          <Select
+            id={id}
+            value={kind}
+            onChange={(v) => setKind(v as NoteKind)}
+            options={[
+              { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
+              { value: "fact", label: "Fact", detail: "Something true about you or your work." },
+            ]}
+          />
+        )}
+      </Field>
+      <Field label="Note" error={add.error} hint={`${text.length} / ${NOTE_CHARS}`}>
+        {(id, d) => (
+          <TextInput
+            id={id}
+            aria-describedby={d}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={NOTE_CHARS}
+            placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
+            invalid={!!add.error}
+          />
+        )}
+      </Field>
+      <FormActions submit="Add note" busy="Adding" pending={add.isPending} disabled={!text.trim()} onCancel={onClose} />
+    </form>
+  );
+}
+
 export function Memory() {
   const projects = useProjects();
   const [projectId, setProjectId] = useState("p_home");
   const qc = useQueryClient();
   const toast = useToast();
   const memory = useQuery({ queryKey: ["memory", projectId], queryFn: () => api.memory(projectId) });
-  const [kind, setKind] = useState<NoteKind>("instruction");
-  const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
-  const addNote = useMutation({
-    mutationFn: () => api.addNote({ projectId, kind, text }),
-    onSuccess: (m) => (qc.setQueryData(["memory", projectId], m), setText(""), setAdding(false)),
-  });
   const project = projects.data?.find((p) => p.id === projectId);
   const scopeOf = (id: string) => {
     const p = projects.data?.find((x) => x.id === id);
@@ -124,11 +163,6 @@ export function Memory() {
     });
   }
 
-  function add(e: FormEvent) {
-    e.preventDefault();
-    addNote.mutate();
-  }
-
   return (
     <div>
       {(projects.data?.length ?? 0) > 1 && (
@@ -142,7 +176,7 @@ export function Memory() {
           <SectionTitle
             aside={
               suggested.length > 1 && (
-                <Button variant="outline" disabled={keep.isPending} onClick={() => keep.mutate(suggested.map((n) => n.id))}>
+                <Button size="sm" disabled={keep.isPending} onClick={() => keep.mutate(suggested.map((n) => n.id))}>
                   <Check size={14} strokeWidth={1.75} aria-hidden /> Keep all
                 </Button>
               )
@@ -150,13 +184,13 @@ export function Memory() {
           >{`Suggested · ${suggested.length}`}</SectionTitle>
           <p className="mb-2 text-2 text-ink-3">Tasks load a note once you keep it.</p>
           {suggested.map((n) => (
-            <NoteRow key={n.id} n={n} scope={scopeOf(n.projectId)} onKeep={() => keep.mutate([n.id])} onDelete={remove} />
+            <NoteRow key={n.id} n={n} scope={scopeOf(n.projectId)} onKeep={() => keep.mutate([n.id])} keeping={keep.isPending} onDelete={remove} />
           ))}
         </section>
       )}
       <SectionTitle
         aside={
-          <Button onClick={() => setAdding(true)}>
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> Add note
           </Button>
         }
@@ -168,47 +202,10 @@ export function Memory() {
         </div>
       )}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a note">
-        <form onSubmit={add} className="grid gap-3">
-          <Field label="Kind">
-            {(id) => (
-              <Select
-                id={id}
-                value={kind}
-                onChange={(v) => setKind(v as NoteKind)}
-                groups={[
-                  {
-                    label: "",
-                    options: [
-                      { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
-                      { value: "fact", label: "Fact", detail: "Something true about you or your work." },
-                    ],
-                  },
-                ]}
-              />
-            )}
-          </Field>
-          <Field label="Note" error={addNote.error} hint={`${text.length} / ${NOTE_CHARS}`}>
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                maxLength={NOTE_CHARS}
-                required
-                placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
-                invalid={!!addNote.error}
-              />
-            )}
-          </Field>
-          <div>
-            <Button variant="primary" type="submit" disabled={addNote.isPending}>
-              Add note
-            </Button>
-          </div>
-        </form>
+        <NoteForm projectId={projectId} onClose={() => setAdding(false)} />
       </Dialog>
-      {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one, or keep one a task suggests." />}
+      {memory.isPending && <Loading />}
+      {memory.data?.notes.length === 0 && <Empty title="No notes" detail="Add one, or keep one a task suggests." />}
       {memory.data?.notes.map((n) => (
         <NoteRow key={n.id} n={n} onDelete={remove} />
       ))}

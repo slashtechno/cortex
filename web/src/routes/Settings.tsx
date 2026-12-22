@@ -1,10 +1,9 @@
 // Settings: a grouped section list beside the open section; on narrow screens the list is its own page that drills in.
-import { iconClass } from "../components/Form.tsx";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
+import { ChevronRight } from "lucide-react";
+import { NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { cn } from "../lib/cn.ts";
 import { useMedia } from "../lib/hooks.ts";
-import { PageBody, PageHeader } from "../components/Page.tsx";
+import { Page, PageBody, PageHeader } from "../components/Page.tsx";
 import { SignOut } from "../components/Shell.tsx";
 
 export const GROUPS = [
@@ -67,22 +66,18 @@ function SectionList({ wide }: { wide: boolean }) {
 
 export function Settings() {
   const section = useLocation().pathname.split("/")[2];
-  // A skill's editor sits under Memory & skills.
-  const title = SECTIONS.find((s) => s.path === (section === "skills" ? "memory" : section))?.label;
+  // A skill's editor is a page below Memory & skills, which lists them.
+  const skill = section === "skills";
+  const title = skill ? "Skill" : SECTIONS.find((s) => s.path === section)?.label;
   const wide = useMedia("(min-width: 1024px)");
   // A wide screen always has a section open; a narrow one starts at the list.
   if (!section && wide) return <Navigate to={`/settings/${SECTIONS[0]!.path}`} replace />;
   return (
-    <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
+    <Page>
       {wide || !title ? (
-        <PageHeader title="Settings" />
+        <PageHeader title="Settings" tab={title} />
       ) : (
-        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-rule px-[var(--gutter)]">
-          <Link to="/settings" aria-label="Settings" className={cn(iconClass("lg"), "-ml-2 text-ink-2")}>
-            <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
-          </Link>
-          <h1 className="flex-1 text-4 font-semibold tracking-tight">{title}</h1>
-        </header>
+        <PageHeader title={title} back={skill ? { to: "/settings/memory", label: "Memory & skills" } : { to: "/settings", label: "Settings" }} />
       )}
       <div className="flex min-h-0 flex-1">
         {wide && <SectionList wide />}
@@ -99,6 +94,6 @@ export function Settings() {
           )}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

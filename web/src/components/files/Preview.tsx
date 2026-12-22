@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import type { FilePreview as PreviewData } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
-import { baseName } from "../../lib/files.ts";
+import { baseName, parent } from "../../lib/files.ts";
 import { fileKind, fromBytes, type FileKind } from "../../lib/fileKind.ts";
 import { Markdown } from "../Markdown.tsx";
 import { Empty, Loading } from "../Page.tsx";
@@ -23,6 +23,8 @@ const TALL_BYTES = 200 * 1024;
 
 /** Kinds with a rendered view and their source. */
 const RENDERED: FileKind[] = ["markdown", "html", "table"];
+
+const NoPreview = () => <Empty title="No preview for this file" detail="Download it to open it." />;
 
 /** The preview core sends: text, or that the file is binary. */
 export const usePreviewText = (path: string, enabled: boolean) => useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled, retry: false });
@@ -44,7 +46,7 @@ function Rendered({ kind, path, text }: { kind: FileKind; path: string; text: st
   if (kind === "markdown")
     return (
       <div className="max-w-[var(--measure)] text-3">
-        <Markdown text={text} />
+        <Markdown text={text} folder={parent(path)} />
       </div>
     );
   if (kind === "table") {
@@ -59,9 +61,8 @@ function FromText({ kind, path, data, line }: { kind: FileKind; path: string; da
   // A link to a line shows the source, where lines are.
   const [view, setView] = useState<"rendered" | "source">(line ? "source" : "rendered");
   const name = baseName(path);
-  if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
-  const at = line ? { line } : {};
-  const source = <Code name={name} text={data.text} {...at} {...(data.text.length > TALL_BYTES ? { tall: true } : {})} />;
+  if (data.binary) return <NoPreview />;
+  const source = <Code name={name} text={data.text} line={line} tall={data.text.length > TALL_BYTES} />;
   return (
     <>
       {RENDERED.includes(kind) && (
@@ -84,13 +85,16 @@ function FromText({ kind, path, data, line }: { kind: FileKind; path: string; da
 
 function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
   const raw = useBytes(path, kind === "docx" || kind === "sheet");
+  const [failed, setFailed] = useState(false);
+  const fail = () => setFailed(true);
   const name = baseName(path);
   const src = api.rawUrl(path);
-  if (kind === "image") return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
+  if (failed) return <NoPreview />;
+  if (kind === "image") return <img src={src} alt={name} onError={fail} className="max-w-full rounded-1 border border-rule" />;
   // biome-ignore lint/a11y/useMediaCaption: workspace media has no caption track
-  if (kind === "video") return <video src={src} controls playsInline preload="metadata" className="max-h-[70dvh] w-full rounded-1 bg-black" />;
+  if (kind === "video") return <video src={src} onError={fail} controls playsInline preload="metadata" className="max-h-[70dvh] w-full rounded-1 bg-black" />;
   // biome-ignore lint/a11y/useMediaCaption: as above
-  if (kind === "audio") return <audio src={src} controls preload="metadata" className="w-full" />;
+  if (kind === "audio") return <audio src={src} onError={fail} controls preload="metadata" className="w-full" />;
   if (kind === "pdf")
     return (
       <Suspense fallback={<Loading />}>
@@ -110,5 +114,5 @@ export function Preview({ path, line }: { path: string; line?: number }) {
   if (fromBytes(kind)) return <FromBytes kind={kind} path={path} />;
   if (text.error) return <FormError error={text.error} />;
   if (!text.data) return <Loading />;
-  return <FromText kind={kind} path={path} data={text.data} {...(line ? { line } : {})} />;
+  return <FromText kind={kind} path={path} data={text.data} line={line} />;
 }

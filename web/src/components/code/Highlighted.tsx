@@ -4,20 +4,21 @@ import { File, MultiFileDiff, Virtualizer } from "@pierre/diffs/react";
 
 const THEME = { light: "github-light-high-contrast", dark: "github-dark" } as const;
 
-/** The page's mono type and sunk paper, so code reads as part of the log. */
+/** The page's mono type, so code reads as part of the log. */
 const LOOK = {
   "--diffs-font-family": "var(--font-mono)",
   "--diffs-header-font-family": "var(--font-sans)",
   "--diffs-font-size": "12px",
   "--diffs-line-height": "19px",
-  "--diffs-light-bg": "var(--paper-sunk)",
-  "--diffs-dark-bg": "var(--paper-sunk)",
   // A linked line stands out in the app's attention colour.
   "--diffs-bg-selection-override": "var(--signal-wash)",
   "--diffs-bg-selection-number-override": "var(--signal-wash)",
 } as CSSProperties;
 
-const base = { theme: THEME, themeType: "system", disableFileHeader: true, overflow: "wrap" } as const;
+// The page's sunk paper; the theme sets these inside the shadow root, so only a rule in there wins.
+const PAPER = ":host { --diffs-light-bg: var(--paper-sunk); --diffs-dark-bg: var(--paper-sunk); }";
+
+const base = { theme: THEME, themeType: "system", disableFileHeader: true, overflow: "wrap", unsafeCSS: PAPER } as const;
 
 /** Scrolls a line into the middle of the view once the highlighter has drawn it, inside the component's shadow root; `lines` is set only for a tall file. */
 function useRevealLine(box: React.RefObject<HTMLDivElement | null>, line: number | undefined, lines: number) {

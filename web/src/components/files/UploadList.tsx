@@ -1,40 +1,38 @@
-// Uploads under way: a mono line each with its progress, and the choice to make when the name is taken.
-import { cn } from "../../lib/cn.ts";
-import { iconClass } from "../Form.tsx";
+// Uploads under way: each file with its progress, and the choice to make when the name is taken.
 import { X } from "lucide-react";
 import type { Uploads } from "../../lib/uploads.ts";
+import { Button, IconButton } from "../Form.tsx";
 import { MiddleTruncate } from "../MiddleTruncate.tsx";
-
-const act = "press h-7 pointer-coarse:h-8 rounded-1 px-2 text-2 text-ink";
 
 export function UploadList({ uploads }: { uploads: Uploads }) {
   if (!uploads.list.length) return null;
   return (
-    <ul aria-label="Uploads" className="border-b border-rule px-3 py-1.5">
+    <ul aria-label="Uploads" className="max-h-60 shrink-0 overflow-y-auto border-b border-rule px-[var(--gutter)] py-1.5">
       {uploads.list.map((u) => (
-        <li key={u.id} className="flex min-h-8 flex-wrap items-center gap-x-2 font-mono text-1">
-          <MiddleTruncate text={u.name} className="flex-1 basis-40 text-ink-2" />
-          {u.state === "sending" && <span className="text-ink-3 tabular-nums">{Math.round(u.fraction * 100)}%</span>}
+        <li key={u.id} className="py-0.5">
+          <div className="flex min-h-7 items-center gap-2 font-mono text-1">
+            <MiddleTruncate text={u.name} className="flex-1 text-ink-2" />
+            {u.state === "sending" ? (
+              <span className="text-ink-3 tabular-nums">{Math.round(u.fraction * 100)}%</span>
+            ) : (
+              <IconButton icon={X} label={`Dismiss ${u.name}`} size="sm" onClick={() => uploads.dismiss(u)} className="-mr-1.5 text-ink-3" />
+            )}
+          </div>
           {u.state === "exists" && (
-            <>
-              <span className="text-signal-ink">already there</span>
-              <button type="button" onClick={() => void uploads.replace(u)} className={act}>
+            <div className="flex items-center gap-1">
+              <span className="min-w-0 flex-1 text-2 text-signal-ink">Already there</span>
+              <Button variant="quiet" size="sm" onClick={() => void uploads.replace(u)}>
                 Replace
-              </button>
-              <button type="button" onClick={() => void uploads.keepBoth(u)} className={act}>
+              </Button>
+              <Button variant="quiet" size="sm" onClick={() => void uploads.keepBoth(u)} className="-mr-2.5">
                 Keep both
-              </button>
-            </>
+              </Button>
+            </div>
           )}
           {u.state === "failed" && (
-            <span role="alert" className="min-w-0 basis-full font-sans text-2 break-words text-fail sm:basis-auto">
+            <p role="alert" className="pb-1 text-2 wrap-anywhere text-fail">
               {u.error}
-            </span>
-          )}
-          {u.state !== "sending" && (
-            <button type="button" aria-label={`Dismiss ${u.name}`} onClick={() => uploads.dismiss(u)} className={cn(iconClass("sm"), "text-ink-3")}>
-              <X size={14} strokeWidth={1.75} aria-hidden />
-            </button>
+            </p>
           )}
         </li>
       ))}

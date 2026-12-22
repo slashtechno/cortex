@@ -1,8 +1,8 @@
-// Scheduled runs as rows by state (suggested, active, done, paused): each one's instruction, schedule, mode, next run, last result and source, with Start, Pause, Run now, Edit and Delete, one at a time or selected together.
-import { useEffect, useRef, useState } from "react";
+// Scheduled runs as rows by state (suggested, active, done, paused): each one's timing, instruction, source and last result, with Start on a suggestion and the rest in its menu, one at a time or selected together.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
+import { Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import { scheduleState, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
@@ -10,20 +10,25 @@ import { ago, count } from "../lib/format.ts";
 import { useSelection, type Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { Button, Checkbox, errorText, FormError } from "./Form.tsx";
-import { SelectionBar } from "./SelectionBar.tsx";
+import { selectedRow, SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { MODE_WORD } from "./ModeSwitch.tsx";
 import { useToast } from "./Toaster.tsx";
 import { Clamp } from "./Clamp.tsx";
 
-/** Where a run goes: the task a one-off continues, else a new task each time. */
-const to = (w: ScheduleSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : "A new task each time, on Home");
 const LAST: Record<NonNullable<ScheduleSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
 function source(w: ScheduleSummary): string | null {
   if (!w.source) return null;
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
+}
+
+/** Needs you counts suggested and failing schedules, so it is read again with the list. */
+function useRefresh() {
+  const qc = useQueryClient();
+  return () => Promise.all(["schedules", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
 }
 
 /** The task the last run's result is in: its own, or the task a one-off continued. */
@@ -32,42 +37,97 @@ const resultLink = (w: ScheduleSummary): string | null => {
   return id ? `/t/${id}` : null;
 };
 
+const Fact = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => (
+  <>
+    <dt className="text-ink-3">{label}</dt>
+    <dd className={cn("min-w-0 wrap-anywhere text-ink-2", className)}>{children}</dd>
+  </>
+);
+
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
-  const qc = useQueryClient();
   const toast = useToast();
+  const refresh = useRefresh();
   const [confirm, setConfirm] = useState(false);
-  // Needs you counts suggested and failing schedules.
-  const refresh = () => Promise.all(["schedules", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
-  const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
+  const act = useMutation({
+    mutationFn: async ({ run }: { run: () => Promise<unknown>; failed: string; done?: string }) => {
+      await run();
+      await refresh();
+    },
+    onSuccess: (_, { done }) => void (done && toast.add({ title: done })),
+    onError: (e, { failed }) => toast.add({ title: failed, description: errorText(e), type: "error" }),
+  });
+  const enable = (enabled: boolean) => act.mutate({ run: () => api.updateSchedule(w.id, { enabled }), failed: enabled ? "Could not start it" : "Could not pause it" });
   const src = source(w);
   const zone = useZone();
   // Needs you links a failing schedule here by id.
   const linked = useLocation().hash === `#${w.id}`;
   const suggested = scheduleState(w) === "suggested";
-  const start = () => void api.updateSchedule(w.id, { enabled: true }).then(refresh, failed("Could not start it"));
+  // A paused or finished one says so by its section, and a one-off's timing is its next run.
+  const next = w.enabled && w.nextAt && w.timing.kind !== "once" ? `next ${clock(w.nextAt, zone)}` : null;
+  // A follow-up runs in its task, in that task's mode.
+  const meta = [w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], !w.notify && "no notifications"])].filter(Boolean).join(" · ");
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (linked) row.current?.scrollIntoView({ block: "center" });
   }, [linked]);
   return (
-    <li ref={row} id={w.id} className={cn("border-b border-rule py-3", (linked || selection?.has(w.id)) && "bg-ink-wash")}>
-      <div className="flex items-start gap-2">
-        {selection && <Checkbox className="mt-0.5" label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-3 font-medium text-ink">{w.title}</p>
-          {w.createdBy === "agent" && w.originTaskTitle && <p className="truncate text-2 text-ink-3">From {w.originTaskTitle}</p>}
-        </div>
-        {!selection && suggested && (
-          <Button variant="outline" onClick={start}>
-            <Play size={14} strokeWidth={1.75} aria-hidden /> Start
-          </Button>
-        )}
-        {!selection && (
+    <li ref={row} id={w.id} className={cn("flex items-start gap-2 border-b border-rule py-3", (linked || selection?.has(w.id)) && selectedRow)}>
+      {selection && <Checkbox label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-3 font-medium text-ink">{w.title}</p>
+        <p className="text-2 text-ink-2 tabular-nums">{meta}</p>
+        <dl className="mt-1 grid grid-cols-[3.5rem_minmax(0,1fr)] gap-y-0.5 text-2">
+          {w.instruction && <Fact label="Does">{suggested ? w.instruction : <Clamp lines={2}>{w.instruction}</Clamp>}</Fact>}
+          {src && (
+            <Fact label="Source" className="font-mono text-1 leading-5">
+              {src}
+            </Fact>
+          )}
+          {w.createdBy === "agent" && w.originTaskTitle && (
+            <Fact label="From" className="truncate">
+              {w.originTaskTitle}
+            </Fact>
+          )}
+          {w.targetTaskId && <Fact label="In">{w.targetTaskTitle ?? "Its task"}</Fact>}
+          {w.lastAt && (
+            <Fact label="Last">
+              <span className={w.lastStatus === "failed" ? "text-fail" : undefined}>
+                {w.lastStatus ? LAST[w.lastStatus] : ""} {ago(w.lastAt)}
+              </span>
+              {resultLink(w) && (
+                <Link to={resultLink(w)!} className="ml-2 underline underline-offset-2">
+                  Open
+                </Link>
+              )}
+              {!w.targetTaskId && (
+                <Link to={`/tasks?schedule=${w.id}`} className="ml-2 underline underline-offset-2">
+                  All runs
+                </Link>
+              )}
+              {w.lastResult && (
+                <Clamp lines={3} className="text-ink-3">
+                  {w.lastResult}
+                </Clamp>
+              )}
+            </Fact>
+          )}
+        </dl>
+      </div>
+      {!selection && (
+        // Taller than the title's line, which they sit on without pushing it down.
+        <div className="-my-1.5 flex items-center gap-1">
+          {suggested && (
+            <Button size="sm" disabled={act.isPending} onClick={() => enable(true)}>
+              <Play size={14} strokeWidth={1.75} aria-hidden /> Start
+            </Button>
+          )}
           <MenuButton label={`${w.title} menu`}>
-            <MenuItem className={menuItem} onClick={() => void api.updateSchedule(w.id, { enabled: !w.enabled }).then(refresh, failed("Could not change it"))}>
-              {w.enabled ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {w.enabled ? "Pause" : suggested ? "Start" : "Resume"}
-            </MenuItem>
-            <MenuItem className={menuItem} onClick={() => void api.runSchedule(w.id).then(() => (refresh(), toast.add({ title: `Ran ${w.title}` })), failed("Run failed"))}>
+            {!suggested && (
+              <MenuItem className={menuItem} disabled={act.isPending} onClick={() => enable(!w.enabled)}>
+                {w.enabled ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {w.enabled ? "Pause" : "Resume"}
+              </MenuItem>
+            )}
+            <MenuItem className={menuItem} disabled={act.isPending} onClick={() => act.mutate({ run: () => api.runSchedule(w.id), failed: "Run failed", done: `Ran ${w.title}` })}>
               <RotateCw size={16} strokeWidth={1.75} aria-hidden /> Run now
             </MenuItem>
             <MenuItem className={menuItem} onClick={onEdit}>
@@ -78,65 +138,8 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
               <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
             </MenuItem>
           </MenuButton>
-        )}
-      </div>
-      <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2">
-        {w.instruction && (
-          <>
-            <dt className="text-ink-3">Does</dt>
-            <dd className="min-w-0 break-words text-ink-2">{suggested ? w.instruction : <Clamp lines={2}>{w.instruction}</Clamp>}</dd>
-          </>
-        )}
-        <dt className="text-ink-3">When</dt>
-        <dd className="text-ink-2">{w.timingText}</dd>
-        {/* A paused or finished one says so by its section. */}
-        {w.enabled && w.nextAt && (
-          <>
-            <dt className="text-ink-3">Next</dt>
-            <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{clock(w.nextAt, zone)}</dd>
-          </>
-        )}
-        {w.lastAt && (
-          <>
-            <dt className="text-ink-3">Last</dt>
-            <dd className={w.lastStatus === "failed" ? "text-fail" : "text-ink-2"}>
-              {w.lastStatus ? LAST[w.lastStatus] : ""} {ago(w.lastAt)}
-              {resultLink(w) && (
-                <Link to={resultLink(w)!} className="ml-2 text-ink-2 underline underline-offset-2">
-                  Open
-                </Link>
-              )}
-              {!w.targetTaskId && (
-                <Link to={`/tasks?schedule=${w.id}`} className="ml-2 text-ink-2 underline underline-offset-2">
-                  All runs
-                </Link>
-              )}
-              {w.lastResult && (
-                <Clamp lines={3} className="break-words text-ink-3">
-                  {w.lastResult}
-                </Clamp>
-              )}
-            </dd>
-          </>
-        )}
-        {src && (
-          <>
-            <dt className="text-ink-3">Source</dt>
-            <dd className="font-mono text-1 leading-5 break-all text-ink-2">{src}</dd>
-          </>
-        )}
-        {!w.targetTaskId && (
-          <>
-            <dt className="text-ink-3">Mode</dt>
-            <dd className="text-ink-2">{w.mode === "auto" ? "Auto" : "Strict"}</dd>
-          </>
-        )}
-        <dt className="text-ink-3">To</dt>
-        <dd className="flex items-center gap-1.5 text-ink-2">
-          {to(w)}
-          {!w.targetTaskId && (w.notify ? <Bell size={12} strokeWidth={1.75} aria-label="Notifies" /> : <BellOff size={12} strokeWidth={1.75} aria-label="No notifications" />)}
-        </dd>
-      </dl>
+        </div>
+      )}
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
@@ -160,59 +163,57 @@ const SECTIONS: { state: ScheduleState; title: string }[] = [
   { state: "paused", title: "Paused" },
 ];
 
+/** One action on several schedules, with a toast of how many it changed. */
+function useBulk() {
+  const refresh = useRefresh();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async ({ action, rows }: { action: ScheduleBulkAction; rows: ScheduleSummary[]; done: string }) => {
+      const r = await api.bulkSchedules(
+        action,
+        rows.map((w) => w.id),
+      );
+      await refresh();
+      return r;
+    },
+    onSuccess: (r, { done }) => void toast.add({ title: `${done} ${count(r.count, "schedule")}` }),
+    // Confirm shows a failed delete itself.
+    onError: (e, { action }) => action !== "delete" && toast.add({ title: "Could not change them", description: errorText(e), type: "error" }),
+  });
+}
+
 /** Pauses every active schedule at once; each resumes on its own. */
 function PauseAll({ active }: { active: ScheduleSummary[] }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const pause = useMutation({
-    mutationFn: () =>
-      api.bulkSchedules(
-        "pause",
-        active.map((w) => w.id),
-      ),
-    onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: ["schedules"] });
-      toast.add({ title: `Paused ${count(r.count, "schedule")}` });
-    },
-    onError: (e) => toast.add({ title: "Could not pause them", description: errorText(e), type: "error" }),
-  });
+  const bulk = useBulk();
   return (
-    <Button variant="quiet" onClick={() => pause.mutate()} disabled={pause.isPending}>
-      <Pause size={16} strokeWidth={1.75} aria-hidden /> Pause all
+    <Button variant="quiet" size="sm" className="-mr-2.5" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "pause", rows: active, done: "Paused" })}>
+      <Pause size={14} strokeWidth={1.75} aria-hidden /> Pause all
     </Button>
   );
 }
 
 /** Pause, Resume and Delete for the selected rows; Delete confirms with the count. */
 function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: () => void }) {
-  const qc = useQueryClient();
-  const toast = useToast();
+  const bulk = useBulk();
   const [confirm, setConfirm] = useState(false);
   // Pause acts on active rows and Resume on paused or suggested ones, so a finished one-off is never started again.
-  const target: Record<ScheduleBulkAction, ScheduleState[] | null> = { pause: ["active"], resume: ["paused", "suggested"], delete: null };
-  const run = async (action: ScheduleBulkAction) => {
-    const ids = picked.filter((w) => !target[action] || target[action].includes(scheduleState(w))).map((w) => w.id);
-    const r = await api.bulkSchedules(action, ids);
-    await Promise.all(["schedules", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
-    toast.add({ title: `${action === "delete" ? "Deleted" : action === "pause" ? "Paused" : "Resumed"} ${count(r.count, "schedule")}` });
-    onDone();
-  };
-  const failed = (e: unknown) => toast.add({ title: "Could not change them", description: errorText(e), type: "error" });
-  const can = (state: ScheduleState) => picked.some((w) => scheduleState(w) === state);
+  const active = picked.filter((w) => scheduleState(w) === "active");
+  const waiting = picked.filter((w) => ["paused", "suggested"].includes(scheduleState(w)));
+  const fresh = waiting.every((w) => scheduleState(w) === "suggested");
   return (
     <>
-      {can("active") && (
-        <Button variant="quiet" onClick={() => void run("pause").catch(failed)}>
-          <Pause size={16} strokeWidth={1.75} aria-hidden /> Pause
+      {active.length > 0 && (
+        <Button variant="quiet" size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "pause", rows: active, done: "Paused" }, { onSuccess: onDone })}>
+          <Pause size={14} strokeWidth={1.75} aria-hidden /> Pause
         </Button>
       )}
-      {(can("paused") || can("suggested")) && (
-        <Button variant="quiet" onClick={() => void run("resume").catch(failed)}>
-          <Play size={16} strokeWidth={1.75} aria-hidden /> Resume
+      {waiting.length > 0 && (
+        <Button variant="quiet" size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "resume", rows: waiting, done: fresh ? "Started" : "Resumed" }, { onSuccess: onDone })}>
+          <Play size={14} strokeWidth={1.75} aria-hidden /> {fresh ? "Start" : "Resume"}
         </Button>
       )}
-      <Button variant="danger" disabled={!picked.length} onClick={() => setConfirm(true)}>
-        <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+      <Button variant="danger" size="sm" disabled={!picked.length || bulk.isPending} onClick={() => setConfirm(true)}>
+        <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
       </Button>
       <Confirm
         open={confirm}
@@ -221,7 +222,10 @@ function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: ()
         path={picked.map((w) => w.title).join(", ")}
         detail="Stops them for good. Their tasks stay."
         action="Delete"
-        onConfirm={() => run("delete")}
+        onConfirm={async () => {
+          await bulk.mutateAsync({ action: "delete", rows: picked, done: "Deleted" });
+          onDone();
+        }}
       />
     </>
   );

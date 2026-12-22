@@ -1,8 +1,8 @@
 // Home: start a task, what needs a decision, what is working, and the updates scheduled runs left, newest first.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "../lib/api.ts";
+import { api, loadError } from "../lib/api.ts";
 import { SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
@@ -12,22 +12,34 @@ import { Working } from "../components/Working.tsx";
 import { UpdateEntry } from "../components/UpdateEntry.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
 import { FormError } from "../components/Form.tsx";
+import { DayDivider } from "../components/Entry.tsx";
+import { dayBreak, useZone } from "../lib/time.ts";
 
 /** Scheduled runs' updates, newest first, a page at a time. */
 function Updates() {
+  const zone = useZone();
   const q = useInfiniteQuery({
     queryKey: ["updates"],
     queryFn: ({ pageParam }) => api.updates(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.earlier ?? undefined,
   });
-  if (q.error) return <FormError error={q.error} />;
-  if (!q.data) return <Loading className="py-10 text-center" />;
+  if (loadError(q)) return <FormError error={loadError(q)} />;
+  if (!q.data) return <Loading className="py-10 text-center md:pl-[var(--margin)]" />;
   const updates = q.data.pages.flatMap((p) => p.updates);
   return (
     <div>
-      {updates.length ? updates.map((u) => <UpdateEntry key={u.taskId} update={u} />) : !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." />}
-      <LoadEarlier earlier={q.hasNextPage ? 1 : 0} load={() => q.fetchNextPage()} />
+      {updates.map((u, i) => {
+        const day = dayBreak(u.at, updates[i - 1]?.at, zone);
+        return (
+          <Fragment key={u.taskId}>
+            {day && <DayDivider label={day} />}
+            <UpdateEntry update={u} />
+          </Fragment>
+        );
+      })}
+      {!updates.length && !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." className="md:pr-0 md:pl-[var(--margin)]" />}
+      <LoadEarlier className="md:pl-[var(--margin)]" earlier={q.hasNextPage ? 1 : 0} load={() => q.fetchNextPage()} />
     </div>
   );
 }
@@ -50,26 +62,20 @@ export function Home() {
   const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
   useShared(setFill);
   return (
-    <div className="flex min-h-dvh flex-col">
+    <>
       <PageHeader title="Home">
         <SearchButton />
       </PageHeader>
-      <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">
-            <div className="md:pl-[var(--margin)]">
-              <StartTask {...(fill ? { fill } : {})} />
-            </div>
-            <div className="mt-8">
-              <PushOff />
-              <NeedsYou />
-              <Working />
-              <SectionTitle>Updates</SectionTitle>
-              <Updates />
-            </div>
-          </div>
+      <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">
+        <div className="mb-8 md:pl-[var(--margin)]">
+          <StartTask fill={fill} />
         </div>
+        <PushOff />
+        <NeedsYou />
+        <Working />
+        <SectionTitle>Updates</SectionTitle>
+        <Updates />
       </div>
-    </div>
+    </>
   );
 }

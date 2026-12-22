@@ -22,7 +22,11 @@ export function Notifications() {
       <Row
         aside={
           <>
-            {push.data?.subscribed && <Button onClick={() => test.mutate()}>Send a test</Button>}
+            {push.data?.subscribed && (
+              <Button size="sm" onClick={() => test.mutate()} disabled={test.isPending}>
+                {test.isPending ? "Sending" : "Send a test"}
+              </Button>
+            )}
             <Switch checked={!!push.data?.subscribed} onChange={(on) => toggle.mutate(on)} disabled={!supported || homeScreen || toggle.isPending || !push.data} label="Notifications on this device" />
           </>
         }

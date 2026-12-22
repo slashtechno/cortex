@@ -1,5 +1,6 @@
 // Links to tasks in text: the Markdown link the composer's @ inserts, reading one back out of a message, and the @ being typed.
 import { marker } from "./marker.ts";
+import { taskTitle } from "./ownership.ts";
 
 /** A task link's path: /t/<id>, with a #<seq> for one message. */
 const PATH = /^\/t\/([\w-]+)(#\d+)?$/;
@@ -12,7 +13,7 @@ const escapeTitle = (title: string) => title.replace(/[\\[\]]/g, "\\$&");
 const unescapeTitle = (title: string) => title.replace(/\\(.)/g, "$1");
 
 /** The Markdown link to a task, as the agent's read_task accepts it. */
-export const taskLinkMarkdown = (title: string, taskId: string) => `[${escapeTitle(title || "Untitled")}](/t/${taskId})`;
+const taskLinkMarkdown = (title: string, taskId: string) => `[${escapeTitle(taskTitle({ title }))}](/t/${taskId})`;
 
 /** The in-app path a link names when it is a task link, else null. */
 export const taskPath = (href: unknown): string | null => (typeof href === "string" && PATH.test(href) ? href : null);

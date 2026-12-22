@@ -1,13 +1,15 @@
 // Passkeys in Settings, Account: add one (password, and a code when two-factor is on), list them with the address each works on, rename, and remove with the password.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { PasskeySummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { date, useZone } from "../lib/time.ts";
 import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
-import { Button, Dialog, Row, FormError } from "./Form.tsx";
+import { Button, Dialog, IconButton, Row, FormError } from "./Form.tsx";
+import { Command } from "./CopyButton.tsx";
+import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { ReauthForm } from "./TwoFactor.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -31,18 +33,28 @@ export function Passkeys() {
 
   return (
     <>
-      <FormError error={list.error} />
+      <SectionTitle
+        aside={
+          !blocked && (
+            <Button size="sm" onClick={() => setOpen({ kind: "add" })} disabled={!totp.data}>
+              <Plus size={14} strokeWidth={1.75} aria-hidden /> Add passkey
+            </Button>
+          )
+        }
+      >
+        Passkeys
+      </SectionTitle>
+      {blocked && <p className="mb-2 text-2 text-ink-3">{blocked}</p>}
+      <FormError error={list.error ?? totp.error} />
+      {list.isPending && <Loading />}
+      {list.data?.length === 0 && <Empty title="No passkeys" detail="A passkey signs in alone, without the password or a code." />}
       {list.data?.map((p) => (
         <Row
           key={p.id}
           aside={
             <>
-              <Button variant="outline" onClick={() => setOpen({ kind: "rename", passkey: p })}>
-                Rename
-              </Button>
-              <Button variant="outline" onClick={() => setOpen({ kind: "remove", passkey: p })}>
-                Remove
-              </Button>
+              <IconButton icon={Pencil} label={`Rename ${p.name}`} onClick={() => setOpen({ kind: "rename", passkey: p })} />
+              <IconButton icon={Trash2} label={`Remove ${p.name}`} className="text-fail" onClick={() => setOpen({ kind: "remove", passkey: p })} />
             </>
           }
         >
@@ -55,25 +67,11 @@ export function Passkeys() {
           </p>
         </Row>
       ))}
-      {list.data && !list.data.length && (
-        <Row>
-          <p className="text-3 text-ink">None</p>
-          <p className="text-2 text-ink-3">A passkey signs in alone, without the password or a code.</p>
-        </Row>
-      )}
-      <div className="mt-3">
-        {blocked ? (
-          <p className="text-2 text-ink-3">{blocked}</p>
-        ) : (
-          <Button variant="primary" onClick={() => setOpen({ kind: "add" })} disabled={!totp.data}>
-            <KeyRound size={14} strokeWidth={1.75} aria-hidden /> Add passkey
-          </Button>
-        )}
-      </div>
       {!!list.data?.length && (
-        <p className="mt-2 text-2 text-ink-3">
-          Lost a device? On the server: <code className="font-mono text-1 break-all">cortex passkeys clear</code>
-        </p>
+        <div className="mt-2 grid gap-1">
+          <p className="text-2 text-ink-3">Lost a device? On the server:</p>
+          <Command>cortex passkeys clear</Command>
+        </div>
       )}
       <Dialog open={open?.kind === "add"} onOpenChange={(o) => !o && close()} title="Add passkey">
         {open?.kind === "add" && (
@@ -81,6 +79,7 @@ export function Passkeys() {
             needsCode={!!totp.data?.enabled}
             verb="Continue"
             busyVerb="Waiting for the passkey"
+            onCancel={close}
             onSubmit={async (password, code) => {
               try {
                 const p = await addPasskey(password, code);
@@ -119,6 +118,7 @@ export function Passkeys() {
               needsCode={false}
               verb="Remove"
               busyVerb="Removing"
+              onCancel={close}
               onSubmit={async (password) => {
                 await api.removePasskey(open.passkey.id, password);
                 await refresh();

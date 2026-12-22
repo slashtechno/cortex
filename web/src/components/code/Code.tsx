@@ -28,7 +28,7 @@ function Plain({ text, line }: { text: string; line?: number }) {
 /** `line`: a line to mark and scroll to. `tall`: draw only the rows in view, for a long file. */
 export function Code(p: { name: string; text: string; before?: string; numbers?: boolean; line?: number; tall?: boolean }) {
   return (
-    <Suspense fallback={<Plain text={p.text} {...(p.line ? { line: p.line } : {})} />}>
+    <Suspense fallback={<Plain text={p.text} line={p.line} />}>
       <Highlighted {...p} />
     </Suspense>
   );

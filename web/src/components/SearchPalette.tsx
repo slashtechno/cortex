@@ -59,14 +59,14 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
               aria-expanded={rows > 0}
               aria-controls={listId}
               aria-autocomplete="list"
-              {...(rows ? { "aria-activedescendant": hitId(listId, nav.active) } : {})}
+              aria-activedescendant={rows ? hitId(listId, nav.active) : undefined}
               aria-label="Search tasks and projects"
               placeholder="Search tasks and projects"
               autoComplete="off"
               spellCheck={false}
               className="h-full min-w-0 flex-1 bg-transparent text-4 text-ink outline-none placeholder:text-ink-3"
             />
-            <BaseDialog.Close aria-label="Close" className={cn(iconClass("md"), "-mr-1.5 text-ink-3")}>
+            <BaseDialog.Close aria-label="Close" title="Close" className={cn(iconClass("md"), "-mr-1.5 text-ink-3")}>
               <X size={16} strokeWidth={1.75} aria-hidden />
             </BaseDialog.Close>
           </div>

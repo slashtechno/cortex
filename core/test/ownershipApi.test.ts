@@ -84,6 +84,7 @@ test("files can be uploaded, put in a new folder, renamed, moved and copied, onl
   const dir = `projects/home/${t.id}`;
   const put = (path: string, text: string, extra = "") => call("PUT", `/files/raw?path=${encodeURIComponent(path)}${extra}`, text);
   expect(await (await put(`${dir}/in/a.txt`, "hello")).json()).toEqual({ path: `${dir}/in/a.txt`, size: 5, created: true });
+  expect(await (await put(`${dir}/in/.gitkeep`, "")).json()).toMatchObject({ size: 0, created: true });
   expect((await put(`${dir}/in/a.txt`, "again")).status).toBe(409);
   expect(await (await put(`${dir}/in/a.txt`, "again", "&overwrite=1")).json()).toMatchObject({ created: false });
   for (const bad of ["projects/home/a.txt", "projects/nope/shared/a.txt", "projects/home/t_missing/a.txt", "skills/a.md", ".trash/a"]) expect((await put(bad, "x")).status).toBe(403);

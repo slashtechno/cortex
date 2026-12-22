@@ -36,3 +36,27 @@ export function CopyButton({ text, label, className }: { text: string; label: st
     </button>
   );
 }
+
+/** A command's text: a line breaks between words, never inside a flag. */
+export const Words = ({ children }: { children: string }) =>
+  children.split(/(\s+)/).map((word, i) =>
+    i % 2 ? (
+      word
+    ) : (
+      <span key={i} className="inline-block max-w-full wrap-anywhere">
+        {word}
+      </span>
+    ),
+  );
+
+/** A command to run in a terminal, with Copy. */
+export function Command({ children, className }: { children: string; className?: string }) {
+  return (
+    <div className={cn("flex items-start gap-1 rounded-1 border border-rule bg-paper-sunk pl-2.5", className)}>
+      <code className="min-w-0 flex-1 py-1.5 font-mono text-1 leading-5 text-ink">
+        <Words>{children}</Words>
+      </code>
+      <CopyButton text={children} label="Copy command" />
+    </div>
+  );
+}
