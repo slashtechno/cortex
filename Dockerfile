@@ -17,15 +17,34 @@ COPY web web
 COPY extension extension
 RUN cd web && bun run build
 
-FROM oven/bun:1.4.3
-# Core: Debian's chromium for the browser tool (agent-browser's own download has no linux/arm64 build). tini as PID 1 reaps orphaned processes.
-# The box: everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      chromium fonts-liberation tini \
+# Of its own, so the weekly build, which renews the last stage, leaves this layer as it was.
+FROM oven/bun:1.4.3 AS deps
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY core/package.json core/
+COPY box/package.json box/
+COPY web/package.json web/
+COPY extension/package.json extension/
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --production --filter ./core --filter ./box
+
+# The box: everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image. tini as PID 1 reaps orphaned processes.
+# What chromium needs is here too, since it changes far less often than chromium: the weekly build then replaces a small layer, not all of it.
+FROM oven/bun:1.4.3 AS tools
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
+      $(apt-get install -s --no-install-recommends chromium | awk '/^Inst/ && $2 !~ /^chromium/ {print $2}') \
+      fonts-liberation tini \
       git curl wget ca-certificates gnupg openssh-client build-essential procps \
       ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 python-is-python3 \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
+
+# Core: Debian's chromium for the browser tool (agent-browser's own download has no linux/arm64 build).
+FROM tools AS browser
+RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/*
+
+FROM browser AS final
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 # There is no pip; a pip command says what to run instead, so the agent learns it where it fails.
 RUN printf '#!/bin/sh\necho "pip is not installed. Use uv: uv run --with <package> python script.py for a script, or uv init then uv add <package> for a project." >&2\nexit 127\n' > /usr/local/bin/pip \
@@ -37,14 +56,7 @@ RUN git config --system user.name "Cortex" && git config --system user.email "co
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 
 WORKDIR /app
-COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
-COPY shared/package.json shared/
-COPY core/package.json core/
-COPY box/package.json box/
-COPY web/package.json web/
-COPY extension/package.json extension/
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile --production --filter ./core --filter ./box
+COPY --from=deps /app ./
 COPY shared/src shared/src
 COPY core/src core/src
 COPY box/src box/src

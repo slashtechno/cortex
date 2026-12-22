@@ -106,7 +106,7 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 - Core checks the site before each step, and the extension checks it again before each command, so a page that moved is not acted on.
 - The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
-- Frames from other sites load, since pages break without them, but are not read.
+- Frames from other sites load, since pages break without them. Their text is not read and they are not acted on, but a screenshot shows them as the user would see them.
 - Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
 - The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: core supplies the list of sites, and its scripts can read what the page's own can, sign-in tokens in local storage included.
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
@@ -120,7 +120,7 @@ What it does not stop:
 
 - The task reads everything the user can see on an allowed site, and that text goes to the model's provider.
 - What a task has read can leave it: in an address it opens, a search, a command or a form. Nothing tracks this, since a check on some of these ways would only look like a guarantee. Allow a site only if its contents may be in the task.
-- A page can mislead the model. On an allowed site it could then type, or follow a link that changes something, without a prompt.
+- A page can mislead the model. On an allowed site it could then type, or follow a link that changes something, without a prompt. The page decides what counts as a link and what its controls are called.
 - Typing alone can save or send something on a site that does so without a button.
 - A site can load others by itself, in frames, images and scripts, as it does for the user.
 - The tool tells the model to hand passwords, codes and payments to the user. Nothing enforces it.

@@ -1,7 +1,8 @@
 name: Image
 
 # Publishes ghcr.io/<owner>/cortex for amd64 and arm64, built natively on each, once CI passes:
-# main → latest and sha-<commit>; v0.14.0 → 0.14.0 and 0.14. A weekly build skips the cache so apt packages get updates.
+# main → latest and sha-<commit>; v0.14.0 → 0.14.0 and 0.14. A weekly build renews the apt packages: chromium always, the rest only when one has an update,
+# since a renewed layer is downloaded again by every host.
 on:
   push:
     branches: [main]
@@ -44,6 +45,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # `final` is always renewed with them: its cached steps would otherwise bring the old packages back.
+      - id: updates
+        if: github.event_name == 'schedule'
+        run: |
+          updates=$(docker run --rm --entrypoint sh "$IMAGE:latest" -c 'apt-get update -qq && apt-get -s dist-upgrade' | grep '^Inst' || true)
+          echo "$updates"
+          if grep -qv '^Inst chromium' <<< "${updates:-Inst chromium}"; then stages=tools,browser,final; else stages=browser,final; fi
+          echo "stages=$stages" >> "$GITHUB_OUTPUT"
       # Each platform pushes by digest only; the merge job names them together.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -51,7 +60,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           provenance: false
-          no-cache: ${{ github.event_name == 'schedule' }}
+          no-cache-filters: ${{ steps.updates.outputs.stages }}
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
       - run: mkdir -p digests && touch "digests/${DIGEST#sha256:}"
