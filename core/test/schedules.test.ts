@@ -132,7 +132,7 @@ test("a watch with nothing to do lists its matches in a task of its own that Hom
     object: (q) => ({ decision: [...surface].some((s) => q.prompt.includes(s)) ? "surface" : "skip", reason: "The landlord wrote about rent." }),
   });
   const call = await signIn(r);
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const w = r.schedules.create(
     { title: "Inbox", instruction: "", filter: "mail from people", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } },
     { createdBy: "user" },
@@ -165,7 +165,7 @@ test("a watch with no filter lists everything new without asking a model", async
   const f = inbox([{ id: "m1", from: "shop", subject: "Sale" }]);
   const r = rig(() => ({ text: "" }), { connections: f.port });
   const call = await signIn(r);
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
   await r.schedules.runNow(w.id);
   await r.schedules.runNow(w.id);
@@ -185,7 +185,7 @@ test("a watch with something to do runs in its own task, stages a reply, and App
     },
   );
   const call = await signIn(r);
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const w = r.schedules.create(
     {
       title: "Inbox",
@@ -373,7 +373,7 @@ test("a cron given with a first run as well is set as the cron; two repeats are 
 test("a watch's source must be a read that runs without asking", async () => {
   const f = inbox([]);
   const r = rig([], { connections: f.port });
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const make =
     (tool: string, args: Record<string, unknown> = {}) =>
     () =>
@@ -471,7 +471,7 @@ test("a noticing pass that fails keeps what it decided and shows in Needs you un
       return { decision: "skip", reason: "" };
     },
   });
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const w = r.schedules.create(
     { title: "Inbox", instruction: "", filter: "anything", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } },
     { createdBy: "user" },
@@ -528,7 +528,7 @@ test("watches due together read side by side but judge one item at a time, so a 
       return { decision: "skip", reason: "" };
     },
   });
-  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const make = (title: string) =>
     r.schedules.create({ title, instruction: "", filter: "anything", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
   const [a, b] = [make("A"), make("B")];

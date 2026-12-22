@@ -2,6 +2,7 @@
 // Credentials stay sealed on the row and never reach the box.
 import {
   CONNECTION_NAME,
+  RECOMMENDED_LIMITS,
   noAnswer,
   oauthCallback,
   timedOut,
@@ -14,12 +15,12 @@ import {
 } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
-import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
+import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
 import { createDeviceSignIns } from "./device.ts";
-import { Invalid, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
+import { Invalid, cleanAddresses, cleanMailboxes, cleanHeaders } from "./input.ts";
 import { createSummary } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
@@ -30,14 +31,23 @@ export { Invalid, NeedsClient };
 const LIST_MS = 15_000;
 
 /** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
-export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void>; linked?: (id: string) => LinkState }) {
+export function createConnections(o: {
+  store: Store;
+  vault: Vault;
+  port: Port;
+  guard: UrlGuard;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  callMs?: () => number;
+  linked?: (id: string) => LinkState;
+}) {
   const { store, vault, port } = o;
   const now = o.now ?? Date.now;
   const access = createAccess({ store, vault, guard: o.guard });
-  const { credentials, oauthStore, guardFor, probe, check, target } = access;
+  const { credentials, seal, oauthStore, guardFor, probe, check, target } = access;
   const device = createDeviceSignIns({ store, port, access, now, sleep: o.sleep ?? ((ms: number) => Bun.sleep(ms)), signedIn: (id) => api.refresh(id) });
   const summary = createSummary({ store, access, device, now, ...(o.linked ? { linked: o.linked } : {}) });
-  const tools = createConnectionTools({ store, port, access });
+  const tools = createConnectionTools({ store, port, access, callMs: o.callMs ?? (() => RECOMMENDED_LIMITS.connectionMinutes * 60_000) });
 
   const need = (id: string) => {
     const c = store.connection(id);
@@ -60,8 +70,6 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       const c = store.createConnection({
         name: free,
         url: `browser:${encodeURIComponent(label)}`,
-        auth: "none",
-        header: null,
         credentials: null,
         allowHost: null,
       });
@@ -107,7 +115,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       return api.refresh(id);
     },
 
-    /** Saves the row, then lists its tools; an OAuth connection waits for Authorize. */
+    /** Saves the row, then lists its tools, which tells whether the server wants a sign-in. */
     async add(i: ConnectionInput): Promise<ConnectionSummary> {
       const name = freeName(i.name);
       const url = i.url.trim();
@@ -124,51 +132,37 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         if (!new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
         if (!i.token) throw new Invalid("Enter the app password.");
         const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []), addresses: cleanAddresses(i.addresses ?? []) };
-        const c = store.createConnection({ name, url, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })), allowHost });
+        const c = store.createConnection({ name, url, credentials: seal({ token: i.token }), allowHost });
         store.setMailScope(c.id, scope);
         return api.refresh(c.id);
       }
       if (kind === "calendar") {
         // The link is the credential: it is sealed, and the row keeps only its host.
         const link = new URL(url);
-        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: link.href })), allowHost });
+        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, credentials: seal({ token: link.href }), allowHost });
         return api.refresh(c.id);
       }
-      if (i.auth === "token" && !i.token) throw new Invalid("Enter the token.");
-      const header = headerFor(i);
-      const c = store.createConnection({ name, url, auth: i.auth, header, credentials: i.auth === "token" ? vault.seal(JSON.stringify({ token: i.token })) : null, allowHost });
-      if (c.auth === "oauth") {
-        store.setConnection(c.id, { status: "needs_auth" });
-        return api.get(c.id);
-      }
+      const c = store.createConnection({ name, url, credentials: i.headers ? seal({ headers: cleanHeaders(i.headers) }) : null, allowHost });
       return api.refresh(c.id);
     },
 
-    /** Changes how an MCP connection signs in. Credentials of another kind of sign-in are dropped; tool settings and projects stay. */
+    /** Changes an MCP connection's headers or its client; tool settings and projects stay. */
     async edit(id: string, e: ConnectionEdit): Promise<ConnectionSummary> {
       const c = need(id);
       if (kindOf(c.url) !== "mcp") throw new Invalid("Only an MCP server's sign-in can be changed.");
-      const header = headerFor(e);
-      if (e.auth === "token") {
-        const token = e.token || (c.auth === "token" ? credentials(c).token : undefined);
-        if (!token) throw new Invalid("Enter the token.");
-        store.setConnection(id, { auth: "token", header, credentials: vault.seal(JSON.stringify({ token })) });
-        return api.refresh(id);
+      const was = credentials(c);
+      const next = { ...was };
+      if (e.headers) next.headers = cleanHeaders(e.headers, was.headers);
+      if (e.clientId !== undefined) {
+        const had = was.oauth?.clientStatic ? was.oauth.client : undefined;
+        const clientId = e.clientId?.trim();
+        const secret = e.clientSecret || (clientId === had?.client_id ? had?.client_secret : undefined);
+        // Another client means another sign-in: tokens and any flow in progress go with the old one.
+        device.cancel(id);
+        next.oauth = clientId ? { client: { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }, clientStatic: true } : {};
       }
-      if (e.auth === "none") {
-        store.setConnection(id, { auth: "none", header: null, credentials: null });
-        return api.refresh(id);
-      }
-      const was = c.auth === "oauth" ? (credentials(c).oauth ?? {}) : {};
-      const had = was.clientStatic ? was.client : undefined;
-      const clientId = e.clientId === undefined ? (had?.client_id as string | undefined) : e.clientId?.trim() || undefined;
-      const secret = e.clientSecret ? e.clientSecret : clientId && clientId === had?.client_id ? (had?.client_secret as string | undefined) : undefined;
-      if (c.auth === "oauth" && clientId === had?.client_id && secret === had?.client_secret) return api.get(id);
-      // Another client means another sign-in: tokens and any flow in progress go with the old one.
-      device.cancel(id);
-      const next: OAuthState = clientId ? { client: { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }, clientStatic: true } : {};
-      store.setConnection(id, { auth: "oauth", header: null, credentials: clientId ? vault.seal(JSON.stringify({ oauth: next })) : null, status: "needs_auth", error: null });
-      return api.get(id);
+      store.setConnection(id, { credentials: seal(next) });
+      return api.refresh(id);
     },
 
     remove: (id: string) => store.deleteConnection(id),
@@ -183,10 +177,8 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
 
     setToken(id: string, token: string) {
       const c = need(id);
-      if (c.auth !== "token") throw new Invalid("This connection does not use a token.");
-      if (kindOf(c.url) === "browser") throw new Invalid("Remove this browser and connect it again.");
-      if (kindOf(c.url) === "calendar") throw new Invalid("Remove this calendar and add the new link.");
-      store.setConnection(id, { credentials: vault.seal(JSON.stringify({ token })) });
+      if (kindOf(c.url) !== "mail") throw new Invalid("Only a mail connection has an app password.");
+      store.setConnection(id, { credentials: seal({ token }) });
     },
 
     /** Lists the server's tools again; a server that wants authorization marks the row for it. */
@@ -204,7 +196,9 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       } catch (e) {
         const needsAuth = e instanceof NeedsAuth;
         const msg = timedOut(signal) ? noAnswer(new URL(c.url).host, LIST_MS) : plainError(e, c.url);
-        store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: msg });
+        // Before the first sign-in there is nothing wrong to report.
+        const first = needsAuth && !credentials(c).oauth?.tokens && !credentials(c).headers;
+        store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: first ? null : msg });
       }
       return api.get(id);
     },
@@ -212,10 +206,13 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     /** Where the browser goes, or the code to type while core asks for the tokens; null when the stored tokens already work. */
     async authorize(id: string, origin: string): Promise<AuthStart | null> {
       const c = need(id);
-      if (c.auth !== "oauth") throw new Invalid("This connection does not use OAuth.");
+      if (kindOf(c.url) !== "mcp") throw new Invalid("Only an MCP server is signed in to this way.");
       await guardFor(c)(c.url);
       device.cancel(id);
-      const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, oauthCallback(origin, id));
+      const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, oauthCallback(origin, id)).catch((e) => {
+        store.setConnection(id, { error: plainError(e, c.url) });
+        throw e;
+      });
       if (!start) await api.refresh(id);
       else if ("device" in start) {
         store.setConnection(id, { status: "needs_auth", error: null });
@@ -229,7 +226,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       const c = need(id);
       const pending = oauthStore(id).load();
       if (!state || !pending.state || state !== pending.state) throw new Invalid("This authorization was not started here, or it was already used. Start it again from Settings.");
-      await port.finishAuthorize({ url: c.url, oauth: oauthStore(id) }, code);
+      await port.finishAuthorize({ ...target(c), oauth: oauthStore(id) }, code);
       return api.refresh(id);
     },
 

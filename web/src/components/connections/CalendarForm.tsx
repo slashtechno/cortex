@@ -16,7 +16,7 @@ export function CalendarForm({ onDone, onCancel }: { onDone: (c: ConnectionSumma
   const [local, setLocal] = useState(false);
   const submit = useMutation({
     mutationFn: async () => {
-      onDone(await api.addConnection({ name, url: calendarUrl(link), auth: "none", ...(local ? { allowLocal: true } : {}) }));
+      onDone(await api.addConnection({ name, url: calendarUrl(link), ...(local ? { allowLocal: true } : {}) }));
     },
   });
   const errors = fieldErrors(submit.error, "name", "url");

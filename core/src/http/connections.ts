@@ -9,17 +9,14 @@ import { NeedsClient } from "../connections/index.ts";
 const Add = z.object({
   name: z.string().max(40),
   url: z.string().max(1000),
-  auth: z.enum(["none", "token", "oauth"]),
-  header: z.string().max(64).nullable().optional(),
+  headers: z.record(z.string().max(100), z.string().max(10_000)).optional(),
   token: z.string().max(10_000).nullable().optional(),
   allowLocal: z.boolean().optional(),
   mailboxes: z.array(z.string().max(500)).max(500).optional(),
   addresses: z.array(z.string().max(320)).max(100).optional(),
 });
 const Edit = z.object({
-  auth: z.enum(["none", "token", "oauth"]),
-  header: z.string().max(64).nullable().optional(),
-  token: z.string().max(10_000).nullable().optional(),
+  headers: z.record(z.string().max(100), z.string().max(10_000).nullable()).optional(),
   clientId: z.string().max(500).nullable().optional(),
   clientSecret: z.string().max(2000).nullable().optional(),
 });

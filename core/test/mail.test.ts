@@ -225,7 +225,7 @@ test("send always asks, even past an allow rule, stages when unattended, and can
   const call = { tool: "mcp__mail__send", args: { to: "ann@example.com", subject: "Hi", body: "Hello." } };
   const r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
   const http = await signIn(r);
-  const made = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", auth: "token", token: "app-pw", mailboxes: ["Cortex"] });
+  const made = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["Cortex"] });
   expect(made.tools.find((x) => x.name === "send")?.gate).toBe("always");
   expect((await http("PATCH", `/connections/${made.id}/tools/send`, { policy: "allow" })).status).toBe(400);
   r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
@@ -294,8 +294,8 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
   const bad = await call("POST", "/connections/mailboxes", { url, token: "nope" });
   expect([bad.status, (await bad.json()).error]).toEqual([400, "imap.example.com said: Invalid credentials (Failure)"]);
 
-  const made = await (await call("POST", "/connections", { name: "mail", url, auth: "token", token: "app-pw", mailboxes: ["Cortex"] })).json();
-  expect(made).toMatchObject({ kind: "mail", status: "ready", mailboxes: ["Cortex"], hasCredentials: true });
+  const made = await (await call("POST", "/connections", { name: "mail", url, token: "app-pw", mailboxes: ["Cortex"] })).json();
+  expect(made).toMatchObject({ kind: "mail", status: "ready", mailboxes: ["Cortex"] });
   expect(made.tools.map((t: { toolName: string; gate: string }) => [t.toolName, t.gate])).toContainEqual(["mcp__mail__draft", "review"]);
   expect(made.tools.find((t: { name: string }) => t.name === "search").description).toContain("Folders: Cortex.");
 
@@ -406,7 +406,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
   const a = await account();
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: port }) });
   try {
-    const c = await r.connections.add({ name: "cal", url: link.replace(/^http/, "webcal"), auth: "none" });
+    const c = await r.connections.add({ name: "cal", url: link.replace(/^http/, "webcal") });
     expect(c).toMatchObject({ kind: "calendar", status: "ready", url: `webcal://127.0.0.1:${server.port}` });
     expect(c.tools.map((t) => [t.name, t.readOnly, t.gate])).toEqual([["events", true, "run"]]);
     expect(JSON.stringify(r.store.connection(c.id))).not.toContain("secret-abc");
@@ -445,7 +445,7 @@ test("a watch on unread mail sees each message once: a new message is new, and r
   await a.put("INBOX", "ann@example.com", "Lunch?", "Noon?");
   await a.put("INBOX", "bob@example.com", "Offsite", "Look before Thursday.");
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
-  await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", auth: "token", token: "app-pw", mailboxes: ["INBOX"] });
+  await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["INBOX"] });
   const w = r.schedules.create({ title: "Unread", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__search", args: { unread: true } } }, { createdBy: "user" });
   // Each fire lists its matches, one "- " line each, in a task of its own.
   const posted = () =>

@@ -9,10 +9,12 @@ import { autoGate } from "./tools.ts";
 export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked?: (id: string) => LinkState }) {
   const { store, access, device, now } = o;
 
-  function oauthSummary(c: Connection): Pick<ConnectionSummary, "clientId" | "device"> {
-    const s = c.auth === "oauth" ? access.credentials(c).oauth : undefined;
+  function signInSummary(c: Connection): Pick<ConnectionSummary, "headers" | "signedIn" | "clientId" | "device"> {
+    const { headers, oauth: s } = access.credentials(c);
     const d = s?.device;
     return {
+      headers: Object.keys(headers ?? {}),
+      signedIn: !!s?.tokens,
       clientId: s?.clientStatic ? String(s.client?.client_id ?? "") : null,
       device: d
         ? {
@@ -33,11 +35,8 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
     url: kindOf(c.url) === "browser" ? decodeURIComponent(c.url.slice("browser:".length)) : c.url,
     mailboxes: c.mailboxes,
     addresses: c.addresses,
-    ...oauthSummary(c),
+    ...signInSummary(c),
     allowHost: c.allowHost,
-    auth: c.auth,
-    header: c.header,
-    hasCredentials: !!c.credentials,
     status: c.status,
     error: c.error,
     listedAt: c.listedAt,

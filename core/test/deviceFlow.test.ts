@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import { pollDevice, startDevice } from "../src/adapters/mcp/device.ts";
-import type { Connections, OAuthStore } from "../src/ports/connections.ts";
+import { NeedsAuth, type Connections, type OAuthStore } from "../src/ports/connections.ts";
 import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 
 type Answer = { status?: number; body: Record<string, unknown> };
@@ -66,7 +66,7 @@ function port(): { port: Connections; listedWith: unknown[] } {
       ...real,
       listTools: async (t) => {
         const tokens = (t.oauth as OAuthStore).load().tokens;
-        if (!tokens) throw new Error("no tokens");
+        if (!tokens) throw new NeedsAuth("no tokens");
         listedWith.push(tokens.access_token);
         return [{ name: "whoami", description: "Who is signed in", schema: { type: "object" }, readOnly: true, destructive: false, openWorld: false }];
       },
@@ -101,11 +101,11 @@ test("a server that does not register apps asks for a client ID, then signs in b
   const a = authServer();
   const { r, call, sleeps, done, listedWith } = await setUp();
   try {
-    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
+    const c = await r.connections.add({ name: "github", url: a.url });
     const refused = await call("POST", `/connections/${c.id}/authorize`);
     expect([refused.status, await refused.json()]).toEqual([409, { error: expect.stringContaining("Client ID"), field: "clientId" }]);
 
-    const edited = await (await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: " Iv1.abc ", clientSecret: "shh" })).json();
+    const edited = await (await call("PATCH", `/connections/${c.id}`, { clientId: " Iv1.abc ", clientSecret: "shh" })).json();
     expect(edited).toMatchObject({ clientId: "Iv1.abc", status: "needs_auth", device: null });
     expect(JSON.stringify(edited)).not.toContain("shh");
 
@@ -138,8 +138,8 @@ test("a refused sign-in and an expired code each end the wait with the reason, r
   const a = authServer({ device: { expires_in: 12 } });
   const { r, call, done } = await setUp();
   try {
-    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
-    await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+    const c = await r.connections.add({ name: "github", url: a.url });
+    await call("PATCH", `/connections/${c.id}`, { clientId: "Iv1.abc" });
 
     a.tokens.push({ body: { error: "access_denied" } });
     await call("POST", `/connections/${c.id}/authorize`);
@@ -162,8 +162,8 @@ test("a restart in the middle of a device sign-in leaves the code shown as no lo
   const a = authServer();
   const dir = tempDir();
   const first = await setUp({ dir, hang: true });
-  const c = await first.r.connections.add({ name: "github", url: a.url, auth: "oauth" });
-  await first.call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+  const c = await first.r.connections.add({ name: "github", url: a.url });
+  await first.call("PATCH", `/connections/${c.id}`, { clientId: "Iv1.abc" });
   await first.call("POST", `/connections/${c.id}/authorize`);
   expect(first.r.connections.get(c.id).device?.waiting).toBe(true);
   first.r.store.close();
@@ -187,7 +187,7 @@ test("a server that registers apps itself needs no client ID and goes through th
   const a = authServer({ registration: true });
   const { r, call } = await setUp();
   try {
-    const c = await r.connections.add({ name: "notes", url: a.url, auth: "oauth" });
+    const c = await r.connections.add({ name: "notes", url: a.url });
     const res = await call("POST", `/connections/${c.id}/authorize`);
     // Registration itself is not served here; the point is that no client ID is asked for.
     expect(res.status).not.toBe(409);
@@ -201,8 +201,8 @@ test("a verification page that is not https is refused, so no other scheme reach
   const a = authServer({ device: { verification_uri: "javascript:alert(1)" } });
   const { r, call } = await setUp();
   try {
-    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
-    await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+    const c = await r.connections.add({ name: "github", url: a.url });
+    await call("PATCH", `/connections/${c.id}`, { clientId: "Iv1.abc" });
     const res = await call("POST", `/connections/${c.id}/authorize`);
     expect(JSON.stringify(await res.json())).not.toContain("javascript:");
     expect(r.connections.get(c.id).device ?? null).toBeNull();
@@ -253,6 +253,21 @@ test("a client that may not sign in by code goes through the browser, and the wa
     await port.finishAuthorize(t, "code-1");
     expect(a.asked.at(-1)!.form).toMatchObject({ code: "code-1", resource: a.url });
     expect(state().tokens).toMatchObject({ access_token: "fresh" });
+  } finally {
+    await a.server.stop(true);
+  }
+});
+
+test("two calls that find the token expired renew it once, since a server may cancel a refresh token used twice", async () => {
+  const { a, port, t, state, enter } = headerOnly();
+  try {
+    enter();
+    state().tokens = { access_token: "stale", refresh_token: "once", token_type: "bearer" };
+    state().redirectUrl = "https://cortex.example.com/callback";
+    a.tokens.push({ body: { access_token: "fresh", refresh_token: "next", token_type: "bearer" } }, { status: 400, body: { error: "invalid_grant" } });
+    expect(await Promise.all([port.listTools(t), port.listTools(t)])).toEqual([[], []]);
+    expect(a.asked.filter((x) => x.path === "/token")).toHaveLength(1);
+    expect(state().tokens).toMatchObject({ access_token: "fresh", refresh_token: "next" });
   } finally {
     await a.server.stop(true);
   }

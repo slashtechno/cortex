@@ -12,7 +12,7 @@ export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "o
 
 const DESCRIPTION_MAX = 1000;
 
-export function createConnectionTools(o: { store: Store; port: Port; access: Access }) {
+export function createConnectionTools(o: { store: Store; port: Port; access: Access; callMs: () => number }) {
   const { store, port, access } = o;
 
   /** A connection tool's spec. Its gate reads the live row, so a policy change applies to the next call. */
@@ -45,7 +45,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
         if (!c) return { ok: false, output: `The ${service} connection was removed.` };
         try {
           await access.check(c);
-          return await port.call(access.target(c), tool, args, ctx.signal);
+          return await port.call(access.target(c), tool, args, ctx.signal, o.callMs());
         } catch (e) {
           if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });
           throw e;

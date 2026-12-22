@@ -46,7 +46,7 @@ export class NeedsClient extends Error {}
 
 export interface Connections {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
-  call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallResult>;
+  call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal, timeoutMs?: number): Promise<CallResult>;
   /** Starts OAuth, with `redirectUrl` as the callback when the flow uses one. Null when the stored tokens already work. */
   authorize(t: ConnectionTarget & { oauth: OAuthStore }, redirectUrl: string): Promise<AuthStart | null>;
   /** A device sign-in: asks for the tokens once. True when they are saved, false while the user has not finished; throws when refused or expired. */
@@ -72,7 +72,7 @@ export function byKind(adapters: Record<Exclude<ConnectionKind, "browser">, Conn
   };
   return {
     listTools: (t, signal) => of(t).listTools(t, signal),
-    call: (t, tool, args, signal) => of(t).call(t, tool, args, signal),
+    call: (t, tool, args, signal, ms) => of(t).call(t, tool, args, signal, ms),
     authorize: (t, redirectUrl) => of(t).authorize(t, redirectUrl),
     finishAuthorize: (t, code) => of(t).finishAuthorize(t, code),
     pollAuthorize: async (t) => (await of(t).pollAuthorize?.(t)) ?? false,

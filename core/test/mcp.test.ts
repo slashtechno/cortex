@@ -44,18 +44,18 @@ function fakeServer() {
 test("a connection lists its tools as mcp__<service>__<tool> with what Auto does with each, and sends its token", async () => {
   const f = fakeServer();
   const r = rig([], { connections: f.port });
-  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "token", token: "tok-1" });
-  expect(c).toMatchObject({ name: "notes", status: "ready", hasCredentials: true });
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
+  expect(c).toMatchObject({ name: "notes", status: "ready", headers: ["Authorization"] });
   expect(c.tools.map((t) => [t.toolName, t.gate])).toEqual([
     ["mcp__notes__page_export", "run"],
     ["mcp__notes__search", "run"],
     ["mcp__notes__tidy", "review"],
     ["mcp__notes__update_page", "ask"],
   ]);
-  expect(f.targets[0]).toEqual({ url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
+  expect(f.targets[0]).toMatchObject({ url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
   expect(JSON.stringify(r.connections.list())).not.toContain("tok-1");
-  await expect(r.connections.add({ name: "notes", url: "https://x.example", auth: "none" })).rejects.toThrow("exists");
-  await expect(r.connections.add({ name: "bad name", url: "https://x.example", auth: "none" })).rejects.toThrow("lowercase");
+  await expect(r.connections.add({ name: "notes", url: "https://x.example" })).rejects.toThrow("exists");
+  await expect(r.connections.add({ name: "bad name", url: "https://x.example" })).rejects.toThrow("lowercase");
   r.close();
 });
 
@@ -70,7 +70,7 @@ test("in Auto a read runs, a write that may send or delete asks without review, 
     ],
     { connections: f.port },
   );
-  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp", auth: "none" });
+  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
   r.connections.setPolicy(c.id, "page.export", "deny");
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "go");
@@ -97,7 +97,7 @@ test("a project offers only the connections chosen for it, and new projects star
   const r = rig([{ text: "a" }, { text: "b" }, { text: "c" }], { connections: f.port });
   const home = r.store.projects()[0]!;
   const work = r.store.createProject({ slug: "work", name: "Work" });
-  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp", auth: "none" });
+  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
   expect(r.connections.get(c.id).projectIds.sort()).toEqual([home.id, work.id].sort());
   r.connections.setProjects(c.id, [work.id]);
   const later = r.store.createProject({ slug: "later", name: "Later" });
@@ -117,8 +117,7 @@ test("a project offers only the connections chosen for it, and new projects star
 test("an OAuth callback must carry the state of a flow this connection started", async () => {
   const f = fakeServer();
   const r = rig([], { connections: f.port });
-  const c = await r.connections.add({ name: "cal", url: "https://cal.example/mcp", auth: "oauth" });
-  expect(c.status).toBe("needs_auth");
+  const c = await r.connections.add({ name: "cal", url: "https://cal.example/mcp" });
   await expect(r.connections.finishAuthorize(c.id, "code", "forged")).rejects.toThrow("not started here");
   const call = await signIn(r);
   const res = await call("GET", `/connections/${c.id}/oauth/callback?code=x&state=y`);
@@ -127,37 +126,28 @@ test("an OAuth callback must carry the state of a flow this connection started",
   r.close();
 });
 
-test("a connection's sign-in changes in place: tool settings stay, and credentials of the old kind go", async () => {
+test("a connection's headers change in place: a saved value stays unless replaced, and tool settings stay", async () => {
   const f = fakeServer();
   const r = rig([], { connections: f.port });
   const call = await signIn(r);
-  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "none" });
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   r.connections.setPolicy(c.id, "update_page", "deny");
+  const edit = (headers: object) => call("PATCH", `/connections/${c.id}`, { headers });
 
-  const token = await (await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "X-Api-Key", token: "tok-9" })).json();
-  expect(token).toMatchObject({ auth: "token", header: "X-Api-Key", hasCredentials: true, status: "ready" });
-  expect(token.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
-  expect(f.targets.at(-1)?.headers).toEqual({ "X-Api-Key": "tok-9" });
-
-  // The header alone changes; the saved token is kept.
-  await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "Authorization" });
-  expect(f.targets.at(-1)?.headers).toEqual({ Authorization: "Bearer tok-9" });
-  expect((await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "bad header" })).status).toBe(400);
-
-  const oauth = await (await call("PATCH", `/connections/${c.id}`, { auth: "oauth" })).json();
-  expect(oauth).toMatchObject({ auth: "oauth", header: null, hasCredentials: false, status: "needs_auth" });
-  expect(oauth.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
-  expect((await call("PATCH", `/connections/${c.id}`, { auth: "token" })).status).toBe(400);
-
-  const none = await (await call("PATCH", `/connections/${c.id}`, { auth: "none" })).json();
-  expect(none).toMatchObject({ auth: "none", hasCredentials: false, status: "ready" });
-  expect(f.targets.at(-1)?.headers).toBeUndefined();
+  const kept = await (await edit({ "X-Api-Key": "k-9", "X-Workspace": "w1" })).json();
+  expect(kept).toMatchObject({ headers: ["X-Api-Key", "X-Workspace"], status: "ready" });
+  expect(kept.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
+  await edit({ "X-Api-Key": null, "X-Workspace": "w2" });
+  expect(f.targets.at(-1)?.headers).toEqual({ "X-Api-Key": "k-9", "X-Workspace": "w2" });
+  for (const bad of [{ "bad header": "v" }, { "X-New": null }]) expect((await edit(bad)).status).toBe(400);
+  await edit({});
+  expect(f.targets.at(-1)?.headers).toEqual({});
   r.close();
 });
 
 test("removing a connection with tools succeeds; the cascade's rows are not mistaken for a missing one", async () => {
   const r = rig([], { connections: fakeServer().port });
-  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "none" });
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   expect(c.tools.length).toBeGreaterThan(0);
   const call = await signIn(r);
   expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(204);

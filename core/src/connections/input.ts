@@ -1,5 +1,5 @@
-// Checks and tidies what a user types for a connection: its name, token header, mail folders and address patterns.
-import { EVERY_MAILBOX, FieldError, TOKEN_HEADER, badAddressPattern, type ConnectionInput } from "@cortex/shared";
+// Checks and tidies what a user types for a connection: its name, headers, mail folders and address patterns.
+import { EVERY_MAILBOX, FieldError, badAddressPattern } from "@cortex/shared";
 
 export class Invalid extends FieldError {}
 
@@ -13,11 +13,21 @@ export const cleanAddresses = (list: string[]): string[] => {
   return all;
 };
 
-/** The header a token is sent in; none for other sign-ins. */
-export function headerFor(i: { auth: ConnectionInput["auth"]; header?: string | null }): string | null {
-  const header = i.auth === "token" ? i.header?.trim() || TOKEN_HEADER : null;
-  if (header && !/^[A-Za-z0-9-]{1,64}$/.test(header)) throw new Invalid("The header name takes letters, digits and -.");
-  return header;
+/** Headers a request can carry. One without a new value keeps its saved one. */
+export function cleanHeaders(given: Record<string, string | null>, saved: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [raw, typed] of Object.entries(given)) {
+    const name = raw.trim();
+    const value = typed?.trim() || saved[name];
+    if (!value) throw new Invalid(`Enter a value for the header ${name || "without a name"}.`);
+    try {
+      new Headers({ [name]: value });
+    } catch {
+      throw new Invalid(`${name || "An empty name"} cannot be sent as a header with that value.`);
+    }
+    out[name] = value;
+  }
+  return out;
 }
 
 /** Choosing every folder replaces any other choice. */

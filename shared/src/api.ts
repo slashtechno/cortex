@@ -101,6 +101,8 @@ export const RECOMMENDED_LIMITS = {
   volumeWarnPct: 80,
   // ChatGPT takes 512 MB a file and Claude 500 MB; a self-hosted disk can take more.
   uploadMb: 2048,
+  // Codex allows a tool 5 minutes; a dead server otherwise holds the task.
+  connectionMinutes: 5,
   // Claude takes 20 files a message, Gemini 10; images, not files, are what fill a window.
   attachments: 50,
   // The floor of GitHub Actions and IFTTT Pro; faster keeps a local model busy for little gain.
@@ -171,7 +173,6 @@ export type RuleVerdict = "allow" | "ask" | "deny";
 /** `tool` may use * as a wildcard; `pattern` (bash only) matches the command, also with *. */
 export type Rule = { id: string; tool: string; pattern: string | null; verdict: RuleVerdict; createdAt: number };
 
-export type ConnectionAuth = "none" | "token" | "oauth";
 /** What a connection reaches, told by its address: an MCP server, a mail account over IMAP, or a calendar link. */
 export type ConnectionKind = "mcp" | "mail" | "calendar" | "browser";
 /** `all`: holds every message (Gmail's All Mail), so choosing it is choosing everything. */
@@ -209,9 +210,10 @@ export type ConnectionSummary = {
   device: DeviceSignIn | null;
   /** The private or local host this connection may reach; null keeps such addresses blocked. */
   allowHost: string | null;
-  auth: ConnectionAuth;
-  header: string | null;
-  hasCredentials: boolean;
+  /** MCP only: the names of the headers sent with every request. */
+  headers: string[];
+  /** MCP only: it signed in through the server. */
+  signedIn: boolean;
   status: ConnectionStatus;
   error: string | null;
   listedAt: number | null;
@@ -228,13 +230,13 @@ export type LinkState = { online: boolean; sites: { always: string[]; now: strin
 export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 
 /** `allowLocal`: let it reach its own host on a private or local address. Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
-export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
+export type ConnectionInput = { name: string; url: string; headers?: Record<string, string>; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
 
 /**
- * A change to how an MCP connection signs in. A token left out keeps the saved one.
- * OAuth: `clientId` is for a server that does not register apps itself; an empty one goes back to registering. A secret left out keeps the saved one.
+ * A change to how an MCP connection signs in. `headers` replaces them all; null for one keeps its saved value.
+ * `clientId` is for a server that does not register apps itself; an empty one goes back to registering. A secret left out keeps the saved one.
  */
-export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; token?: string | null; clientId?: string | null; clientSecret?: string | null };
+export type ConnectionEdit = { headers?: Record<string, string | null>; clientId?: string | null; clientSecret?: string | null };
 
 /** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
 export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
@@ -397,8 +399,6 @@ export const MAX_FILTER = 1000;
 export const MAX_EVERY = 525_600;
 /** One-time codes two-factor sign-in hands out. */
 export const RECOVERY_CODES = 8;
-/** The header a connection's token goes in unless another is named. */
-export const TOKEN_HEADER = "Authorization";
 /** Where a provider sends the browser back after signing in to a connection. */
 export const oauthCallback = (origin: string, connection: string) => `${origin.replace(/\/+$/, "")}/api/connections/${connection}/oauth/callback`;
 

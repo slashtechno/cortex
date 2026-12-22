@@ -30,7 +30,7 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
         const { mailboxes } = await api.probeMailboxes({ url, token: pass, ...(allowLocal ? { allowLocal } : {}) });
         setFolders(mailboxes);
         setChosen(firstChoice(mailboxes));
-      } else onDone(await api.addConnection({ name, url, auth: "token", token: pass, mailboxes: chosen, addresses, ...(allowLocal ? { allowLocal } : {}) }));
+      } else onDone(await api.addConnection({ name, url, token: pass, mailboxes: chosen, addresses, ...(allowLocal ? { allowLocal } : {}) }));
     },
   });
   // Any change to the account means the folders must be read again.

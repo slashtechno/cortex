@@ -1,6 +1,6 @@
 // Connection rows (MCP servers, mail accounts and calendar links), the tools each offered at its last listing, and which projects offer it.
 import type { Database } from "bun:sqlite";
-import type { ConnectionAuth, ConnectionStatus, RuleVerdict } from "@cortex/shared";
+import type { ConnectionStatus, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Connection = {
@@ -8,8 +8,6 @@ export type Connection = {
   name: string;
   url: string;
   allowHost: string | null;
-  auth: ConnectionAuth;
-  header: string | null;
   credentials: string | null;
   /** For mail, the folders it may read and change; `*` is every folder. Null for other kinds. */
   mailboxes: string[] | null;
@@ -37,8 +35,6 @@ type Row = {
   name: string;
   url: string;
   allow_host: string | null;
-  auth: ConnectionAuth;
-  header: string | null;
   credentials: string | null;
   config: string | null;
   status: ConnectionStatus;
@@ -51,8 +47,6 @@ const toConnection = (r: Row): Connection => ({
   name: r.name,
   url: r.url,
   allowHost: r.allow_host,
-  auth: r.auth,
-  header: r.header,
   credentials: r.credentials,
   mailboxes: r.config ? ((JSON.parse(r.config) as { mailboxes?: string[] }).mailboxes ?? null) : null,
   addresses: r.config ? ((JSON.parse(r.config) as { addresses?: string[] }).addresses ?? []) : null,
@@ -90,18 +84,9 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     /** Offered in every project that exists now. */
-    createConnection(o: { name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null; allowHost: string | null }): Connection {
+    createConnection(o: { name: string; url: string; credentials: string | null; allowHost: string | null }): Connection {
       const id = newId("c");
-      db.run("INSERT INTO connections (id, home_id, name, url, auth, header, credentials, allow_host, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?, ?, ?)", [
-        id,
-        o.name,
-        o.url,
-        o.auth,
-        o.header,
-        o.credentials,
-        o.allowHost,
-        now(),
-      ]);
+      db.run("INSERT INTO connections (id, home_id, name, url, credentials, allow_host, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?)", [id, o.name, o.url, o.credentials, o.allowHost, now()]);
       db.run("INSERT INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects", [id]);
       changed("connection", id);
       return connection(id)!;
@@ -113,8 +98,8 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       changed("connection", id);
     },
 
-    setConnection(id: string, patch: Partial<Pick<Connection, "auth" | "credentials" | "status" | "error" | "listedAt" | "url" | "header" | "allowHost">>) {
-      const cols: Record<string, string> = { auth: "auth", credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", header: "header", allowHost: "allow_host" };
+    setConnection(id: string, patch: Partial<Pick<Connection, "credentials" | "status" | "error" | "listedAt" | "url" | "allowHost">>) {
+      const cols: Record<string, string> = { credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", allowHost: "allow_host" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE connections SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);

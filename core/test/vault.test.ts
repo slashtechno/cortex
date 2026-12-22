@@ -66,13 +66,13 @@ test("moving to the variable seals every saved key and token again, and forgetti
   const file = join(r.dir, "secrets-key");
   writeFileSync(file, "test vault password");
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "provider-key" });
-  await r.connections.add({ name: "notes", url: "https://notes.example", auth: "token", token: "connection-token" });
+  await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token" } });
   r.secrets.set("GH_TOKEN", "shell-secret");
   r.store.setHome({ totpSecret: r.vault.seal("totp-secret"), totpOn: 1, vapid: r.vault.seal("vapid-key"), vapidPublic: "pub", searchKey: r.vault.seal("search-key") });
   const moved = resolveKey({ store: r.store, env: "new key", file, iterations: 1000 }).vault;
   const h = r.store.home();
   const sealed = [r.store.providers().find((p) => p.name === "Cloud")!.apiKey!, r.store.connections()[0]!.credentials!, r.store.secretByName("GH_TOKEN")!.value, h.totpSecret!, h.vapid!, h.searchKey!];
-  expect(sealed.map((v) => moved.open(v))).toEqual(["provider-key", JSON.stringify({ token: "connection-token" }), "shell-secret", "totp-secret", "vapid-key", "search-key"]);
+  expect(sealed.map((v) => moved.open(v))).toEqual(["provider-key", JSON.stringify({ headers: { "X-Key": "connection-token" } }), "shell-secret", "totp-secret", "vapid-key", "search-key"]);
   expect(() => openVault(r.store, "test vault password")).toThrow(WrongSecretsKey);
 
   expect(r.store.forgetSealed()).toEqual({ providers: 1, connections: 1, secrets: 1, twoFactor: true, funnel: false });
@@ -100,7 +100,7 @@ test("provider keys and connection tokens never reach the box, and a shell secre
     { text: "done" },
   ]);
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "ollama-cloud-key-123" });
-  await r.connections.add({ name: "notes", url: "https://notes.example", auth: "token", token: "connection-token-456" });
+  await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token-456" } });
   r.secrets.set("GH_TOKEN", "ghp-shell-789");
   r.secrets.set("OTHER", "other-000");
   const t = r.store.createTask({ model: "fake", mode: "auto" });

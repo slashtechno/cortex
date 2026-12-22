@@ -120,6 +120,7 @@ export function wireCore(o: WireOptions) {
     vault,
     port: o.connections,
     guard: o.guard,
+    callMs: () => settings.get().connectionMinutes * 60_000,
     linked: (id) => ({ ...link.state(id), sites: userBrowser.sites(id) }),
     ...(o.now ? { now: o.now } : {}),
     ...(o.sleep ? { sleep: o.sleep } : {}),

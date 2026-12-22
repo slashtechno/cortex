@@ -21,6 +21,7 @@ export const Settings = z.object({
   backupsKept: n(1, 365).describe("Nightly backups kept"),
   volumeWarnPct: n(1, 100).describe("Percent of the disk used past which Storage warns"),
   uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2).describe("Megabytes one uploaded or downloaded file may take"),
+  connectionMinutes: n(1, 240).describe("Minutes one call to a connection's tool may take"),
   attachments: n(1, MAX_ATTACHMENTS).describe("Files one message may carry"),
   everyMinutes: n(1, 60).describe("Minutes between a repeating schedule's runs, at least"),
   calendarMb: n(1, 50).describe("Megabytes a calendar link's .ics file may take"),

@@ -1,88 +1,67 @@
-// How an MCP connection signs in: the fields, shared by the add form and by a saved connection's row, where they change in place.
+// How an MCP connection signs in: headers the user adds, and a client ID when the server's own sign-in needs one.
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { oauthCallback, TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
+import { Plus, X } from "lucide-react";
+import { oauthCallback, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Command } from "../CopyButton.tsx";
-import { Field, FormActions, Select, TextInput, FormError } from "../Form.tsx";
+import { Button, Field, FormActions, IconButton, TextInput, FormError } from "../Form.tsx";
 
-export type SignInValue = { auth: ConnectionAuth; header: string; token: string; clientId: string; clientSecret: string };
+/** `saved`: core holds its value, so an empty one keeps it. */
+export type Header = { name: string; value: string; saved?: boolean };
+export const headersOf = (all: Header[]) => Object.fromEntries(all.filter((h) => h.name.trim() || h.value).map((h) => [h.name, h.value]));
 
-const OPTIONS = [
-  { value: "oauth", label: "OAuth", detail: "Sign in after saving" },
-  { value: "token", label: "Token", detail: "API key or personal token" },
-  { value: "none", label: "None", detail: "A public server" },
-];
-
-/** `saved`: a token is already stored, so an empty field keeps it. `client`: the server does not register apps itself, so OAuth needs a client ID. */
-export function SignInFields({ value, onChange, saved = false, client = false }: { value: SignInValue; onChange: (v: SignInValue) => void; saved?: boolean; client?: boolean }) {
+export function HeaderFields({ value, onChange }: { value: Header[]; onChange: (v: Header[]) => void }) {
+  const set = (i: number, next: Partial<Header>) => onChange(value.map((h, n) => (n === i ? { ...h, ...next } : h)));
   return (
-    <>
-      <Field label="Sign-in">{(id) => <Select id={id} value={value.auth} onChange={(v) => onChange({ ...value, auth: v as ConnectionAuth })} options={OPTIONS} />}</Field>
-      {value.auth === "token" && (
-        <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Field label="Header">{(id) => <TextInput id={id} value={value.header} onChange={(e) => onChange({ ...value, header: e.target.value })} mono />}</Field>
-          <Field label="Token" hint={value.header.toLowerCase() === "authorization" ? "Sent as Bearer <token>." : undefined}>
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                type="password"
-                value={value.token}
-                onChange={(e) => onChange({ ...value, token: e.target.value })}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={saved ? "Unchanged" : ""}
-              />
-            )}
-          </Field>
+    <fieldset className="grid gap-2">
+      <legend className="mb-1.5 text-2 font-medium text-ink">Custom headers</legend>
+      {value.map((h, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <TextInput aria-label="Header name" value={h.name} readOnly={h.saved} onChange={(e) => set(i, { name: e.target.value })} mono placeholder="Authorization" autoComplete="off" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <TextInput
+              aria-label={`Value of ${h.name || "the header"}`}
+              type="password"
+              value={h.value}
+              onChange={(e) => set(i, { value: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={h.saved ? "Unchanged" : "Bearer …"}
+            />
+          </div>
+          <IconButton icon={X} label={`Remove ${h.name || "the header"}`} onClick={() => onChange(value.filter((_, n) => n !== i))} />
         </div>
-      )}
-      {value.auth === "oauth" && client && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Client ID" hint="GitHub: create an OAuth app at github.com/settings/developers.">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value })} mono />}
-          </Field>
-          <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">
-            {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                type="password"
-                value={value.clientSecret}
-                onChange={(e) => onChange({ ...value, clientSecret: e.target.value })}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            )}
-          </Field>
-        </div>
-      )}
-    </>
+      ))}
+      <Button size="sm" className="justify-self-start" onClick={() => onChange([...value, { name: "", value: "" }])}>
+        <Plus size={14} strokeWidth={1.75} aria-hidden /> Add header
+      </Button>
+    </fieldset>
   );
 }
 
 /** A saved connection's sign-in, changed without removing it. `needsClient`: its server asked for a client ID. */
 export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void; needsClient?: boolean }) {
-  const initial: SignInValue = { auth: c.auth, header: c.header ?? TOKEN_HEADER, token: "", clientId: c.clientId ?? "", clientSecret: "" };
   const client = needsClient || c.clientId !== null;
-  const [value, setValue] = useState(initial);
+  const [headers, setHeaders] = useState<Header[]>(c.headers.map((name) => ({ name, value: "", saved: true })));
+  const [clientId, setClientId] = useState(c.clientId ?? "");
+  const [secret, setSecret] = useState("");
+  const newHeaders = headers.length !== c.headers.length || headers.some((h) => !h.saved || h.value);
+  const newClient = client && (clientId.trim() !== (c.clientId ?? "") || !!secret);
   const submit = useMutation({
     mutationFn: async () => {
       const next = await api.editConnection(c.id, {
-        auth: value.auth,
-        ...(value.auth === "token" ? { header: value.header, ...(value.token ? { token: value.token } : {}) } : {}),
-        ...(value.auth === "oauth" && client ? { clientId: value.clientId, ...(value.clientSecret ? { clientSecret: value.clientSecret } : {}) } : {}),
+        ...(newHeaders ? { headers: Object.fromEntries(Object.entries(headersOf(headers)).map(([k, v]) => [k, v || null])) } : {}),
+        ...(newClient ? { clientId, ...(secret ? { clientSecret: secret } : {}) } : {}),
       });
       onSaved(next);
-      setValue({ auth: next.auth, header: next.header ?? TOKEN_HEADER, token: "", clientId: next.clientId ?? "", clientSecret: "" });
+      setHeaders(next.headers.map((name) => ({ name, value: "", saved: true })));
+      setSecret("");
     },
   });
-  const hasToken = c.auth === "token" && c.hasCredentials;
-  const changed =
-    value.auth !== initial.auth ||
-    (value.auth === "token" && (value.header !== initial.header || !!value.token)) ||
-    (value.auth === "oauth" && client && (value.clientId.trim() !== initial.clientId || !!value.clientSecret));
+  const changed = newHeaders || newClient;
   return (
     <form
       className="grid gap-4"
@@ -91,15 +70,25 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
         if (changed) submit.mutate();
       }}
     >
-      <SignInFields value={value} onChange={setValue} saved={hasToken} client={client} />
-      {value.auth === "oauth" && client && (
-        <div className="min-w-0">
-          <p className="mb-1.5 text-2 text-ink-2">Callback URL, if the provider asks for one</p>
-          <Command label="Copy callback URL">{oauthCallback(location.origin, c.id)}</Command>
-        </div>
+      {client && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Client ID" hint="Of an OAuth app you create at the provider. GitHub: github.com/settings/developers.">
+              {(id, d) => <TextInput id={id} aria-describedby={d} value={clientId} onChange={(e) => setClientId(e.target.value)} mono />}
+            </Field>
+            <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">
+              {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" spellCheck={false} />}
+            </Field>
+          </div>
+          <div className="min-w-0">
+            <p className="mb-1.5 text-2 text-ink-2">Callback URL for that app</p>
+            <Command label="Copy callback URL">{oauthCallback(location.origin, c.id)}</Command>
+          </div>
+        </>
       )}
+      <HeaderFields value={headers} onChange={setHeaders} />
       <FormError error={submit.error} />
-      {changed && <FormActions submit="Save sign-in" busy="Saving" pending={submit.isPending} disabled={value.auth === "token" && !value.token && !hasToken} />}
+      {changed && <FormActions submit="Save" busy="Saving" pending={submit.isPending} />}
     </form>
   );
 }

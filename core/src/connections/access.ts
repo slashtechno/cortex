@@ -3,20 +3,26 @@ import type { Connection, Store } from "../store/index.ts";
 import { kindOf, type ConnectionTarget, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
-import { TOKEN_HEADER } from "@cortex/shared";
+
+/** `token`: a mail password or a calendar's link. `headers` and `oauth`: an MCP server's. */
+type Credentials = { token?: string; headers?: Record<string, string>; oauth?: OAuthState };
 
 export type Access = ReturnType<typeof createAccess>;
 
 export function createAccess(o: { store: Store; vault: Vault; guard: UrlGuard }) {
   const { store, vault } = o;
 
-  const credentials = (c: Connection): { token?: string; oauth?: OAuthState } => (c.credentials ? JSON.parse(vault.open(c.credentials)) : {});
+  const credentials = (c: Connection): Credentials => (c.credentials ? JSON.parse(vault.open(c.credentials)) : {});
+  const seal = (v: Credentials) => vault.seal(JSON.stringify(v));
   const oauthStore = (id: string): OAuthStore => ({
     load: () => {
       const c = store.connection(id);
       return c ? (credentials(c).oauth ?? {}) : {};
     },
-    save: (s) => store.setConnection(id, { credentials: vault.seal(JSON.stringify({ oauth: s })) }),
+    save: (oauth) => {
+      const c = store.connection(id);
+      if (c) store.setConnection(id, { credentials: seal({ ...credentials(c), oauth }) });
+    },
   });
 
   const guardFor = (c: Pick<Connection, "allowHost">): UrlGuard => (c.allowHost ? allowingHost(c.allowHost, o.guard) : o.guard);
@@ -31,12 +37,9 @@ export function createAccess(o: { store: Store; vault: Vault; guard: UrlGuard })
     const local = c.allowHost ? { allowHost: c.allowHost } : {};
     const kind = kindOf(c.url);
     if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [], addresses: c.addresses ?? [] } : {}), ...local };
-    if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
-    const token = c.auth === "token" ? credentials(c).token : undefined;
-    if (!token) return { url: c.url, ...local };
-    const header = c.header || TOKEN_HEADER;
-    return { url: c.url, headers: { [header]: header.toLowerCase() === "authorization" ? `Bearer ${token}` : token }, ...local };
+    const { headers } = credentials(c);
+    return { url: c.url, ...(headers ? { headers } : {}), oauth: oauthStore(c.id), ...local };
   };
 
-  return { credentials, oauthStore, guardFor, probe, check, target };
+  return { credentials, seal, oauthStore, guardFor, probe, check, target };
 }

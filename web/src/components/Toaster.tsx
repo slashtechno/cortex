@@ -1,10 +1,15 @@
 // At most three toasts in a polite live region, bottom of the screen; they fade and rise 4px.
 import { iconClass } from "./Form.tsx";
 import { Toast } from "@base-ui/react/toast";
+import { useMemo } from "react";
 import { CircleX, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
-export const useToast = Toast.useToastManager;
+/** Adds a toast. The library's own object is new with every toast, so an effect that adds one and depends on it would never end. */
+export function useToast() {
+  const { add } = Toast.useToastManager();
+  return useMemo(() => ({ add }), [add]);
+}
 
 function List() {
   const { toasts } = Toast.useToastManager();
