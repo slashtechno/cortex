@@ -46,12 +46,20 @@ const act = async (m: PopupRequest) => {
 };
 
 /** Chrome asks the user, and the worker hears the answer. */
-const allow = async (s: string) => (await chrome.permissions.request(patternOf(s)), refresh());
+async function allow(s: string) {
+  // A Connect the user turned down must not go through because its address is now allowed as a site.
+  void session.answered();
+  await chrome.permissions.request(patternOf(s));
+  await refresh();
+}
 
 /** Chrome asks about the address, and the worker goes on from the answer, since the question may close this popup. */
 async function connect(asked: Cortex) {
   void session.set({ asked });
-  if (!(await chrome.permissions.request(originsOf(asked.url)))) throw new Error("Chrome needs your permission for this address to connect.");
+  if (!(await chrome.permissions.request(originsOf(asked.url)))) {
+    await session.answered();
+    throw new Error("Chrome needs your permission for this address to connect.");
+  }
   await act({ ask: "connect" });
 }
 

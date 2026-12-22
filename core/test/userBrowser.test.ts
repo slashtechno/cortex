@@ -123,7 +123,17 @@ test("a site asks first even in Auto, goes on once the browser allows it, and st
 
 test("a site is one exact host over https, and never an address Cortex may answer at", () => {
   expect(["https://Mail.example.com./x", "https://mail.example.com:8443/"].map(siteOf)).toEqual(["mail.example.com", "mail.example.com"]);
-  for (const url of ["http://mail.example.com/", "https://127.1/", "https://[::1]/", "https://localhost/", "https://a.localhost./", "https://user@mail.example.com/", "chrome://settings"])
+  for (const url of [
+    "http://mail.example.com/",
+    "https://127.1/",
+    "https://[::1]/",
+    "https://localhost/",
+    "https://a.localhost./",
+    "https://user@mail.example.com/",
+    "https://*.example.com/",
+    "https://*/",
+    "chrome://settings",
+  ])
     expect(siteOf(url)).toBeNull();
   expect(["mail.example.com", "example.com", "badexample.com"].map((s) => covers(["*.example.com"], s))).toEqual([true, true, false]);
   expect(covers(["example.com"], "mail.example.com")).toBe(false);

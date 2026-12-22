@@ -10,6 +10,8 @@ export function siteOf(url: string): string | null {
   if (!URL.canParse(url)) return null;
   const u = new URL(url);
   const host = u.hostname.replace(/\.+$/, "");
+  // Only the user may give a pattern, in Chrome's settings.
+  if (/\*|%2a/i.test(host)) return null;
   // A parsed host whose last label is a number is always an IPv4 address.
   if (u.protocol !== "https:" || u.username || u.password || host.startsWith("[") || /(^|\.)\d+$/.test(host) || /(^|\.)localhost$/.test(host)) return null;
   return host;
