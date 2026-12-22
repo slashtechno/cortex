@@ -59,7 +59,7 @@ export function taskRoutes(o: ApiDeps) {
     const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : fallback.providerId ? { providerId: fallback.providerId, model: fallback.model } : null;
     if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);
-    if (b.browser && !o.connections.browserKey(b.browser)) return c.json({ error: "No such browser" }, 404);
+    if (b.browser && !o.connections.isBrowser(b.browser)) return c.json({ error: "No such browser" }, 404);
     return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model, browser: b.browser ?? null }), 201);
   });
 
@@ -76,7 +76,7 @@ export function taskRoutes(o: ApiDeps) {
       store.setTaskModel(id, b.providerId, b.model);
     }
     if (b.mode) store.setTaskMode(id, b.mode);
-    if (b.browser && !o.connections.browserKey(b.browser)) return c.json({ error: "No such browser" }, 404);
+    if (b.browser && !o.connections.isBrowser(b.browser)) return c.json({ error: "No such browser" }, 404);
     if (b.browser !== undefined) store.setTaskBrowser(id, b.browser);
     if (b.title) store.setTitle(id, b.title);
     return c.json(store.tasks().find((t) => t.id === id) ?? null);

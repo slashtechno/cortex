@@ -229,8 +229,9 @@ export type LinkState = { online: boolean; stopped: boolean; outdated: boolean }
 export type Grant = { id: string; scope: string; task: { id: string; title: string } | null; createdAt: number; usedAt: number | null };
 /** How long an approved site stays allowed. */
 export type GrantLength = "task" | "always";
-/** A code a program shows once to pair, and the time it stops working. */
-export type Pairing = { code: string; expiresAt: number };
+
+/** What a connection may be named: its tools carry the name. */
+export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 
 /** `allowLocal`: let it reach its own host on a private or local address. Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
 export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };

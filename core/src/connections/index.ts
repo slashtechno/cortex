@@ -1,6 +1,6 @@
 // Connections (MCP servers, mail accounts, calendar links, the user's browser): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
-import { noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { CONNECTION_NAME, noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
@@ -8,7 +8,7 @@ import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
 import { createDeviceSignIns } from "./device.ts";
-import { Invalid, NAME, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
+import { Invalid, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
 import { createSummary, type Linked } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
@@ -36,35 +36,31 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
 
   const freeName = (raw: string): string => {
     const name = raw.trim().toLowerCase();
-    if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
+    if (!CONNECTION_NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
     if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`, "name");
     return name;
   };
 
   const api = {
-    /** A name a new connection may take, tidied; throws when it may not. */
-    freeName,
-
-    /** Saves a browser the user just paired; `key` is what its extension proves it holds. A name taken since pairing began gets a number. */
-    addBrowser(name: string, label: string, key: string): string {
+    /** Saves a browser the user just connected. A name already taken gets a number. */
+    addBrowser(name: string, label: string): string {
       let free = name;
       for (let n = 2; store.connectionNameTaken(free); n++) free = `${name.slice(0, 20)}-${n}`;
       const c = store.createConnection({
         name: free,
         url: `browser:${encodeURIComponent(label)}`,
-        auth: "token",
+        auth: "none",
         header: null,
-        credentials: vault.seal(JSON.stringify({ token: key })),
+        credentials: null,
         allowHost: null,
       });
       store.setConnection(c.id, { status: "ready" });
       return c.id;
     },
 
-    /** A paired browser's key; null when it was removed. */
-    browserKey(id: string): string | null {
+    isBrowser(id: string): boolean {
       const c = store.connection(id);
-      return c && kindOf(c.url) === "browser" ? (credentials(c).token ?? null) : null;
+      return !!c && kindOf(c.url) === "browser";
     },
 
     list: (): ConnectionSummary[] => store.connections().map(summary),

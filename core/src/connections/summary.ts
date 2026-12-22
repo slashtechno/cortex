@@ -6,7 +6,7 @@ import type { Access } from "./access.ts";
 import type { DeviceSignIns } from "./device.ts";
 import { autoGate } from "./tools.ts";
 
-/** What a paired browser's row adds: whether it is there, and what it may be used for. */
+/** What a connected browser's row adds: whether it is there, and what it may be used for. */
 export type Linked = { state: (id: string) => LinkState; grants: (id: string) => Grant[] };
 
 export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked?: Linked }) {

@@ -1,11 +1,12 @@
-// Connecting the user's own browser: install the extension, then click it on this page, where it reads a one-time code.
-import { useMutation, useQuery } from "@tanstack/react-query";
+// Connecting the user's own browser: install the extension, then click it on this page, which offers it the name.
+import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PAIR_ATTRIBUTE, type ConnectionSummary } from "@cortex/shared";
+import { CONNECT_ATTRIBUTE, CONNECTION_NAME, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { cn } from "../../lib/cn.ts";
-import { Button, buttonClass, Field, fieldErrors, FormActions, FormError, TextInput, Warning } from "../Form.tsx";
+import { errorText } from "../../lib/format.ts";
+import { Button, buttonClass, Field, FormError, TextInput, Warning } from "../Form.tsx";
 import { Command } from "../CopyButton.tsx";
 
 const EXTENSION = "/cortex-extension.zip";
@@ -20,64 +21,41 @@ const reachable = () => location.protocol === "https:" || ["localhost", "127.0.0
 
 export function BrowserForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
   const [name, setName] = useState("my-browser");
-  const [expired, setExpired] = useState(false);
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
   const before = useRef<Set<string> | null>(null);
-  const start = useMutation({
-    mutationFn: () => api.pairBrowser(name),
-    onMutate: () => {
-      before.current = new Set(connections.data?.map((c) => c.id));
-      setExpired(false);
-    },
-  });
-  const code = expired ? null : start.data;
 
-  // The live connection reloads the list once the extension has paired.
-  const paired = code && connections.data?.find((c) => c.kind === "browser" && !before.current?.has(c.id));
+  // The live stream reloads the list once the extension has connected.
   useEffect(() => {
-    if (paired) onDone(paired);
-  }, [paired, onDone]);
-  useEffect(() => {
-    if (!code) return;
-    const t = setTimeout(() => setExpired(true), code.expiresAt - Date.now());
-    return () => clearTimeout(t);
-  }, [code]);
+    if (!connections.data) return;
+    before.current ??= new Set(connections.data.map((c) => c.id));
+    const added = connections.data.find((c) => c.kind === "browser" && !before.current!.has(c.id));
+    if (!added) return;
+    // Once: the dialog renders again as it closes.
+    before.current.add(added.id);
+    onDone(added);
+  }, [connections.data, onDone]);
 
-  const errors = fieldErrors(start.error, "name");
+  const close = (
+    <div className="flex justify-end">
+      <Button variant="quiet" onClick={onCancel}>
+        Close
+      </Button>
+    </div>
+  );
   if (!reachable())
     return (
-      <>
-        <Warning>This address is not encrypted. Open Cortex over HTTPS, such as its Tailscale address, to connect a browser.</Warning>
-        <div className="mt-4 flex justify-end">
-          <Button variant="quiet" onClick={onCancel}>
-            Close
-          </Button>
-        </div>
-      </>
-    );
-  if (code)
-    return (
       <div className="grid gap-4">
-        <div role="status" {...{ [PAIR_ATTRIBUTE]: code.code }}>
-          <p className="text-3 font-medium text-ink">Click the Cortex icon in this browser's toolbar</p>
-          <p className="mt-1 text-2 text-ink-2">Then press Connect. The icon may be under the puzzle piece.</p>
-        </div>
-        <div className="flex justify-end">
-          <Button variant="quiet" onClick={onCancel}>
-            Cancel
-          </Button>
-        </div>
+        <Warning>This address is not encrypted. Open Cortex over HTTPS, such as its Tailscale address, to connect a browser.</Warning>
+        {close}
       </div>
     );
+  const valid = CONNECTION_NAME.test(name);
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start.mutate();
-      }}
-    >
+    <div className="grid gap-4" {...(valid ? { [CONNECT_ATTRIBUTE]: name } : {})}>
       <p className="text-2 text-ink-2">Tasks can use sites you are signed in to, in Chrome or another Chromium browser on a computer. Each site asks first.</p>
+      <Field label="Name" error={valid ? undefined : "Use lowercase letters, digits, - or _, starting with a letter (at most 24)."}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!valid} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
+      </Field>
       <ol className="grid list-decimal gap-3 pl-5 text-3 text-ink marker:text-ink-3">
         <li>
           Download the extension and unzip it where it can stay.
@@ -90,13 +68,14 @@ export function BrowserForm({ onDone, onCancel }: { onDone: (c: ConnectionSummar
           <Command className="mt-2">chrome://extensions</Command>
         </li>
         <li>Press Load unpacked and choose the unzipped folder.</li>
+        <li>
+          Back on this page, click the Cortex icon in the toolbar and press Connect.
+          <p className="mt-1 text-2 text-ink-2">The icon may be under the puzzle piece. Chrome asks to allow this address.</p>
+        </li>
       </ol>
-      <Field label="Name" error={errors.name}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
-      </Field>
-      {expired && <FormError error="The code expired. Start again." />}
-      <FormError error={errors.form} />
-      <FormActions submit="Connect" busy="Starting" pending={start.isPending} disabled={!name || !connections.data} onCancel={onCancel} />
-    </form>
+      <p className="text-2 text-ink-2">Keep Cortex open in a tab there while tasks use the browser.</p>
+      <FormError error={connections.error ? errorText(connections.error) : undefined} />
+      {close}
+    </div>
   );
 }

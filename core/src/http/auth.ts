@@ -1,5 +1,4 @@
 // Sign in, sign out, and the session check every other route sits behind.
-import { LINK_PATH } from "@cortex/shared";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { rmSync } from "node:fs";
@@ -26,8 +25,6 @@ export const PUBLIC_ROUTES = new Set([
   "/api/auth/passkey/options",
   "/api/auth/passkey/login",
   APP_SIGN_IN,
-  // Checks a one-time code or a key of its own.
-  LINK_PATH,
 ]);
 
 const Login = z.object({ password: z.string().min(1).max(1000), code: z.string().max(40).optional() });

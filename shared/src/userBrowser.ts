@@ -1,7 +1,7 @@
 // What core asks of the extension in the user's own browser, over the link. Tabs belong to a task, and every request about one is checked against the task's allowed sites there too.
 
-/** The element on a page that carries a pairing code for the extension to read. */
-export const PAIR_ATTRIBUTE = "data-cortex-pair";
+/** The element on Cortex's page that offers to connect a browser; its value is the name to connect as. */
+export const CONNECT_ATTRIBUTE = "data-cortex-connect";
 
 /** A site is an exact host, without the dot a name may end in: mail.example.com does not stand for drive.example.com. Null for anything but http and https. */
 export function siteOf(url: string): string | null {

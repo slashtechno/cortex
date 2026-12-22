@@ -5,7 +5,7 @@ import { LinkLost, type Link } from "../../ports/link.ts";
 import { agentBrowser } from "./index.ts";
 import { startRelay } from "./relay.ts";
 
-/** `connectionOf`: the paired browser a task uses. `sites`: what the task may use there now. */
+/** `connectionOf`: the connected browser a task uses. `sites`: what the task may use there now. */
 export function userBrowser(o: { link: Link; connectionOf: (task: string) => string | null; sites: (task: string) => string[]; owner?: string }): Browser {
   const { link } = o;
   const held = new Map<string, string>();

@@ -24,7 +24,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
 | `runner/` | Claims queued runs and drives the loop; stop, resume, approve and deny, edit-and-retry, compaction. |
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
-| `link/` | The connection a paired program on another device keeps to core: codes, keys, reconnects, requests. Knows nothing of what is asked. |
+| `link/` | The connection a program on another device keeps to core: its first message, reconnects, requests. Knows nothing of what is asked. |
 | `grants/` | What the user lets a connection reach, always or in one task. A scope is text. |
 | `userBrowser/` | The user's own browser: which one a task uses, its sites, its tool. |
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
@@ -32,7 +32,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `jobs/`, `schedules/`, `notes/` | Background jobs and their notices; the schedule tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
-| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`; a paired browser is a row with a `browser:` address and no adapter); Web Push; version and About. |
+| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`; a connected browser is a row with a `browser:` address and no adapter); Web Push; version and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
 | `main.ts` | The composition root: the only file that imports adapters. |
@@ -50,10 +50,10 @@ Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter 
 ## The user's own browser
 
 ```
-agent-browser ─ CDP, loopback ─ relay (adapters/browser/relay.ts) ─ link ─ wss ─ extension/ ─ chrome.debugger ─ tab
+agent-browser ─ CDP, loopback ─ relay (adapters/browser/relay.ts) ─ link ─ wss ─ Cortex tab (extension/src/page.ts) ─ extension worker ─ chrome.debugger ─ tab
 ```
 
-`agentBrowser` drives both browsers. For the user's, it attaches to a relay that looks like a Chrome with only that task's tabs. The extension dials core, so core needs no way in to the user's computer. It checks each command against the task's sites, since Chrome's `debugger` permission does not limit an extension to hosts. A step waits while the browser is offline, and one cut off is never repeated: it is reported as "may or may not have happened".
+`agentBrowser` drives both browsers. For the user's, it attaches to a relay that looks like a Chrome with only that task's tabs. A script the extension puts in an open Cortex tab dials core, so core needs no way in to the user's computer and the connection carries the user's sign-in; the worker's own socket would carry no cookies, and a sign-in proxy would refuse it. A Web Lock picks one tab, and the next takes over when it closes. It checks each command against the task's sites, since Chrome's `debugger` permission does not limit an extension to hosts. A step waits while the browser is offline, and one cut off is never repeated: it is reported as "may or may not have happened".
 
 ## The event log
 
@@ -114,7 +114,7 @@ One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 ## Extending
 
 - **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`shell`, `write`, `always`, `browser`, `site`, `address`, `connection`) or null for a read. Run `bun run docs:gen`.
-- **A program on another device** (the user's browser now; a desktop or phone later): it dials `/api/link` and pairs through `link/`, keeps its scopes in `grants/`, and gets a driver behind a port and a tool of its own, as `adapters/browser/user.ts` and `userBrowser/` do. Neither `link/` nor `grants/` changes.
+- **A program on another device** (the user's browser now; a desktop or phone later): it dials `/api/link` with the user's sign-in, keeps its scopes in `grants/`, and gets a driver behind a port and a tool of its own, as `adapters/browser/user.ts` and `userBrowser/` do. Neither `link/` nor `grants/` changes.
 - **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
 - **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
 - **An environment variable**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.

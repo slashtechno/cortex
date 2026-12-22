@@ -48,7 +48,7 @@ export interface Connections {
   mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<Mailbox[]>;
 }
 
-/** `browser`: the user's own, paired over the link; it has a tool of its own rather than a server that lists some. */
+/** `browser`: the user's own, connected over the link; it has a tool of its own rather than a server that lists some. */
 export const kindOf = (url: string): ConnectionKind => (/^browser:/i.test(url) ? "browser" : /^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
 
 /** A tool that asks before every call in both modes, like notes and skills: a mail connection's send. */

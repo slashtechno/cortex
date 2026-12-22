@@ -29,7 +29,6 @@ const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), a
 const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
-const Pair = z.object({ name: z.string().max(40) });
 const Allow = z.object({ site: z.string().max(300) });
 const Token = z.object({ token: z.string().min(1).max(10_000) });
 
@@ -123,22 +122,12 @@ export function connectionRoutes(o: ApiDeps) {
     }
   });
 
-  // A code the extension reads from the page to pair this browser; the connection exists once it has.
-  app.post("/connections/pair", async (c) => {
-    const b = await body(c, Pair);
-    if (b instanceof Response) return b;
-    try {
-      return c.json(o.link.startPairing(connections.freeName(b.name)));
-    } catch (e) {
-      return fail(c, e);
-    }
-  });
   // Allows a site ahead of a task asking for it, always.
   app.post("/connections/:id/grants", async (c) => {
     const b = await body(c, Allow);
     if (b instanceof Response) return b;
     const id = c.req.param("id");
-    if (!connections.browserKey(id)) return c.json({ error: "No such browser" }, 404);
+    if (!connections.isBrowser(id)) return c.json({ error: "No such browser" }, 404);
     const typed = b.site.trim();
     const site = siteOf(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`);
     if (!site?.includes(".")) return c.json({ error: "Enter a site such as mail.example.com.", field: "site" }, 400);

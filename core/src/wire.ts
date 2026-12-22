@@ -107,10 +107,9 @@ export function wireCore(o: WireOptions) {
   });
   const grants = createGrants({ store });
   const link = createLink({
-    keyOf: (id) => connections.browserKey(id),
-    paired: (name, label, key) => connections.addBrowser(name, label, key),
+    known: (id) => connections.isBrowser(id),
+    added: (name, label) => connections.addBrowser(name, label),
     changed: (id) => store.changed("connection", id),
-    now,
   });
   const stopHandover = store.onEvent((taskId, e) => {
     if (e.type !== "tool.gated" || e.data.verdict !== "ask" || !e.data.actionId) return;

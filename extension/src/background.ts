@@ -1,25 +1,31 @@
-// The service worker: joins the connection to the tabs, and answers the popup.
+// The service worker: joins the connection to the tabs, keeps the script in Cortex's own tabs, and answers the popup.
 import type { UserBrowserRequest } from "@cortex/shared";
-import { createLink, pair } from "./link.ts";
-import { local, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
+import { createLink } from "./link.ts";
+import { local, originsOf, session, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
 import { createTabs } from "./tabs.ts";
 
-// Chrome's shortest alarm; it wakes a worker that was stopped, and one that slept with the laptop.
-const WAKE = { periodInMinutes: 0.5 };
+const SCRIPT = { id: "link", js: ["page.js"] };
 
 let stopped = false;
 const loaded = local.get().then((s) => (stopped = !!s.stopped));
 
 const changed = () => {
-  if (link.status() === "unknown") void tabs.releaseAll();
-  void chrome.action.setBadgeText({ text: stopped ? "II" : link.status() === "online" ? "" : "!" });
+  void chrome.action.setBadgeText({ text: stopped ? "II" : link.status() === "outdated" ? "!" : "" });
   // Nobody listens while the popup is closed.
   void chrome.runtime.sendMessage({ changed: true }).catch(() => {});
 };
 const tabs = createTabs({ stopped: () => stopped, stop: () => void setStopped(true), tell: (e) => link.event(e) });
 const link = createLink({
+  cortex: async () => (await local.get()).cortex,
+  label,
   handle: async (body) => (await loaded, tabs.handle(body as UserBrowserRequest)),
-  ready: () => void loaded.then(() => link.event({ event: "stopped", stopped })),
+  accepted: async (connection) => {
+    const { cortex } = await local.get();
+    if (cortex) await local.set({ cortex: { ...cortex, connection } });
+    await loaded;
+    link.event({ event: "stopped", stopped });
+  },
+  removed: () => void inTurn(forget),
   changed,
 });
 
@@ -38,26 +44,54 @@ function label(): string {
   return ua?.platform ? `${brand} on ${ua.platform}` : brand;
 }
 
+// Connecting and forgetting change the same things, and Chrome may report a permission while the popup asks.
+let last: Promise<unknown> = Promise.resolve();
+const inTurn = (work: () => Promise<void>) => {
+  const turn = last.then(work);
+  last = turn.catch(() => {});
+  return turn;
+};
+
+/** Puts the script in every tab of the Cortex, open now or later. */
+async function join({ url }: Cortex) {
+  await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
+  await chrome.scripting.registerContentScripts([{ ...SCRIPT, matches: originsOf(url).origins, runAt: "document_start" }]);
+  for (const t of await chrome.tabs.query({}))
+    if (t.id !== undefined && t.url && URL.canParse(t.url) && new URL(t.url).origin === url) await chrome.scripting.executeScript({ target: { tabId: t.id }, files: SCRIPT.js }).catch(() => {});
+}
+
+async function forget() {
+  const { cortex } = await local.get();
+  link.stop();
+  await tabs.releaseAll();
+  await local.forget();
+  await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
+  if (cortex) await chrome.permissions.remove(originsOf(cortex.url)).catch(() => {});
+  changed();
+}
+
+/** Connects to the Cortex the popup asked for, once Chrome allows its address. */
+async function connect() {
+  const { asked } = await session.get();
+  if (!asked || !(await chrome.permissions.contains(originsOf(asked.url)))) return;
+  await session.answered();
+  const { cortex } = await local.get();
+  if (cortex) await forget();
+  await local.set({ cortex: asked });
+  await setStopped(false);
+  await join(asked);
+}
+
 async function state(): Promise<PopupState> {
   await loaded;
-  const { pairing } = await local.get();
-  return { host: pairing ? new URL(pairing.url).host : null, url: pairing?.url ?? null, status: link.status(), stopped, ...(await tabs.summary()) };
+  const { cortex } = await local.get();
+  return { host: cortex ? new URL(cortex.url).host : null, url: cortex?.url ?? null, status: link.status(), stopped, ...(await tabs.summary()) };
 }
 
 async function answer(r: PopupRequest): Promise<PopupReply> {
-  if (r.ask === "pair") {
-    const pairing = await pair(r.url, r.code, label());
-    await tabs.releaseAll();
-    await local.set({ pairing });
-    await setStopped(false);
-    link.restart();
-  }
+  if (r.ask === "connect") await inTurn(connect);
   if (r.ask === "stop") await setStopped(r.stopped);
-  if (r.ask === "forget") {
-    await tabs.releaseAll();
-    await local.forget();
-    link.restart();
-  }
+  if (r.ask === "forget") await inTurn(forget);
   return state();
 }
 
@@ -68,7 +102,21 @@ chrome.runtime.onMessage.addListener((m: PopupRequest, sender, reply: (r: PopupR
   return true;
 });
 
-chrome.alarms.onAlarm.addListener(() => void link.connect());
-chrome.runtime.onStartup.addListener(() => void link.connect());
-void chrome.alarms.create("connect", WAKE);
-void link.connect();
+// Chrome's question closes the popup, so the answer is acted on here.
+chrome.permissions.onAdded.addListener(() => void inTurn(connect));
+// The user can also take the permission back in Chrome's own settings.
+chrome.permissions.onRemoved.addListener(
+  () =>
+    void inTurn(async () => {
+      const { cortex } = await local.get();
+      if (cortex && !(await chrome.permissions.contains(originsOf(cortex.url)))) await forget();
+    }),
+);
+// Chrome drops the script when the extension is updated or reloaded.
+chrome.runtime.onInstalled.addListener(
+  () =>
+    void inTurn(async () => {
+      const { cortex } = await local.get();
+      if (cortex) await join(cortex);
+    }),
+);

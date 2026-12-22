@@ -1,4 +1,4 @@
-// The user's own browser as tasks use it: which paired browser a task works in, the sites it may use there, and the tool. The link carries the steps and grants hold the leave.
+// The user's own browser as tasks use it: which connected browser a task works in, the sites it may use there, and the tool. The link carries the steps and grants hold the leave.
 import { isIP } from "node:net";
 import { siteOf, STOPPED, type GrantLength, type LinkState, type UserBrowserEvent } from "@cortex/shared";
 import type { Grants } from "../grants/index.ts";

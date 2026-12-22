@@ -138,7 +138,7 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       if (a.action === "handover") return handedBack(ctx);
       other?.started(ctx.task);
       try {
-        await live.whenFree(s, ctx.signal, () => ctx.onOutput(other ? "Waiting for your browser to come online.\n" : "Waiting while the user has the browser.\n"));
+        await live.whenFree(s, ctx.signal, () => ctx.onOutput(other ? "Waiting for your browser. Open Cortex in a tab there.\n" : "Waiting while the user has the browser.\n"));
         if (BY_REFERENCE.has(a.action) && live.stale(s)) throw new Error("The user used the browser since the page was last read, so its references may point elsewhere. Read the page, then act.");
         const r = await step(a, ctx);
         const page = ctx.browser.lastPage(s);

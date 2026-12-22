@@ -1,25 +1,22 @@
-// The popup: pairs from a Cortex page, shows what Cortex is using, and stops it.
-import { PAIR_ATTRIBUTE } from "@cortex/shared";
-import type { PopupReply, PopupRequest, PopupState } from "./state.ts";
+// The popup: connects from a Cortex page, shows what Cortex is using, and stops it.
+import { CONNECT_ATTRIBUTE } from "@cortex/shared";
+import { originsOf, session, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ask = (m: PopupRequest) => chrome.runtime.sendMessage<PopupRequest, PopupReply>(m);
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** The code on the page in front, if it is a Cortex page offering one. The address comes from the tab, never from the page. */
-async function offer(): Promise<{ url: URL; code: string } | null> {
+/** The Cortex in front, if its page offers to connect. The address comes from the tab, never from the page. */
+async function offer(): Promise<Cortex | null> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id === undefined || !tab.url?.startsWith("http")) return null;
   const read = (attribute: string) => document.querySelector(`[${attribute}]`)?.getAttribute(attribute) ?? null;
-  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: read, args: [PAIR_ATTRIBUTE] }).catch(() => []);
-  return r?.result ? { url: new URL(tab.url), code: r.result } : null;
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: read, args: [CONNECT_ATTRIBUTE] }).catch(() => []);
+  return r?.result ? { url: new URL(tab.url).origin, name: r.result } : null;
 }
 
 const STATUS = {
   online: "Connected",
-  offline: "Cannot reach Cortex. Trying again.",
-  unknown: "Cortex no longer knows this browser. Connect it again.",
+  offline: "Open Cortex in a tab of this browser and sign in.",
   outdated: "This extension is out of date. Download it again from Cortex.",
 };
 
@@ -44,6 +41,13 @@ const act = async (m: PopupRequest) => {
   await show(r);
 };
 
+/** Chrome asks about the address, and the worker goes on from the answer, since the question may close this popup. */
+async function connect(asked: Cortex) {
+  void session.set({ asked });
+  if (!(await chrome.permissions.request(originsOf(asked.url)))) throw new Error("Chrome needs your permission for this address to connect.");
+  await act({ ask: "connect" });
+}
+
 let found: Awaited<ReturnType<typeof offer>> = null;
 
 async function show(s: PopupState) {
@@ -51,20 +55,14 @@ async function show(s: PopupState) {
   $("sites").replaceChildren();
   $("sites-title").hidden = true;
   const actions = $("actions");
-  const paired = s.host !== null && s.status !== "unknown";
-  if (found && !(paired && s.url === found.url.origin)) {
-    const { url, code } = found;
-    if (url.protocol === "http:" && !LOOPBACK.has(url.hostname)) {
-      $("title").textContent = "This address is not encrypted";
-      $("detail").textContent = "Open Cortex over HTTPS, such as its Tailscale address, and connect from there.";
-      return actions.replaceChildren();
-    }
-    $("title").textContent = `Connect to ${url.host}?`;
-    $("detail").textContent = `This Cortex can then ask you to use sites in this browser.${paired ? ` It replaces ${s.host}.` : ""}`;
-    return actions.replaceChildren(button("Connect", "primary", () => act({ ask: "pair", url: url.origin, code })));
+  if (found && s.url !== found.url) {
+    const asked = found;
+    $("title").textContent = `Connect to ${new URL(asked.url).host}?`;
+    $("detail").textContent = `This Cortex can then ask you to use sites in this browser.${s.host ? ` It replaces ${s.host}.` : ""}`;
+    return actions.replaceChildren(button("Connect", "primary", () => connect(asked)));
   }
-  if (!paired) {
-    $("title").textContent = s.host ? STATUS.unknown : "Not connected";
+  if (!s.host) {
+    $("title").textContent = "Not connected";
     $("detail").textContent = "In Cortex, open Settings, Connections, add Your browser, then click this icon on that page.";
     return actions.replaceChildren();
   }
@@ -72,9 +70,11 @@ async function show(s: PopupState) {
   $("detail").textContent = s.stopped ? "Stopped. Cortex cannot use this browser." : s.status === "online" && s.tabs ? `Working in ${s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`}.` : STATUS[s.status];
   $("sites-title").hidden = !s.sites.length;
   $("sites").replaceChildren(...s.sites.map((site) => Object.assign(document.createElement("li"), { textContent: site })));
+  const away = !s.stopped && s.status === "offline";
+  const open = button("Open Cortex", away ? "primary" : "quiet", async () => (await chrome.tabs.create({ url: `${s.url}/settings/connections` }), window.close()));
+  const stop = s.stopped ? button("Resume", "primary", () => act({ ask: "stop", stopped: false })) : button("Stop", away ? "quiet" : "primary", () => act({ ask: "stop", stopped: true }));
   actions.replaceChildren(
-    s.stopped ? button("Resume", "primary", () => act({ ask: "stop", stopped: false })) : button("Stop", "primary", () => act({ ask: "stop", stopped: true })),
-    button("Open Cortex", "quiet", async () => (await chrome.tabs.create({ url: `${s.url}/settings/connections` }), window.close())),
+    ...(away ? [open, stop] : [stop, open]),
     button("Disconnect", "quiet", async () => ((found = null), act({ ask: "forget" }))),
   );
 }

@@ -98,7 +98,7 @@ What it does not stop:
 
 ## Your own browser
 
-The `user_browser` tool works in the browser the user is signed in to, through an extension they install and pair in Settings, Connections. It can be chosen only in projects that offer that connection.
+The `user_browser` tool works in the browser the user is signed in to, through an extension they install and connect in Settings, Connections. It can be chosen only in projects that offer that connection.
 
 **The user picks the browser, never the model.** A task works in the isolated browser unless the user sets it to one of theirs by name, in the task or in its schedule; it then has only that one. A model that could switch could be talked into it by a page. Core checks the choice at every call. Child tasks and schedules a task makes follow it, and removing a browser returns them to the isolated one.
 
@@ -114,7 +114,7 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 On an allowed site, Auto runs reading, typing, choosing and following links without review; other clicks and keys, such as Enter, go to the reviewer. Strict asks before each change. A card and the reviewer get the element's name from the page and its site, not the model's description of them.
 
-**Pairing.** Cortex shows a code that works once, for 5 minutes, and the extension swaps it for a key. On each connection both sides prove they hold the key without sending it. The key opens `/api/link` and nothing else in the API; core keeps it in the vault, and the extension keeps it in the browser profile. The extension connects over HTTPS, or to this computer.
+**Connection.** The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, which Chrome asks about, over HTTPS or on this computer.
 
 What it does not stop:
 
@@ -124,7 +124,8 @@ What it does not stop:
 - Typing alone can save or send something on a site that does so without a button.
 - A site can load others by itself, in frames, images and scripts, as it does for the user.
 - The tool tells the model to hand passwords, codes and payments to the user. Nothing enforces it.
-- A program with access to the browser profile can take the extension's key and act as that browser to Cortex.
+- The extension trusts whatever answers at that address. On `localhost`, another program that takes Cortex's port while it is stopped could use the browser on any site.
+- Anything holding a Cortex session can pose as the browser and show a task false pages. It could already do whatever the user can in Cortex.
 
 ## Fetches and connections
 

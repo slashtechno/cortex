@@ -3,8 +3,6 @@ import { EVERY_MAILBOX, FieldError, TOKEN_HEADER, badAddressPattern, type Connec
 
 export class Invalid extends FieldError {}
 
-export const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
-
 /** Address patterns, each checked; one that is not an address or matches nearly everything is refused. */
 export const cleanAddresses = (list: string[]): string[] => {
   const all = [...new Set(list.map((a) => a.trim().toLowerCase()).filter(Boolean))];

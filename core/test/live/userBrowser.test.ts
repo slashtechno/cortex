@@ -1,6 +1,6 @@
-// The extension in a real Chromium, from pairing to a page that tries to leave the allowed site. Skipped unless CORTEX_LIVE_CHROMIUM names a Chromium or Chrome for Testing binary; needs `bun run --cwd extension build`.
+// The extension in a real Chromium behind a sign-in proxy, from connecting to a page that tries to leave the allowed site. Skipped unless CORTEX_LIVE_CHROMIUM names a Chromium or Chrome for Testing binary; needs `bun run --cwd extension build`.
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { websocket } from "hono/bun";
@@ -8,7 +8,7 @@ import { chromium } from "playwright-core";
 import type { ToolItem } from "@cortex/shared";
 import { userBrowser } from "../../src/adapters/browser/user.ts";
 import type { FakeReply } from "../../src/adapters/fake/model.ts";
-import { rig, view } from "../helpers.ts";
+import { rig, signIn, view } from "../helpers.ts";
 
 const executablePath = process.env.CORTEX_LIVE_CHROMIUM ?? "";
 const EXTENSION = new URL("../../../extension/dist", import.meta.url).pathname;
@@ -18,7 +18,7 @@ afterAll(async () => {
 });
 
 test.skipIf(!executablePath)(
-  "a task works on the allowed site only: a link, a redirect and a new tab never reach another, and a dropped connection resumes",
+  "a task works on the allowed site only: a link, a redirect and a new tab never reach another, and a dropped connection or a closed Cortex tab resumes",
   async () => {
     const reached: string[] = [];
     const site = Bun.serve({
@@ -38,14 +38,27 @@ test.skipIf(!executablePath)(
 
     const replies: FakeReply[] = [];
     const r = rig(() => replies.shift() ?? { text: "Done." }, { makeUserBrowser: (o) => userBrowser({ ...o, owner: `test${process.pid}` }) });
-    const listen = (port: number) => Bun.serve({ port, hostname: "127.0.0.1", idleTimeout: 0, fetch: (q, s) => r.api.fetch(q, { server: s }), websocket });
+    // A sign-in proxy: nothing reaches core without its cookie.
+    const listen = (port: number) =>
+      Bun.serve({
+        port,
+        hostname: "127.0.0.1",
+        idleTimeout: 0,
+        fetch: (q, s) => (q.headers.get("cookie")?.includes("proxy=ok") ? r.api.fetch(q, { server: s }) : new Response("Sign in", { status: 401 })),
+        websocket,
+      });
     let core = listen(0);
     const port = core.port!;
     ends.push(r.close, () => core.stop(true));
 
     const profile = mkdtempSync(join(tmpdir(), "cortex-chromium-"));
     ends.push(() => rmSync(profile, { recursive: true, force: true }));
-    const context = await chromium.launchPersistentContext(profile, {
+    // Chrome's question cannot be answered by a script, so the copy under test starts with the permission.
+    const extension = join(profile, "extension");
+    cpSync(EXTENSION, extension, { recursive: true });
+    const manifest = join(extension, "manifest.json");
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*"] }));
+    const context = await chromium.launchPersistentContext(join(profile, "data"), {
       executablePath,
       headless: false,
       args: [
@@ -53,8 +66,8 @@ test.skipIf(!executablePath)(
         // Without these, macOS asks for the keychain.
         "--use-mock-keychain",
         "--password-store=basic",
-        `--load-extension=${EXTENSION}`,
-        `--disable-extensions-except=${EXTENSION}`,
+        `--load-extension=${extension}`,
+        `--disable-extensions-except=${extension}`,
         `--host-resolver-rules=${["com", "org", "net"].map((d) => `MAP *.example.${d} 127.0.0.1:${site.port}`).join(", ")}`,
       ],
     });
@@ -64,9 +77,26 @@ test.skipIf(!executablePath)(
     await popup.goto(new URL("popup.html", worker.url()).href);
     const tell = (m: object) => popup.evaluate((x) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<object> } } }).chrome.runtime.sendMessage(x), m);
 
-    expect(await tell({ ask: "pair", url: `http://localhost:${port}`, code: r.link.startPairing("laptop").code })).not.toHaveProperty("error");
+    const cortex = `http://localhost:${port}`;
+    const [name, ...value] = (await signIn(r)).cookie.split(";")[0]!.split("=");
+    await context.addCookies([
+      { name: name!, value: value.join("="), url: cortex, httpOnly: true, sameSite: "Lax" },
+      { name: "proxy", value: "ok", url: cortex, httpOnly: true, sameSite: "Lax" },
+    ]);
+    const cortexTab = async () => {
+      const p = await context.newPage();
+      await p.goto(`${cortex}/api/health`);
+      return p;
+    };
+    const first = await cortexTab();
+    await popup.evaluate((asked) => (globalThis as unknown as { chrome: { storage: { session: { set(v: object): Promise<void> } } } }).chrome.storage.session.set({ asked }), {
+      url: cortex,
+      name: "laptop",
+    });
+    expect(await tell({ ask: "connect" })).not.toHaveProperty("error");
+    for (let i = 0; i < 100 && !r.connections.list()[0]?.link?.online; i++) await Bun.sleep(50);
     const id = r.connections.list()[0]!.id;
-    await r.link.whenOnline(id, AbortSignal.timeout(5000));
+    expect(r.connections.get(id)).toMatchObject({ name: "laptop", link: { online: true } });
     r.grants.give(id, "mail.example.com", "always", null);
 
     const task = r.store.createTask({ model: "fake", mode: "auto", browser: id });
@@ -94,6 +124,11 @@ test.skipIf(!executablePath)(
     await Bun.sleep(500);
     core = listen(port);
     expect(await waiting).toMatchObject({ state: "ok" });
+
+    await cortexTab();
+    await first.close();
+    expect(await step({ action: "read" })).toMatchObject({ state: "ok" });
+    expect(r.connections.list()).toHaveLength(1);
 
     // In a hand-over the user may go where the task may not, as to sign in; and a deleted task gives its tab back.
     expect(await step({ action: "handover", reason: "Sign in" })).toMatchObject({ state: "waiting" });

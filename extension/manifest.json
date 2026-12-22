@@ -8,5 +8,6 @@
   "icons": { "32": "icons/32.png", "192": "icons/192.png" },
   "action": { "default_popup": "popup.html", "default_icon": { "32": "icons/32.png" } },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["activeTab", "alarms", "debugger", "scripting", "storage", "tabGroups", "tabs", "webNavigation"]
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*", "http://[::1]/*"],
+  "permissions": ["activeTab", "debugger", "scripting", "storage", "tabGroups", "tabs", "webNavigation"]
 }

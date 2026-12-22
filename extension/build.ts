@@ -8,8 +8,14 @@ const dist = join(here, "dist");
 
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
-const built = await Bun.build({ entrypoints: [join(here, "src/background.ts"), join(here, "src/popup.ts")], outdir: dist, target: "browser", format: "esm" });
-if (!built.success) throw new AggregateError(built.logs, "The extension did not build.");
+// A script Chrome puts in a page cannot be a module.
+for (const [format, names] of [
+  ["esm", ["background", "popup"]],
+  ["iife", ["page"]],
+] as const) {
+  const built = await Bun.build({ entrypoints: names.map((n) => join(here, `src/${n}.ts`)), outdir: dist, target: "browser", format });
+  if (!built.success) throw new AggregateError(built.logs, "The extension did not build.");
+}
 for (const f of ["manifest.json", "icons", "popup.html", "popup.css"]) await cp(join(here, f), join(dist, f), { recursive: true });
 
 const files: Record<string, Uint8Array> = {};

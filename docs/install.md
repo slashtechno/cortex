@@ -118,8 +118,6 @@ A browser the proxy sends as that user is signed in to Cortex without the passwo
 
 Put only Cortex's own name behind the proxy's sign-in, not the app names: apps check Cortex's sign-in themselves. When the proxy's sign-in ends, the page reloads so the proxy can ask again.
 
-To [connect your own browser](operations.md#your-own-browser), let `/api/link` through without the proxy's sign-in: the extension has no session there, and core checks its key.
-
 A proxy's cookie set for a parent domain also reaches the app names. Remove it, and the identity headers, on the apps site. With Caddy, for cookies named `<prefix>…` (such as `tinyauth-`, `authelia_session`, `_oauth2_proxy`):
 
 ```caddyfile

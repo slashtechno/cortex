@@ -1,9 +1,10 @@
-// The user's own browser: pairing, the leave to use a site, and the user's choice of browser.
+// The user's own browser: connecting, the leave to use a site, and the user's choice of browser.
 import { expect, test } from "bun:test";
-import { LINK_VERSION, linkProof, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
+import { LINK_VERSION, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
 import type { FakeReply } from "../src/adapters/fake/model.ts";
-import { rig, view } from "./helpers.ts";
+import { createLink } from "../src/link/index.ts";
+import { rig, signIn, view } from "./helpers.ts";
 
 const MAIL = "https://mail.example.com/inbox";
 type Rig = ReturnType<typeof rig>;
@@ -11,7 +12,7 @@ type Rig = ReturnType<typeof rig>;
 /** A program on the other end of the link; `next` is the oldest message core sent it. */
 function dial(link: Rig["link"]) {
   const inbox: LinkFromCore[] = [];
-  const socket = link.accept({ send: (m) => inbox.push(JSON.parse(m)), close: () => {} });
+  const socket = link.accept({ send: (m) => inbox.push(JSON.parse(m)), close: () => {} }, () => true);
   return {
     say: (m: LinkFromProgram) => socket.receive(JSON.stringify(m)),
     hangUp: () => socket.closed(),
@@ -21,56 +22,66 @@ function dial(link: Rig["link"]) {
     },
   };
 }
-async function pair(r: Rig, code: string) {
+async function connect(r: Rig, who: { connection: string } | { name: string; label: string }) {
   const p = dial(r.link);
-  p.say({ type: "pair", version: LINK_VERSION, code, label: "Chrome on macOS" });
-  return p.next();
-}
-async function online(r: Rig, connection: string, key: string) {
-  const p = dial(r.link);
-  p.say({ type: "hello", version: LINK_VERSION, connection, nonce: "program", boot: "b1" });
-  const c = await p.next();
-  if (c.type !== "challenge") return { ...p, answer: c };
-  p.say({ type: "proof", proof: await linkProof(key, "program", { connection, core: c.nonce, program: "program" }) });
+  p.say({ type: "hello", version: LINK_VERSION, boot: "b1", ...who });
   return { ...p, answer: await p.next() };
 }
 
-/** A rig with a paired browser that is online, and a task in Auto. */
-async function paired(replies: FakeReply[]) {
+/** A rig with a browser that is online, and a task in Auto. */
+async function connected(replies: FakeReply[]) {
   const theirs = fakeBrowser({ [MAIL]: '- link "Next" [ref=e1]\n- button "Delete" [ref=e2]' });
   const r = rig(replies, { makeUserBrowser: () => theirs, env: { CORTEX_URL: "http://cortex.example.com:8791" } });
-  const answer = await pair(r, r.link.startPairing("laptop").code);
-  if (answer.type !== "paired") throw new Error(answer.type);
-  const program = await online(r, answer.connection, answer.key);
-  const task = r.store.createTask({ model: "fake", mode: "auto", browser: answer.connection });
+  const program = await connect(r, { name: "laptop", label: "Chrome on macOS" });
+  if (program.answer.type !== "ready") throw new Error(program.answer.type);
+  const { connection } = program.answer;
+  const task = r.store.createTask({ model: "fake", mode: "auto", browser: connection });
   const say = async (text: string) => {
     r.send(task.id, text);
     await r.runner.idle();
     return view(r.store, task.id).items.filter((i): i is ToolItem => i.kind === "tool");
   };
-  return { r, theirs, program, task, say, connection: answer.connection, key: answer.key };
+  return { r, theirs, program, task, say, connection };
 }
 const use = (args: object, tool = "user_browser"): FakeReply => ({ text: "", calls: [{ tool, args: args as Record<string, unknown> }] });
 const done: FakeReply = { text: "Done." };
 
-test("a pairing code works once and not after it expires, and a wrong key gets no connection", async () => {
-  let now = 1_000_000;
-  const r = rig([], { now: () => now });
-  const { code } = r.link.startPairing("laptop");
-  const first = await pair(r, code);
-  expect(first).toMatchObject({ type: "paired" });
-  expect(await pair(r, code)).toEqual({ type: "refused", why: "expired" });
-  const late = r.link.startPairing("desktop");
-  now = late.expiresAt;
-  expect(await pair(r, late.code)).toEqual({ type: "refused", why: "expired" });
-  const id = first.type === "paired" ? first.connection : "";
-  expect((await online(r, id, "a guess")).answer).toEqual({ type: "refused", why: "refused" });
-  expect(r.link.online(id)).toBe(false);
+test("the link opens only with the user's session and from Cortex's own page, or any site could pose as their browser", async () => {
+  const r = rig([]);
+  const cookie = (await signIn(r)).cookie;
+  const open = async (headers: Record<string, string>) =>
+    (await r.api.request("http://localhost/api/link", { headers: { host: "localhost", upgrade: "websocket", ...headers } }, { server: { upgrade: () => true } })).status;
+  expect(await open({ origin: "http://localhost" })).toBe(401);
+  expect(await open({ origin: "http://evil.example.org", cookie })).toBe(403);
+  expect(await open({ origin: "http://localhost", cookie })).toBe(200);
   await r.close();
 });
 
+test("a browser the user removed is refused when it comes back, rather than added again", async () => {
+  const { r, program, connection } = await connected([]);
+  program.hangUp();
+  expect((await connect(r, { connection })).answer).toEqual({ type: "ready", connection });
+  r.connections.remove(connection);
+  expect((await connect(r, { connection })).answer).toEqual({ type: "refused", why: "unknown" });
+  expect(r.connections.list()).toEqual([]);
+  await r.close();
+});
+
+test("signing out ends a connection that is already open", async () => {
+  let signedIn = true;
+  let closed = false;
+  const link = createLink({ known: () => true, added: () => "c1", changed: () => {}, pingMs: 5 });
+  const socket = link.accept({ send: (m) => m.includes("ping") && socket.receive('{"type":"pong"}'), close: () => (closed = true) }, () => signedIn);
+  socket.receive(JSON.stringify({ type: "hello", version: LINK_VERSION, boot: "b1", connection: "c1" }));
+  await Bun.sleep(30);
+  expect(closed).toBe(false);
+  signedIn = false;
+  await Bun.sleep(30);
+  expect([closed, link.online("c1")]).toEqual([true, false]);
+});
+
 test("a program's error reaches whoever asked, rather than the request waiting for its time limit", async () => {
-  const { r, program, connection } = await paired([]);
+  const { r, program, connection } = await connected([]);
   const asked = r.link.request(connection, { op: "tabs" });
   const m = await program.next();
   program.say({ type: "reply", id: m.type === "request" ? m.id : -1, error: "No such tab." });
@@ -82,7 +93,13 @@ test("a program's error reaches whoever asked, rather than the request waiting f
 const OURS = ["http://localhost/settings", "http://localhost./", "http://cortex.example.com.:8791/", "http://p3000.cortex.example.com:8791/"];
 
 test("a site asks first even in Auto, runs once allowed, and stops at the next step once removed", async () => {
-  const { r, theirs, task, say, connection } = await paired([use({ action: "open", url: MAIL }), done, use({ action: "read" }), done, ...OURS.flatMap((url) => [use({ action: "open", url }), done])]);
+  const { r, theirs, task, say, connection } = await connected([
+    use({ action: "open", url: MAIL }),
+    done,
+    use({ action: "read" }),
+    done,
+    ...OURS.flatMap((url) => [use({ action: "open", url }), done]),
+  ]);
   const [ask] = await say("Read my mail");
   expect(ask).toMatchObject({ state: "waiting", target: { browser: "laptop", site: "mail.example.com", grant: true } });
   expect(theirs.calls).toEqual([]);
@@ -100,7 +117,7 @@ test("a site asks first even in Auto, runs once allowed, and stops at the next s
 });
 
 test("a task not set to the user's browser cannot reach it, even on an always allowed site, and its child and schedules follow its choice", async () => {
-  const { r, theirs, task, say, connection } = await paired([done, use({ action: "open", url: MAIL }), done]);
+  const { r, theirs, task, say, connection } = await connected([done, use({ action: "open", url: MAIL }), done]);
   r.grants.give(connection, "mail.example.com", "always", null);
   const child = r.tasks.spawnChild(r.store.task(task.id)!, { title: "Part", prompt: "Do a part" });
   await r.runner.idle();

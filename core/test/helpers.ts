@@ -132,14 +132,15 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));
 
-/** Signs in to a rig's API; `call` sends JSON with the session cookie. */
+/** Signs in to a rig's API; the result sends JSON with the session `cookie`. */
 export async function signIn(r: { store: Store; dir: string; api: { request: (url: string, init?: RequestInit) => Response | Promise<Response> } }) {
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   const res = await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
   const H = { host: "localhost", "content-type": "application/json", cookie: res.headers.get("set-cookie")!.split(";")[0]! };
   // A string body is sent as it is (an upload); an object as JSON.
-  return (method: string, path: string, body?: object | string) =>
+  const call = (method: string, path: string, body?: object | string) =>
     r.api.request(`http://localhost/api${path}`, { method, headers: H, ...(body ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
+  return Object.assign(call, { cookie: H.cookie });
 }
 
 export async function until(store: Store, taskId: string, ok: (v: TaskView) => boolean, what = "the expected state"): Promise<TaskView> {

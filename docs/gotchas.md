@@ -19,6 +19,8 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 | Extension | While a navigation is held with `Fetch`, the page's session answers nothing, `Page.getFrameTree` included: decide from what is already known (`nested` in `extension/src/tabs.ts`), or the tab hangs. |
 | Extension | A new tab on a site that is not allowed is closed as Chrome reports it, which may be after its first request left. Never claim that request is blocked. |
 | Extension | Test it with a throwaway profile and `--use-mock-keychain`, or macOS asks for the user's keychain. Google Chrome ignores `--load-extension`; use Chromium or Chrome for Testing. After a change to `extension/`, run the live test (`docs/development.md`). |
+| Extension | Chrome's permission question may close the popup, so whatever follows it runs in the worker (`permissions.onAdded`), never after the `await` in the popup. |
+| Extension | A reload leaves the old script running in open tabs with no `chrome.runtime.id`. It must end by itself, or it keeps the lock and the new one never connects. |
 | Extension | Raise `LINK_VERSION` when either side would misread the other: a sideloaded extension does not update itself, and the row then says it is out of date. |
 | Browser | The core image uses Debian's `chromium` through `AGENT_BROWSER_EXECUTABLE_PATH`: agent-browser's own Chrome download has no linux/arm64 build. |
 | Reviewer | The AI SDK names the API `experimental_decide` with `Experimental_DecisionModelV4.doDecide`; import the types from `@ai-sdk/provider`. There is no Ollama provider for it, so `adapters/decision/ollamaDecision.ts` is ours. A call is never clipped before review: a long one asks. |
