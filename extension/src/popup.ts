@@ -1,12 +1,11 @@
-// The popup: connects from a Cortex page, allows sites and takes them back, and stops Cortex.
-import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, LINK_VERSION, siteOf, VERSION_ATTRIBUTE } from "@cortex/shared";
+// The popup: connects from a Cortex page, switches Cortex on and off, and says which sites and tabs it may use.
+import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, LINK_VERSION, VERSION_ATTRIBUTE } from "@cortex/shared";
 import { originsOf, session, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ask = (m: PopupRequest) => chrome.runtime.sendMessage<PopupRequest, PopupReply>(m);
 
 const [front] = await chrome.tabs.query({ active: true, currentWindow: true });
-const site = siteOf(front?.url ?? "") ?? undefined;
 
 /** The Cortex in front, if its page offers to connect; `mismatch` when it speaks another version. The address comes from the tab, since any page can claim to be Cortex. */
 async function offer(): Promise<(Cortex & { mismatch: boolean }) | null> {
@@ -59,38 +58,45 @@ let found: Awaited<ReturnType<typeof offer>> = null;
 // Cortex decides when a question appears, so a click meant for something else must not answer it.
 const SETTLE_MS = 500;
 
-/** A question above the rest, so what is below, Stop included, stays in reach. The same one again is left as it is. */
-function question(title: string, detail: string, answer: () => HTMLButtonElement) {
+/** A question above the rest, so what is below stays in reach. The same one again is left as it is. */
+function question(title: string, detail: string, answers: () => HTMLButtonElement[]) {
   if ($("question").querySelector("h2")?.textContent === title) return;
-  const b = answer();
-  b.disabled = true;
-  setTimeout(() => (b.disabled = false), SETTLE_MS);
   const h = document.createElement("h2");
   h.textContent = title;
   const p = document.createElement("p");
   p.textContent = detail;
-  $("question").replaceChildren(h, p, b);
+  const row = document.createElement("div");
+  row.className = "actions";
+  row.append(...answers());
+  for (const b of row.querySelectorAll("button")) b.disabled = true;
+  setTimeout(() => {
+    for (const b of row.querySelectorAll("button")) b.disabled = false;
+  }, SETTLE_MS);
+  $("question").replaceChildren(h, p, row);
 }
 
-function row(s: string) {
+function row(site: string, length: "now" | "always") {
   const li = document.createElement("li");
   const name = document.createElement("span");
-  name.textContent = s;
-  const remove = button("Remove", "quiet", () => act({ ask: "remove", site: s }));
-  remove.setAttribute("aria-label", `Remove ${s}`);
-  li.append(name, remove);
+  name.textContent = site;
+  const how = document.createElement("small");
+  how.textContent = length === "now" ? "For now" : "Always";
+  const remove = button("Remove", "quiet", () => act({ ask: "remove", site }));
+  remove.setAttribute("aria-label", `Remove ${site}`);
+  li.append(name, how, remove);
   return li;
 }
 
 function show(s: PopupState) {
-  $("error").textContent = "";
-  $("sites").hidden = !s.host;
   const again = found?.connection;
   const offered = found?.name && !found.mismatch && (s.url !== found.url || (again && again !== s.connection)) ? { url: found.url, name: found.name, ...(again ? { connection: again } : {}) } : null;
+  const [asked] = s.asks;
   const actions = $("actions");
-  if (!offered && !s.asks.length) $("question").replaceChildren();
+  $("error").textContent = "";
+  $("switch").hidden = $("sites").hidden = $("leave").hidden = !s.host;
+  $("tab").hidden = !s.host || s.off || !s.front;
+  if (!s.host || (!offered && !asked)) $("question").replaceChildren();
   if (!s.host) {
-    $("question").replaceChildren();
     if (found?.mismatch) {
       $("title").textContent = `${new URL(found.url).host} needs another version`;
       $("detail").textContent = "If this is your Cortex, download the extension from it again, replace its folder, then press Reload in chrome://extensions.";
@@ -105,32 +111,40 @@ function show(s: PopupState) {
     }
     return actions.replaceChildren();
   }
-  const [asked] = s.asks;
   if (offered)
     question(
       s.url === offered.url ? `Reconnect as ${offered.name}?` : `Connect to ${new URL(offered.url).host} instead?`,
       s.url === offered.url ? "This browser takes over that connection and keeps its sites." : `It replaces ${s.host} and starts with no sites.`,
-      () => button("Connect", "primary", () => connect(offered)),
+      () => [button("Connect", "primary", () => connect(offered))],
     );
   else if (asked)
-    question(`Allow ${asked}?`, "A task waits for this site. Every task set to this browser can then use it.", () => button("Allow", "primary", () => act({ ask: "allow", site: asked })));
+    question(`Use ${asked}?`, "A task waits for this site. Allow lasts until its tabs leave the Cortex group.", () => [
+      button("Allow", "primary", () => act({ ask: "allow", site: asked, length: "now" })),
+      button("Always allow", "plain", () => act({ ask: "allow", site: asked, length: "always" })),
+    ]);
   $("title").textContent = s.host;
-  $("detail").textContent = s.stopped ? "Stopped. Cortex cannot use this browser." : s.status === "online" && s.tabs ? `Working in ${s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`}.` : STATUS[s.status];
-  const away = !s.stopped && s.status === "offline";
-  const stop = s.stopped ? button("Resume", "primary", () => act({ ask: "stop", stopped: false })) : button("Stop", away || asked ? "quiet" : "primary", () => act({ ask: "stop", stopped: true }));
-  actions.replaceChildren(
-    ...(away ? [button("Open Cortex", "primary", async () => (await chrome.tabs.create({ url: s.url! }), window.close()))] : []),
-    stop,
-    button("Disconnect", "quiet", async () => ((found = null), act({ ask: "forget" }))),
-  );
-  $("none").hidden = s.sites.length > 0;
-  $("list").replaceChildren(...s.sites.map(row));
-  const { offer } = s;
-  $("more").replaceChildren(...(offer && offer !== asked ? [button(`Allow ${offer}`, "plain", () => act({ ask: "allow", site: offer }))] : []));
+  $("detail").textContent = s.off ? "Off. Tasks wait until you turn it on." : s.status === "online" && s.tabs ? `${s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`} in the Cortex group.` : STATUS[s.status];
+  const toggle = $<HTMLButtonElement>("switch");
+  toggle.disabled = false;
+  toggle.setAttribute("aria-checked", String(!s.off));
+  toggle.onclick = () => ((toggle.disabled = true), void act({ ask: "switch", off: !s.off }).catch((e) => ($("error").textContent = String(e))));
+  actions.replaceChildren(...(!s.off && s.status === "offline" ? [button("Open Cortex", "primary", async () => (await chrome.tabs.create({ url: s.url! }), window.close()))] : []));
+  if (s.front && front?.id !== undefined) {
+    const { site, shared, always } = s.front;
+    const tab = front.id;
+    $("site").textContent = site;
+    $("share").replaceChildren(
+      shared ? button("Take back", "plain", () => act({ ask: "unshare", tab })) : button("Share tab", "plain", () => act({ ask: "share", tab })),
+      ...(always ? [] : [button("Always allow site", "plain", () => act({ ask: "allow", site, length: "always" }))]),
+    );
+  }
+  $("none").hidden = s.now.length + s.always.length > 0;
+  $("list").replaceChildren(...s.now.map((x) => row(x, "now")), ...s.always.map((x) => row(x, "always")));
+  $("leave").replaceChildren(button("Disconnect", "quiet", async () => ((found = null), act({ ask: "forget" }))));
 }
 
 async function refresh() {
-  const s = await ask({ ask: "state", ...(site ? { front: site } : {}) });
+  const s = await ask({ ask: "state", ...(front?.id === undefined ? {} : { tab: front.id }) });
   if (!("error" in s)) show(s);
 }
 chrome.runtime.onMessage.addListener((m: { changed?: true }) => void (m.changed && refresh()));

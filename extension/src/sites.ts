@@ -1,27 +1,72 @@
-// The sites the user allows Cortex here, kept in the extension's own storage. Only its popup adds to them: Cortex can ask, never allow.
+// The sites Cortex may use here: always, until the user removes them, or for now, until the tabs that used them have left Cortex's group. Only the user adds one; Cortex can ask, never allow.
 import { siteOf } from "@cortex/shared";
-import { local } from "./state.ts";
+import { local, session } from "./state.ts";
+
+export type Sites = ReturnType<typeof createSites>;
 
 export function createSites() {
-  let list: string[] = [];
+  let always: string[] = [];
+  /** The tabs that used each; none yet for one allowed ahead of its tab. */
+  let now: Record<string, number[]> = {};
   // Signed in to Cortex, a task could approve its own requests.
   let own: string | null = null;
-  const save = (next: string[]) => ((list = next.sort()), local.set({ sites: list }));
-  /** What could be allowed: a site as it is written, and not allowed yet. */
-  const open = (site: string) => siteOf(`https://${site}`) === site && site !== own && !list.includes(site);
+  const keep = () => local.set({ sites: always });
+  const hold = () => session.set({ now });
+  const has = (site: string) => always.includes(site) || site in now;
 
   return {
     /** Again whenever the Cortex to work for changes. */
     async load() {
       const { cortex, sites = [] } = await local.get();
       own = cortex ? siteOf(cortex.url) : null;
-      list = sites.filter((s) => s !== own);
+      always = sites.filter((s) => s !== own);
+      now = (await session.get()).now ?? {};
     },
-    list: () => list,
-    allows: (url: string) => list.includes(siteOf(url) ?? ""),
-    open,
-    allow: async (site: string) => void (open(site) && (await save([...list, site]))),
-    remove: (site: string) => save(list.filter((s) => s !== site)),
-    clear: () => save([]),
+    always: () => always,
+    now: () => Object.keys(now).sort(),
+    /** The site of an address, when it could be allowed. */
+    site(url: string | undefined): string | null {
+      const site = siteOf(url ?? "");
+      return site === own ? null : site;
+    },
+    /** A site Cortex asks for, as it is written, and not allowed yet. */
+    open: (site: string) => siteOf(`https://${site}`) === site && site !== own && !has(site),
+    allows: (url: string) => has(siteOf(url) ?? ""),
+    async allow(site: string, length: "now" | "always", tab?: number) {
+      if (siteOf(`https://${site}`) !== site || site === own || always.includes(site)) return;
+      if (length === "now") now[site] = [...(now[site] ?? []), ...(tab === undefined ? [] : [tab])];
+      else {
+        delete now[site];
+        always = [...always, site].sort();
+        await keep();
+      }
+      await hold();
+    },
+    async remove(site: string) {
+      always = always.filter((s) => s !== site);
+      delete now[site];
+      await Promise.all([keep(), hold()]);
+    },
+    /** A tab of Cortex's is on this address. */
+    async used(tab: number, url: string) {
+      const tabs = now[siteOf(url) ?? ""];
+      if (!tabs || tabs.includes(tab)) return;
+      tabs.push(tab);
+      await hold();
+    },
+    /** A tab left Cortex: what only it used is over. */
+    async left(tab: number) {
+      for (const [site, tabs] of Object.entries(now)) {
+        if (!tabs.includes(tab)) continue;
+        now[site] = tabs.filter((t) => t !== tab);
+        if (!now[site].length) delete now[site];
+      }
+      await hold();
+    },
+    async clear() {
+      always = [];
+      now = {};
+      await Promise.all([keep(), hold()]);
+    },
   };
 }

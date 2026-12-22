@@ -160,7 +160,12 @@ function ConnectionCard({ c, onReconnect }: { c: ConnectionSummary; onReconnect:
           {browser && (
             <div>
               <p className="text-2 text-ink-3">Allowed sites</p>
-              {c.link?.sites?.map((s) => (
+              {c.link?.sites?.now.map((s) => (
+                <p key={s} className="mt-1 font-mono text-2 break-all text-ink">
+                  {s} <span className="font-sans text-ink-3">for now</span>
+                </p>
+              ))}
+              {c.link?.sites?.always.map((s) => (
                 <p key={s} className="mt-1 font-mono text-2 break-all text-ink">
                   {s}
                 </p>

@@ -17,12 +17,17 @@ export function siteOf(url: string): string | null {
   return host;
 }
 
+/** In place of a task: the tabs the user added to Cortex's group that no task has taken. */
+export const ADDED = "";
+
 export type UserTab = { tab: number; url: string; title: string };
 
 export type UserBrowserRequest =
   /** The sites tasks wait for the user to allow; replaces the last list. */
   | { op: "asks"; sites: string[] }
   | { op: "tabs"; task: string }
+  /** Gives the task a tab the user added. */
+  | { op: "take"; task: string; tab: number }
   | { op: "newTab"; task: string }
   | { op: "closeTab"; task: string; tab: number }
   /** A DevTools command to a tab, or to a frame of it by `session`. */
@@ -40,8 +45,5 @@ export type UserBrowserEvent =
   | { event: "closed"; task: string; tab: number }
   /** A page tried to leave for a site that is not allowed, and was held. */
   | { event: "held"; task: string; url: string }
-  /** Whether the user stopped Cortex there, and the sites they allow: sent on each connection and whenever either changes. */
-  | { event: "state"; stopped: boolean; sites: string[] };
-
-/** What the extension answers while the user has it stopped. */
-export const STOPPED = "The user stopped Cortex in their browser. Do not try again; say so, and that Resume is in the extension's popup.";
+  /** The sites the user allows there, always and for now: sent on each connection and whenever they change. */
+  | { event: "sites"; always: string[]; now: string[] };

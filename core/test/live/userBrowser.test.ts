@@ -135,7 +135,7 @@ test.skipIf(!executablePath)(
     const ref = (t: ToolItem, name: string) => `@${new RegExp(`"${name}"[^\\n]*?ref=(e\\d+)`).exec(t.output ?? "")?.[1]}`;
 
     expect(await open()).toMatchObject({ state: "waiting", target: { site: "mail.example.com" } });
-    expect(await tell({ ask: "state" })).toMatchObject({ asks: ["mail.example.com"], sites: [] });
+    expect(await tell({ ask: "state" })).toMatchObject({ asks: ["mail.example.com"], always: [] });
     // Even a core that was taken over gets no further.
     const forced = async (url: string) => {
       const { tab } = await r.link.request<{ tab: number }>(id, { op: "newTab", task: "forced" });
@@ -146,7 +146,7 @@ test.skipIf(!executablePath)(
     expect(reached).toEqual([]);
 
     const last = () => view(r.store, task.id).items.findLast((i): i is ToolItem => i.kind === "tool")!;
-    await tell({ ask: "allow", site: "mail.example.com" });
+    await tell({ ask: "allow", site: "mail.example.com", length: "always" });
     for (let i = 0; i < 200 && last().state !== "ok"; i++) await Bun.sleep(50);
     let page = last();
     expect(page).toMatchObject({ state: "ok" });
@@ -171,12 +171,58 @@ test.skipIf(!executablePath)(
     expect(r.connections.list()).toHaveLength(1);
 
     await tell({ ask: "remove", site: "mail.example.com" });
-    for (let i = 0; i < 100 && r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
+    for (let i = 0; i < 100 && r.connections.get(id).link?.sites?.always.length; i++) await Bun.sleep(50);
     expect(await step({ action: "read" })).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
     await expect(forced("https://mail.example.com/")).rejects.toThrow("does not allow that site");
-    await tell({ ask: "allow", site: "mail.example.com" });
-    for (let i = 0; i < 100 && !r.connections.get(id).link?.sites?.length; i++) await Bun.sleep(50);
+    await tell({ ask: "allow", site: "mail.example.com", length: "always" });
+    for (let i = 0; i < 100 && !r.connections.get(id).link?.sites?.always.length; i++) await Bun.sleep(50);
     await open();
+
+    // A tab the user moves into the group is theirs to use with its site, until the user takes it out again.
+    const mine = await context.newPage();
+    await mine.goto("https://docs.example.com/mine");
+    type Tabs = { chrome: { tabs: { query(q: object): Promise<{ id: number; url: string; groupId: number }[]>; group(o: object): Promise<number>; ungroup(id: number): Promise<void> } } };
+    const move = (way: "in" | "out") =>
+      worker.evaluate(async (way) => {
+        const { tabs } = (globalThis as unknown as Tabs).chrome;
+        const all = await tabs.query({});
+        const tab = all.find((t) => t.url.endsWith("/mine"))!;
+        if (way === "out") return tabs.ungroup(tab.id);
+        await tabs.group({ tabIds: [tab.id], groupId: all.find((t) => t.groupId !== -1)!.groupId });
+      }, way);
+    const now = async (sites: string[]) => {
+      for (let i = 0; i < 60 && r.connections.get(id).link?.sites?.now.join() !== sites.join(); i++) await Bun.sleep(50);
+      expect(r.connections.get(id).link?.sites?.now).toEqual(sites);
+    };
+    expect((await step({ action: "tab" })).output).not.toContain("docs.example.com");
+    await move("in");
+    await now(["docs.example.com"]);
+    expect((await step({ action: "tab" })).output).toContain("a1 (added by the user)");
+    expect(await step({ action: "tab", target: "a1" })).toMatchObject({ state: "ok", output: expect.stringMatching(/user's own browser, laptop[\s\S]*docs\.example\.com\/mine/) });
+    expect(await step({ action: "scroll" })).toMatchObject({ state: "ok" });
+    // Where the user goes in a tab they added is not told until its site is allowed.
+    await move("out");
+    await now([]);
+    await move("in");
+    await now(["docs.example.com"]);
+    await mine.goto("https://other.example.org/mine");
+    expect((await step({ action: "tab" })).output).not.toContain("other.example.org");
+    await mine.goto("https://docs.example.com/mine");
+    expect(await step({ action: "tab", target: "a1" })).toMatchObject({ state: "ok" });
+    await move("out");
+    await now([]);
+    expect(await step({ action: "read" })).toMatchObject({ state: "error" });
+    expect(mine.isClosed()).toBe(false);
+    await mine.close();
+
+    // Switched off, the browser is offline to Cortex and a step waits.
+    await tell({ ask: "switch", off: true });
+    for (let i = 0; i < 100 && r.connections.get(id).link?.online; i++) await Bun.sleep(50);
+    const later = open();
+    await Bun.sleep(500);
+    expect(last().state).toBe("running");
+    await tell({ ask: "switch", off: false });
+    expect(await later).toMatchObject({ state: "ok" });
 
     // In a hand-over the user may go where the task may not, as to sign in; and a deleted task gives its tab back.
     expect(await step({ action: "handover", reason: "Sign in" })).toMatchObject({ state: "waiting" });
@@ -195,7 +241,7 @@ test.skipIf(!executablePath)(
     await connect(id);
     for (let i = 0; i < 100 && !r.connections.get(id).link?.online; i++) await Bun.sleep(50);
     expect(r.connections.list()).toMatchObject([{ id, name: "laptop", link: { online: true } }]);
-    expect(await tell({ ask: "state" })).toMatchObject({ connection: id, sites: [] });
+    expect(await tell({ ask: "state" })).toMatchObject({ connection: id, always: [], now: [] });
   },
   60_000,
 );

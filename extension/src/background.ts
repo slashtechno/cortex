@@ -7,22 +7,22 @@ import { createTabs } from "./tabs.ts";
 
 const SCRIPT = { id: "link", js: ["page.js"] };
 
-let stopped = false;
+let off = false;
 let asks: string[] = [];
 const sites = createSites();
 // Its scripts in pages have no use for what is stored.
 void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
-const loaded = Promise.all([local.get().then((s) => (stopped = !!s.stopped)), sites.load()]);
-const waiting = () => (stopped || link.status() !== "online" ? [] : asks.filter(sites.open));
+const loaded = Promise.all([local.get().then((s) => (off = !!s.off)), sites.load()]);
+const waiting = () => (link.status() !== "online" ? [] : asks.filter(sites.open));
 
 const changed = () => {
-  void chrome.action.setBadgeText({ text: stopped ? "II" : link.status() === "outdated" ? "!" : waiting().length ? String(waiting().length) : "" });
+  void chrome.action.setBadgeText({ text: off ? "Off" : link.status() === "outdated" ? "!" : waiting().length ? String(waiting().length) : "" });
   // Nobody listens while the popup is closed.
   void chrome.runtime.sendMessage({ changed: true }).catch(() => {});
 };
-const tabs = createTabs({ allows: sites.allows, stopped: () => stopped, stop: () => void setStopped(true), tell: (e) => link.event(e) });
+const tabs = createTabs({ sites, ready: loaded, off: () => void setOff(true), changed: () => sitesChanged(), tell: (e) => link.event(e) });
 const link = createLink({
-  cortex: async () => (await local.get()).cortex,
+  cortex: async () => (await loaded, off ? undefined : (await local.get()).cortex),
   label,
   handle: async (body) => {
     await loaded;
@@ -41,20 +41,25 @@ const link = createLink({
   changed,
 });
 
-const tell = () => link.event({ event: "state", stopped, sites: sites.list() });
+const tell = () => link.event({ event: "sites", always: sites.always(), now: sites.now() });
 
-/** The user allowed a site or took one back. */
-async function sitesChanged() {
-  await tabs.recheck();
+/** What Cortex may use changed. */
+function sitesChanged() {
   tell();
   changed();
 }
 
-async function setStopped(on: boolean) {
-  stopped = on;
-  if (on) tabs.rest();
-  await local.set({ stopped: on });
-  tell();
+/** Off ends the connection here, so Cortex finds the browser offline and its tasks wait. */
+async function setOff(on: boolean) {
+  off = on;
+  await local.set({ off });
+  if (off) {
+    tabs.rest();
+    link.stop();
+  } else {
+    const { cortex } = await local.get();
+    if (cortex) await join(cortex);
+  }
   changed();
 }
 
@@ -106,37 +111,54 @@ async function connect() {
   else if (cortex) await forget();
   await local.set({ cortex: asked });
   await sites.load();
-  await setStopped(false);
-  await join(asked);
+  await setOff(false);
 }
 
-async function state(front?: string): Promise<PopupState> {
+async function state(tab?: number): Promise<PopupState> {
   await loaded;
   const { cortex } = await local.get();
+  const site = tab === undefined ? null : sites.site((await chrome.tabs.get(tab).catch(() => null))?.url);
   return {
     host: cortex ? new URL(cortex.url).host : null,
     url: cortex?.url ?? null,
     connection: cortex?.connection ?? null,
     status: link.status(),
-    stopped,
+    off,
     tabs: await tabs.count(),
-    sites: sites.list(),
+    always: sites.always(),
+    now: sites.now(),
     asks: waiting(),
-    offer: front && sites.open(front) ? front : null,
+    front: tab !== undefined && site ? { site, shared: tabs.has(tab), always: sites.always().includes(site) } : null,
   };
 }
 
+async function act(r: PopupRequest) {
+  await loaded;
+  switch (r.ask) {
+    case "connect":
+      return connect();
+    case "switch":
+      return setOff(r.off);
+    case "forget":
+      return forget();
+    case "share":
+      return tabs.share(r.tab);
+    case "unshare":
+      return tabs.unshare(r.tab);
+    case "allow":
+      await sites.allow(r.site, r.length);
+      return sitesChanged();
+    case "remove":
+      await sites.remove(r.site);
+      await tabs.leave(r.site);
+      return sitesChanged();
+  }
+}
+
 async function answer(r: PopupRequest): Promise<PopupReply> {
-  if (r.ask === "connect") await inTurn(connect);
-  if (r.ask === "allow" || r.ask === "remove")
-    await inTurn(async () => {
-      await loaded;
-      await sites[r.ask](r.site);
-      await sitesChanged();
-    });
-  if (r.ask === "stop") await setStopped(r.stopped);
-  if (r.ask === "forget") await inTurn(forget);
-  return state(r.ask === "state" ? r.front : undefined);
+  if (r.ask === "state") return state(r.tab);
+  await inTurn(() => act(r));
+  return state();
 }
 
 chrome.runtime.onMessage.addListener((m: PopupRequest, sender, reply: (r: PopupReply) => void) => {
@@ -161,6 +183,8 @@ chrome.runtime.onInstalled.addListener(
   () =>
     void inTurn(async () => {
       const { cortex } = await local.get();
+      await tabs.clean();
       if (cortex) await join(cortex);
     }),
 );
+chrome.runtime.onStartup.addListener(() => void inTurn(tabs.clean));

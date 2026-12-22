@@ -102,10 +102,16 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 **The user picks the browser, never the model.** A task works in the isolated browser unless the user sets it to one of theirs by name, in the task or in its schedule; it then has only that one. A model that could switch could be talked into it by a page. Core checks the choice at every call. Child tasks and schedules a task makes follow it, and removing a browser returns them to the isolated one.
 
-**A site is the boundary, and the browser keeps it.** The first time a task opens a site it waits, in Strict and in Auto, until the user presses Allow in the extension, which keeps the list in its own storage. Only a click in its popup adds to it. Core keeps no list and cannot allow a site, so a core that was taken over still gets only the sites already allowed. An approval recorded in core would be one it could forge.
+**The browser keeps the boundary: allowed sites, in tabs of Cortex's group.** The extension checks both before every command. Core keeps no list and cannot allow a site, so a core that was taken over still gets only what the user allowed; an approval recorded in core would be one it could forge.
 
-A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`. It is allowed for every task set to that browser until the user removes it, in the extension, which holds from the next command. A limit to one task would again be core's word, since the extension knows tasks only by what core says. A run nobody is watching is refused a site that is not allowed yet.
+- **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share tab. It ends when every tab that used the site has left the group.
+- **Always:** the user presses Always allow. It ends when they remove the site. A run nobody is watching is refused any site not allowed yet.
 
+Either covers every task set to that browser, since the extension knows tasks only by what core says. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
+
+- Adding a tab gives its whole site, not one page: in that tab a task can go anywhere on the site as the user.
+- Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
+- Taking a tab out of the group takes it from Cortex. Cortex sees no other tab of the user's.
 - Chrome's own site permissions are not used: its `debugger` permission works on every site regardless, so a second question from Chrome would limit nothing. The extension's check is the limit.
 - The extension checks the page's site before each command, so a page that moved is not acted on.
 - The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
@@ -113,7 +119,7 @@ A site is one exact host over HTTPS: `mail.example.com` does not include `drive.
 - Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
 - The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
-- It works only in tabs it opened, in a tab group named Cortex. Chrome shows a bar while it is attached. Cancel on that bar, or Stop in the extension, stops every task until Resume. Tabs are given back `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
+- Chrome shows a bar while it is attached. Cancel on that bar, or the switch in the extension, turns Cortex off there: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
 On an allowed site, Auto runs reading, typing, choosing and following links without review; other clicks and keys, such as Enter, go to the reviewer. Strict asks before each change. A card and the reviewer get the element's name from the page and its site, not the model's description of them.
 

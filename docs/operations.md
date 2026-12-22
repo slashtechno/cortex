@@ -120,15 +120,17 @@ Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chro
 
 Keep Cortex open in a tab of that browser while tasks use it; a tab in the background is enough.
 
-Then choose the browser by name in a task's message box. The first time a task needs a site, it waits: in that browser, click the Cortex icon and press Allow. The task then continues, and every task set to that browser can use the site until you remove it. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
+Then choose the browser by name in a task's message box. Cortex can use the sites you allow, in the tabs of its tab group. The first time a task needs a site, it waits: in that browser, click the Cortex icon and press **Allow** (until the tabs that use it have left the group) or **Always allow** (until you remove it). [Security](security.md#your-own-browser) says what a task can do on an allowed site.
 
 - **Choose it for a task:** every task starts in Cortex's isolated browser. Once yours is connected, the browser menu in the message box lists it by name; the task then works only in that one. Child tasks follow, and so do schedules the task makes. A schedule's form has the same menu.
-- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon and press Allow. Only `https` sites can be allowed.
-- **Remove a site:** click the Cortex icon and press Remove. The connection's row in Settings lists the allowed sites.
+- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share tab. Then ask a task to use the tab you added. Its site is allowed while it stays in the group.
+- **Take a tab back:** drag it out of the group, or press Take back. When a task is done with a tab, the tab leaves the group and stays open.
+- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon and press Always allow site. Only `https` sites can be allowed.
+- **Remove a site:** click the Cortex icon and press Remove. The connection's row in Settings lists the sites.
 - **Choose per project:** "Offered in" on the connection's row.
-- **Stop it:** press Stop in the extension, or Cancel on Chrome's bar. Resume is in the extension.
+- **Turn it off:** use the switch in the extension, or Cancel on Chrome's bar. Tasks wait until you turn it on.
 - **Offline:** a step waits until Cortex is open and signed in, in a tab of that browser.
-- **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`. The connection and its sites stay.
+- **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`. The connection and the sites you always allow stay.
 - **Extension reinstalled:** in that browser, open the connection's row, press Reconnect, then click the Cortex icon and press Connect. Tasks and schedules stay as they are, but you allow the sites again.
 - **Disconnect:** remove the row, or press Disconnect in the extension. Either one also forgets its sites.
 

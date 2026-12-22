@@ -1,10 +1,14 @@
-// The tabs Cortex works in: it opens them itself, in one tab group, and touches no other. Each command is checked against the sites the user allows, and a page may not leave for another.
-import { STOPPED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
+// The tabs Cortex may use are those in its tab group: the ones it opens and the ones the user adds. Taking one out of the group takes it from Cortex. Each command is checked against the sites the user allows, and a page may not leave for another.
+import { ADDED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
 import { commandPolicy, eventPassed, setsUp } from "./policy.ts";
+import type { Sites } from "./sites.ts";
 import { session, type Tasks } from "./state.ts";
 
 // Chrome's bar shows in every window while a debugger is attached, so it is let go soon after the last step.
 const IDLE_MS = 30_000;
+// How long a tab must stay in or out of the group to count: a drag passes over it.
+const SETTLE_MS = 300;
+const LOOK = { title: "Cortex", color: "grey" } as const;
 
 type Frame = { frame: { id: string; url: string }; childFrames?: Frame[] };
 const flat = (f: Frame): Frame[] => [f, ...(f.childFrames ?? []).flatMap(flat)];
@@ -16,18 +20,20 @@ async function framesOf(target: chrome.debugger.DebuggerSession): Promise<Frame[
 /** `frames`: sessions of allowed frames in other processes. `nested`: every frame that another holds; one not listed counts as the page itself. */
 type Attached = { ready: Promise<void>; frames: Set<string>; nested: Set<string> };
 
-/** `allows`: whether the user allows the site of an address. */
-export function createTabs(o: { allows: (url: string) => boolean; stopped: () => boolean; stop: () => void; tell: (e: UserBrowserEvent) => void }) {
+/** `ready`: the sites are read. `changed`: the tabs or the sites allowed for now did. */
+export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () => void; changed: () => void; tell: (e: UserBrowserEvent) => void }) {
+  const { sites } = o;
   let tasks: Tasks = {};
   let group: number | undefined;
-  const loaded = session.get().then((s) => ((tasks = s.tasks ?? {}), (group = s.group)));
+  // Before the sites are read, a tab that closes could not end what it was allowed.
+  const loaded = Promise.all([session.get().then((s) => ((tasks = s.tasks ?? {}), (group = s.group))), o.ready]);
   const attached = new Map<number, Attached>();
   const setup = new Map<number, Map<string, Record<string, unknown>>>();
   let idle: ReturnType<typeof setTimeout> | undefined;
 
   const save = () => session.set({ tasks, ...(group === undefined ? {} : { group }) });
   const ownerOf = (tab: number) => Object.keys(tasks).find((t) => tasks[t]!.includes(tab));
-  const allowed = (url: string | undefined) => !url || url === "about:blank" || o.allows(url);
+  const allowed = (url: string | undefined) => !url || url === "about:blank" || sites.allows(url);
   const shown = (t: chrome.tabs.Tab): UserTab => ({ tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" });
 
   function drop(tab: number) {
@@ -36,24 +42,79 @@ export function createTabs(o: { allows: (url: string) => boolean; stopped: () =>
   }
   const detach = (tab: number) => (attached.delete(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
 
-  /** The tab is no longer Cortex's; it stays open for the user. */
+  /** The tab is no longer Cortex's: it leaves the group and stays open for the user. */
   async function letGo(tab: number) {
     const task = ownerOf(tab);
-    if (!task) return;
+    if (task === undefined) return;
     tasks[task]! = tasks[task]!.filter((t) => t !== tab);
     if (attached.has(tab)) await detach(tab);
     drop(tab);
-    await save();
+    await Promise.all([save(), sites.left(tab)]);
+    if ((await chrome.tabs.get(tab).catch(() => null))?.groupId === group) await chrome.tabs.ungroup(tab).catch(() => {});
     o.tell({ event: "closed", task, tab });
+    o.changed();
   }
 
   async function adopt(task: string, tab: number) {
     (tasks[task] ??= []).push(tab);
     // The group may have been closed with its last tab.
     group = await chrome.tabs.group({ tabIds: [tab], ...(group === undefined ? {} : { groupId: group }) }).catch(() => chrome.tabs.group({ tabIds: [tab] }));
-    await chrome.tabGroups.update(group, { title: "Cortex", color: "grey" }).catch(() => {});
+    await chrome.tabGroups.update(group, LOOK).catch(() => {});
     await save();
+    await sites.used(tab, (await chrome.tabs.get(tab)).url ?? "");
+    o.changed();
   }
+
+  /** The user gives Cortex a tab, and with it its site for as long as the tab stays. One that cannot be used leaves the group again. */
+  async function share(tab: number) {
+    const site = sites.site((await chrome.tabs.get(tab)).url);
+    if (!site) return void (await chrome.tabs.ungroup(tab).catch(() => {}));
+    if (ownerOf(tab) !== undefined) return;
+    await sites.allow(site, "now", tab);
+    await adopt(ADDED, tab);
+  }
+
+  const settling = new Set<number>();
+  /** Acts on a tab that joined or left the group once the user has let go of it. */
+  async function settle(tab: number, created: boolean) {
+    if (settling.has(tab)) return;
+    settling.add(tab);
+    try {
+      for (let tries = 0; tries < 200; tries++) {
+        await new Promise((ok) => setTimeout(ok, SETTLE_MS));
+        const { groupId } = await chrome.tabs.get(tab);
+        const inside = group !== undefined && groupId === group;
+        const known = ownerOf(tab) !== undefined;
+        if (inside === known) return;
+        if (!inside) return await letGo(tab);
+        // Chrome puts a tab opened from the group in the group, so only one that was elsewhere before was added by the user.
+        if (created) return void (await chrome.tabs.ungroup(tab));
+        // Chrome refuses this while a tab is being dragged.
+        const dropped = await chrome.tabs.group({ tabIds: [tab], groupId }).then(
+          () => true,
+          () => false,
+        );
+        if (dropped) return await share(tab);
+      }
+    } finally {
+      settling.delete(tab);
+    }
+  }
+  chrome.tabs.onCreated.addListener((t) => {
+    void loaded
+      .then(async () => {
+        if (t.id !== undefined && group !== undefined && t.groupId === group) await settle(t.id, true);
+      })
+      .catch(() => {});
+  });
+  chrome.tabs.onUpdated.addListener((tab, change) => {
+    void loaded
+      .then(async () => {
+        if (change.url && ownerOf(tab) !== undefined) await sites.used(tab, change.url);
+        if (change.groupId !== undefined && (change.groupId === group) !== (ownerOf(tab) !== undefined)) await settle(tab, false);
+      })
+      .catch(() => {});
+  });
 
   function attach(tab: number): Promise<void> {
     const a = attached.get(tab);
@@ -134,7 +195,7 @@ export function createTabs(o: { allows: (url: string) => boolean; stopped: () =>
     if (method === "Target.attachedToTarget") {
       const p = params as { sessionId: string; targetInfo: { type: string; url: string } };
       // Another site's frame stays out of what Cortex reads, but it must still run.
-      if (p.targetInfo.type !== "iframe" || !o.allows(p.targetInfo.url))
+      if (p.targetInfo.type !== "iframe" || !sites.allows(p.targetInfo.url))
         return void chrome.debugger.sendCommand({ tabId: tab, sessionId: p.sessionId }, "Runtime.runIfWaitingForDebugger").catch(() => {});
       a.frames.add(p.sessionId);
     }
@@ -150,19 +211,23 @@ export function createTabs(o: { allows: (url: string) => boolean; stopped: () =>
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) return;
     attached.delete(source.tabId);
-    if (reason === "canceled_by_user") o.stop();
+    if (reason === "canceled_by_user") o.off();
   });
   chrome.tabs.onRemoved.addListener((tab) => void loaded.then(() => (drop(tab), letGo(tab))));
   chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId, url }) => {
-    const task = ownerOf(sourceTabId);
-    if (!task) return;
     void (async () => {
+      await loaded;
+      const task = ownerOf(sourceTabId);
+      if (task === undefined) return;
+      const working = attached.has(sourceTabId);
       if (!allowed(url)) {
+        // Opened by the user, who has the page for now.
+        if (!working) return void (await chrome.tabs.ungroup(tabId));
         await chrome.tabs.remove(tabId).catch(() => {});
         return o.tell({ event: "held", task, url });
       }
       await adopt(task, tabId);
-      await attach(tabId);
+      if (working) await attach(tabId);
       o.tell({ event: "opened", task, tab: shown(await chrome.tabs.get(tabId)) });
     })().catch(() => {});
   });
@@ -184,26 +249,46 @@ export function createTabs(o: { allows: (url: string) => boolean; stopped: () =>
       await loaded;
       return Object.values(tasks).reduce((n, t) => n + t.length, 0);
     },
-
-    /** Leaves the user each attached tab on a site they no longer allow. The rest are checked at their next command, and may be theirs for now, as to sign in. */
-    recheck: async () => {
+    share: (tab: number) => loaded.then(() => share(tab)),
+    unshare: (tab: number) => loaded.then(() => letGo(tab)),
+    has: (tab: number) => ownerOf(tab) !== undefined,
+    /** Leaves the user every tab on a site they removed. */
+    async leave(site: string) {
       await loaded;
-      for (const tab of [...attached.keys()]) if (!allowed((await chrome.tabs.get(tab).catch(() => null))?.url)) await letGo(tab);
+      for (const tab of Object.values(tasks).flat()) if (sites.site((await chrome.tabs.get(tab).catch(() => null))?.url) === site) await letGo(tab);
+    },
+    /** Takes apart the group of an extension that restarted since: nothing in it is Cortex's any more. */
+    async clean() {
+      await loaded;
+      for (const g of await chrome.tabGroups.query(LOOK)) {
+        if (g.id === group) continue;
+        const ids = (await chrome.tabs.query({ groupId: g.id })).flatMap((t) => t.id ?? []);
+        if (ids.length) await chrome.tabs.ungroup(ids as [number, ...number[]]).catch(() => {});
+      }
     },
 
     async handle(r: Exclude<UserBrowserRequest, { op: "asks" }>): Promise<unknown> {
       await loaded;
-      // Giving tabs back is no work, so it is done even while stopped.
-      if (o.stopped() && r.op !== "keep" && r.op !== "release" && r.op !== "rest") throw new Error(STOPPED);
+      // A tab the user added can only be listed until a task takes it.
+      if ("task" in r && r.task === ADDED && r.op !== "tabs") throw new Error("No task was named.");
       switch (r.op) {
         case "keep":
-          for (const task of Object.keys(tasks)) if (!r.tasks.includes(task)) await release(task);
+          for (const task of Object.keys(tasks)) if (task !== ADDED && !r.tasks.includes(task)) await release(task);
           return null;
         case "rest":
           await Promise.all((tasks[r.task] ?? []).filter((t) => attached.has(t)).map(detach));
           return null;
         case "tabs":
-          return (await Promise.all((tasks[r.task] ?? []).map((t) => chrome.tabs.get(t).catch(() => null)))).filter((t) => t !== null).map(shown);
+          return (await Promise.all((tasks[r.task] ?? []).map((t) => chrome.tabs.get(t).catch(() => null)))).filter((t) => t !== null && (r.task !== ADDED || allowed(t.url))).map((t) => shown(t!));
+        case "take": {
+          if (ownerOf(r.tab) !== ADDED || !allowed((await chrome.tabs.get(r.tab)).url)) throw new Error("That tab is no longer there. List the tabs again.");
+          tasks[ADDED] = tasks[ADDED]!.filter((t) => t !== r.tab);
+          (tasks[r.task] ??= []).push(r.tab);
+          await save();
+          const tab = shown(await chrome.tabs.get(r.tab));
+          o.tell({ event: "opened", task: r.task, tab });
+          return tab;
+        }
         case "newTab": {
           // With every window closed, Chrome has nowhere to put a tab.
           const last = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);

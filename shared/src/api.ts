@@ -221,8 +221,8 @@ export type ConnectionSummary = {
   link: LinkState | null;
 };
 
-/** `stopped`: the user stopped Cortex from the browser. `sites`: what they allow there, as it last said; null until it has. `outdated`: the extension is older than this Cortex. */
-export type LinkState = { online: boolean; stopped: boolean; sites: string[] | null; outdated: boolean };
+/** `sites`: what the user allows there, as it last said; null until it has. `outdated`: the extension is older than this Cortex. */
+export type LinkState = { online: boolean; sites: { always: string[]; now: string[] } | null; outdated: boolean };
 
 /** What a connection may be named: its tools carry the name. */
 export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;

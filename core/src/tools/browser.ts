@@ -64,6 +64,11 @@ export type OtherBrowser = {
   site(task: Pick<Task, "id" | "parentId">, url: string): { site: string; allowed: boolean; name: string } | { refusal: string };
   /** The browser's name, for the card and the log. */
   name(task: string): string | undefined;
+  /** The sites the user allows there now. */
+  sites(task: string): string[];
+  /** The tabs the user added that no task has taken, and taking one, which brings it to the front. */
+  added(task: string, signal: AbortSignal): Promise<{ tab: number; url: string; title: string }[]>;
+  take(task: string, tab: number, signal: AbortSignal): Promise<BrowserPage>;
   /** A step starts, which may first wait for the browser; and ends. */
   started(task: Pick<Task, "id" | "parentId">): void;
   ended(task: Pick<Task, "id" | "parentId">): void;
@@ -98,6 +103,8 @@ function browserTool(o: { name: string; description: string; actions: readonly A
     schema: Schema.extend({ action: z.enum(o.actions as [Args["action"], ...Args["action"][]]) }),
     check(a, ctx) {
       if (!other || a.action === "handover") return null;
+      // Listing needs no page, and the browser itself keeps a tab to the allowed sites.
+      if (a.action === "tab") return null;
       const url = a.action === "open" ? (a.url ?? "") : other.browser.lastPage(ctx.task.id)?.url;
       if (!url) return "No page is open in the user's browser. Open one first.";
       const s = other.site(ctx.task, url);
@@ -138,12 +145,16 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       if (a.action === "handover") return handedBack(ctx);
       other?.started(ctx.task);
       try {
-        await live.whenFree(s, ctx.signal, () => ctx.onOutput(other ? "Waiting for your browser. Open Cortex in a tab there.\n" : "Waiting while the user has the browser.\n"));
+        await live.whenFree(s, ctx.signal, () =>
+          ctx.onOutput(other ? "Waiting for your browser. Open Cortex in a tab there, and check that it is on in the extension.\n" : "Waiting while the user has the browser.\n"),
+        );
         if (BY_REFERENCE.has(a.action) && live.stale(s)) throw new Error("The user used the browser since the page was last read, so its references may point elsewhere. Read the page, then act.");
-        const r = await step(a, ctx);
+        const stepped = other && a.action === "tab" ? await userTab(a.target, other, ctx) : await step(a, ctx);
+        // Said where the task arrives at a page, so the agent never takes it for its own browser.
+        const r = other && (a.action === "open" || a.action === "tab") ? { ...stepped, output: `${stepped.output} This is the user's own browser, ${other.name(s)}.` } : stepped;
         const page = ctx.browser.lastPage(s);
         live.refresh(s);
-        if (a.action === "read" || !READS_AFTER.has(a.action) || !r.ok || page?.dialog) return r;
+        if (a.action === "read" || !READS_AFTER.has(a.action) || !r.ok || page?.dialog || (a.action === "tab" && !a.target)) return r;
         // The page as it is now, so a model never acts on a reference it has not seen.
         const now = await ctx.browser.snapshot(s, ctx.signal);
         live.fresh(s);
@@ -174,13 +185,29 @@ export const userBrowser = (other: OtherBrowser) =>
   browserTool({
     name: "user_browser",
     description:
-      "The user's own browser, where they are signed in. " +
-      "Use web_fetch for pages that need no sign-in or clicks. " +
-      "open a URL, then act on its @eN references; the other actions work on the open page. Only https addresses open, and a site the user has not allowed asks them first. " +
+      "The user's own browser, with their sign-ins: what is done here is done as them. " +
+      "Use it for anything behind a sign-in, and assume they are signed in unless the page shows otherwise. Use web_fetch for pages that need no sign-in or clicks. " +
+      "open a URL, then act on its @eN references; the other actions work on the open page. Only https addresses open, and a site the user has not allowed asks them first. tab lists the open tabs, those the user added (a1, a2) and the allowed sites; with a target it goes to that tab. " +
       "handover asks the user to do a step themselves (a password, a code, a payment).",
     actions: ACTIONS.filter((a) => !NOT_THERE.has(a)),
     other,
   });
+
+/** The tabs of the task and those the user added, or a switch to one of them. */
+async function userTab(target: string | undefined, other: OtherBrowser, ctx: ToolContext): Promise<ToolResult> {
+  const s = ctx.task.id;
+  const added = await other.added(s, ctx.signal);
+  if (target) {
+    const t = /^a\d+$/.test(target) ? added[Number(target.slice(1)) - 1] : undefined;
+    if (/^a\d+$/.test(target) && !t) throw new Error(`There is no ${target}. List the tabs again.`);
+    return t ? done(`Took ${target}, a tab the user added.`, await other.take(s, t.tab, ctx.signal)) : step({ action: "tab", target }, ctx);
+  }
+  // Asking a session with no page would open an empty tab.
+  const own = ctx.browser.lastPage(s) ? await ctx.browser.tabs(s, ctx.signal) : [];
+  const sites = other.sites(s);
+  const lines = [...own.map((t) => `${t.id}${t.active ? " (in front)" : ""} · ${at(t)}`), ...added.map((t, i) => `a${i + 1} (added by the user) · ${at(t)}`)];
+  return { ok: true, output: `${lines.join("\n") || "No tabs are open."}\n\nAllowed sites: ${sites.join(", ") || "none yet"}.` };
+}
 
 /** After a hand-over: the page as it is now, or where it was if the browser closed while waiting. */
 async function handedBack(ctx: ToolContext): Promise<ToolResult> {

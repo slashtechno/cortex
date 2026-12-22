@@ -94,7 +94,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
               <p className="mt-1 font-mono text-2 break-all text-ink-2">{String(item.args.url ?? "")}</p>
               <p className="mt-1 text-2 text-ink">In that browser, click the Cortex icon and press Allow. The task then continues.</p>
               <p className="mt-1 text-2 text-ink-2">
-                Every task set to that browser could then read all you can see on this site, and follow links and type there without asking. A malicious page could mislead it.
+                Tasks set to that browser could then read all you can see on this site, and follow links and type there without asking. A malicious page could mislead them.
               </p>
             </>
           ) : (

@@ -7,16 +7,24 @@
   </head>
   <body>
     <section id="question" role="status"></section>
-    <h1 id="title" role="status">Cortex</h1>
+    <header>
+      <h1 id="title" role="status">Cortex</h1>
+      <button type="button" id="switch" role="switch" aria-checked="false" aria-label="Cortex may use this browser" hidden></button>
+    </header>
     <p id="detail"></p>
     <p id="error" role="alert"></p>
-    <div id="actions"></div>
+    <div id="actions" class="actions"></div>
+    <section id="tab" hidden>
+      <h2>This tab</h2>
+      <p id="site"></p>
+      <div id="share" class="actions"></div>
+    </section>
     <section id="sites" hidden>
-      <h2>Allowed sites</h2>
+      <h2>Sites Cortex can use</h2>
       <p id="none">None yet.</p>
       <ul id="list"></ul>
-      <div id="more"></div>
     </section>
+    <div id="leave" class="actions" hidden></div>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

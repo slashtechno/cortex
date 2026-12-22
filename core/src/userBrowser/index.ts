@@ -1,5 +1,5 @@
 // The user's own browser as tasks use it: which connected browser a task works in, the sites the user allows there, and the tool. The browser keeps that list and holds every step to it; core's copy only decides whether to ask.
-import { siteOf, STOPPED, type LinkState, type UserBrowserEvent } from "@cortex/shared";
+import { ADDED, siteOf, type LinkState, type UserBrowserEvent, type UserTab } from "@cortex/shared";
 import type { Browser } from "../ports/browser.ts";
 import { kindOf } from "../ports/connections.ts";
 import type { Link } from "../ports/link.ts";
@@ -11,15 +11,12 @@ export type UserBrowser = ReturnType<typeof createUserBrowser>;
 /** Builds the browser port over the link; main passes the real one and tests a fake. */
 export type MakeUserBrowser = (o: { link: Link; connectionOf: (task: string) => string | null; allowed: (task: string, url: string) => boolean }) => Browser;
 
-const NOTHING = { stopped: false, sites: null };
-
 /** `allowed`: the site a waiting call asked for is allowed now, so it can go on. `ours`: whether Cortex or one of its apps answers at a host. The user is signed in there, so a task could approve its own requests. */
 export function createUserBrowser(o: { store: Store; link: Link; allowed: (actionId: string) => void; make: MakeUserBrowser; ours: (host: string) => boolean; idleMs: () => number }) {
   const { store, link } = o;
   type Who = Pick<Task, "id" | "parentId">;
-  type Told = Pick<LinkState, "stopped" | "sites">;
-  /** What each browser last said. */
-  const told = new Map<string, Told>();
+  /** The sites each browser last said its user allows. */
+  const told = new Map<string, NonNullable<LinkState["sites"]>>();
   /** The sites each was last told that tasks wait for; forgotten when it speaks, as it may have restarted. */
   const asked = new Map<string, string>();
   const idle = new Map<string, { connection: string; timer: ReturnType<typeof setTimeout> }>();
@@ -38,9 +35,9 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     if (o.ours(host)) return { refusal: "Cortex's own pages and apps do not open in the user's browser." };
     const c = connectionOf(task.id);
     if (!c) return { refusal: "The user's browser is no longer chosen for this task." };
-    const { stopped, sites } = told.get(c) ?? NOTHING;
+    const sites = told.get(c);
     // Before the browser has said, the step goes to it, and it refuses what is not allowed.
-    return stopped ? { refusal: STOPPED } : { site: host, allowed: !sites || sites.includes(host), name: nameOf(c) };
+    return { site: host, allowed: !sites || sites.always.includes(host) || sites.now.includes(host), name: nameOf(c) };
   }
 
   /** Lets go on what waited for a site the user has allowed since, and tells each browser what still waits. */
@@ -72,8 +69,8 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
 
   link.onEvent((connection, body) => {
     const e = body as UserBrowserEvent;
-    if (e.event !== "state") return;
-    told.set(connection, { stopped: e.stopped, sites: e.sites });
+    if (e.event !== "sites") return;
+    told.set(connection, { always: e.always, now: e.now });
     asked.delete(connection);
     store.changed("connection", connection);
     reviewSoon();
@@ -131,6 +128,17 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
       const c = connectionOf(task);
       return c ? nameOf(c) : undefined;
     },
+    sites(task) {
+      const s = told.get(connectionOf(task) ?? "");
+      return s ? [...s.now, ...s.always] : [];
+    },
+    added: (task, signal) => link.request<UserTab[]>(connectionOf(task) ?? "", { op: "tabs", task: ADDED }, signal),
+    async take(task, tab, signal) {
+      const taken = await link.request<UserTab>(connectionOf(task) ?? "", { op: "take", task, tab }, signal);
+      const t = (await browser.tabs(task, signal)).findLast((x) => x.url === taken.url);
+      if (!t) throw new Error("The tab moved on as it was taken. List the tabs again.");
+      return browser.step(task, { kind: "tab", id: t.id }, signal);
+    },
     started(task) {
       clearTimeout(idle.get(task.id)?.timer);
       idle.delete(task.id);
@@ -149,7 +157,7 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
       return out;
     },
     stop: () => (unwatch(), unhear()),
-    state: (connection: string): Told => told.get(connection) ?? NOTHING,
+    sites: (connection: string): LinkState["sites"] => told.get(connection) ?? null,
 
     /** The user is asked to do a step themselves: their own navigation must not be held. */
     handedOver(taskId: string) {

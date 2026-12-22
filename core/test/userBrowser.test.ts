@@ -29,7 +29,7 @@ async function connect(r: Rig, who: { connection: string } | { name: string; lab
 }
 
 /** What the extension says: the sites its user allows. */
-const state = (...sites: string[]): LinkFromProgram => ({ type: "event", body: { event: "state", stopped: false, sites } });
+const state = (...sites: string[]): LinkFromProgram => ({ type: "event", body: { event: "sites", always: sites, now: [] } });
 
 /** A rig with a browser that is online and allows no site, and a task in Auto. */
 async function connected(replies: FakeReply[]) {

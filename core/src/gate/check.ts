@@ -69,7 +69,7 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
     return v(
       "deny",
       "mode",
-      "The user does not allow this site in their browser yet, and nobody is watching this run. Finish without it and say how to allow it: open the site there, click the Cortex icon and press Allow",
+      "The user does not allow this site in their browser yet, and nobody is watching this run. Finish without it and say how to allow it: open the site there, click the Cortex icon and press Always allow site",
     );
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }
