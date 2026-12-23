@@ -22,8 +22,15 @@ function embedded(a: V6): ReturnType<typeof v4> | null {
 }
 
 const LOCAL = new Set(["private", "uniqueLocal", "carrierGradeNat"]);
-// Metadata services outside the link-local range: AWS over IPv6, and Alibaba Cloud.
-const METADATA = new Set(["fd00:ec2::254", "100.100.100.200"]);
+// Metadata and credential services outside the link-local range, as each cloud documents them.
+const METADATA = new Set([
+  "fd00:ec2::254", // AWS
+  "fd00:ec2::23", // AWS EKS Pod Identity
+  "fd20:ce::254", // Google Cloud
+  "fd00:c1::a9fe:a9fe", // Oracle Cloud
+  "100.100.100.200", // Alibaba Cloud
+  "168.63.129.16", // Azure's host agent
+]);
 /** The host's name in a container; some Docker programs give it an address from a reserved range. */
 const DOCKER_HOST = "host.docker.internal";
 

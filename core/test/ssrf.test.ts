@@ -33,6 +33,10 @@ test("loopback, link-local, metadata, reserved and disguised addresses are block
     "2002:7f00:1::",
     "not-an-ip",
     "fd00:ec2::254",
+    "fd00:ec2:0:0:0:0:0:23",
+    "fd20:ce::254",
+    "fd00:c1::a9fe:a9fe",
+    "168.63.129.16",
     "100.100.100.200",
   ])
     expect([ip, blockedAddress(ip)]).toEqual([ip, true]);
