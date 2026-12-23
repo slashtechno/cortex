@@ -1,4 +1,4 @@
-// Bundles the extension into dist/ for Load unpacked, and as the zip the web app serves for download.
+// Bundles the extension into dist/, which the live test loads, and as the zip the web app serves for download.
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { zipSync } from "fflate";
@@ -18,7 +18,8 @@ for (const [format, names] of [
 }
 for (const f of ["manifest.json", "icons", "popup.html", "popup.css"]) await cp(join(here, f), join(dist, f), { recursive: true });
 
+// Chrome installs a zip dropped on chrome://extensions only with the manifest at its top; the manifest's key keeps the ID, so a new copy replaces the old.
 const files: Record<string, Uint8Array> = {};
-for await (const f of new Bun.Glob("**/*").scan(dist)) files[`cortex-extension/${f}`] = await Bun.file(join(dist, f)).bytes();
+for await (const f of new Bun.Glob("**/*").scan(dist)) files[f] = await Bun.file(join(dist, f)).bytes();
 await Bun.write(join(here, "../web/public/cortex-extension.zip"), zipSync(files));
 console.log(`extension: ${Object.keys(files).length} files`);

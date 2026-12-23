@@ -51,8 +51,10 @@ test("X-Forwarded-For is never believed: rotating it does not reset an address's
 
 test("failures from many addresses slow every attempt, capped near 5 s, and never lock the owner out", async () => {
   const waits: number[] = [];
-  const { r, login } = setup((ms) => (waits.push(ms), Promise.resolve()));
-  await ensurePassword(r.store, join(r.dir, "pw"), "right");
+  const { r, login } = setup(
+    (ms) => (waits.push(ms), Promise.resolve()),
+    async (p) => p === "right",
+  );
   for (let i = 0; i < 40; i++) expect((await login(`198.51.100.${i}`, "wrong")).status).toBe(401);
   expect(waits.slice(0, 3)).toEqual([250, 500, 750]);
   expect(Math.max(...waits)).toBe(5000);
@@ -60,8 +62,7 @@ test("failures from many addresses slow every attempt, capped near 5 s, and neve
   expect(res.status).toBe(204);
   expect(waits.at(-1)).toBe(5000);
   r.close();
-  // 41 real password hashes take about 3 s alone, past bun's 5 s default under the full suite's load.
-}, 20_000);
+});
 
 test("concurrent attempts are verified one at a time after the growing delay, or refused while too many wait", async () => {
   const waits: number[] = [];

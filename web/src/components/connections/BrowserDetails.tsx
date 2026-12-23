@@ -19,7 +19,7 @@ export function BrowserDetails({ link, onReconnect }: { link: LinkState; onRecon
       <div>
         <p className="text-2 text-ink-3">Extension</p>
         <p className="mt-1 text-2 text-ink-2">
-          {link.outdated ? "Out of date. " : ""}To update or repair it, replace its folder with a new download, then press Reload in chrome://extensions.
+          {link.outdated ? "Out of date. " : ""}To update or repair it, download it and drag the zip onto chrome://extensions.
           {!link.online && " If you installed it again, press Connect again."}
         </p>
         <div className="mt-2 flex flex-wrap gap-2">

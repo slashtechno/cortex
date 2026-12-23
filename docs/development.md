@@ -11,7 +11,7 @@ bun run dev
 
 - The first password: `bun core/src/cli.ts password show`. `CORTEX_OLLAMA_URL=http://localhost:11434 bun run dev` adds that Ollama as the first provider.
 - On macOS the development box runs each command under `sandbox-exec` so it cannot write the skills folder; on Linux it logs a warning instead.
-- The extension in `extension/` is built with the web app. After a change, run `bun run --cwd extension build`, and press Reload on `extension/dist` in `chrome://extensions`.
+- The extension in `extension/` is built with the web app. After a change, run `bun run --cwd extension build`, and drag `web/public/cortex-extension.zip` onto `chrome://extensions`.
 
 ## Commands
 

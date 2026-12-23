@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Cortex",
   "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzfeLuLBq/PcgbS3aN8wFnTHUZYPnuyKOaQpw+ivcyXk+2PUOG8KTjuU4ZXngdqbpdJeABBclLoJ61tTf/M4ZZ3f6FrBvVuwqIzeDWRVhTTDnRz5PqQrhgG55HUCLh3rMpmW8hGN84hKLG4D+QiIF2SAaPObaPPk3qx2vdsSsh/ky2uojw+hpFvKXuE853QpZVl+cqIQw2k0dLcKtTeOLip6rJ/z39W/pTzMTukbsZRwrX0hib5sUYyUfVE5C0oh/9HE4E7YDDPET9or9oHW4KHzzXaZtEUqv52oGpdWkfL0iSalC+w2NNbPb+BA9BJsi3F6YseLHPnbRasrTW8wU0QIDAQAB",
   "description": "Lets your Cortex use the sites you allow in this browser.",
   "minimum_chrome_version": "125",
   "incognito": "not_allowed",

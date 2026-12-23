@@ -66,15 +66,14 @@ export function BrowserForm({ again, onDone, onCancel }: { again?: ConnectionSum
       )}
       <ol className="grid list-decimal gap-3 pl-5 text-3 text-ink marker:text-ink-3">
         <li>
-          Download the extension and unzip it where it can stay.
+          Download the extension.
           <ExtensionDownload className="mt-2 flex w-fit" />
-          <p className="mt-1 text-2 text-ink-2">Already installed? Replace its folder with this one, then press Reload in chrome://extensions.</p>
         </li>
         <li>
           Open this address and turn on Developer mode.
           <Command className="mt-2">chrome://extensions</Command>
         </li>
-        <li>Press Load unpacked and choose the unzipped folder.</li>
+        <li>Drag the downloaded zip onto that page.</li>
         <li>
           Press Connect when the extension asks.
           <p className="mt-1 text-2 text-ink-2">If it does not ask, click the Cortex icon, which may be under the puzzle piece.</p>

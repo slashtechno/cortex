@@ -119,7 +119,7 @@ Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chro
 Open Cortex in that browser, over HTTPS or on `localhost`.
 
 1. In Settings, Connections, press Add connection, then Your browser. Name the browser and download the extension.
-2. Unzip it where it can stay. In `chrome://extensions`, turn on Developer mode, press Load unpacked and choose the folder.
+2. In `chrome://extensions`, turn on Developer mode and drag the zip onto the page. You can then delete the zip.
 3. Press Connect when the extension asks. If it does not ask, open that page again and click the Cortex icon in the toolbar.
 
 Keep Cortex open in a tab there while tasks use the browser. A background tab is enough.
@@ -140,7 +140,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 | Problem | Do this |
 |---|---|
 | A task waits for your browser | Open Cortex in a tab there, signed in, and check that the extension is on. |
-| The extension is out of date | Download it again from the connection's row, replace the folder's contents and press Reload in `chrome://extensions`. Sites you always allow stay. |
+| The extension is out of date | Download it again from the connection's row and drag the zip onto `chrome://extensions`. Sites you always allow stay. |
 | You reinstalled the extension | On the connection's row, press Connect again. Tasks and schedules stay; allow the sites again. |
 | You want it gone | Remove the connection's row, then the extension. |
 

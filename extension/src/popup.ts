@@ -24,7 +24,7 @@ async function offer(): Promise<(Cortex & { mismatch: boolean }) | null> {
 const STATUS = {
   online: "Connected",
   offline: "Open Cortex in a tab of this browser and sign in.",
-  outdated: "This extension is out of date. Download it again from Cortex.",
+  outdated: "This extension does not match your Cortex. Download it again from Settings, Connections, and drag the zip onto chrome://extensions.",
 };
 
 function button(text: string, look: "primary" | "quiet" | "plain", act: () => Promise<unknown>) {
@@ -112,7 +112,7 @@ function show(s: PopupState) {
     delete $("detail").dataset.state;
     $("title").textContent = found?.mismatch ? `${new URL(found.url).host} needs another version` : "Not connected";
     $("detail").textContent = found?.mismatch
-      ? "If this is your Cortex, download the extension from it again, replace its folder, then press Reload in chrome://extensions."
+      ? "If this is your Cortex, download the extension from it again and drag the zip onto chrome://extensions."
       : offered
         ? ""
         : "In Cortex, open Settings, Connections, and add Your browser.";

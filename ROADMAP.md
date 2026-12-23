@@ -20,7 +20,7 @@ Nothing.
 ### Extension on the Chrome Web Store
 
 - **What:** install with one click, and updates arrive by themselves. The download stays as a fallback.
-- **Why:** a sideloaded extension needs developer mode, a folder that must stay, and a manual replacement for each update.
+- **Why:** a sideloaded extension needs developer mode, and a new download for each update.
 - **Touches:** `extension/`, a privacy policy page, listing text and images; `LINK_VERSION` must first accept the previous version, since the store may update before core does.
 
 ## Later
