@@ -1,6 +1,6 @@
 // The approval slip: the only boxed element in the log. Resolving cross-fades the buttons to the decision, holds, then drains into a plain line.
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
@@ -15,7 +15,7 @@ import { ToolLine } from "./ToolLine.tsx";
 import { Button, buttonClass, FormError } from "./Form.tsx";
 
 type Decided = "approved" | "denied" | "expired";
-type Phase = "open" | "resolved" | "draining" | "done";
+type Phase = "open" | "draining" | "done";
 
 /** A resolved slip shows its decision this long, then drains away over `DRAIN_MS`. */
 const HOLD_MS = 600;
@@ -47,7 +47,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const resolved = decided !== null;
   const handover = isHandover(item);
   const links = useFileLinks();
   const ask = askOf(item);
@@ -57,21 +57,19 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
   useEffect(() => {
-    if (phase !== "open" || !decided) return;
-    setPhase("resolved");
-    timers.current.push(setTimeout(() => setPhase("draining"), HOLD_MS));
-  }, [decided, phase]);
+    if (phase !== "open" || !resolved) return;
+    const t = setTimeout(() => setPhase("draining"), HOLD_MS);
+    return () => clearTimeout(t);
+  }, [phase, resolved]);
   // The plain line replaces the slip only once the log has the decision, so it never reads "Waiting for you" again.
   useEffect(() => {
     if (phase !== "draining" || item.state === "waiting") return;
     const t = setTimeout(() => setPhase("done"), DRAIN_MS);
     return () => clearTimeout(t);
   }, [phase, item.state]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   if (phase === "done") return <ToolLine item={item} live={live} />;
 
-  const resolved = phase !== "open";
   return (
     <Entry label="asks" state={resolved ? "done" : "waiting"}>
       <div className="relative mt-0.5 px-3 py-3">

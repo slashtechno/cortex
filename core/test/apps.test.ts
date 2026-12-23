@@ -7,7 +7,7 @@ async function withApp(o: { now?: () => number } = {}, replies: Parameters<typeo
   const r = rig(replies, o);
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
-  const { job } = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}` });
+  const job = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}` });
   r.jobs.keep(job.id, { name: "notes", port: 8000 });
   return { r, call, t, job };
 }
@@ -65,7 +65,7 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
 
 test("names and ports are checked: a short label, unique, never the box's own port", async () => {
   const { r, t } = await withApp();
-  const { job: other } = await r.jobs.start(t, { id: "j_app00002", command: "bun serve.ts", cwd: "." });
+  const other = await r.jobs.start(t, { id: "j_app00002", command: "bun serve.ts", cwd: "." });
   expect(r.jobs.checkApp({ name: "notes", port: 9000 })).toContain("Delete it under Apps in Tasks");
   expect(r.jobs.checkApp({ name: "Not_ok", port: 9000 })).toContain("lowercase");
   expect(r.jobs.checkApp({ name: "other", port: 8793 })).toContain("cannot be an app's port");
@@ -78,7 +78,7 @@ test("names and ports are checked: a short label, unique, never the box's own po
 
 test("a task starting its own app's name again replaces it; a port held elsewhere is refused, naming what the task can stop itself", async () => {
   const { r, t, job } = await withApp();
-  const { job: dev } = await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
+  const dev = await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
   const own = { projectId: t.projectId, taskId: t.id };
   r.box.listening = [
     { port: 8000, address: "0.0.0.0", pid: 10, owner: { ...own, jobId: job.id } },
@@ -151,7 +151,7 @@ test("deleting an app stops it and removes its row; the API never answers on an 
   const r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
-  const { job } = await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: "." });
+  const job = await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: "." });
   r.jobs.keep(job.id, { name: "notes", port: 8000 });
   expect((await call("DELETE", `/apps/${job.id}`)).status).toBe(204);
   expect(r.store.job(job.id)).toBeNull();
@@ -190,7 +190,7 @@ test("a request naming CORTEX_URL's host was sent over its protocol; any other h
 
 test("Keep as app marks a running job, refuses a taken name, and 404s an unknown job", async () => {
   const { r, call, t } = await withApp();
-  const { job } = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
+  const job = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
   const taken = await call("POST", `/jobs/${job.id}/app`, { name: "notes", port: 9000 });
   expect(taken.status).toBe(400);
   expect((await taken.json()).error).toContain("An app named notes exists");

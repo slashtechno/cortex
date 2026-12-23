@@ -145,13 +145,6 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
       return { count: denied + open.length, done: open.length ? (applying = applying.then(each, each)) : Promise.resolve() };
     },
 
-    /** Expires a pending action whose time ran out; the run goes on without the call. */
-    expire(actionId: string): Settled {
-      const r = settle(store, actionId, "expired");
-      if (r.ok && r.requeue) runner.start(r.requeue);
-      return r;
-    },
-
     /** Replaces the user message at `seq` and everything after it, then answers the new text. */
     async retry(taskId: string, seq: number, text: string, requestId: string) {
       await halt(taskId);
@@ -164,7 +157,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
         // A run that started before the cut lost its ending with it.
         const rest = store.events(taskId);
         const started = rest.findLast((e) => e.type === "run.started");
-        if (started?.type === "run.started" && !rest.some((e) => e.seq > started.seq && e.type === "run.finished"))
+        if (started && !rest.some((e) => e.seq > started.seq && e.type === "run.finished"))
           store.append(taskId, "run.finished", { runId: started.data.runId, status: "aborted", usage: NO_USAGE }, started.data.runId);
         store.claimRequest(taskId, requestId);
         // A title still taken from the first message follows its edit; one the user set stays.

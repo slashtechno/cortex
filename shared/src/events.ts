@@ -4,8 +4,7 @@ export type Usage = { input: number; cached: number; output: number };
 
 export type ToolCall = { callId: string; tool: string; args: Record<string, unknown> };
 
-/** Who decided a gate verdict: the mode itself, a user rule, the command parser, the connection rule or the reviewer. */
-/** `read`: the call only reads, so nothing weighed it. */
+/** Who decided a gate verdict: the mode itself, a user rule, the command parser, the connection rule or the reviewer. `read`: the call only reads, so nothing weighed it. */
 export type GateBy = "read" | "mode" | "rule" | "parser" | "connection" | "reviewer";
 
 /** `stage`: an unattended run records the call for the user to apply later, and goes on without it. */

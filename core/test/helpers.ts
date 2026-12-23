@@ -40,6 +40,7 @@ type RigOptions<B> = {
   exec?: FakeExec;
   box?: B;
   promoteAfterMs?: number;
+  browserGraceMs?: number;
   sleep?: (ms: number) => Promise<void>;
   reviewer?: ReturnType<typeof fakeReviewer>;
   connections?: Connections;
@@ -101,6 +102,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     ...(o.sleep ? { sleep: o.sleep } : {}),
     ollamaCandidates: o.ollamaCandidates ?? [],
     ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
+    ...(o.browserGraceMs ? { browserGraceMs: o.browserGraceMs } : {}),
   });
   if (!o.bare && !store.providers().length) {
     const p = core.models.add({ kind: "ollama", name: "Fake", url: "http://fake.test", options: { numCtx: 32_768 } });

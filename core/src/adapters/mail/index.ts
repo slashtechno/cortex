@@ -177,7 +177,7 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
     const me = a.user.includes("@") ? a.user : `${a.user}@${a.host.replace(/^imap\./, "")}`;
     // Every tool that takes an id checks the message first.
     const target = () => visible(t, s, args.id);
-    /** A message this one answers or forwards, read once it is known to be visible. */
+    /** A message to read, answer or forward, fetched once it is known to be visible. */
     const original = async (id: unknown): Promise<{ mailbox: string; uid: number; message: Parsed } | CallResult> => {
       const at = await visible(t, s, id);
       if ("ok" in at) return at;
@@ -234,11 +234,9 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         };
       }
       case "read": {
-        const at = await target();
-        if ("ok" in at) return at;
-        const raw = at.raw ?? (await s.source(at.mailbox, at.uid));
-        if (!raw) return fail(`No message ${args.id}.`);
-        const m = await parse(raw);
+        const found = await original(args.id);
+        if ("ok" in found) return found;
+        const m = found.message;
         const head = [
           `From: ${m.from}`,
           `To: ${m.to}`,

@@ -11,6 +11,7 @@ import type { Jobs } from "../jobs/index.ts";
 import type { Lifecycle } from "../lifecycle/index.ts";
 import type { Projects } from "../projects/index.ts";
 import type { SettingsApi } from "../settings/index.ts";
+import type { WebSearch } from "../models/webSearch.ts";
 import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
 import type { Link } from "../link/index.ts";
@@ -34,6 +35,7 @@ export type ApiDeps = {
   tasks: Tasks;
   runner: Runner;
   models: Models;
+  webSearch: WebSearch;
   connections: Connections;
   link: Link;
   secrets: Secrets;

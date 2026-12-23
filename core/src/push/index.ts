@@ -79,13 +79,13 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     })().catch((e) => ((keys = null), Promise.reject(e))));
 
   /** Sends to every subscribed device; a clear only to devices that were shown the tag, and never to Apple's service, which revokes a subscription whose pushes show nothing. */
-  async function deliver(m: PushMessage, o2: { only?: string; except?: string } = {}): Promise<(PushResult | null)[]> {
+  async function deliver(m: PushMessage, only?: string): Promise<(PushResult | null)[]> {
     const devices = store.pushDevices();
     if (!devices.length) return [];
     const k = await vapid();
     return Promise.all(
       devices.map(async (d): Promise<PushResult | null> => {
-        if ((o2.only && d.id !== o2.only) || d.id === o2.except) return null;
+        if (only && d.id !== only) return null;
         if (m.kind === "clear" && (!d.tags.includes(m.tag) || silentForbidden(d.subscription.endpoint))) return null;
         const r = await notifier.send(d.subscription, m, k);
         if (r === "gone") {
@@ -113,18 +113,16 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
     /** What the push service said to this device's test: a gone subscription has already been forgotten. */
     test: async (deviceId: string): Promise<PushResult> =>
-      (await deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId })).find((r) => r !== null) ?? "gone",
+      (await deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, deviceId)).find((r) => r !== null) ?? "gone",
 
     /** The task was opened: its failure notification closes on every device. */
     opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
 
     /** Turns log events into pushes. */
     listen(): () => void {
-      /** The schedule that started a run in this task: the latest schedule notice before it, if its schedule still notifies. */
-      const notifying = (taskId: string, beforeSeq: number) => {
-        const n = store.events(taskId).findLast((x) => x.seq < beforeSeq && x.type === "notice" && x.data.source === "schedule");
-        const w = n?.type === "notice" && n.data.ref ? store.schedule(n.data.ref) : null;
-        return w?.notify ? w : null;
+      const sendUpdate = (taskId: string, scheduleId: string | undefined, text: string) => {
+        const w = scheduleId ? store.schedule(scheduleId) : null;
+        if (w?.notify) send(updateMessage(taskId, w.title, text));
       };
       /** A child task reads as "Parent / Child", since its own title alone says little on a lock screen. */
       const titleOf = (t: ReturnType<typeof store.task>) => {
@@ -138,23 +136,23 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         if (e.type === "run.finished") {
           const m = runMessage(taskId, titleOf(task), e);
           if (m) return send(m);
-          const reply = e.data.status === "done" && store.run(e.data.runId)?.trigger === "schedule" ? runReply(store.events(taskId), e.data.runId) : null;
-          const w = reply && notifying(taskId, e.seq);
-          if (w && reply) send(updateMessage(taskId, w.title, reply));
+          if (e.data.status !== "done" || store.run(e.data.runId)?.trigger !== "schedule") return;
+          const events = store.events(taskId);
+          const reply = runReply(events, e.data.runId);
+          // The latest schedule notice is the one that started the run.
+          const due = events.findLast((x): x is Extract<TaskEvent, { type: "notice" }> => x.type === "notice" && x.data.source === "schedule");
+          if (reply) sendUpdate(taskId, due?.data.ref, reply);
           return;
         }
         // A watch with nothing to do runs no model: its list of matches is the update.
-        if (e.type === "notice" && e.data.schedule && !e.data.schedule.instruction && task?.kind === "scheduled") {
-          const w = notifying(taskId, e.seq + 1);
-          if (w) send(updateMessage(taskId, w.title, e.data.text));
+        if (e.type === "notice") {
+          if (e.data.schedule && !e.data.schedule.instruction && task?.kind === "scheduled") sendUpdate(taskId, e.data.ref, e.data.text);
           return;
         }
-        if (e.type !== "tool.gated" && e.type !== "action.settled") return;
         if (!task) return;
         const action = e.type === "tool.gated" && e.data.actionId ? store.action(e.data.actionId) : null;
         const m = messageFor(taskId, titleOf(task), e, action ?? undefined);
-        if (!m) return;
-        send(m);
+        if (m) send(m);
       });
     },
   };

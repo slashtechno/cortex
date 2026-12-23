@@ -1,18 +1,16 @@
 // Settings, General: the version, whether each part answers, database sizes, the last backup and Copy diagnostics.
 import { useQuery } from "@tanstack/react-query";
-import { Check, CircleCheck, CircleX, Copy } from "lucide-react";
+import { CircleCheck, CircleX } from "lucide-react";
 import type { AboutState } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
-import { Button, FormError, Row } from "../../components/Form.tsx";
-import { useCopy } from "../../components/CopyButton.tsx";
+import { FormError, Row } from "../../components/Form.tsx";
+import { CopyText } from "../../components/CopyButton.tsx";
 import { Measure } from "../../components/Entry.tsx";
 import { SectionTitle, Loading } from "../../components/Page.tsx";
 
 export function About() {
   const about = useQuery({ queryKey: ["about"], queryFn: api.about });
-  const { copied, copy } = useCopy();
-  const Icon = copied ? Check : Copy;
   const a = about.data;
 
   // Names and statuses only: no addresses, keys or file contents.
@@ -28,17 +26,7 @@ export function About() {
 
   return (
     <>
-      <SectionTitle
-        aside={
-          a && (
-            <Button size="sm" onClick={() => void copy(diagnostics(a))}>
-              <Icon size={14} strokeWidth={1.75} aria-hidden /> {copied ? "Copied" : "Copy diagnostics"}
-            </Button>
-          )
-        }
-      >
-        Version
-      </SectionTitle>
+      <SectionTitle aside={a && <CopyText text={diagnostics(a)}>Copy diagnostics</CopyText>}>Version</SectionTitle>
       <FormError error={about.error} />
       {about.isPending && <Loading />}
       {a && (

@@ -20,6 +20,7 @@ export type Home = Settings & {
   searchProviderId: string | null;
   searchModel: string | null;
   searchKey: string | null;
+  webSearch: string;
   timeZone: string | null;
   vapid: string | null;
   vapidPublic: string | null;
@@ -53,6 +54,7 @@ const COLUMNS: Record<keyof Home, string> = {
   searchProviderId: "search_provider_id",
   searchModel: "search_model",
   searchKey: "search_key",
+  webSearch: "web_search",
   timeZone: "time_zone",
   vapid: "vapid",
   vapidPublic: "vapid_public",

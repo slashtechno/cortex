@@ -75,8 +75,8 @@ export function authRoutes(o: ApiDeps) {
   };
 
   /** The address this browser uses, as a WebAuthn site; null for an IP address, which browsers refuse as an RP ID. */
-  const siteOf = async (c: Context): Promise<PasskeySite | null> => {
-    const a = await addressOf(c, o);
+  const siteOf = (c: Context): PasskeySite | null => {
+    const a = addressOf(c, o);
     return a && !isIP(a.host) ? { rpId: a.host, origin: new URL(a.url).origin } : null;
   };
   const noSite = (c: Context) => c.json({ error: "Passkeys need a name such as localhost, not an IP address." }, 400);
@@ -96,7 +96,7 @@ export function authRoutes(o: ApiDeps) {
   // An app's name sends a browser here without its cookie; a signed-in one goes back with a ticket for that name, any other to the sign-in first.
   app.get("/auth/app", async (c) => {
     const to = c.req.query("to") ?? "";
-    const here = await addressOf(c, o);
+    const here = addressOf(c, o);
     const target = URL.canParse(to) ? new URL(to) : null;
     const app = target && o.apps.at(target.host, target.protocol === "https:" ? "https" : "http");
     if (!here || !target || !app || app.cortex !== new URL(here.url).origin) return c.text("That is not an app of this Cortex.", 400);
@@ -109,8 +109,8 @@ export function authRoutes(o: ApiDeps) {
 
   const verify = (p: string) => (o.verifyPassword ?? ((x: string) => verifyPassword(o.store, x)))(p);
 
-  /** Runs a password or code check through the login's limits: per-address backoff and one verification at a time. */
-  async function limited(c: Context, check: () => Promise<Failure | null>): Promise<Response | { succeeded: () => void }> {
+  /** Runs a password or code check through the login's limits: per-address backoff and one verification at a time. Null when it passed; `status` answers one that did not. */
+  async function limited(c: Context, check: () => Promise<Failure | null>, status: 400 | 401 = 400): Promise<Response | null> {
     const ip = clientIp(c);
     const wait = limit.retryAfter(ip);
     if (wait) return c.json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.` }, 429, { "retry-after": String(wait) });
@@ -118,7 +118,9 @@ export function authRoutes(o: ApiDeps) {
     if (busy) return c.json({ error: `Too many sign-in attempts at once. Try again in ${busy} s.` }, 429, { "retry-after": String(busy) });
     const attempt = limit.attempt(ip);
     const failed = await limit.serial(o.sleep ?? Bun.sleep, check);
-    return failed ? c.json(failed, 401) : attempt;
+    if (failed) return c.json(failed, status);
+    attempt.succeeded();
+    return null;
   }
 
   const passwordCheck =
@@ -135,37 +137,30 @@ export function authRoutes(o: ApiDeps) {
 
   app.post("/auth/login", async (c) => {
     const body = Login.safeParse(await c.req.json().catch(() => null));
-    const r = await limited(c, async () => (await passwordCheck(body.success ? body.data.password : null)()) ?? (await codeCheck(body.success ? body.data.code : undefined)));
-    if (r instanceof Response) return r;
-    r.succeeded();
-    return startSession(c);
+    const check = async () => (await passwordCheck(body.success ? body.data.password : null)()) ?? (await codeCheck(body.success ? body.data.code : undefined));
+    return (await limited(c, check, 401)) ?? startSession(c);
   });
 
   app.post("/auth/passkey/options", async (c) => {
-    const site = await siteOf(c);
+    const site = siteOf(c);
     return site ? c.json((await o.passkeys.loginOptions(site)) satisfies PasskeyChallenge) : noSite(c);
   });
 
   // A passkey replaces the password and the code; failures count toward the same lockout.
   app.post("/auth/passkey/login", async (c) => {
-    const site = await siteOf(c);
+    const site = siteOf(c);
     if (!site) return noSite(c);
     const b = Ceremony.safeParse(await c.req.json().catch(() => null));
-    const r = await limited(c, async () =>
-      b.success && (await o.passkeys.login(b.data.id, b.data.response, site)) ? null : { error: "That passkey did not work here. Try again, or use the password." },
-    );
-    if (r instanceof Response) return r;
-    r.succeeded();
-    return startSession(c);
+    const check = async () => (b.success && (await o.passkeys.login(b.data.id, b.data.response, site)) ? null : { error: "That passkey did not work here. Try again, or use the password." });
+    return (await limited(c, check, 401)) ?? startSession(c);
   });
 
   // Any length is accepted; every other device is signed out and this one stays.
   app.post("/auth/password", async (c) => {
     const body = Change.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: body.error.issues[0]?.message ?? "Invalid request." }, 400);
-    const r = await limited(c, passwordCheck(body.data.current, "The current password is not right.", "current"));
-    if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
-    r.succeeded();
+    const refused = await limited(c, passwordCheck(body.data.current, "The current password is not right.", "current"));
+    if (refused) return refused;
     const device = sessions.verify(token(c), days());
     await setPassword(o.store, body.data.password, { ...(device ? { keep: device.id } : {}), ...(o.passwordFile ? { file: o.passwordFile } : {}) });
     return c.body(null, 204);
@@ -177,9 +172,8 @@ export function authRoutes(o: ApiDeps) {
   app.post("/auth/totp/setup", async (c) => {
     const b = Password.safeParse(await c.req.json().catch(() => null));
     if (o.totp.enabled()) return c.json({ error: "Two-factor is already on. Turn it off first to set up another app." }, 409);
-    const r = await limited(c, passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password"));
-    if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
-    r.succeeded();
+    const refused = await limited(c, passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password"));
+    if (refused) return refused;
     return c.json(o.totp.begin() satisfies TotpSetup);
   });
 
@@ -194,13 +188,7 @@ export function authRoutes(o: ApiDeps) {
   /** The password and, when two-factor is on, a current or recovery code. */
   const bothChecked = async (c: Context) => {
     const b = Checked.safeParse(await c.req.json().catch(() => null));
-    const r = await limited(
-      c,
-      async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)),
-    );
-    if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
-    r.succeeded();
-    return null;
+    return limited(c, async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)));
   };
 
   app.post("/auth/totp/disable", async (c) => {
@@ -223,7 +211,7 @@ export function authRoutes(o: ApiDeps) {
 
   // Adding one needs the password and a code, so a borrowed signed-in browser cannot.
   app.post("/auth/passkeys/options", async (c) => {
-    const site = await siteOf(c);
+    const site = siteOf(c);
     if (!site) return noSite(c);
     const refused = await bothChecked(c);
     if (refused) return refused;
@@ -231,7 +219,7 @@ export function authRoutes(o: ApiDeps) {
   });
 
   app.post("/auth/passkeys", async (c) => {
-    const site = await siteOf(c);
+    const site = siteOf(c);
     if (!site) return noSite(c);
     const b = Ceremony.safeParse(await c.req.json().catch(() => null));
     const saved = b.success && (await o.passkeys.register(b.data.id, b.data.response, site, device(c)!.id, deviceName(c.req.header("user-agent") ?? "")));
@@ -246,9 +234,8 @@ export function authRoutes(o: ApiDeps) {
 
   app.delete("/auth/passkeys/:id", async (c) => {
     const b = Password.safeParse(await c.req.json().catch(() => null));
-    const r = await limited(c, passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password"));
-    if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
-    r.succeeded();
+    const refused = await limited(c, passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password"));
+    if (refused) return refused;
     return o.store.deletePasskey(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such passkey." }, 404);
   });
 

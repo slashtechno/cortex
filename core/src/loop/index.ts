@@ -12,6 +12,7 @@ import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
 import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
 
+export { folderOf, runTool, toolContext, MAYBE_RAN, type ToolPorts } from "./call.ts";
 export { compact } from "./compact.ts";
 
 /** A run whose last steps made the same calls and got the same results this many times is stuck, with or without a step limit. */
@@ -26,7 +27,6 @@ export function repeating(events: TaskEvent[], runId: string): boolean {
   const key = (e: TaskEvent) => (e.type === "message.assistant" ? JSON.stringify(e.data.toolCalls.map((c) => [c.tool, c.args, results.get(c.callId)])) : "");
   return steps.every((e) => key(e) === key(steps[0]!));
 }
-export { folderOf, runTool, toolContext, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
@@ -85,7 +85,7 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
     ...(prefix.browser ? { browser: prefix.browser } : {}),
   };
   const loaded = prefix ? { notes: prefix.notes.loaded, notesMore: prefix.notes.more, skills: prefix.skills } : { notes: [], notesMore: 0, skills: [] };
-  if (last?.type !== "context.set") {
+  if (!last) {
     // A first prefix that failed to load goes without notes and skills rather than holding the run.
     deps.store.append(task.id, "context.set", { system: systemText(parts ?? { notes: "", skills: [], folder: folderOf(task) }), tools, ...loaded }, run.id);
     return;
@@ -151,16 +151,14 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       if (signal.aborted) throw new Stopped();
       if (steps > 0) window = await deps.contextWindow(task);
       const events = store.events(task.id);
+      const tools = events.findLast((e) => e.type === "context.set")?.data.tools ?? [];
       const open = openCalls(events);
       if (open.length) {
-        const ctx = events.findLast((e) => e.type === "context.set");
-        const offered = new Set(ctx?.type === "context.set" ? ctx.data.tools.map((t) => t.name) : []);
+        const offered = new Set(tools.map((t) => t.name));
         for (const c of open) if ((await settleCall(deps, task, run, c, offered, signal, window)) === "parked") return;
         continue;
       }
       if (!needsModel(events)) return void finish("done");
-      const ctx = events.findLast((e) => e.type === "context.set");
-      const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
       // The clock travels with the request rather than the fixed prefix, so it counts against the window it could push past.
       const clock = deps.clockNow();
       const estimate = nextRequestTokens(events, tools) + messagesTokens([{ role: "user", text: clockLine(clock) }]);

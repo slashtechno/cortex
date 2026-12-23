@@ -104,26 +104,26 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 **The browser keeps the boundary: allowed sites, in tabs of Cortex's group.** The extension checks both before every command. Core keeps no list and cannot allow a site, so a core that was taken over still gets only what the user allowed; an approval recorded in core would be one it could forge.
 
-- **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share tab. It ends when every tab that used the site has left the group, or after a minute if none did.
-- **Always:** the user presses Keep beside the site. It ends when they remove the site. A run nobody is watching is refused any site not allowed yet.
+- **For now:** the user presses Allow, or adds a tab to the group by dragging it in or with Share this tab. It ends when every tab that used the site has left the group, or after a minute if none did.
+- **Always:** the user presses Always beside the site. It ends when they remove the site.
 
-Either covers every task set to that browser, since the extension knows tasks only by what core says. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
+Either covers every task set to that browser, since the extension knows tasks only by what core says. A run nobody is watching is refused any site not allowed yet. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
 
 - Adding a tab gives its whole site, not one page: in that tab a task can go anywhere on the site as the user.
 - Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
 - Taking a tab out of the group takes it from Cortex. Cortex sees no other tab of the user's.
-- Chrome's own site permissions are not used: its `debugger` permission works on every site regardless, so a second question from Chrome would limit nothing. The extension's check is the limit.
+- Chrome's own site permissions limit nothing here: the extension has access to every site, and its `debugger` permission would reach them regardless. The extension's check is the limit.
 - The extension checks the page's site before each command, so a page that moved is not acted on.
 - The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
 - Frames from other sites load, since pages break without them. A task's steps leave out their text, but a screenshot shows them as the user would see them.
 - Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
 - The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
-- Chrome shows a bar while it is attached. Cancel on that bar, or the switch in the extension, turns Cortex off there: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
+- Chrome shows a bar while it is attached. Cancel on that bar turns Cortex off there, until the user presses Turn on in the extension: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
 On an allowed site, Auto runs reading, typing, choosing and following links without review; other clicks and keys, such as Enter, go to the reviewer. Strict asks before each change. A card and the reviewer get the element's name from the page and its site, not the model's description of them.
 
-**Connection.** The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, which Chrome asks about, over HTTPS or on this computer.
+**Connection.** The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, over HTTPS or on this computer. It may read every page, so it can see Cortex's connect page and ask by itself, but its script runs only in that Cortex's tabs. Any site can imitate that page, so nothing connects without the user's press in the popup, which names the address the browser shows.
 
 What it does not stop:
 
@@ -144,7 +144,14 @@ What it does not stop:
 
 ## Connection sign-in
 
-An MCP connection sends the headers the user added, if any, with every request to that server. Cortex asks the server for its tools, and signs in with OAuth if the server refuses. A header named Authorization takes the place of that sign-in. The callback URL holds the connection's id, because with one shared address a malicious server could receive a code meant for another. OAuth registers Cortex with the server when the server allows it. A server that does not (GitHub's) needs the Client ID of an OAuth app, with an optional secret, sealed like any credential. With an entered client, sign-in uses a device code when the server offers one: the row shows a code to type at the provider's page while core asks for the tokens at the pace the server sets, so no callback address is needed. A client the provider does not let sign in by code goes through the browser, back to the callback URL the row shows. Cortex finds the sign-in server from the server's refusal or its well-known address, and asks for tokens meant for that server only (`resource`). A restart during that wait leaves the code with "Start again". Refresh tokens are stored and used, one refresh at a time for a server, since many cancel a token used twice.
+An MCP connection sends the headers the user added, if any, with every request to that server. Cortex asks the server for its tools, and signs in with OAuth if the server refuses. A header named Authorization takes the place of that sign-in.
+
+- **Where:** Cortex finds the sign-in server from the server's refusal or its well-known address, and asks for tokens meant for that server only (`resource`).
+- **As whom:** OAuth registers Cortex with the server when the server allows it. A server that does not (GitHub's) needs the Client ID of an OAuth app, with an optional secret, sealed like any credential.
+- **Through the browser:** the callback URL holds the connection's id, because with one shared address a malicious server could receive a code meant for another.
+- **By code:** with an entered client, the row shows a code to type at the provider's page when the server offers one, while core asks for the tokens at the pace the server sets, so no callback address is needed. A client the provider does not let sign in by code goes through the browser. A restart during that wait leaves the code with "Start again".
+- **After:** refresh tokens are stored and used, one refresh at a time for a server, since many cancel a token used twice.
+- **Sign out:** core deletes the tokens and keeps the client ID and tool settings. It does not revoke them at the provider, where the user can remove Cortex.
 
 ## Mail and calendar
 

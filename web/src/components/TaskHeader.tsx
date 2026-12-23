@@ -6,6 +6,7 @@ import { viewState, type TaskSummary, type TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ownershipPath, projectNameOf, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
+import { isHandover } from "../lib/liveBrowser.ts";
 import type { usePanel } from "../lib/panel.ts";
 import { byPort, loopback } from "../lib/ports.ts";
 import { chipClass, iconClass } from "./Form.tsx";
@@ -47,7 +48,7 @@ export function TaskHeader({
   const openBrowser = () => side.open({ kind: "browser" });
   const browserOpen = side.panel?.kind === "browser";
   const browsed = browserOpen || view?.items.some((i) => i.kind === "tool" && i.tool === "browser");
-  const handingOver = view?.items.some((i) => i.kind === "tool" && i.tool === "browser" && i.args.action === "handover" && i.state === "waiting");
+  const handingOver = view?.items.some((i) => i.kind === "tool" && i.tool === "browser" && isHandover(i) && i.state === "waiting");
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["tasks"] });
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {

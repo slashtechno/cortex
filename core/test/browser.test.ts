@@ -10,7 +10,7 @@ import { builtinTools } from "../src/tools/index.ts";
 import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 const tool = builtinTools().get("browser")!;
-const gateOf = (args: object, browser = fakeBrowser()) => tool.gate(tool.schema.parse(args), { task: { id: "t1", parentId: null }, browser });
+const gateOf = (args: object, browser = fakeBrowser()) => tool.gate(tool.schema.parse(args), { task: { id: "t1" }, browser });
 const PAGE = "https://example.com/";
 const SNAPSHOT = '- main\n  - textbox "Name" [ref=e1]\n  - button "Send" [ref=e2]';
 

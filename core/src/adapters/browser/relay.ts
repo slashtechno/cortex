@@ -14,7 +14,8 @@ const info = (t: UserTab) => ({ targetId: target(t.tab), type: "page", title: t.
 export function startRelay(ask: <T>(task: string, r: UserBrowserRequest) => Promise<T>) {
   // Only agent-browser, started by core, is told the address.
   const secret = randomBytes(24).toString("base64url");
-  const sockets = new Map<string, Set<Socket>>();
+  const sockets = new Set<Socket>();
+  const of = (task: string) => [...sockets].filter((ws) => ws.data.task === task);
   // Frames from other sites get a session of their own, inside a tab.
   const frames = new Map<string, number>();
 
@@ -68,22 +69,14 @@ export function startRelay(ask: <T>(task: string, r: UserBrowserRequest) => Prom
     },
     websocket: {
       maxPayloadLength: LINK_MAX_BYTES,
-      open(ws) {
-        let set = sockets.get(ws.data.task);
-        if (!set) sockets.set(ws.data.task, (set = new Set()));
-        set.add(ws);
-      },
+      open: (ws) => void sockets.add(ws),
       message: (ws, raw) => void answer(ws, JSON.parse(String(raw)) as Command),
-      close(ws) {
-        const set = sockets.get(ws.data.task);
-        set?.delete(ws);
-        if (!set?.size) sockets.delete(ws.data.task);
-      },
+      close: (ws) => void sockets.delete(ws),
     },
   });
 
   const tell = (task: string, m: object) => {
-    for (const ws of sockets.get(task) ?? []) ws.send(JSON.stringify(m));
+    for (const ws of of(task)) ws.send(JSON.stringify(m));
   };
 
   return {
@@ -100,8 +93,7 @@ export function startRelay(ask: <T>(task: string, r: UserBrowserRequest) => Prom
     },
     /** The browser forgot what it was doing: agent-browser starts over with the tabs that are left. */
     restart(task: string) {
-      for (const ws of sockets.get(task) ?? []) ws.close();
+      for (const ws of of(task)) ws.close();
     },
-    stop: () => server.stop(true),
   };
 }

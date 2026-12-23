@@ -1,9 +1,8 @@
-// Providers, their model lists, the model choices (default, background, reviewer, search), web search's key, and the first-run state.
+// Providers, their model lists, the model choices (default, background, reviewer, search), web search, and the first-run state.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { fail } from "./fail.ts";
 
 const Kind = z.enum(["ollama", "ollama-cloud", "openai-compatible"]);
 const Provider = z.object({
@@ -15,10 +14,10 @@ const Provider = z.object({
 });
 const Ref = z.object({ providerId: z.string().min(1), model: z.string().min(1).max(300) }).nullable();
 const Choices = z.object({ default: Ref.optional(), background: Ref.optional(), reviewer: Ref.optional(), search: Ref.optional() });
-const SearchKey = z.object({ key: z.string().max(500).nullable() });
+const WebSearch = z.object({ use: z.string().max(100).optional(), key: z.string().max(500).nullable().optional() });
 
 export function modelRoutes(o: ApiDeps) {
-  const { models, store } = o;
+  const { models, webSearch } = o;
   const app = new Hono();
 
   app.get("/setup", async (c) => c.json(await models.setup()));
@@ -27,50 +26,34 @@ export function modelRoutes(o: ApiDeps) {
   app.post("/providers", async (c) => {
     const b = await body(c, Provider);
     if (b instanceof Response) return b;
-    try {
-      const p = models.add(b);
-      return c.json({ provider: p, models: await models.listOne(p.id) }, 201);
-    } catch (e) {
-      return fail(c, e);
-    }
+    const p = models.add(b);
+    return c.json({ provider: p, models: await models.listOne(p.id) }, 201);
   });
   app.patch("/providers/:id", async (c) => {
     const b = await body(c, Provider);
     if (b instanceof Response) return b;
-    try {
-      const p = models.update(c.req.param("id"), b);
-      return c.json({ provider: p, models: await models.listOne(p.id) });
-    } catch (e) {
-      return fail(c, e);
-    }
+    const p = models.update(c.req.param("id"), b);
+    return c.json({ provider: p, models: await models.listOne(p.id) });
   });
   app.delete("/providers/:id", (c) => (models.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such provider" }, 404)));
   app.get("/providers/:id/models", async (c) => {
-    try {
-      return c.json(await models.listOne(c.req.param("id")));
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(await models.listOne(c.req.param("id")));
   });
 
   app.get("/models/choices", (c) => c.json(models.choices()));
   app.patch("/models/choices", async (c) => {
     const b = await body(c, Choices);
     if (b instanceof Response) return b;
-    try {
-      for (const k of ["default", "background", "reviewer", "search"] as const) if (b[k] !== undefined) models.setChoice(k, b[k]);
-      return c.json(models.choices());
-    } catch (e) {
-      return fail(c, e);
-    }
+    for (const k of ["default", "background", "reviewer", "search"] as const) if (b[k] !== undefined) models.setChoice(k, b[k]);
+    return c.json(models.choices());
   });
 
-  app.get("/settings/search", (c) => c.json({ hasKey: !!store.home().searchKey }));
-  app.put("/settings/search", async (c) => {
-    const b = await body(c, SearchKey);
+  app.get("/settings/search", (c) => c.json(webSearch.settings()));
+  app.patch("/settings/search", async (c) => {
+    const b = await body(c, WebSearch);
     if (b instanceof Response) return b;
-    store.setHome({ searchKey: b.key ? o.vault.seal(b.key) : null });
-    return c.json({ hasKey: !!b.key });
+    webSearch.set(b);
+    return c.json(webSearch.settings());
   });
 
   return app;

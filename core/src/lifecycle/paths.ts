@@ -15,6 +15,12 @@ export function confine(path: string): string {
 
 export const isTaskDir = (name: string) => TASK_DIR.test(name);
 
+/** A project, shared or task folder itself, which goes only with its row. */
+export function isOwned(path: string): boolean {
+  const { slug, rest } = parts(path);
+  return !slug || !rest.length || (rest.length === 1 && (isTaskDir(rest[0]!) || rest[0] === "shared"));
+}
+
 /** `projects/<slug>/<rest>` split into its parts. */
 export function parts(path: string): { slug: string | null; rest: string[] } {
   const [root, slug, ...rest] = path.split("/");

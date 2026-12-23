@@ -34,7 +34,7 @@ const state = (...sites: string[]): LinkFromProgram => ({ type: "event", body: {
 /** A rig with a browser that is online and allows no site, and a task in Auto. */
 async function connected(replies: FakeReply[]) {
   const theirs = fakeBrowser({ [MAIL]: '- link "Next" [ref=e1]\n- button "Delete" [ref=e2]' });
-  const r = rig(replies, { makeUserBrowser: () => theirs, env: { CORTEX_URL: "http://cortex.example.com:8791" } });
+  const r = rig(replies, { makeUserBrowser: () => theirs, browserGraceMs: 20, env: { CORTEX_URL: "http://cortex.example.com:8791" } });
   const program = await connect(r, { name: "laptop", label: "Chrome on macOS" });
   if (program.answer.type !== "ready") throw new Error(program.answer.type);
   const { connection } = program.answer;
@@ -62,9 +62,10 @@ test("the link opens only with the user's session and from Cortex's own page, no
   await r.close();
 });
 
-test("a browser the user removed is refused when it comes back, rather than added again", async () => {
+test("a browser is added once, even if it never heard its id, and one the user removed is refused when it comes back", async () => {
   const { r, program, connection } = await connected([]);
   program.hangUp();
+  expect((await connect(r, { name: "laptop", label: "Chrome on macOS" })).answer).toEqual({ type: "ready", connection });
   expect((await connect(r, { connection })).answer).toEqual({ type: "ready", connection });
   r.connections.remove(connection);
   expect((await connect(r, { connection })).answer).toEqual({ type: "refused", why: "unknown" });
@@ -118,6 +119,38 @@ test("a site asks first even in Auto, goes on once the browser allows it, and st
   expect((await say("Again")).at(-1)).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
   // Cortex itself is refused outright: there the task could approve its own requests.
   for (const _ of OURS) expect((await say("Open settings")).at(-1)).toMatchObject({ state: "error" });
+  await r.close();
+});
+
+test("a task goes on without a browser that is not there, but waits for one it already has a page in", async () => {
+  const { r, theirs, program, task, say, connection } = await connected([
+    use({ action: "tab" }),
+    use({ action: "open", url: MAIL }),
+    done,
+    use({ action: "open", url: MAIL }),
+    done,
+    use({ action: "read" }),
+    done,
+  ]);
+  program.hangUp();
+  const away = await say("Read my mail");
+  expect(away.map((i) => [i.state, i.output?.includes("laptop is offline")])).toEqual([
+    ["error", true],
+    ["error", true],
+  ]);
+  expect(theirs.calls).toEqual([]);
+
+  const back = await connect(r, { connection });
+  back.say(state("mail.example.com"));
+  await say("Try again");
+  expect(theirs.lastPage(task.id)?.url).toBe(MAIL);
+  back.hangUp();
+  r.send(task.id, "And now?");
+  await Bun.sleep(100);
+  expect(view(r.store, task.id).items.at(-1)).toMatchObject({ kind: "tool", state: "running" });
+  (await connect(r, { connection })).say(state("mail.example.com"));
+  await r.runner.idle();
+  expect(view(r.store, task.id).items.findLast((i) => i.kind === "tool")).toMatchObject({ state: "ok" });
   await r.close();
 });
 

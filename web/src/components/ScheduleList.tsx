@@ -59,6 +59,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
   });
   const enable = (enabled: boolean) => act.mutate({ run: () => api.updateSchedule(w.id, { enabled }), failed: enabled ? "Could not start it" : "Could not pause it" });
   const src = source(w);
+  const result = resultLink(w);
   const zone = useZone();
   // Needs you links a failing schedule here by id.
   const linked = useLocation().hash === `#${w.id}`;
@@ -97,8 +98,8 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
               <span className={w.lastStatus === "failed" ? "text-fail" : undefined}>
                 {w.lastStatus ? LAST[w.lastStatus] : ""} {ago(w.lastAt)}
               </span>
-              {resultLink(w) && (
-                <Link to={resultLink(w)!} className="ml-2 underline underline-offset-2">
+              {result && (
+                <Link to={result} className="ml-2 underline underline-offset-2">
                   Open
                 </Link>
               )}

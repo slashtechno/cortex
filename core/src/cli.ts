@@ -1,6 +1,7 @@
 // `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear`, `cortex db copy <file>`, `cortex secrets forget` and `cortex restore <file>`. Password reset and set, and the database copy, go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { count } from "@cortex/shared";
 import { createStore, type Store } from "./store/index.ts";
 import { resetPassword, setPassword, twoFactorOff } from "./auth/index.ts";
 import { restore, RestoreRefused } from "./lifecycle/restore.ts";
@@ -19,15 +20,11 @@ const fail: (text: string) => never = (text) => {
 
 if (area === "health") {
   // Core answers on its admin socket; a box-only container has none, so its daemon is asked instead.
-  const ok = existsSync(socket)
-    ? await fetch("http://core/health", { unix: socket }).then(
-        (r) => r.ok,
-        () => false,
-      )
-    : await fetch(`http://127.0.0.1:${process.env.BOX_PORT || 8793}/health`).then(
-        (r) => r.ok,
-        () => false,
-      );
+  const asked = existsSync(socket) ? fetch("http://core/health", { unix: socket }) : fetch(`http://127.0.0.1:${process.env.BOX_PORT || 8793}/health`);
+  const ok = await asked.then(
+    (r) => r.ok,
+    () => false,
+  );
   process.exit(ok ? 0 : 1);
 }
 
@@ -46,8 +43,7 @@ if (area === "secrets") {
   const gone = store.forgetSealed();
   store.close();
   rmSync(join(dataDir, "secrets-key"), { force: true });
-  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
-  console.log(`Forgot ${n(gone.providers, "provider key")}, ${n(gone.connections, "connection sign-in")} and ${n(gone.secrets, "shell secret")}; push is off on every device.`);
+  console.log(`Forgot ${count(gone.providers, "provider key")}, ${count(gone.connections, "connection sign-in")} and ${count(gone.secrets, "shell secret")}; push is off on every device.`);
   if (gone.twoFactor) console.log("Two-factor sign-in is off. Set it up again in Settings, Account.");
   if (gone.funnel) console.log("Tailscale Funnel needs two-factor, so it is now Serve (tailnet only).");
   console.log("Start Cortex: a new secrets key is made, or CORTEX_SECRETS_KEY is used. Then add them again.");
@@ -100,7 +96,7 @@ if (area === "two-factor") {
 if (area === "passkeys") {
   if (command !== "clear") fail(USAGE);
   const { removed } = await viaCoreOr("/passkeys/clear", (store) => ({ removed: store.deletePasskeys() }));
-  console.log(`Removed ${removed} passkey${removed === 1 ? "" : "s"}. Sign in with the password.`);
+  console.log(`Removed ${count(removed, "passkey")}. Sign in with the password.`);
   process.exit(0);
 }
 

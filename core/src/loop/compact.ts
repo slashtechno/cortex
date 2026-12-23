@@ -3,7 +3,7 @@ import { CHILDREN_NAMED, describeChildren, type CompactResult, type Settings, ty
 import type { Store, Task } from "../store/index.ts";
 import { withClock, type ChatMessage } from "../ports/model.ts";
 import { resultLimit } from "./cap.ts";
-import { imagesOf, messagesTokens, toMessages } from "./context.ts";
+import { imagesOf, latestSummary, latestUpdate, messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
 import { readTask } from "../tools/search.ts";
 
@@ -39,8 +39,7 @@ export const KEEP_AT = 0.3;
 
 export const CONTEXT_FULL = "The context is too long for this model's window. Start a new task, or choose a model with a larger window.";
 
-/** An API error's own code, as OpenAI-style servers send it: `{ error: { code: "context_length_exceeded" } }`. */
-/** The provider's error code, on the error or the one it wraps. */
+/** The code OpenAI-style servers send (`{ error: { code: "context_length_exceeded" } }`), on the error or the one it wraps. */
 const errorCode = (e: unknown): string | null => {
   const d = (e as { data?: { error?: { code?: unknown } } })?.data;
   if (typeof d?.error?.code === "string") return d.error.code;
@@ -54,7 +53,7 @@ export const isContextError = (e: unknown) =>
 
 /** No second compaction before a step has run on the first: a takeover or a retry can never compact in a loop. */
 export function compactedSinceStep(events: TaskEvent[]): boolean {
-  const summary = events.findLast((e) => e.type === "context.set" && !!e.data.summary)?.seq ?? -1;
+  const summary = latestSummary(events)?.seq ?? -1;
   const step = events.findLast((e) => e.type === "message.assistant")?.seq ?? -1;
   return summary > step;
 }
@@ -63,9 +62,9 @@ export function compactedSinceStep(events: TaskEvent[]): boolean {
 export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number {
   const counted = messagesTokens(toMessages(events), tools);
   // A compaction makes the last step's reported size stale; a context.set that only changes tools does not.
-  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary)?.seq ?? -1;
+  const compacted = latestSummary(events)?.seq ?? -1;
   const step = events.findLast((e) => e.type === "message.assistant");
-  if (step?.type !== "message.assistant" || step.seq < compacted) return counted;
+  if (!step || step.seq < compacted) return counted;
   const { input, cached, output } = step.data.usage;
   return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > step.seq && e.type !== "context.set"))));
 }
@@ -82,10 +81,10 @@ export async function compact(
   if (!task) throw new Error("No such task");
   const events = store.events(taskId);
   const ctx = events.findLast((e) => e.type === "context.set");
-  const prior = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
-  const from = prior?.type === "context.set" ? (prior.data.keepFrom ?? prior.seq + 1) : 0;
+  const prior = latestSummary(events);
+  const from = prior ? (prior.data.keepFrom ?? prior.seq + 1) : 0;
   const cut = cutAt(events, from, o.keep);
-  if (ctx?.type !== "context.set" || cut === null) return { compacted: false, reason: "Nothing to compact: only the latest turn is in context." };
+  if (!ctx || cut === null) return { compacted: false, reason: "Nothing to compact: only the latest turn is in context." };
 
   const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
   // From the whole log: an earlier compaction's kept part starts after older images.
@@ -100,7 +99,7 @@ export async function compact(
   if (!summary) throw new Error("The model returned an empty summary; the context is unchanged.");
   // A cut inside the latest turn keeps the user's request word for word.
   const latest = events.findLast((e) => e.type === "message.user");
-  if (latest?.type === "message.user" && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
+  if (latest && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
   if (images.length) summary += `\n\nImages from the earlier conversation, in the task's folder (read one to view it again): ${images.join(", ")}`;
   // Children started before the cut keep their ids, so the model can still read or continue them.
   const kids = describeChildren(store.children(taskId), taskId, CHILDREN_NAMED);
@@ -108,9 +107,8 @@ export async function compact(
   if (ctx.data.tools.some((t) => t.name === readTask.name)) summary += `\n\nEarlier log, before [${cut}]: read_task /t/${taskId} (steps true adds tool output).`;
   // The prefix changes here anyway, so it takes the notes, skills and project the task was last given.
   const { auto: _auto, ...base } = ctx.data;
-  const update = events.findLast((e) => e.type === "context.updated");
-  const given =
-    update?.type === "context.updated" && update.seq > (prior?.seq ?? -1) ? { system: update.data.system, notes: update.data.notes, notesMore: update.data.notesMore, skills: update.data.skills } : {};
+  const update = latestUpdate(events);
+  const given = update ? { system: update.data.system, notes: update.data.notes, notesMore: update.data.notesMore, skills: update.data.skills } : {};
   store.append(taskId, "context.set", { ...base, ...given, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);
   return { compacted: true };
 }

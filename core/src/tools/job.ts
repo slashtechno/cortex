@@ -11,12 +11,11 @@ const appLine = (j: Job, ctx: ToolContext) =>
 
 export const job = defineTool({
   name: "job",
-  description:
-    "Manage background jobs and apps: list this task's jobs and every app; read a job's new output since the last read, wait until it ends, or stop it; read, start, stop or delete an app by name, any task's. Deleting an app keeps its files.",
+  description: "List this task's background jobs and every app; read new output of, wait for or stop a job by id; read, start, stop or delete an app by name.",
   schema: z.object({
     action: z.enum(["list", "read", "wait", "stop", "start", "delete"]),
     id: z.string().optional().describe("This task's job id, such as j_k3x9m2pa"),
-    app: z.string().optional().describe("An app's name, for read, stop, start and delete"),
+    app: z.string().optional().describe("An app's name, instead of id"),
     from: z.number().int().min(0).optional().describe("read: byte offset to start from instead of the last read"),
     timeout: z.number().positive().max(600).optional().describe(`wait: seconds to wait (default ${WAIT_DEFAULT})`),
   }),

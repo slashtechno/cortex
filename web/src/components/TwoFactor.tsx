@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { Check, Copy, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { RECOVERY_CODES, type TotpSetup } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Button, Dialog, Field, fieldErrors, FormActions, FormError, Row, TextInput } from "./Form.tsx";
-import { Command, useCopy } from "./CopyButton.tsx";
+import { Command, CopyText } from "./CopyButton.tsx";
 import { Loading } from "./Page.tsx";
+import { ReauthForm } from "./ReauthForm.tsx";
 
 function useQr(text: string | null) {
   const [src, setSrc] = useState<string | null>(null);
@@ -23,29 +24,21 @@ function useQr(text: string | null) {
   return src;
 }
 
-function RecoveryCodes({ codes }: { codes: string[] }) {
-  const { copied, copy } = useCopy();
-  const Icon = copied ? Check : Copy;
-  return (
-    <div>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-1 border border-rule bg-paper-sunk p-3 font-mono text-2 text-ink tabular-nums">
-        {codes.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
-      <Button variant="quiet" size="sm" className="mt-2" onClick={() => void copy(codes.join("\n"))}>
-        <Icon size={14} strokeWidth={1.75} aria-hidden /> {copied ? "Copied" : "Copy codes"}
-      </Button>
-    </div>
-  );
-}
-
 /** Recovery codes shown once, with what they replace and Done. */
 function CodesShown({ lead, codes, onDone }: { lead: string; codes: string[]; onDone: () => void }) {
   return (
     <div className="grid gap-4">
       <p className="text-3 text-ink-2">{lead} Save these recovery codes: each works once, shown only now.</p>
-      <RecoveryCodes codes={codes} />
+      <div>
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-1 border border-rule bg-paper-sunk p-3 font-mono text-2 text-ink tabular-nums">
+          {codes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <CopyText text={codes.join("\n")} variant="quiet" className="mt-2">
+          Copy codes
+        </CopyText>
+      </div>
       <div className="flex justify-end">
         <Button variant="primary" onClick={onDone}>
           Done
@@ -55,26 +48,31 @@ function CodesShown({ lead, codes, onDone }: { lead: string; codes: string[]; on
   );
 }
 
-function Setup({ onDone }: { onDone: () => void }) {
+/** Two-factor's state, which Access also shows, read again after a change. */
+function useRefresh() {
   const qc = useQueryClient();
-  const [step, setStep] = useState<"password" | "scan" | "codes">("password");
+  return () => Promise.all(["totp", "access"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+}
+
+/** The password, then the QR code and a first code from the app, then the recovery codes. */
+function Setup({ onDone }: { onDone: () => void }) {
+  const refresh = useRefresh();
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<TotpSetup | null>(null);
-  const [codes, setCodes] = useState<string[]>([]);
+  const [codes, setCodes] = useState<string[] | null>(null);
   const qr = useQr(setup?.uri ?? null);
   const enable = useMutation({
     mutationFn: async () => {
-      setCodes((await api.enableTotp(code)).codes);
-      await qc.invalidateQueries({ queryKey: ["totp"] });
-      await qc.invalidateQueries({ queryKey: ["access"] });
-      setStep("codes");
+      const { codes } = await api.enableTotp(code);
+      await refresh();
+      setCodes(codes);
     },
   });
   const errors = fieldErrors(enable.error, "code");
 
-  if (step === "codes") return <CodesShown lead="Two-factor is on." codes={codes} onDone={onDone} />;
+  if (codes) return <CodesShown lead="Two-factor is on." codes={codes} onDone={onDone} />;
 
-  if (step === "scan" && setup)
+  if (setup)
     return (
       <form
         className="grid gap-4"
@@ -101,74 +99,12 @@ function Setup({ onDone }: { onDone: () => void }) {
       </form>
     );
 
-  return (
-    <ReauthForm
-      needsCode={false}
-      verb="Continue"
-      busyVerb="Checking"
-      onCancel={onDone}
-      onSubmit={async (password) => {
-        setSetup(await api.beginTotp(password));
-        setStep("scan");
-      }}
-    />
-  );
-}
-
-/** The password, and a code when `needsCode`, for a change that must not come from a borrowed signed-in browser. */
-export function ReauthForm({
-  needsCode,
-  verb,
-  busyVerb,
-  onSubmit,
-  onCancel,
-}: {
-  needsCode: boolean;
-  verb: string;
-  busyVerb: string;
-  onSubmit: (password: string, code?: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const submit = useMutation({ mutationFn: () => onSubmit(password, needsCode ? code : undefined) });
-  const errors = fieldErrors(submit.error, "password", "code");
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit.mutate();
-      }}
-    >
-      <Field label="Password" error={errors.password}>
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            invalid={!!errors.password}
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        )}
-      </Field>
-      {needsCode && (
-        <Field label="Code" error={errors.code} hint="From the authenticator app, or a recovery code.">
-          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} mono />}
-        </Field>
-      )}
-      <FormError error={errors.form} />
-      <FormActions submit={verb} busy={busyVerb} pending={submit.isPending} disabled={!password || (needsCode && !code)} onCancel={onCancel} />
-    </form>
-  );
+  return <ReauthForm needsCode={false} verb="Continue" busyVerb="Checking" onCancel={onDone} onSubmit={async (password) => setSetup(await api.beginTotp(password))} />;
 }
 
 /** The password and a code, then `submit`: turning off, or new recovery codes, which are shown once. */
 function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string, code: string) => Promise<string[] | undefined>; verb: string; busyVerb: string; onDone: () => void }) {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   const [codes, setCodes] = useState<string[] | null>(null);
   if (codes) return <CodesShown lead="The old codes no longer work." codes={codes} onDone={onDone} />;
   return (
@@ -179,8 +115,7 @@ function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string
       onCancel={onDone}
       onSubmit={async (password, code) => {
         const fresh = await submit(password, code ?? "");
-        await qc.invalidateQueries({ queryKey: ["totp"] });
-        await qc.invalidateQueries({ queryKey: ["access"] });
+        await refresh();
         if (fresh) setCodes(fresh);
         else onDone();
       }}

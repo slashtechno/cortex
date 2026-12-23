@@ -26,10 +26,10 @@ function toModelMessage(m: Exclude<ChatMessage, { role: "system" }>): ModelMessa
   };
 }
 
-const describe = (e: unknown) => {
+const failed = (e: unknown) => {
+  const status = APICallError.isInstance(e) ? e.statusCode : undefined;
   const text = e instanceof Error ? e.message : String(e);
-  if (!APICallError.isInstance(e) || !e.statusCode) return text;
-  return e.statusCode === 413 ? `${TOO_LARGE} ${text}` : `The server answered ${e.statusCode}: ${text}`;
+  return new ServerError(status === 413 ? `${TOO_LARGE} ${text}` : status ? `The server answered ${status}: ${text}` : text, status, { cause: e });
 };
 
 // The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
@@ -56,7 +56,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       try {
         return (await embedMany({ model: provider.embeddingModel(r.model), values: r.input, abortSignal: r.signal, maxRetries: RETRIES })).embeddings;
       } catch (e) {
-        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
+        throw failed(e);
       }
     },
 
@@ -73,7 +73,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         });
         return readAnswer(r.schema, { args: out.output });
       } catch (e) {
-        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
+        throw failed(e);
       }
     },
 
@@ -87,7 +87,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       });
       const toolCalls: ToolCall[] = [];
       try {
-        for await (const p of result.fullStream) {
+        for await (const p of result.stream) {
           if (p.type === "text-delta") yield { type: "text", delta: p.text };
           else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
           else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: toolArgs(p.input) });
@@ -106,7 +106,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         }
       } catch (e) {
         if (r.signal.aborted) throw new Error("Stopped");
-        throw new ServerError(describe(e), APICallError.isInstance(e) ? e.statusCode : undefined, { cause: e });
+        throw failed(e);
       }
       throw new Error("The server ended the stream early");
     },

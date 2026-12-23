@@ -1,5 +1,5 @@
 // README screenshots: a throwaway dev instance on a temp data folder, real tasks on a real model, each shot in light and dark.
-// SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts   (needs Ollama with that model and a local Chrome; stop `bun run dev` first)
+// SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts   (needs Ollama with that model, openssl, and Chromium from `bunx playwright-core install chromium`, since Chrome loads no extension for a script; stop `bun run dev` first)
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +10,8 @@ const MODEL = process.env.SHOTS_MODEL;
 const OLLAMA = process.env.SHOTS_OLLAMA_URL ?? "http://localhost:11434";
 const CORE = "http://localhost:8792";
 const OUT = join(import.meta.dir, "..", "docs", "images");
+// The site the task is signed in to, invented and served by this script.
+const LIBRARY = "library.example.com";
 const PASSWORD = "screenshots-only-password";
 // A model reply or an approval can take this long on a slow model.
 const STEP_MS = 180_000;
@@ -30,7 +32,23 @@ const dev: ChildProcess = spawn("bun", ["run", "dev"], {
   stdio: "ignore",
   detached: true,
 });
-const browser = await chromium.launch({ channel: "chrome" });
+const ROOT = join(import.meta.dir, "..");
+await Bun.$`bun run --cwd extension build`.cwd(ROOT).quiet();
+const library = await librarySite();
+const extension = join(ROOT, "extension", "dist");
+const browser = await chromium.launchPersistentContext(join(data, "chromium"), {
+  channel: "chromium",
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 2,
+  args: [
+    "--use-mock-keychain",
+    "--password-store=basic",
+    "--ignore-certificate-errors",
+    `--host-resolver-rules=MAP ${LIBRARY} 127.0.0.1:${library.port}`,
+    `--load-extension=${extension}`,
+    `--disable-extensions-except=${extension}`,
+  ],
+});
 let page: Page | undefined;
 
 try {
@@ -42,7 +60,7 @@ try {
       ),
     "core to start",
   );
-  page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
+  page = await browser.newPage();
 
   await page.goto(CORE);
   await page.locator("input[type=password]").fill(PASSWORD);
@@ -65,8 +83,7 @@ try {
   await shoot(page, "task-approval");
   const task = page.url();
   await page.goto(CORE);
-  const hide = page.getByRole("button", { name: "Hide on this device" });
-  if (await hide.isVisible()) await hide.click();
+  await page.getByRole("button", { name: "Hide on this device" }).click();
   await shoot(page, "home");
   await page.goto(task);
   await settle.done();
@@ -77,6 +94,15 @@ try {
   await Bun.sleep(5000); // the task's title is written after its first reply
   await page.goto(`${CORE}/scheduled`);
   await shoot(page, "scheduled");
+
+  await connectBrowser(page);
+  await page.goto(CORE);
+  await page.getByRole("combobox", { name: "Browser" }).click();
+  await page.getByRole("option", { name: "my-browser" }).click();
+  const renew = await send(page, `Look at my loans on https://${LIBRARY}/ and renew the book that is due first.`);
+  await renew.asked();
+  await shoot(page, "your-browser");
+  await renew.done();
 } catch (e) {
   const at = join(tmpdir(), "cortex-shots-failure.png");
   await page?.screenshot({ path: at, fullPage: true });
@@ -86,6 +112,7 @@ try {
   // The development box runs commands as host processes that outlive it.
   if (page) await stopEverything(page).catch((e) => console.error("Stopping jobs failed; check port 8000:", e));
   await browser.close();
+  library.stop(true);
   const exited = new Promise((done) => dev.once("exit", done));
   if (dev.pid) process.kill(-dev.pid);
   await exited;
@@ -97,19 +124,48 @@ async function until(check: () => Promise<boolean>, what: string, ms = STEP_MS) 
   throw new Error(`Timed out waiting for ${what}.`);
 }
 
+/** A library account page over https, which is all the extension lets a task open. */
+async function librarySite() {
+  const [key, cert] = [join(data, "key.pem"), join(data, "cert.pem")];
+  await Bun.$`openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${LIBRARY} -keyout ${key} -out ${cert}`.quiet();
+  const loans = [
+    ["The Left Hand of Darkness", "Friday"],
+    ["A Pattern Language", "in 2 weeks"],
+    ["Braiding Sweetgrass", "in 3 weeks"],
+  ];
+  const rows = loans.map(
+    ([title, due]) => `<li>${title}, due <b>${due}</b> <button aria-label="Renew ${title}" onclick="this.previousElementSibling.textContent = 'in 4 weeks'; this.remove()">Renew</button></li>`,
+  );
+  const html = `<!doctype html><title>My loans</title><h1>My loans</h1><p>Signed in as Priya</p><ul>${rows.join("")}</ul>`;
+  return Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { key: Bun.file(key), cert: Bun.file(cert) }, fetch: () => new Response(html, { headers: { "content-type": "text/html" } }) });
+}
+
+/** Connects this browser and allows the library, as the user does in the extension's popup. */
+async function connectBrowser(page: Page) {
+  const worker = browser.serviceWorkers()[0] ?? (await browser.waitForEvent("serviceworker"));
+  const popup = await browser.newPage();
+  await popup.goto(new URL("popup.html", worker.url()).href);
+  const press = (m: object) => popup.evaluate((m) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<unknown> } } }).chrome.runtime.sendMessage(m), m);
+  await press({ ask: "connect", cortex: { url: CORE, name: "my-browser" } });
+  await until(async () => ((await (await page.request.get(`${CORE}/api/connections`)).json()) as { link?: { online: boolean } }[]).some((c) => c.link?.online), "the browser to connect");
+  await press({ ask: "allow", site: LIBRARY, length: "always" });
+  await popup.close();
+}
+
 /** Sends a message to the open task, or starts one from Home, then approves each ask until that run is done. */
 async function send(page: Page, text: string) {
   const sent = Date.now();
   await page.getByPlaceholder(/Start a task|Reply/).fill(text);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await page.waitForURL(/\/t\//);
   const id = new URL(page.url()).pathname.split("/").pop();
   return {
     asked: () => until(() => page.getByRole("button", { name: "Deny" }).isVisible(), "an ask"),
     done: () =>
       until(async () => {
-        const ask = page.getByRole("button", { name: /^(Run|Write|Edit|Approve)$/ });
-        if (await ask.count()) await ask.last().click();
+        // Beside Deny, since a finished step may carry the same word as an ask's button.
+        const deny = page.getByRole("button", { name: "Deny" }).last();
+        if (await deny.isVisible()) await deny.locator("xpath=..").getByRole("button").last().click({ timeout: 5000 });
         const task = ((await (await page.request.get(`${CORE}/api/tasks`)).json()) as TaskRow[]).find((t) => t.id === id);
         if (task?.status === "failed") throw new Error(`The task failed: ${page.url()}`);
         return task?.status === "done" && task.updatedAt >= sent;

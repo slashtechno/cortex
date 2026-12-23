@@ -1,6 +1,6 @@
 // Settings, Skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
 import type { SkillDetail, SkillSuggestion, SkillSummary } from "@cortex/shared";
@@ -158,9 +158,7 @@ function SuggestedSkills() {
 }
 
 export function Skills() {
-  const [params] = useSearchParams();
-  const skills = useQuery({ queryKey: ["skills"], queryFn: api.skills, enabled: !params.has("new") });
-  if (params.has("new")) return <SkillEditor />;
+  const skills = useQuery({ queryKey: ["skills"], queryFn: api.skills });
   return (
     <>
       <SuggestedSkills />
@@ -182,9 +180,13 @@ export function Skills() {
   );
 }
 
-/** One skill's page, or a new skill's when there is no name in the path. */
+/** One skill's page, or a new skill's when there is no name in the path; a different skill starts from its own text. */
 export function SkillEditor() {
   const { name } = useParams();
+  return <Editor key={name} name={name} />;
+}
+
+function Editor({ name }: { name: string | undefined }) {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -194,7 +196,6 @@ export function SkillEditor() {
   const text = draft ?? saved ?? "";
   const changed = saved !== undefined && text !== saved;
 
-  // A different skill starts from its own text.
   const save = useMutation({
     mutationFn: (): Promise<SkillDetail> => (name ? api.updateSkill(name, text) : api.createSkill(text)),
     onSuccess: (s) => {
@@ -205,11 +206,6 @@ export function SkillEditor() {
       if (!name) navigate(`${BASE}/${s.name}`, { replace: true });
     },
   });
-  const { reset } = save;
-  useEffect(() => {
-    setDraft(null);
-    reset();
-  }, [name, reset]);
 
   async function remove() {
     await api.deleteSkill(name!);

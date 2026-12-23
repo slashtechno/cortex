@@ -7,6 +7,7 @@ const HOST_OLLAMA = "http://host.docker.internal:11434";
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolveKey, SecretsKeyRefused, type Vault } from "./vault/index.ts";
 import { dirname } from "node:path";
+import type { SearchEngine } from "./ports/web.ts";
 import type { Delta } from "@cortex/shared";
 import { createStore, Downgrade } from "./store/index.ts";
 import { createApi, adminRoutes, proxyCheck, servesHost } from "./http/index.ts";
@@ -89,8 +90,8 @@ const connections = byKind({
   mail: mail(),
   calendar: calendar({ maxBytes: () => settings.get().calendarMb * 1024 ** 2, timeZone: () => settings.timeZone() }),
 });
-let searchKey = (): string | null => null;
-const webPort = web({ connections, searchKey: () => searchKey() });
+let searchEngine = (): SearchEngine => ({ engine: "exa", key: null });
+const webPort = web({ connections, engine: () => searchEngine() });
 
 const deltas = new Map<string, Delta>();
 const deltaListeners = new Set<(taskId: string, d: Delta | null) => void>();
@@ -137,7 +138,7 @@ const core = wireCore({
   bootId: Bun.randomUUIDv7(),
   onDelta,
 });
-searchKey = core.searchKey;
+searchEngine = core.webSearch.engine;
 // In development, CORTEX_OLLAMA_URL seeds a first provider so the setup can be skipped; it never changes one that exists.
 if (process.env.CORTEX_OLLAMA_URL && !store.providers().length) core.models.add({ kind: "ollama", name: "Ollama", url: process.env.CORTEX_OLLAMA_URL });
 const apiDeps = {

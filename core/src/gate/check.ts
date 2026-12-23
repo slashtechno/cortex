@@ -19,8 +19,7 @@ export type GateInput =
   | { kind: "app"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
-  /** A browser step that may change something on a site: a click, typed text, a key press, a script or a file moved. Opening and reading pages need no decision. */
-  /** `light`: moving or typing on a site the user allowed, which Auto runs without review. `target`: the site and element, as the page has them. */
+  /** A browser step that may change something on a site: a click, typed text, a key press, a script or a file moved. Opening and reading pages need no decision. `light`: moving or typing on a site the user allowed, which Auto runs without review. `target`: the site and element, as the page has them. */
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown>; light?: boolean; target?: GateTarget }
   /** Looking at a page in the user's own browser on a site they allowed: runs like a call with no gate, and the log keeps where. */
   | { kind: "look"; target: GateTarget }
@@ -69,7 +68,7 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
     return v(
       "deny",
       "mode",
-      "The user does not allow this site in their browser yet, and nobody is watching this run. Finish without it and say how to allow it: open the site there, click the Cortex icon and press Share tab, then Keep beside the site",
+      "The user does not allow this site in their browser yet, and nobody is watching this run. Finish without it and say how to allow it: open the site there, click the Cortex icon and press Share this tab, then Always beside the site",
     );
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }

@@ -10,7 +10,7 @@ import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
 import { Button, Dialog, IconButton, Row, FormError } from "./Form.tsx";
 import { Command } from "./CopyButton.tsx";
 import { Empty, Loading, SectionTitle } from "./Page.tsx";
-import { ReauthForm } from "./TwoFactor.tsx";
+import { ReauthForm } from "./ReauthForm.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { useToast } from "./Toaster.tsx";
 
@@ -95,7 +95,6 @@ export function Passkeys() {
       </Dialog>
       {open?.kind === "rename" && (
         <NameDialog
-          open
           onOpenChange={(o) => !o && close()}
           title="Rename passkey"
           label="Name"

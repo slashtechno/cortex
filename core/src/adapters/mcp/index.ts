@@ -5,7 +5,7 @@ import { auth, discoverOAuthServerInfo, extractWWWAuthenticateParams, selectReso
 import { OAuthError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type OAuthStore, type RemoteTool } from "../../ports/connections.ts";
+import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool, type SignInTarget } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
 import { pollDevice, startDevice } from "./device.ts";
 import { guardedFetch } from "../../net/fetch.ts";
@@ -23,8 +23,7 @@ async function signInHint({ url, headers }: ConnectionTarget, fetchFn: typeof fe
     signal: AbortSignal.timeout(20_000),
   });
   await res.body?.cancel();
-  const { resourceMetadataUrl, scope } = res.status === 401 ? extractWWWAuthenticateParams(res) : {};
-  return { ...(resourceMetadataUrl ? { resourceMetadataUrl } : {}), ...(scope ? { scope } : {}) };
+  return res.status === 401 ? extractWWWAuthenticateParams(res) : {};
 }
 
 type Part = { type: string; text?: string; data?: string; mimeType?: string; resource?: { text?: string; blob?: string; mimeType?: string; uri?: string } };
@@ -42,7 +41,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
 
   const renewing = new Map<string, Promise<void>>();
   /** Gets a new access token, one at a time for a server: many cancel a refresh token once it is used, and take a second use for theft. */
-  async function renew(t: ConnectionTarget & { oauth: OAuthStore }, used: unknown) {
+  async function renew(t: SignInTarget, used: unknown) {
     const turn = (renewing.get(t.url) ?? Promise.resolve())
       .catch(() => {})
       .then(async () => {
@@ -79,9 +78,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       return await fn(client);
     } catch (e) {
       if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof StreamableHTTPError && e.code === 401))
-        throw lower(t.headers).authorization
-          ? new NeedsAuth("The server refused the Authorization header. Change it in Settings, Connections.", "needs_header")
-          : new NeedsAuth("The server wants a sign-in. Sign in to this connection in Settings, Connections.");
+        throw new NeedsAuth(`The server refused ${lower(t.headers).authorization ? "the Authorization header" : "the connection"}. Connect it again in Settings, Connections.`);
       throw e;
     } finally {
       await client.close().catch(() => {});
@@ -144,19 +141,18 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       const hint = await signInHint(t, fetchFn);
       const info = await discoverOAuthServerInfo(t.url, { ...hint, fetchFn });
       const meta = info.authorizationServerMetadata as { registration_endpoint?: string; device_authorization_endpoint?: string; token_endpoint?: string } | undefined;
-      if (!saved.client && meta && !meta.registration_endpoint) throw new NeedsAuth("This server signs in only an OAuth app you make. Enter its client ID.", "needs_client");
+      if (!saved.client && meta && !meta.registration_endpoint) throw new NeedsAuth("This server needs the client ID of an OAuth app you make there.");
       const provider = new StoredOAuth(t.oauth, redirectUrl, true);
       // An entered client signs in by device code when the server offers it: no callback address to register.
       if (saved.clientStatic && saved.client && meta?.device_authorization_endpoint && meta.token_endpoint) {
         // Refuses a server that names another one's tokens.
         await selectResourceURL(t.url, provider, info.resourceMetadata);
-        const scope = hint.scope ?? info.resourceMetadata?.scopes_supported?.join(" ");
         const device = await startDevice({
           endpoint: meta.device_authorization_endpoint,
           tokenEndpoint: meta.token_endpoint,
           client: saved.client as { client_id: string },
-          ...(scope ? { scope } : {}),
-          ...(info.resourceMetadata ? { resource: info.resourceMetadata.resource } : {}),
+          scope: hint.scope ?? info.resourceMetadata?.scopes_supported?.join(" "),
+          resource: info.resourceMetadata?.resource,
           fetch: fetchFn,
           now: Date.now(),
         });
@@ -168,9 +164,9 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       }
       t.oauth.save({ ...t.oauth.load(), redirectUrl, device: undefined });
       const r = await auth(provider, { ...hint, serverUrl: t.url, fetchFn }).catch((e) => {
-        if (!info.resourceMetadata && !meta) throw new NeedsAuth("This server has no sign-in, and it refused these headers.", "needs_header");
+        if (!info.resourceMetadata && !meta) throw new NeedsAuth(t.headers ? "The server refused these headers." : "This server has no sign-in. Add the header it expects, usually Authorization.");
         // Some name a registration address and still take only apps they know.
-        if (e instanceof OAuthError && !t.oauth.load().client) throw new NeedsAuth("This server would not register Cortex. Enter the client ID of an OAuth app you make.", "needs_client");
+        if (e instanceof OAuthError && !t.oauth.load().client) throw new NeedsAuth("This server would not register Cortex. It needs the client ID of an OAuth app you make there.");
         throw e;
       });
       return r === "AUTHORIZED" || !provider.authorizationUrl ? null : { url: provider.authorizationUrl };

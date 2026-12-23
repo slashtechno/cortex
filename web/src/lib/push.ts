@@ -83,26 +83,19 @@ export function usePush(enabled = true) {
   return { state, toggle };
 }
 
-/** Closes this device's notifications for calls in tasks that no longer wait; Apple devices get no clear pushes, so pages do it. */
-export async function closeStale(waiting: Set<string>) {
+/** Closes this device's notifications whose tag is `stale`; Apple devices get no clear pushes, so pages do it. */
+async function closeWhere(stale: (tag: string) => boolean) {
   if (!("serviceWorker" in navigator)) return;
   const reg = await navigator.serviceWorker.getRegistration();
   if (!reg) return;
-  for (const n of await reg.getNotifications()) if (n.tag.startsWith("action:") && !waiting.has(n.tag.split(":")[1]!)) n.close();
-  await recount(reg);
+  for (const n of await reg.getNotifications()) if (stale(n.tag)) n.close();
+  // A notification closed from a page fires no event in the worker, so the page recounts the app badge.
+  const left = (await reg.getNotifications()).length;
+  await (left ? navigator.setAppBadge?.(left) : navigator.clearAppBadge?.())?.catch(() => {});
 }
 
-/** A notification closed from a page fires no event in the worker, so the page recounts the app badge. */
-async function recount(reg: ServiceWorkerRegistration) {
-  const n = (await reg.getNotifications()).length;
-  await (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
-}
+/** For calls in tasks that no longer wait. */
+export const closeStale = (waiting: Set<string>) => closeWhere((tag) => tag.startsWith("action:") && !waiting.has(tag.split(":")[1]!));
 
-/** Closes this device's notifications for a task's run once the task is open; Apple devices get no clear pushes, so the page does it. */
-export async function closeRun(taskId: string) {
-  if (!("serviceWorker" in navigator)) return;
-  const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) return;
-  for (const n of await reg.getNotifications({ tag: `run:${taskId}` })) n.close();
-  await recount(reg);
-}
+/** For a task's run, once the task is open. */
+export const closeRun = (taskId: string) => closeWhere((tag) => tag === `run:${taskId}`);

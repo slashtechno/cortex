@@ -72,7 +72,6 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
           line={panel.line}
           projects={projects.data ?? []}
           tasks={tasks.data ?? []}
-          closeAlways
           onClose={onClose}
           onBack={() => onUp(panel.path)}
           onMoved={(to) => (to ? onOpen({ kind: "file", path: to }) : onClose())}

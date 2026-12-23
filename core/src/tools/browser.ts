@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
 import { BoxError, numbered } from "../ports/box.ts";
-import type { AgentStep, Browser, BrowserPage } from "../ports/browser.ts";
-import type { Task } from "../store/index.ts";
+import type { AgentStep, Browser, BrowserPage, BrowserTab } from "../ports/browser.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
 
 const ACTIONS = [
@@ -37,6 +36,7 @@ const READS_AFTER = new Set(["open", "click", "press", "hover", "scroll", "wait"
 const tooBig = (ctx: ToolContext) => new Error(`Files over ${ctx.fileBytes / 1024 ** 2} MB are not moved (Settings, Limits).`);
 
 const at = (p: BrowserPage) => `${p.title ? `${p.title} · ` : ""}${p.url}`;
+const tabLine = (t: BrowserTab) => `${t.id}${t.active ? " (in front)" : ""} · ${at(t)}`;
 
 const Schema = z.object({
   action: z.enum(ACTIONS),
@@ -61,7 +61,7 @@ export type OtherBrowser = {
   browser: Browser;
   live: ToolContext["services"]["browser"];
   /** `refusal`: why the address can never be opened there. */
-  site(task: Pick<Task, "id" | "parentId">, url: string): { site: string; allowed: boolean; name: string } | { refusal: string };
+  site(task: string, url: string): { site: string; allowed: boolean; name: string } | { refusal: string };
   /** The browser's name, for the card and the log. */
   name(task: string): string | undefined;
   /** The sites the user allows there now. */
@@ -70,8 +70,8 @@ export type OtherBrowser = {
   added(task: string, signal: AbortSignal): Promise<{ tab: number; url: string; title: string }[]>;
   take(task: string, tab: number, signal: AbortSignal): Promise<BrowserPage>;
   /** A step starts, which may first wait for the browser; and ends. */
-  started(task: Pick<Task, "id" | "parentId">): void;
-  ended(task: Pick<Task, "id" | "parentId">): void;
+  started(task: string): void;
+  ended(task: string): void;
 };
 
 type Args = z.infer<typeof Schema>;
@@ -96,26 +96,24 @@ function describe(a: Args, el: string): string {
 
 function browserTool(o: { name: string; description: string; actions: readonly Args["action"][]; other?: OtherBrowser }) {
   const { other } = o;
-  const portOf = (ctx: { browser: Browser }) => other?.browser ?? ctx.browser;
   return defineTool({
     name: o.name,
     description: o.description,
     schema: Schema.extend({ action: z.enum(o.actions as [Args["action"], ...Args["action"][]]) }),
     check(a, ctx) {
-      if (!other || a.action === "handover") return null;
-      // Listing needs no page, and the browser itself keeps a tab to the allowed sites.
-      if (a.action === "tab") return null;
+      // Listing tabs needs no page, and the browser itself keeps a tab to the allowed sites.
+      if (!other || a.action === "handover" || a.action === "tab") return null;
       const url = a.action === "open" ? (a.url ?? "") : other.browser.lastPage(ctx.task.id)?.url;
       if (!url) return "No page is open in the user's browser. Open one first.";
-      const s = other.site(ctx.task, url);
+      const s = other.site(ctx.task.id, url);
       if ("refusal" in s) return s.refusal;
       return s.allowed || a.action === "open" ? null : `${s.site} is no longer allowed. Open the page again to ask the user.`;
     },
     gate(a, at) {
       if (a.action === "handover") return { kind: "user", summary: `${o.name}: ${a.reason ?? "take over"}` };
-      const browser = portOf(at);
+      const browser = other?.browser ?? at.browser;
       if (a.action === "open" && a.url) {
-        const s = other?.site(at.task, a.url);
+        const s = other?.site(at.task.id, a.url);
         if (s && "site" in s)
           return s.allowed ? { kind: "look", target: { browser: s.name } } : { kind: "site", summary: `${o.name}: use ${s.site} in ${s.name}`, target: { browser: s.name, site: s.site, grant: true } };
         return null;
@@ -143,7 +141,7 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       const s = ctx.task.id;
       const live = ctx.services.browser;
       if (a.action === "handover") return handedBack(ctx);
-      other?.started(ctx.task);
+      other?.started(s);
       try {
         await live.whenFree(s, ctx.signal, () =>
           ctx.onOutput(other ? "Waiting for your browser. Open Cortex in a tab there, and check that it is on in the extension.\n" : "Waiting while the user has the browser.\n"),
@@ -160,7 +158,7 @@ function browserTool(o: { name: string; description: string; actions: readonly A
         live.fresh(s);
         return { ...r, output: `${r.output}\n\n${at(now.page)}\n\n${now.text || "(nothing on the page)"}` };
       } finally {
-        other?.ended(ctx.task);
+        other?.ended(s);
       }
     },
   });
@@ -170,9 +168,7 @@ export const browser = browserTool({
   name: "browser",
   description:
     "A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. " +
-    "open loads a URL and returns the page's elements with @eN references; read returns them again. " +
-    "click, fill, select, check, uncheck, hover, upload and download act on a reference; press sends a key; scroll moves the page; wait waits for text; dialog answers an alert; tab lists or switches tabs; back goes back. " +
-    "Clicks, keys and moves return the page; screenshot shows it as an image, in the next step only. " +
+    "open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. " +
     "Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in).",
   actions: ACTIONS,
 });
@@ -185,9 +181,8 @@ export const userBrowser = (other: OtherBrowser) =>
   browserTool({
     name: "user_browser",
     description:
-      "The user's own browser, with their sign-ins: what is done here is done as them. " +
-      "Use it for anything behind a sign-in, and assume they are signed in unless the page shows otherwise. Use web_fetch for pages that need no sign-in or clicks. " +
-      "open a URL, then act on its @eN references; the other actions work on the open page. Only https addresses open, and a site the user has not allowed asks them first. tab lists the open tabs, those the user added (a1, a2) and the allowed sites; with a target it goes to that tab. " +
+      "The user's own browser, with their sign-ins. Use it when you need to act on their behalf. " +
+      "open a URL, then act on the @eN references it returns; a step that changes the page returns it again. tab lists the open tabs and the allowed sites. " +
       "handover asks the user to do a step themselves (a password, a code, a payment).",
     actions: ACTIONS.filter((a) => !NOT_THERE.has(a)),
     other,
@@ -196,16 +191,18 @@ export const userBrowser = (other: OtherBrowser) =>
 /** The tabs of the task and those the user added, or a switch to one of them. */
 async function userTab(target: string | undefined, other: OtherBrowser, ctx: ToolContext): Promise<ToolResult> {
   const s = ctx.task.id;
+  const theirs = /^a(\d+)$/.exec(target ?? "");
+  if (target && !theirs) return step({ action: "tab", target }, ctx);
   const added = await other.added(s, ctx.signal);
-  if (target) {
-    const t = /^a\d+$/.test(target) ? added[Number(target.slice(1)) - 1] : undefined;
-    if (/^a\d+$/.test(target) && !t) throw new Error(`There is no ${target}. List the tabs again.`);
-    return t ? done(`Took ${target}, a tab the user added.`, await other.take(s, t.tab, ctx.signal)) : step({ action: "tab", target }, ctx);
+  if (theirs) {
+    const t = added[Number(theirs[1]) - 1];
+    if (!t) throw new Error(`There is no ${target}. List the tabs again.`);
+    return done(`Took ${target}, a tab the user added.`, await other.take(s, t.tab, ctx.signal));
   }
   // Asking a session with no page would open an empty tab.
   const own = ctx.browser.lastPage(s) ? await ctx.browser.tabs(s, ctx.signal) : [];
   const sites = other.sites(s);
-  const lines = [...own.map((t) => `${t.id}${t.active ? " (in front)" : ""} · ${at(t)}`), ...added.map((t, i) => `a${i + 1} (added by the user) · ${at(t)}`)];
+  const lines = [...own.map(tabLine), ...added.map((t, i) => `a${i + 1} (added by the user) · ${at(t)}`)];
   return { ok: true, output: `${lines.join("\n") || "No tabs are open."}\n\nAllowed sites: ${sites.join(", ") || "none yet"}.` };
 }
 
@@ -266,7 +263,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
     case "tab": {
       if (a.target) return done(`Switched to ${a.target}.`, await agent({ kind: "tab", id: need(a.target, "target") }));
       const tabs = await ctx.browser.tabs(s, ctx.signal);
-      return { ok: true, output: tabs.map((t) => `${t.id}${t.active ? " (in front)" : ""} · ${at(t)}`).join("\n") || "No tabs are open." };
+      return { ok: true, output: tabs.map(tabLine).join("\n") || "No tabs are open." };
     }
     case "back":
       return done("Went back.", await ctx.browser.back(s, ctx.signal));

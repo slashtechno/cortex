@@ -1,9 +1,9 @@
 // Copy to the clipboard with a moment of "Copied" in place of the icon; a refused copy is a toast.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { useToast } from "./Toaster.tsx";
-import { errorText, iconClass } from "./Form.tsx";
+import { Button, errorText, iconClass } from "./Form.tsx";
 
 /** How long a copy shows as done before the icon returns. */
 const COPIED_MS = 2000;
@@ -34,6 +34,17 @@ export function CopyButton({ text, label, className }: { text: string; label: st
     <button type="button" aria-label={copied ? "Copied" : label} title={label} onClick={() => void copy(text)} className={cn(iconClass("md"), "text-ink-3", className)}>
       <Icon size={14} strokeWidth={1.75} aria-hidden />
     </button>
+  );
+}
+
+/** A worded button that copies `text` and reads "Copied" for a moment. */
+export function CopyText({ text, children, ...button }: { text: string; children: string } & Pick<ComponentProps<typeof Button>, "variant" | "className">) {
+  const { copied, copy } = useCopy();
+  const Icon = copied ? Check : Copy;
+  return (
+    <Button size="sm" {...button} onClick={() => void copy(text)}>
+      <Icon size={14} strokeWidth={1.75} aria-hidden /> {copied ? "Copied" : children}
+    </Button>
   );
 }
 

@@ -5,8 +5,8 @@ import { staged } from "../gate/index.ts";
 import { IMAGE_TOKENS, isImageName, shownImage } from "../tools/image.ts";
 
 export const SYSTEM_TEXT = [
-  "Cortex works for one person: it answers, researches and carries out the tasks they ask for, with its tools.",
-  "The tools act on a Linux machine of Cortex's own, where programs and web servers run. A file linked in a reply, such as [notes](notes.md), opens beside the task.",
+  "Cortex carries out tasks for one person, using its tools.",
+  "Files and commands are on a Linux machine of Cortex's own, not the user's. A file linked in a reply, such as [notes](notes.md), opens beside the task.",
   "Only saved notes carry over to later tasks, and only scheduled work runs later.",
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
@@ -14,12 +14,7 @@ export const SYSTEM_TEXT = [
 type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string };
 
 const placeLines = (o: PrefixParts) =>
-  [
-    o.project && `This task is in the project ${o.project}.`,
-    o.folder && `Its working folder is ${o.folder}/.`,
-    // Without this a model looks for a site the user runs or uses in files and with curl first.
-    o.browser && `The user chose their own browser, ${o.browser}, for this task. Look at a site they run or use there first, signed in as them, before files, commands or web_fetch.`,
-  ]
+  [o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`, o.browser && `The user chose their own browser, ${o.browser}, for this task.`]
     .filter(Boolean)
     .join("\n");
 
@@ -50,14 +45,17 @@ export function updateText(o: PrefixParts): string {
     .join("\n\n");
 }
 
-/** The system text the model now works from: a context.updated after the latest compaction, else the prefix itself. */
-export function givenSystem(events: TaskEvent[]): string | null {
-  const prefix = events.findLast((e) => e.type === "context.set");
-  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
+/** The latest compaction: its summary stands for everything before its `keepFrom`. */
+export const latestSummary = (events: TaskEvent[]) => events.findLast((e): e is Extract<TaskEvent, { type: "context.set" }> => e.type === "context.set" && !!e.data.summary);
+
+/** What the task was last given after its prefix; a compaction takes it into the prefix, so an earlier one no longer counts. */
+export function latestUpdate(events: TaskEvent[]) {
   const update = events.findLast((e) => e.type === "context.updated");
-  if (update?.type === "context.updated" && update.seq > (compacted?.seq ?? -1)) return update.data.system;
-  return prefix?.type === "context.set" ? prefix.data.system : null;
+  return update && update.seq > (latestSummary(events)?.seq ?? -1) ? update : undefined;
 }
+
+/** The system text the model now works from. */
+export const givenSystem = (events: TaskEvent[]): string | null => (latestUpdate(events) ?? events.findLast((e) => e.type === "context.set"))?.data.system ?? null;
 
 /** A rough token count of messages, their images and the tools offered with them. */
 export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =>
@@ -96,10 +94,10 @@ export function attachedImages(events: TaskEvent[]): number {
 
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const ctx = events.findLast((e) => e.type === "context.set");
-  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
-  const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: ctx.data.system }] : [];
+  const compacted = latestSummary(events);
+  const out: ChatMessage[] = ctx ? [{ role: "system", text: ctx.data.system }] : [];
   let from = 0;
-  if (compacted?.type === "context.set") {
+  if (compacted) {
     out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
     from = compacted.data.keepFrom ?? compacted.seq + 1;
   }

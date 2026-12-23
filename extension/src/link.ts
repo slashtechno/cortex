@@ -1,5 +1,5 @@
 // The worker's end of the connection to Cortex, which an open Cortex tab carries (page.ts).
-import { LINK_MAX_BYTES, LINK_VERSION, type LinkFromCore } from "@cortex/shared";
+import { LINK_MAX_BYTES, LINK_VERSION } from "@cortex/shared";
 import { LINK_PORT, type Cortex, type FromPage, type LinkStatus, type ToPage } from "./state.ts";
 
 /** `cortex`: the one to work for. `accepted` and `removed`: Cortex gave this browser its id, or no longer knows it. */
@@ -32,7 +32,7 @@ export function createLink(o: {
     p.postMessage(m);
   };
 
-  async function receive(p: chrome.runtime.Port, c: Cortex, m: FromPage | LinkFromCore) {
+  async function receive(p: chrome.runtime.Port, c: Cortex, m: FromPage) {
     if (p !== port) return;
     switch (m.type) {
       case "open":

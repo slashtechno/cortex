@@ -56,7 +56,8 @@ export type BrowserLive = ReturnType<typeof createBrowserLive>;
 export function createBrowserLive(o: {
   browser: Browser;
   waiting: (task: string) => boolean;
-  connect?: (url: string) => WebSocket /** How long a browser nobody uses stays open, with its sign-ins (`browserIdleMinutes`). */;
+  connect?: (url: string) => WebSocket;
+  /** How long a browser nobody uses stays open, with its sign-ins (`browserIdleMinutes`). */
   idleMs: () => number;
 }) {
   const viewers = new Map<string, Set<Viewer>>();

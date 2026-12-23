@@ -28,7 +28,7 @@ export function createDeviceSignIns(o: { store: Store; port: Port; access: Acces
         await sleep(device.intervalSec * 1000);
         const c = live();
         if (!c) return;
-        if (await port.pollAuthorize?.({ ...access.target(c), oauth: access.oauthStore(id) })) {
+        if (await port.pollAuthorize?.(access.mcpTarget(c))) {
           asking.delete(id);
           await o.signedIn(id);
           return;

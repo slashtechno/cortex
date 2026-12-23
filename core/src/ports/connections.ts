@@ -34,30 +34,26 @@ export type OAuthStore = { load(): OAuthState; save(s: OAuthState): void };
  */
 export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore; allowHost?: string; secret?: string; mailboxes?: string[]; addresses?: string[] };
 
+/** An MCP server as the sign-in needs it. */
+export type SignInTarget = ConnectionTarget & { oauth: OAuthStore };
+
 export type Mailbox = { path: string; all: boolean };
 
 /** `items`: the result as separate items with stable ids, when it is a list, for a watch to see each one once. */
 export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
 
-/** The server refused, and `needs` says what the user must do in Settings: sign in, enter a client ID, or add a header. */
-export class NeedsAuth extends Error {
-  constructor(
-    message: string,
-    readonly needs: "needs_auth" | "needs_client" | "needs_header" = "needs_auth",
-  ) {
-    super(message);
-  }
-}
+/** The server refused: the user must connect it again in Settings, and the message says with what. */
+export class NeedsAuth extends Error {}
 
 export interface Connections {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
   call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal, timeoutMs?: number): Promise<CallResult>;
   /** Starts OAuth, with `redirectUrl` as the callback when the flow uses one. Null when the stored tokens already work. */
-  authorize(t: ConnectionTarget & { oauth: OAuthStore }, redirectUrl: string): Promise<AuthStart | null>;
+  authorize(t: SignInTarget, redirectUrl: string): Promise<AuthStart | null>;
   /** A device sign-in: asks for the tokens once. True when they are saved, false while the user has not finished; throws when refused or expired. */
-  pollAuthorize?(t: ConnectionTarget & { oauth: OAuthStore }): Promise<boolean>;
+  pollAuthorize?(t: SignInTarget): Promise<boolean>;
   /** Exchanges the code the authorization server sent back. */
-  finishAuthorize(t: ConnectionTarget & { oauth: OAuthStore }, code: string): Promise<void>;
+  finishAuthorize(t: SignInTarget, code: string): Promise<void>;
   /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
   mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<Mailbox[]>;
 }

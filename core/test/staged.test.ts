@@ -84,7 +84,7 @@ test("approving a staged call runs it once, with no model turn, and the next tur
   r.close();
 });
 
-test("a staged call expires after a day, and an apply a restart cut off says it may have run", async () => {
+test("a staged call keeps waiting over days and a restart, and an apply the restart cut off says it may have run", async () => {
   let now = Date.now();
   const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged" }], { now: () => now });
   const t = await stagedTask(r, ["touch a", "touch b"]);
@@ -92,10 +92,9 @@ test("a staged call expires after a day, and an apply a restart cut off says it 
   // An approved apply that never recorded its result, as after a crash.
   r.store.claimAction(a!.id, "approved");
   now += 25 * 60 * 60_000;
-  r.store.db.run("UPDATE actions SET expires_at = ? WHERE id = ?", [Date.now() - 1, b!.id]);
   await r.lifecycle.retention();
   r.runner.resume();
-  expect(r.store.action(b!.id)?.state).toBe("expired");
+  expect(r.store.action(b!.id)?.state).toBe("pending");
   const applied = r.store.events(t.id).filter((e): e is Extract<TaskEvent, { type: "action.applied" }> => e.type === "action.applied");
   expect(applied).toEqual([expect.objectContaining({ data: expect.objectContaining({ actionId: a!.id, ok: false, maybeRan: true }) })]);
   expect(r.store.unfinishedApplies()).toHaveLength(0);

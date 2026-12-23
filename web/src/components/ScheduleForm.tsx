@@ -1,9 +1,9 @@
 // The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, RECOMMENDED_LIMITS, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { useProjects, useSettings } from "../lib/ownership.ts";
+import { useProjects, useLimit } from "../lib/ownership.ts";
 import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { firstRepeat, initialWhen, toTiming } from "../lib/timing.ts";
@@ -23,23 +23,23 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const [title, setTitle] = useState(schedule?.title ?? "");
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
   const [filter, setFilter] = useState(schedule?.filter ?? "");
-  const [chosen, setProjectId] = useState(schedule?.projectId ?? null);
+  const [chosen, setProjectId] = useState(schedule?.projectId);
   // Unchosen means Home, which the server also assumes.
-  const projectId = chosen ?? projects.data?.find((p) => p.isHome)?.id ?? null;
+  const project = projects.data?.find((p) => (chosen ? p.id === chosen : p.isHome));
+  const projectId = chosen ?? project?.id;
   const [tool, setTool] = useState(schedule?.source?.tool ?? NONE);
   const sourced = tool !== NONE;
   const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
   // A connection source keeps the arguments it was set with, or its preset.
-  const [args, setArgs] = useState<Record<string, unknown>>(schedule?.source && schedule.source.tool !== WEB ? schedule.source.args : {});
   const zone = useZone();
   const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
   const [notify, setNotify] = useState(schedule?.notify ?? true);
   // Unchosen, a new schedule's runs take its project's mode.
   const [chosenMode, setMode] = useState<Mode | null>(schedule?.mode ?? null);
-  const mode = chosenMode ?? projects.data?.find((p) => p.id === projectId)?.mode ?? "strict";
+  const mode = chosenMode ?? project?.mode ?? "strict";
 
   const [browser, setBrowser] = useState<string | null>(schedule?.browser ?? null);
-  const browsers = useBrowsers(projectId ?? undefined);
+  const browsers = useBrowsers(projectId);
 
   const timing = toTiming(w, zone);
 
@@ -54,27 +54,24 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         .map((t) => (c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: "Unread mail", args: { unread: true } } : { value: t.toolName, label: t.name, args: {} })),
     }))
     .filter((g) => g.options.length);
-  const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
+  // The source it was saved with keeps its arguments, which this form does not show.
+  const args = tool === schedule?.source?.tool ? schedule.source.args : (sources.flatMap((g) => g.options).find((t) => t.value === tool)?.args ?? {});
+  const every = useLimit("everyMinutes");
   // A source is re-read on a repeat, so choosing one turns a one-off into the first repeat Limits allows.
   const chooseTool = (next: string) => {
     setTool(next);
-    setArgs(sources.flatMap((g) => g.options).find((t) => t.value === next)?.args ?? {});
     if (next !== NONE && w.when === "once") setW({ ...w, when: firstRepeat(every) });
   };
 
   const save = useMutation({
     mutationFn: async () => {
       if (!timing) throw new Error("Choose when it runs.");
-      let source: ScheduleInput["source"] = null;
-      if (sourced) {
-        source = tool === WEB ? { tool: WEB, args: { url: url.trim() } } : { tool, args };
-      }
       const input: ScheduleInput = {
         title: title.trim(),
         instruction: instruction.trim(),
         filter: sourced ? filter.trim() : "",
         timing,
-        source,
+        source: sourced ? { tool, args: tool === WEB ? { url: url.trim() } : args } : null,
         ...(projectId ? { projectId } : {}),
         notify,
         mode,
@@ -85,13 +82,15 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       onDone();
     },
   });
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    save.mutate();
-  }
 
   return (
-    <form onSubmit={submit} className="grid gap-4">
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
       <Field label="Title">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Morning brief" required maxLength={MAX_TITLE} />}
       </Field>
@@ -145,7 +144,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       )}
       {!schedule?.targetTaskId && browsers.length > 0 && (
         <Field label="Browser" hint="In your browser, runs use only sites you always allow there.">
-          {(id) => <BrowserPicker id={id} projectId={projectId ?? undefined} value={browser} onChange={setBrowser} />}
+          {(id) => <BrowserPicker id={id} projectId={projectId} value={browser} onChange={setBrowser} />}
         </Field>
       )}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}

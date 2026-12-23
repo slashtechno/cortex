@@ -1,6 +1,6 @@
 // The ownership path, cortex / project / task, shown in mono wherever something owned is named or deleted.
 import { useQuery } from "@tanstack/react-query";
-import type { NeedsYou, ProjectSummary, TaskSummary } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 import { settingsQuery } from "./queries.ts";
 
@@ -68,6 +68,9 @@ export function useTasks() {
 export function useSettings() {
   return useQuery(settingsQuery);
 }
+
+/** One limit as set, or its recommended value until the settings load. */
+export const useLimit = (key: keyof typeof RECOMMENDED_LIMITS) => useSettings().data?.values[key] ?? RECOMMENDED_LIMITS[key];
 
 /** Paths from the cached project and task lists. */
 export function useOwnership() {

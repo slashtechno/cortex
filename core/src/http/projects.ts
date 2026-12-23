@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { fail } from "./fail.ts";
 
 const Name = z.object({ name: z.string().max(200) });
 const Patch = z.object({
@@ -23,38 +22,26 @@ export function projectRoutes(o: ApiDeps) {
   app.post("/projects", async (c) => {
     const b = await body(c, Name);
     if (b instanceof Response) return b;
-    try {
-      return c.json(await o.projects.create(b.name), 201);
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(await o.projects.create(b.name), 201);
   });
 
   app.patch("/projects/:id", async (c) => {
     const b = await body(c, Patch);
     if (b instanceof Response) return b;
-    try {
-      const id = c.req.param("id");
-      if (b.mode || b.model !== undefined) {
-        if (!o.store.project(id)) return c.json({ error: "No such project" }, 404);
-        if (b.model && !o.store.provider(b.model.providerId)) return c.json({ error: "No such provider" }, 404);
-        if (b.mode) o.store.setProjectMode(id, b.mode);
-        if (b.model !== undefined) o.store.setProjectModel(id, b.model);
-      }
-      return c.json(b.name !== undefined ? o.projects.rename(id, b.name) : o.store.project(id));
-    } catch (e) {
-      return fail(c, e);
-    }
+    const id = c.req.param("id");
+    if (!o.store.project(id)) return c.json({ error: "No such project" }, 404);
+    if (b.model && !o.store.provider(b.model.providerId)) return c.json({ error: "No such provider" }, 404);
+    // First, since only a name can still be refused.
+    if (b.name !== undefined) o.projects.rename(id, b.name);
+    if (b.mode) o.store.setProjectMode(id, b.mode);
+    if (b.model !== undefined) o.store.setProjectModel(id, b.model);
+    return c.json(o.store.project(id));
   });
 
   app.get("/projects/:id/impact", async (c) => (o.store.project(c.req.param("id")) ? c.json(await o.lifecycle.projectImpact(c.req.param("id"))) : c.json({ error: "No such project" }, 404)));
 
   app.delete("/projects/:id", async (c) => {
-    try {
-      return (await o.projects.delete(c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "No such project" }, 404);
-    } catch (e) {
-      return fail(c, e);
-    }
+    return (await o.projects.delete(c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "No such project" }, 404);
   });
 
   return app;

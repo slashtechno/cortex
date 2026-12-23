@@ -24,11 +24,11 @@ export function TaskMenu(o: {
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
-  onBrowser?: () => void;
+  onBrowser: () => void;
   /** Tool calls and reasoning hidden from the log. */
-  zen?: { on: boolean; onChange: (on: boolean) => void };
+  zen: { on: boolean; onChange: (on: boolean) => void };
   /** Opens the notes and skills the task loaded. */
-  onLoaded?: () => void;
+  onLoaded: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [followUp, setFollowUp] = useState(false);
@@ -43,13 +43,11 @@ export function TaskMenu(o: {
           <CircleStop size={16} strokeWidth={1.75} aria-hidden /> Stop run
         </MenuItem>
         <MenuSeparator />
-        {o.zen && (
-          <MenuItem className={menuItem} onClick={() => o.zen!.onChange(!o.zen!.on)}>
-            <EyeOff size={16} strokeWidth={1.75} aria-hidden />
-            <span className="flex-1">Hide steps</span>
-            {o.zen.on && <Check size={16} strokeWidth={1.75} aria-label="On" />}
-          </MenuItem>
-        )}
+        <MenuItem className={menuItem} onClick={() => o.zen.onChange(!o.zen.on)}>
+          <EyeOff size={16} strokeWidth={1.75} aria-hidden />
+          <span className="flex-1">Hide steps</span>
+          {o.zen.on && <Check size={16} strokeWidth={1.75} aria-label="On" />}
+        </MenuItem>
         {o.rename && (
           <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
             <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
@@ -63,16 +61,12 @@ export function TaskMenu(o: {
             <Folder size={16} strokeWidth={1.75} aria-hidden /> Files
           </MenuItem>
         )}
-        {o.onBrowser && (
-          <MenuItem className={menuItem} onClick={o.onBrowser}>
-            <Globe size={16} strokeWidth={1.75} aria-hidden /> Browser
-          </MenuItem>
-        )}
-        {o.onLoaded && (
-          <MenuItem className={menuItem} onClick={o.onLoaded}>
-            <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
-          </MenuItem>
-        )}
+        <MenuItem className={menuItem} onClick={o.onBrowser}>
+          <Globe size={16} strokeWidth={1.75} aria-hidden /> Browser
+        </MenuItem>
+        <MenuItem className={menuItem} onClick={o.onLoaded}>
+          <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
+        </MenuItem>
         {o.move && o.move.projects.length > 1 && (
           <MenuItem className={menuItem} onClick={() => setMoving(true)}>
             <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
@@ -84,7 +78,7 @@ export function TaskMenu(o: {
         </MenuItem>
       </MenuButton>
       {renaming && o.rename && (
-        <NameDialog open onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={NAME_CHARS} onSave={o.rename.onRename} />
+        <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={NAME_CHARS} onSave={o.rename.onRename} />
       )}
       <Dialog open={moving} onOpenChange={setMoving} title="Move task">
         {moving && o.move && <MoveForm {...o.move} onDone={() => setMoving(false)} />}

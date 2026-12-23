@@ -11,7 +11,7 @@ export const webSearch = defineTool({
   name: "web_search",
   description: "Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords.",
   schema: z.object({
-    query: z.string().min(1).max(500).describe("What to find"),
+    query: z.string().min(1).max(500),
     count: z.number().int().min(1).max(20).optional().describe("Results to return (default 6)"),
   }),
   replay: "safe",
@@ -24,7 +24,7 @@ export const webSearch = defineTool({
 
 export const webFetch = defineTool({
   name: "web_fetch",
-  description: "Fetch one web page or text file and return it as plain text, a part at a time (use offset for more). Private and local addresses are refused.",
+  description: "Fetch one web page or text file as plain text, a part at a time.",
   schema: z.object({
     url: z.string().min(1).describe("An http or https address"),
     offset: z.number().int().min(0).optional().describe("Characters to skip, to read past the first part"),

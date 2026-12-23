@@ -42,7 +42,7 @@ export function BrowserPicker(p: { id?: string; projectId: string | undefined; v
         },
         {
           label: "Yours",
-          options: browsers.map((b) => ({ value: b.id, label: b.name, detail: `${browserStatus(b.link!).word} · asks before each new site` })),
+          options: browsers.map((b) => ({ value: b.id, label: b.link!.online ? b.name : `${b.name} (offline)`, detail: `${browserStatus(b.link!).word} · asks before each new site` })),
         },
       ]}
     />

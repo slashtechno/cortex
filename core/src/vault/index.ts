@@ -65,7 +65,7 @@ const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").tr
  * only that file opens the data, everything is sealed again under the variable first. Without it, the file is the key, generated
  * for a fresh data folder only. Anything else refuses, and writes no file.
  */
-export function resolveKey(o: { store: Store; env?: string | undefined; file: string; iterations?: number }): { vault: Vault; inData: boolean; notes: string[] } {
+export function resolveKey(o: { store: Store; env?: string | undefined; file: string; iterations?: number }): { vault: Vault; notes: string[] } {
   const iterations = o.iterations ?? ITERATIONS;
   const env = o.env?.trim() || null;
   const fromFile = read(o.file);
@@ -76,11 +76,11 @@ export function resolveKey(o: { store: Store; env?: string | undefined; file: st
   if (!header) {
     if (env) {
       dropFile();
-      return { vault: openVault(o.store, env, iterations), inData: false, notes };
+      return { vault: openVault(o.store, env, iterations), notes };
     }
     const secret = fromFile ?? randomBytes(32).toString("base64url");
     if (!fromFile) writeFileSync(o.file, secret, { mode: 0o600 });
-    return { vault: openVault(o.store, secret, iterations), inData: true, notes };
+    return { vault: openVault(o.store, secret, iterations), notes };
   }
 
   if (env) {
@@ -88,7 +88,7 @@ export function resolveKey(o: { store: Store; env?: string | undefined; file: st
     if (key) {
       if (fromFile) notes.push("Removed the secrets-key file: CORTEX_SECRETS_KEY is the key.");
       dropFile();
-      return { vault: vaultWith(key), inData: false, notes };
+      return { vault: vaultWith(key), notes };
     }
     const old = fromFile ? keyFor(header, fromFile) : null;
     if (old) {
@@ -96,7 +96,7 @@ export function resolveKey(o: { store: Store; env?: string | undefined; file: st
       o.store.reseal((v) => seal(fresh.key, unseal(old, v)), fresh.header);
       dropFile();
       notes.push("The secrets key is now CORTEX_SECRETS_KEY. The secrets-key file was removed; backups made before still hold it.");
-      return { vault: vaultWith(fresh.key), inData: false, notes };
+      return { vault: vaultWith(fresh.key), notes };
     }
     throw new SecretsKeyRefused(
       "CORTEX_SECRETS_KEY does not open this data folder's saved keys and tokens. Set it to the key this data last ran with, or run `cortex secrets forget` and add them again.",
@@ -104,7 +104,7 @@ export function resolveKey(o: { store: Store; env?: string | undefined; file: st
   }
 
   const key = fromFile ? keyFor(header, fromFile) : null;
-  if (key) return { vault: vaultWith(key), inData: true, notes };
+  if (key) return { vault: vaultWith(key), notes };
   throw new SecretsKeyRefused(
     "This data folder's saved keys and tokens need their key. Set CORTEX_SECRETS_KEY to the one it last ran with, or put its secrets-key file back in the data folder, or run `cortex secrets forget` and add them again.",
   );

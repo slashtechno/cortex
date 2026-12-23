@@ -11,15 +11,15 @@ import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, Loading, PageBody, SectionTitle } from "../components/Page.tsx";
 import { Button, errorText, FormError, IconButton } from "../components/Form.tsx";
+import { useFilesChanged } from "../components/files/FileActions.tsx";
 import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
 /** `shown`: a path as the app names it. */
 function TrashRow({ e, shown }: { e: TrashEntry; shown: (path: string) => string }) {
-  const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
   const name = shown(e.path).split(" / ").at(-1)!;
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["trash"] }), qc.invalidateQueries({ queryKey: ["files"] })]);
+  const refresh = useFilesChanged();
   const restore = useMutation({
     mutationFn: async () => {
       const r = await api.restore(e.id);

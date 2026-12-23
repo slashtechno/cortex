@@ -2,7 +2,6 @@
 import { useEffect } from "react";
 import { Folder, MessageSquare } from "lucide-react";
 import { byMeaningOnly, type ProjectSummary, type TaskHit } from "@cortex/shared";
-import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
 import { projectLabel, taskTitle, useProjects } from "../lib/ownership.ts";
@@ -21,7 +20,6 @@ export function TaskHits({
   onActive,
   onPick,
   onPickProject,
-  className,
 }: {
   id: string;
   hits: TaskHit[];
@@ -30,7 +28,6 @@ export function TaskHits({
   onActive: (i: number) => void;
   onPick: (h: TaskHit) => void;
   onPickProject?: (p: ProjectSummary) => void;
-  className?: string;
 }) {
   const all = useProjects().data;
   const projectOf = (h: TaskHit) => {
@@ -52,7 +49,7 @@ export function TaskHits({
     document.getElementById(hitId(id, active))?.scrollIntoView({ block: "nearest" });
   }, [id, active]);
   return (
-    <div role="listbox" id={id} aria-label={projects.length ? "Projects and tasks" : "Tasks"} className={cn("grid gap-0.5", className)}>
+    <div role="listbox" id={id} aria-label={projects.length ? "Projects and tasks" : "Tasks"} className="grid gap-0.5">
       {projects.map((p, i) => (
         <div key={p.id} {...option(i, () => onPickProject?.(p))}>
           <Folder size={14} strokeWidth={1.75} aria-hidden className="mt-[3px] text-ink-3" />

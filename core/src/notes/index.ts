@@ -69,7 +69,7 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
     create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; kept: boolean; sourceTaskId?: string | null; sourceCallId?: string; sourceSeq?: number | null }): Note {
       if (!store.project(i.projectId)) throw new Invalid("No such project.");
       const text = clean(i.text);
-      const same = store.noteWithText(text, [i.projectId]);
+      const same = store.noteWithText(text, i.projectId);
       if (same) {
         if (i.kept) store.keepNotes([same.id]);
         return store.note(same.id)!;

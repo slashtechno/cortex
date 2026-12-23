@@ -1,6 +1,5 @@
 // The browser port: one headless browser session per task, driven by page references from its accessibility snapshot, and watched or driven by the user through its live view.
-/** `newTab`: a tab the step opened, which is now in front; `dialog`: an alert, confirm or prompt the step opened, which blocks the page until answered. */
-/** `held`: an address the page tried to leave for, which is not allowed. */
+/** `newTab`: a tab the step opened, which is now in front; `dialog`: an alert, confirm or prompt the step opened, which blocks the page until answered; `held`: an address the page tried to leave for, which is not allowed. */
 export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string; held?: string };
 
 /** An element as the page describes it, from the last snapshot. */

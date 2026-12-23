@@ -319,7 +319,4 @@
     animation: none;
     translate: 0 0;
   }
-  ::view-transition-group(*) {
-    animation-duration: 0s;
-  }
 }

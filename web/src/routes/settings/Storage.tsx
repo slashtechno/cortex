@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDrive, Trash2 } from "lucide-react";
-import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
+import type { BackupKind } from "@cortex/shared";
 import { api, loadError } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
-import { projectLabel, useSettings } from "../../lib/ownership.ts";
+import { projectLabel, useLimit } from "../../lib/ownership.ts";
 import { Button, buttonClass, iconClass, IconButton, Row, FormError, Warning } from "../../components/Form.tsx";
 import { Command } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -22,7 +22,7 @@ export function Storage() {
   const zone = useZone();
   const toast = useToast();
   const storage = useQuery({ queryKey: ["storage"], queryFn: api.storage });
-  const kept = useSettings().data?.values.backupsKept ?? RECOMMENDED_LIMITS.backupsKept;
+  const kept = useLimit("backupsKept");
   const [removing, setRemoving] = useState<string | null>(null);
   const s = storage.data;
 

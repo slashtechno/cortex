@@ -26,8 +26,8 @@ import { createJobs } from "./jobs/index.ts";
 import { createRunner, type Runner } from "./runner/index.ts";
 import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
+import { createWebSearch } from "./models/webSearch.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
-import { FETCH_HEAD_LINES, webFetch } from "./tools/web.ts";
 import { createSecrets, type Vault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
@@ -36,14 +36,13 @@ import { createUserBrowser, type MakeUserBrowser } from "./userBrowser/index.ts"
 import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
 import { createMeaning } from "./search/meaning.ts";
-import { createSchedules, type SourceRead } from "./schedules/index.ts";
+import { createSchedules } from "./schedules/index.ts";
 import { clockText } from "./schedules/timing.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
-import { check } from "./gate/index.ts";
-import { toolContext } from "./loop/index.ts";
+import { createSources } from "./sources/index.ts";
 import { resultLimit } from "./loop/cap.ts";
-import { HOME_PROJECT, newId, type Schedule } from "./store/index.ts";
+import { HOME_PROJECT } from "./store/index.ts";
 import type { ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
@@ -72,6 +71,8 @@ export type WireOptions = {
   now?: () => number;
   /** The wait between asks of a device sign-in; tests skip it. */
   sleep?: (ms: number) => Promise<void>;
+  /** How long a task waits for the user's browser before its first page there; tests shorten it. */
+  browserGraceMs?: number;
   tailnet: Tailnet;
   /** The data folder: backups go to its backups/ folder, and the vault key file is read from it. */
   dataDir: string;
@@ -88,12 +89,11 @@ const SCHEDULE_MS = 10_000;
 const SLOW_MS = 60_000;
 
 export function wireCore(o: WireOptions) {
-  const { store, box } = o;
+  const { store, box, vault } = o;
   const now = o.now ?? Date.now;
   const settings = createSettings(store);
   // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
   const clockNow = () => clockText(now(), settings.timeZone());
-  const { vault } = o;
   const secrets = createSecrets({ store, vault });
   const models = createModels({
     store,
@@ -109,11 +109,6 @@ export function wireCore(o: WireOptions) {
     added: (name, label) => connections.addBrowser(name, label),
     changed: (id) => store.changed("connection", id),
   });
-  const stopHandover = store.onEvent((taskId, e) => {
-    if (e.type !== "tool.gated" || e.data.verdict !== "ask" || !e.data.actionId) return;
-    const a = store.action(e.data.actionId);
-    if (a?.tool === "user_browser" && a.args.action === "handover") userBrowser.handedOver(taskId);
-  });
   const stopForget = store.onChanged((resource, id) => resource === "connection" && !store.connection(id) && link.forget(id));
   const connections: ReturnType<typeof createConnections> = createConnections({
     store,
@@ -122,28 +117,30 @@ export function wireCore(o: WireOptions) {
     guard: o.guard,
     callMs: () => settings.get().connectionMinutes * 60_000,
     linked: (id) => ({ ...link.state(id), sites: userBrowser.sites(id) }),
-    ...(o.now ? { now: o.now } : {}),
-    ...(o.sleep ? { sleep: o.sleep } : {}),
+    now,
+    sleep: o.sleep,
   });
   const access = createAccess({ store, tailnet: o.tailnet, sites: o.sites ?? [] });
   const apps = createApps({ store, box, sites: o.sites ?? [], tailnet: () => access.tailnetHosts() });
   const userBrowser = createUserBrowser({
     store,
     link,
-    allowed: (actionId) => void runner?.decide(actionId, "approve"),
+    allowed: (actionId) => void runner.decide(actionId, "approve"),
     make: o.makeUserBrowser,
     // A site has no port, so an app's name counts on every port Cortex could serve it at.
     ours: (host) =>
       host === access.tailnetHost() || (o.sites ?? []).some((s) => s.url.hostname === host || [s.url.port, s.apps?.port].some((port) => !!apps.at(port ? `${host}:${port}` : host))) || !!apps.at(host),
     idleMs: () => settings.get().browserIdleMinutes * 60_000,
+    graceMs: o.browserGraceMs,
   });
   const builtins = builtinTools();
-  const projectTools = (projectId: string): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
+  const webSearch = createWebSearch({ store, vault });
+  const projectTools = (projectId: string): Map<string, ToolSpec> =>
+    new Map([...[...builtins].filter(([name]) => name !== "web_search" || webSearch.on()), ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
   const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
   const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
-  let runner: Runner | undefined;
-  const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
+  const tasks = createTasks({ store, onQueued: (run) => runner.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
   // A restarted app gets the secrets it was started with that still exist; the restart is recorded as a use.
   const shellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => {
     const on = names.filter((n) => store.secretByName(n));
@@ -154,118 +151,45 @@ export function wireCore(o: WireOptions) {
   };
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
-  const sourceAt = { task: { id: "", parentId: null }, browser: o.browser };
-  /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
-  const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
-    const spec = projectTools(projectId).get(src.tool);
-    if (!spec) {
-      const down = store.connections().find((c) => c.status !== "ready" && src.tool.startsWith(`mcp__${c.name}__`));
-      return down
-        ? `The connection ${down.name} is not connected (${down.status.startsWith("needs_") ? "it needs signing in again" : (down.error ?? down.status)}). Fix it in Settings, Connections.`
-        : `There is no tool named ${src.tool} in this project.`;
-    }
-    const args = spec.schema.safeParse(src.args);
-    if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
-    // A watch's read belongs to no task, so nothing private came before it.
-    const gate = spec.gate(args.data, sourceAt);
-    if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
-      return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
-    return { spec, args: args.data };
-  };
-
   const modelFor = (projectId: string) => {
     const p = store.project(projectId);
     const ref = p?.model && store.provider(p.model.providerId) ? p.model : models.choices().default;
     return { providerId: ref?.providerId ?? null, model: ref?.model ?? "" };
   };
 
-  // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
-  let schedulesRef: ReturnType<typeof createSchedules> | undefined;
   // A browser step waiting on the user, a hand-over or an approval, keeps its browser and sign-ins open however long it waits.
   const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser"), idleMs: () => settings.get().browserIdleMinutes * 60_000 });
-  const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
+  const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
   const skillSuggestions = createSkillSuggestions({ store, files: o.skills });
-  const services: ToolServices = {
-    browser: live,
-    notes,
-    schedules: { create: (i, by) => schedulesRef!.create(i, by), check: (i) => schedulesRef!.check(i), clock: (at) => schedulesRef!.clock(at) },
-    skills: skillSuggestions,
-    search,
-    tasks: { message: (from, to, text) => tasks.message(from, to, text) },
-  };
-
-  /** The task a watch's read runs as: no task exists until something surfaces, so the schedule stands in, in its project. */
-  const sourceTask = (w: Schedule): Omit<Task, "projectSlug"> => ({
-    id: w.id,
-    projectId: w.projectId,
-    kind: "scheduled",
-    parentId: null,
-    scheduleId: w.id,
-    browser: w.browser,
-    title: w.title,
-    ...modelFor(w.projectId),
-    mode: "strict",
-    seq: 0,
-    epoch: 0,
+  const sources = createSources({
+    store,
+    ports: { box, jobs, secrets, web: o.web, browser: o.browser, limits: () => settings.get() },
+    services: () => services,
+    tools: projectTools,
+    modelFor,
+    window: (projectId) => models.backgroundWindow(modelFor(projectId)),
   });
-
-  /** A watch's read runs through the gate as an unattended read in Strict, so anything that would ask is refused, never staged. */
-  async function readSource(w: Schedule, signal: AbortSignal): Promise<SourceRead> {
-    const s = w.source!;
-    const found = sourceSpec(w.projectId, s);
-    if (typeof found === "string") throw new Error(found);
-    const verdict = await check(found.spec.gate(found.args, sourceAt), {
-      tool: s.tool,
-      mode: "strict",
-      attended: false,
-      rules: store.rules(),
-      reviewer: () => null,
-      signal,
-      reviewMs: settings.get().reviewerSeconds * 1000,
-    });
-    if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
-    const project = store.project(w.projectId)!;
-    // Capped like a tool result for the background model, which reads it in the noticing pass.
-    const limit = resultLimit(await models.backgroundWindow(modelFor(w.projectId)), settings.get());
-    const r = await found.spec.run(
-      found.args,
-      toolContext(
-        { box, jobs, secrets, web: o.web, browser: o.browser, services, limits: () => settings.get() },
-        { ...sourceTask(w), projectId: project.id, projectSlug: project.slug },
-        {
-          callId: `schedule:${w.id}`,
-          executionId: newId("x"),
-          resultChars: limit,
-          signal,
-          onOutput: () => {},
-          spawnChild: () => {
-            throw new Error("A watch's source cannot start tasks.");
-          },
-          steerChild: () => {
-            throw new Error("A watch's source cannot start tasks.");
-          },
-        },
-      ),
-    );
-    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0, ...(r.items ? { items: r.items } : {}) };
-  }
-
   const schedules = createSchedules({
     store,
     tasks,
     now,
     timeZone: () => settings.timeZone(),
     limits: () => settings.get(),
-    readSource,
-    checkSource: (projectId, s) => {
-      const r = sourceSpec(projectId, s);
-      return typeof r === "string" ? r : null;
-    },
+    readSource: sources.read,
+    checkSource: sources.check,
     notice: (w, r) => models.object(modelFor(w.projectId), r),
     modelFor,
   });
-  schedulesRef = schedules;
+  const services: ToolServices = {
+    browser: live,
+    notes,
+    schedules,
+    skills: skillSuggestions,
+    search,
+    tasks,
+  };
+
   const push = createPush({ store, vault, notifier: o.notifier, now });
   const stopPush = push.listen();
 
@@ -275,7 +199,7 @@ export function wireCore(o: WireOptions) {
     object: (taskId, r) => models.object(store.task(taskId) ?? modelFor(HOME_PROJECT), r),
   });
 
-  runner = createRunner({
+  const runner: Runner = createRunner({
     store,
     model: (t) => models.forTask(t),
     background: (t) => models.forBackground(t),
@@ -299,7 +223,7 @@ export function wireCore(o: WireOptions) {
       const child = tasks.ownChild(parent, c.task);
       if (!child) return { ok: false, output: `NOT STOPPED: ${c.task} is not a child task of this one.` };
       if (!store.liveRun(child.id)) return { ok: false, output: `"${child.title}" is not running.` };
-      runner?.stop(child.id);
+      runner.stop(child.id);
       return { ok: true, task: child };
     },
     afterRun: (taskId) => {
@@ -315,7 +239,6 @@ export function wireCore(o: WireOptions) {
       browser: userBrowser.chosen(task.id),
     }),
   });
-  const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
   const backups = createBackups({
@@ -331,8 +254,7 @@ export function wireCore(o: WireOptions) {
     box,
     trashDays: () => settings.get().trashDays,
     runDays: () => settings.get().runDays,
-    halt: (ids) => r.halt(ids),
-    expire: (id) => void r.expire(id),
+    halt: (ids) => runner.halt(ids),
     now,
   });
   const projects = createProjects({ store, box, lifecycle });
@@ -377,7 +299,7 @@ export function wireCore(o: WireOptions) {
     link,
     tasks,
     jobs,
-    runner: r,
+    runner,
     lifecycle,
     projects,
     notes,
@@ -404,21 +326,17 @@ export function wireCore(o: WireOptions) {
     skills: o.skills,
     skillSuggestions,
     modelFor,
-    /** Web search's optional key, opened from the home row. */
-    searchKey: (): string | null => {
-      const k = store.home().searchKey;
-      return k ? vault.open(k) : null;
-    },
+    webSearch,
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
-      r.resume();
+      runner.resume();
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
       await fast();
       await slow();
     },
-    /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly, first a minute after start. Returns a stop function. */
+    /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, the reconciler and retention every minute; backups hourly, first a minute after start. Returns a stop function. */
     startTicks() {
       const a = setInterval(fast, FAST_MS);
       const b = setInterval(slow, SLOW_MS);
@@ -426,9 +344,7 @@ export function wireCore(o: WireOptions) {
       const d = setInterval(daily, HOUR_MS);
       const e = setInterval(indexTick, FAST_MS);
       const first = setTimeout(daily, SLOW_MS);
-      return () => (
-        clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush(), stopForget(), stopHandover(), userBrowser.stop(), link.stop()
-      );
+      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush(), stopForget(), userBrowser.stop(), link.stop());
     },
   };
 }

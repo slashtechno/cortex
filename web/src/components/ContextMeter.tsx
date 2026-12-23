@@ -1,11 +1,11 @@
 // How full the model's context window is: a ring in the composer bar that opens the numbers and Compact now.
 import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
-import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
+import type { CompactResult, TaskView } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { Button, errorText, quietChipClass } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
-import { useSettings } from "../lib/ownership.ts";
+import { useLimit } from "../lib/ownership.ts";
 
 type Tone = "ok" | "warn" | "full";
 
@@ -45,7 +45,7 @@ function Line({ label, tokens, size }: { label: string; tokens: number; size: nu
 export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: () => Promise<CompactResult> }) {
   const compact = useMutation({ mutationFn: onCompact });
   const said = compact.error ? { text: errorText(compact.error), error: true } : compact.data ? { text: compact.data.compacted ? "Compacted." : (compact.data.reason ?? "Nothing compacted.") } : null;
-  const compactAt = useSettings().data?.values.compactAt ?? RECOMMENDED_LIMITS.compactAt;
+  const compactAt = useLimit("compactAt");
   const w = view.window;
   if (!w) return null;
   const used = w.used;

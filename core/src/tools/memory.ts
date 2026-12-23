@@ -6,7 +6,7 @@ import { HOME_PROJECT } from "../store/index.ts";
 
 export const remember = defineTool({
   name: "remember",
-  description: `Save a short note that tasks load once the user keeps it; nothing else carries over between tasks. Call it when the user states a lasting preference or asks to remember something. It is a suggestion until the user keeps it under Settings, Memory. At most ${NOTE_CHARS} characters; keep detail in a file.`,
+  description: `Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. At most ${NOTE_CHARS} characters; keep detail in a file.`,
   schema: z.object({
     text: z.string().min(1).max(NOTE_CHARS),
     kind: z.enum(["fact", "instruction"]).default("fact").describe("fact: true of the user or their work; instruction: a standing order they gave"),
@@ -26,7 +26,7 @@ export const remember = defineTool({
 
 export const forget = defineTool({
   name: "forget",
-  description: "Delete a kept note so tasks no longer load it from their next turn. The user approves it. Find the note's id with memory_search.",
+  description: "Delete a kept note. Find its id with memory_search.",
   schema: z.object({ id: z.string().min(1).describe("The note's id, such as n_..."), text: z.string().max(NOTE_CHARS).optional().describe("The note's text, shown to the user") }),
   gate: (a) => ({ kind: "always", summary: `forget: ${a.text ?? a.id}` }),
   async run(a, ctx) {

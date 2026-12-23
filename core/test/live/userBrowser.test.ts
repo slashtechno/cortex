@@ -1,6 +1,6 @@
 // The extension in a real Chromium behind a sign-in proxy, from connecting and allowing a site to a page that tries to leave it. Skipped unless CORTEX_LIVE_CHROMIUM names a Chromium or Chrome for Testing binary; needs `bun run --cwd extension build`.
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { websocket } from "hono/bun";
@@ -56,11 +56,6 @@ test.skipIf(!executablePath)(
     const port = core.port!;
     ends.push(r.close, () => core.stop(true));
 
-    // Chrome's question about Cortex's address cannot be answered by a script, so the copy under test starts with the permission.
-    const extension = join(profile, "extension");
-    cpSync(EXTENSION, extension, { recursive: true });
-    const manifest = join(extension, "manifest.json");
-    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), host_permissions: ["http://localhost/*", "http://127.0.0.1/*"] }));
     const context = await chromium.launchPersistentContext(join(profile, "data"), {
       executablePath,
       headless: false,
@@ -70,8 +65,8 @@ test.skipIf(!executablePath)(
         // Without these, macOS asks for the keychain.
         "--use-mock-keychain",
         "--password-store=basic",
-        `--load-extension=${extension}`,
-        `--disable-extensions-except=${extension}`,
+        `--load-extension=${EXTENSION}`,
+        `--disable-extensions-except=${EXTENSION}`,
         `--host-resolver-rules=${["com", "org", "net"].map((d) => `MAP *.example.${d} 127.0.0.1:${site.port}`).join(", ")}`,
       ],
     });
@@ -94,9 +89,8 @@ test.skipIf(!executablePath)(
     };
     const first = await cortexTab();
     const connect = async (connection?: string, url = cortex) => {
-      const asked = { url, name: "laptop", ...(connection ? { connection } : {}) };
-      await popup.evaluate((asked) => (globalThis as unknown as { chrome: { storage: { session: { set(v: object): Promise<void> } } } }).chrome.storage.session.set({ asked }), asked);
-      expect(await tell({ ask: "connect" })).not.toHaveProperty("error");
+      const to = { url, name: "laptop", ...(connection ? { connection } : {}) };
+      expect(await tell({ ask: "connect", cortex: to })).not.toHaveProperty("error");
     };
     await connect();
     for (let i = 0; i < 100 && !r.connections.list()[0]?.link?.online; i++) await Bun.sleep(50);

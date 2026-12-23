@@ -1,7 +1,7 @@
 // The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
 import { useMutation } from "@tanstack/react-query";
 import { FileLink } from "./FileLink.tsx";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry, Time } from "./Entry.tsx";
@@ -25,7 +25,6 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const retryMutation = useMutation({ mutationFn: (value: string) => onRetry!(withAttached(value, inText)), onSuccess: () => setEditing(false) });
-  const ref = useRef<HTMLTextAreaElement>(null);
 
   function retry() {
     const value = draft.trim();
@@ -37,7 +36,6 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
       <Entry label="you" rail={false} gap="md">
         <div className="rounded-2 border border-ink bg-raised">
           <textarea
-            ref={ref}
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

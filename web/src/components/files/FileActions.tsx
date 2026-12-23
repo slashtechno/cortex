@@ -96,7 +96,6 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
       </MenuButton>
       {open === "rename" && (
         <NameDialog
-          open
           onOpenChange={(o) => !o && setOpen(null)}
           title={isDir ? "Rename folder" : "Rename file"}
           label="Name"

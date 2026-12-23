@@ -1,12 +1,12 @@
-// Web search through Exa's MCP server, and page fetches through the guarded fetch with HTML read as text.
+// Web search through the engine the user picked, and page fetches through the guarded fetch with HTML read as text.
 import type { Connections } from "../../ports/connections.ts";
-import type { FetchedPage, Web } from "../../ports/web.ts";
+import type { FetchedPage, SearchEngine, Web } from "../../ports/web.ts";
 import { guardedFetch, readCapped } from "../../net/fetch.ts";
 import type { PickAddress } from "../../net/egressProxy.ts";
 import { MIMEType } from "node:util";
+import { searchWith } from "./search.ts";
 import { htmlText } from "../../net/html.ts";
 
-const EXA_MCP = "https://mcp.exa.ai/mcp";
 // Reading HTML as text takes about 90 times the page in memory; 5 MB still pages out over a million characters.
 const MAX_BYTES = 5_000_000;
 const FETCH_MS = 20_000;
@@ -24,15 +24,10 @@ const essence = (h: string | null) => {
 /** Whether a type is text: text/*, JSON or XML by name or by +json and +xml suffix; an Office file is a zip, not XML. */
 const isText = (t: string) => !t || t.startsWith("text/") || TEXT_TYPES.has(t) || t.endsWith("+json") || t.endsWith("+xml");
 
-export function web(o: { pick?: PickAddress; connections: Connections; searchKey: () => string | null }): Web {
+export function web(o: { pick?: PickAddress; connections: Connections; engine: () => SearchEngine }): Web {
   const get = guardedFetch({ pick: o.pick });
   return {
-    async search(query, { count, signal }) {
-      const key = o.searchKey();
-      const r = await o.connections.call({ url: EXA_MCP, ...(key ? { headers: { "x-api-key": key } } : {}) }, "web_search_exa", { query, objective: query, numResults: count }, signal);
-      if (!r.ok) throw new Error(r.output);
-      return r.output;
-    },
+    search: (query, how) => searchWith(o.engine(), { connections: o.connections, get })(query, how),
 
     async fetch(url, { maxChars, signal }): Promise<FetchedPage> {
       const res = await get(url, {

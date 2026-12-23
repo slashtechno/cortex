@@ -180,8 +180,8 @@ export type MailboxInfo = { path: string; all: boolean };
 /** The allowlist entry that stands for every folder. */
 export const EVERY_MAILBOX = "*";
 
-/** `needs_client`: the server signs in only an OAuth app the user made. `needs_header`: it has no sign-in. */
-export type ConnectionStatus = "new" | "ready" | "needs_auth" | "needs_client" | "needs_header" | "error";
+/** `needs_auth`: an MCP server refused; `error` says what it wants when that is more than a sign-in. */
+export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
 
 /** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
 export type ConnectionToolSummary = {
@@ -208,13 +208,13 @@ export type ConnectionSummary = {
   addresses: string[] | null;
   /** OAuth only: the client ID the user entered, when the server does not register apps itself. */
   clientId: string | null;
+  /** OAuth only: a sign-in is saved. */
+  signedIn: boolean;
   device: DeviceSignIn | null;
   /** The private or local host this connection may reach; null keeps such addresses blocked. */
   allowHost: string | null;
   /** MCP only: the names of the headers sent with every request. */
   headers: string[];
-  /** MCP only: it signed in through the server. */
-  signedIn: boolean;
   status: ConnectionStatus;
   error: string | null;
   listedAt: number | null;
@@ -234,10 +234,10 @@ export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 export type ConnectionInput = { name: string; url: string; headers?: Record<string, string>; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
 
 /**
- * A change to how an MCP connection signs in. `headers` replaces them all; null for one keeps its saved value.
+ * A change to how an MCP connection signs in. `headers` replaces them all; an empty value keeps the saved one.
  * `clientId` is for a server that does not register apps itself; an empty one goes back to registering. A secret left out keeps the saved one.
  */
-export type ConnectionEdit = { headers?: Record<string, string | null>; clientId?: string | null; clientSecret?: string | null };
+export type ConnectionEdit = { headers?: Record<string, string>; clientId?: string; clientSecret?: string };
 
 /** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
 export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
@@ -540,6 +540,8 @@ export type SkillFile = { path: string; bytes: number; files?: number };
 
 export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };
 
-/** A skill a task suggested: its whole SKILL.md, and whether keeping it replaces a skill of that name. */
-/** `files`: other files beside SKILL.md, by path inside the skill's folder. */
+/** A skill a task suggested: its whole SKILL.md, and whether keeping it replaces a skill of that name. `files`: other files beside SKILL.md, by path inside the skill's folder. */
 export type SkillSuggestion = { name: string; description: string; text: string; files: Record<string, string>; replaces: boolean; updatedAt: number };
+
+/** `use`: "exa", "none" or the id of one of `providers`, the Ollama Cloud ones that have a key. `hasKey`: an Exa key is saved. */
+export type WebSearchSettings = { use: string; hasKey: boolean; providers: { id: string; name: string }[] };

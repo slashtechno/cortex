@@ -28,7 +28,10 @@ export type RowOptions = {
   onLoaded?: () => void;
 };
 
-/** Consecutive finished calls fold into one line, except the group a live run is still adding to. */
+/** The latest steps of a live run, which stay in view while the earlier ones fold. */
+const LIVE_STEPS = 3;
+
+/** Consecutive finished calls fold into one line, except the latest of a live run. */
 export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOptions): Row[] {
   const out: Row[] = [];
   const items = view.items;
@@ -36,22 +39,22 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
   const folded = new Set<number>();
   for (let i = 0; i < items.length; ) {
     const item = items[i]!;
-    // A finished stretch of calls and reasoning, not the one still running, folds into one line.
+    // A finished stretch of calls and reasoning folds into one line.
     if (!zen && isStep(item)) {
       let j = i;
       while (j < items.length && isStep(items[j]!)) j++;
       // A run that ended on reasoning alone keeps it visible, with Retry.
       if (j === items.length && !view.run && items[j - 1]!.kind === "assistant") j--;
-      const trailing = j === items.length && !!view.run;
+      if (j === items.length && view.run) j = Math.max(i, j - LIVE_STEPS);
       // Up to a call that is not settled, such as one waiting for approval, which stays in view.
       const open = items.slice(i, j).findIndex((x) => x.kind === "tool" && !settledTool(x));
       const run = items.slice(i, open < 0 ? j : i + open) as Step[];
       const calls = run.filter((x): x is ToolItem => x.kind === "tool");
-      if (calls.length && run.length > 1 && !trailing) {
+      if (calls.length && run.length > 1) {
         j = i + run.length;
         // The reply after the steps keeps its text; its reasoning joins them, so the turn shows one fold.
         const reply = items[j];
-        if (reply?.kind === "assistant" && reply.thinking?.trim()) {
+        if (reply?.kind === "assistant" && reply.text.trim() && reply.thinking?.trim()) {
           run.push({ ...reply, text: "" });
           folded.add(reply.seq);
         }

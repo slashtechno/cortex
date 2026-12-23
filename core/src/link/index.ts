@@ -96,12 +96,13 @@ export function createLink(o: { known: (connection: string) => boolean; added: (
         const stop = () => (l.waiting.delete(id), fail(signal?.aborted ? signal.reason : new Error("It did not answer in time.")));
         const end = () => (l.waiting.delete(id), limit.removeEventListener("abort", stop));
         l.waiting.set(id, { ok: (v) => (end(), ok(v as T)), fail: (e) => (end(), fail(e)) });
+        if (limit.aborted) return stop();
         limit.addEventListener("abort", stop, { once: true });
         l.send({ type: "request", id, body });
       });
     },
-    onEvent: (fn) => (events.add(fn), () => void events.delete(fn)),
-    onReady: (fn) => (readies.add(fn), () => void readies.delete(fn)),
+    onEvent: (fn) => void events.add(fn),
+    onReady: (fn) => void readies.add(fn),
   };
 
   return {
@@ -139,7 +140,9 @@ export function createLink(o: { known: (connection: string) => boolean; added: (
           if ("connection" in m && !outdated.has(m.connection)) outdated.add(m.connection), o.changed(m.connection);
           return refuse("outdated");
         }
-        connection = "connection" in m ? m.connection : o.added(m.name, m.label);
+        // One that lost the connection before it heard its id asks again as new.
+        const lost = [...boots].find(([c, boot]) => boot === m.boot && o.known(c))?.[0];
+        connection = "connection" in m ? m.connection : (lost ?? o.added(m.name, m.label));
         l = ready(connection, m.boot, s, signedIn);
       }
 

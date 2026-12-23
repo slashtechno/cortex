@@ -3,9 +3,8 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Dialog, Field, FormActions, TextInput } from "./Form.tsx";
 
-/** `errorOf` words a failure for this kind of name, such as a clash. */
+/** Rendered only while open, so each opening starts from `initial`. `errorOf` words a failure for this kind of name, such as a clash. */
 export function NameDialog(o: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   label: string;
@@ -24,7 +23,7 @@ export function NameDialog(o: {
     save.mutate(clean);
   }
   return (
-    <Dialog open={o.open} onOpenChange={o.onOpenChange} title={o.title}>
+    <Dialog open onOpenChange={o.onOpenChange} title={o.title}>
       <form onSubmit={submit} className="grid gap-4">
         <Field label={o.label} error={error}>
           {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={o.maxLength} invalid={!!error} />}

@@ -7,7 +7,7 @@ import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
   title: z.string().min(1).max(MAX_TITLE).describe("Short name, shown under Scheduled"),
-  instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs, read without this conversation; prefer web_fetch to commands"),
+  instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs, read without this conversation; empty for a watch that only lists its matches"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time with UTC offset"),
   every_minutes: z.number().int().min(1).max(MAX_EVERY).optional().describe("Repeat this often"),
@@ -36,12 +36,9 @@ function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): 
   if (repeats > 1 || (!repeats && starts !== 1)) return "Give exactly one of in_minutes, at, every_minutes or cron.";
   if (repeats) return a.every_minutes !== undefined ? { kind: "every", minutes: a.every_minutes } : { kind: "cron", expr: a.cron! };
   if (a.in_minutes !== undefined) return { kind: "once", at: now + a.in_minutes * 60_000 };
-  if (a.at !== undefined) {
-    const t = instant(a.at);
-    if (!Number.isFinite(t)) return `at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
-    return { kind: "once", at: t };
-  }
-  return "Give exactly one of in_minutes, at, every_minutes or cron.";
+  const at = instant(a.at!);
+  if (!Number.isFinite(at)) return `at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
+  return { kind: "once", at };
 }
 
 /** The schedule the call asks for, or why its timing cannot be read. */
@@ -65,7 +62,7 @@ const when = (a: z.infer<typeof Schema>) =>
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule later work: a one-off follow-up continues this task; a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter, runs in a new task each time, shown on Home with a notification. Runs are unattended: reads run, but commands and writes wait for the user. A watch with an empty instruction lists matches without a run.",
+    "Schedule later work: a one-off follow-up continues this task; a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter, runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user.",
   schema: Schema,
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],

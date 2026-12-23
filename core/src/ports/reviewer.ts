@@ -1,9 +1,10 @@
 // The reviewer port: a model's judgment of one call in Auto mode.
 import type { ProviderConfig } from "./model.ts";
 
-/** What the reviewer reads: the tool, the command or arguments, secret names and the user's own messages. Never tool output, assistant text or secret values. */
-/** `folder` is the task's working folder, relative to the workspace root, so the reviewer can tell what lies outside it. */
-/** `asked`: the user's latest messages in the task, oldest first, so the call can be judged against what was asked. */
+/**
+ * What the reviewer reads: the tool, the command or arguments, secret names and the user's own messages. Never tool output, assistant text or secret values.
+ * `folder`: the task's working folder, relative to the workspace root, so it can tell what lies outside. `asked`: the user's latest messages in the task, oldest first.
+ */
 export type ReviewCall = {
   tool: string;
   kind: "shell" | "connection" | "browser";

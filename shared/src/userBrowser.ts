@@ -1,5 +1,7 @@
 // What core asks of the extension in the user's own browser, over the link. Tabs belong to a task, and the extension checks every request about one against the sites the user allows there.
 
+/** The address of the page with the form that connects a browser, which the extension watches for. */
+export const CONNECT_PAGE = { path: "/settings/connections", query: "add=browser" };
 /** The element on Cortex's page that offers to connect a browser; its value is the name to connect as. */
 export const CONNECT_ATTRIBUTE = "data-cortex-connect";
 /** Beside it when a browser is to take over a connection it had: that connection's id. */

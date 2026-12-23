@@ -3,7 +3,7 @@ import { DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { numbered, type Box } from "../ports/box.ts";
 import { createMutex } from "./mutex.ts";
-import { confine, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
+import { confine, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
 
 export { Refused, confine } from "./paths.ts";
@@ -23,12 +23,9 @@ export function createLifecycle(o: {
   runDays: () => number;
   /** Aborts live loops of these tasks and waits for them. */
   halt: (taskIds: string[]) => Promise<void>;
-  /** Expires a pending action through the gate, so its run moves on. */
-  expire: (actionId: string) => void;
   now: () => number;
 }) {
-  const { store, box } = o;
-  const { now } = o;
+  const { store, box, now } = o;
   const exclusive = createMutex();
   const fileChanged = (path: string) => store.changed("file", path);
 
@@ -155,9 +152,7 @@ export function createLifecycle(o: {
     trashFile: (path: string) =>
       exclusive(async () => {
         const p = confine(path);
-        const { slug, rest } = parts(p);
-        if (!slug || (rest.length === 1 && (isTaskDir(rest[0]!) || rest[0] === "shared")) || rest.length === 0)
-          throw new Refused("A project, shared or task folder goes with its project or task. Delete that instead.");
+        if (isOwned(p)) throw new Refused("A project, shared or task folder goes with its project or task. Delete that instead.");
         const e = await box.fs({ op: "trash", cwd: ".", path: p });
         fileChanged(p);
         return e;
@@ -192,10 +187,9 @@ export function createLifecycle(o: {
         return r;
       }),
 
-    /** The one place retention acts: devices, pending actions, unanswered scheduled runs and Trash. */
+    /** The one place retention acts: devices, unanswered scheduled runs and Trash. */
     async retention() {
       store.sweepDevices();
-      for (const a of store.dueActions()) o.expire(a.id);
       // Notes a run saved stay, unlinked, as when the user deletes a task and keeps its notes.
       for (const id of store.staleRuns(now() - o.runDays() * DAY_MS)) await life.deleteTask(id);
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));

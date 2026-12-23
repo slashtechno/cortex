@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { Device } from "../store/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { fail } from "./fail.ts";
 
 const Subscription = z.object({ endpoint: z.string().url().max(2000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(200) }) });
 
@@ -20,11 +19,7 @@ export function pushRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   app.put("/push", async (c) => {
     const b = await body(c, Subscription);
     if (b instanceof Response) return b;
-    try {
-      await push.subscribe(device(c)!.id, b);
-    } catch (e) {
-      return fail(c, e);
-    }
+    await push.subscribe(device(c)!.id, b);
     return state(c);
   });
   app.delete("/push", async (c) => {

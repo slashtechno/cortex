@@ -19,14 +19,12 @@ import {
 import { relative } from "node:path";
 import { HOME_PROJECT, QUIET_REPLY, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { checkTiming, clockText, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
+import { checkTiming, clockText, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import { itemsOf, type SourceItem } from "./items.ts";
 import { clockLine } from "../ports/model.ts";
 
-export { BadTiming } from "./timing.ts";
+export { Invalid } from "./timing.ts";
 export type Schedules = ReturnType<typeof createSchedules>;
-
-export class Invalid extends Error {}
 
 // Seen item ids a watch keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
 const CURSOR_MAX = 500;
@@ -109,11 +107,7 @@ export function createSchedules(o: {
     if (i.instruction.length > MAX_INSTRUCTION) throw new Invalid(`Keep the instruction to at most ${MAX_INSTRUCTION.toLocaleString("en")} characters.`);
     if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter to at most ${MAX_FILTER.toLocaleString("en")} characters.`);
     if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
-    try {
-      checkTiming(i.timing, o.timeZone(), o.limits().everyMinutes);
-    } catch (e) {
-      throw new Invalid(e instanceof BadTiming ? e.message : String(e));
-    }
+    checkTiming(i.timing, o.timeZone(), o.limits().everyMinutes);
     if (i.source) {
       const why = o.checkSource(projectId, i.source);
       if (why) throw new Invalid(why);
@@ -304,28 +298,18 @@ export function createSchedules(o: {
     update(id: string, i: Partial<ScheduleInput>): ScheduleSummary {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
-      const merged: ScheduleInput = {
-        title: i.title ?? w.title,
-        instruction: i.instruction ?? w.instruction,
-        filter: i.filter ?? w.filter,
-        timing: i.timing ?? w.timing,
-        source: i.source === undefined ? w.source : i.source,
-        targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
-        notify: i.notify ?? w.notify,
-        mode: i.mode ?? w.mode,
-        browser: i.browser === undefined ? w.browser : i.browser,
-      };
+      const merged = { ...w, ...i };
       const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
       const clean = validate(merged, target?.projectId ?? w.projectId);
       const timingChanged = JSON.stringify(merged.timing) !== JSON.stringify(w.timing);
       store.updateSchedule(id, {
         ...clean,
         timing: merged.timing,
-        source: merged.source ?? null,
-        targetTaskId: merged.targetTaskId ?? null,
-        notify: merged.notify ?? true,
-        mode: merged.mode ?? w.mode,
-        browser: merged.browser ?? null,
+        source: merged.source,
+        targetTaskId: merged.targetTaskId,
+        notify: merged.notify,
+        mode: merged.mode,
+        browser: merged.browser,
         ...(target ? { projectId: target.projectId } : {}),
         ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), enabled: true } : {}),
       });
@@ -360,11 +344,7 @@ export function createSchedules(o: {
     clock: (at?: number) => localTime(at ?? now(), o.timeZone()),
 
     preview(s: Timing): { text: string; next: number[] } {
-      try {
-        checkTiming(s, o.timeZone(), o.limits().everyMinutes);
-      } catch (e) {
-        throw new Invalid(e instanceof Error ? e.message : String(e));
-      }
+      checkTiming(s, o.timeZone(), o.limits().everyMinutes);
       return { text: describeTiming(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
     },
 

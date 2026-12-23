@@ -1,9 +1,9 @@
 // When a scheduled run runs: once or repeating, with the next three runs from the server.
 import { useQuery } from "@tanstack/react-query";
-import { MAX_EVERY, RECOMMENDED_LIMITS, type Timing } from "@cortex/shared";
+import { MAX_EVERY, type Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
-import { useSettings } from "../lib/ownership.ts";
+import { useLimit } from "../lib/ownership.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
 import { Field, Select, TextInput, FormError } from "./Form.tsx";
@@ -29,7 +29,7 @@ function Preview({ timing }: { timing: Timing | null }) {
 
 /** `only`: a source is re-read on a repeat; a schedule that continues a task runs once. */
 export function WhenFields({ value: w, onChange: setW, only }: { value: WhenState; onChange: (w: WhenState) => void; only?: "repeat" | "once" }) {
-  const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
+  const every = useLimit("everyMinutes");
   // A preset shorter than Settings, Limits allows would only fail on save.
   const options = WHEN_OPTIONS.filter((o) => (only === "once" ? o.value === "once" : (only !== "repeat" || o.value !== "once") && (o.value === w.when || !(Number(o.value) < every))));
   const once = w.when === "once";

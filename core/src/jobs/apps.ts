@@ -2,7 +2,7 @@
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Listener } from "@cortex/shared";
-import { restartOf, type ShellEnv, type Tracker } from "./track.ts";
+import type { Tracker } from "./track.ts";
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */
 const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -11,8 +11,8 @@ const BOX_PORT = 8793;
 
 export class AppRefused extends Error {}
 
-export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "user" | "task") => Promise<Job | null>; shellEnv: ShellEnv; now: () => number }) {
-  const { store, box, tracker, now } = o;
+export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "user" | "task") => Promise<Job | null> }) {
+  const { store, box, tracker } = o;
 
   /** Why a name and port cannot be an app's, or null when they can. `taskId`: the task starting it, told how to reuse its own app; none: the user, pointed at Tasks. */
   function checkApp(app: { name: string; port: number }, id?: string, taskId?: string): string | null {
@@ -42,15 +42,12 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     return `Port ${l.port} is already in use by another program. Choose another port.`;
   }
 
-  /** Starts a stopped app again under the same row. */
+  /** The app, running; null when there is none. */
   async function startApp(id: string): Promise<Job | null> {
     const j = store.job(id);
     if (!j?.keep) return null;
     if (j.state === "running") return j;
-    const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
-    await box.restartJob(id, restartOf(store, j, env));
-    store.reopenApp(id, now());
-    tracker.forget(id);
+    await tracker.start(j);
     return store.job(id);
   }
 
@@ -73,8 +70,6 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
       const refused = checkApp(app, id, taskId);
       if (refused) throw new AppRefused(refused);
       const name = app.name.trim().toLowerCase();
-      const j = store.job(id);
-      if (j?.state !== "running") throw new AppRefused("Only a running job can become an app.");
       if (!store.markApp(id, { name, port: app.port })) throw new AppRefused("Only a running job can become an app.");
       return store.job(id)!;
     },

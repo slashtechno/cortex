@@ -11,7 +11,6 @@ export function ProjectPicker({
   onChange,
   projects,
   detail,
-  className,
   quiet,
 }: {
   id?: string;
@@ -21,10 +20,9 @@ export function ProjectPicker({
   projects: ProjectSummary[];
   /** A second line under a project's name. */
   detail?: (p: ProjectSummary) => ReactNode;
-  className?: string;
   /** The icon of a frameless trigger, in a bar such as the composer's. */
   quiet?: ReactNode;
 }) {
   const options = projects.map((p) => ({ value: p.id, label: projectLabel(p), detail: detail?.(p) }));
-  return <Select id={id} label={label} value={value} onChange={onChange} options={options} placeholder="Choose a project" className={className} quiet={quiet} search />;
+  return <Select id={id} label={label} value={value} onChange={onChange} options={options} placeholder="Choose a project" quiet={quiet} search />;
 }

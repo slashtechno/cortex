@@ -22,12 +22,10 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const projects = useProjects();
   const [params] = useSearchParams();
   const location = useLocation();
-  const asked = params.get("project");
   const [picked, setPicked] = useState<string | null>(null);
-  // A project named in the address is the choice until another is picked here.
-  const wanted = picked ?? asked;
-  const projectId = wanted && wanted !== "home" && projects.data?.some((p) => p.id === wanted && !p.isHome) ? wanted : null;
-  const setProjectId = (id: string | null) => setPicked(id ?? "home");
+  // A project named in the address is the choice until another is picked here; one that is gone falls back to Home.
+  const wanted = picked ?? params.get("project");
+  const project = projects.data?.find((p) => p.id === wanted) ?? projects.data?.find((p) => p.isHome);
   const [chosen, setChosen] = useState<ModelRef | null>(null);
   const [browser, setBrowser] = useState<string | null>(null);
   // Each visit starts from the defaults: a model or project picked here is for the one task.
@@ -36,7 +34,6 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
     setChosen(null);
     setBrowser(null);
   }, [location.key]);
-  const project = projects.data?.find((p) => (projectId ? p.id === projectId : p.isHome));
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
   // The chosen model's server failing its listing: said here, where another can be picked, before a task fails on it.
@@ -47,7 +44,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   async function start(text: string, files: File[]) {
     if (!model || !project) throw new Error("Choose a model first.");
     const key = `${project.id}:${model.providerId}:${model.model}:${browser}`;
-    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, ...(projectId ? { projectId } : {}) })).id, key };
+    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, projectId: project.id })).id, key };
     const { id } = made.current;
     await sendAttached(id, `projects/${project.slug}/${id}`, text, files);
     made.current = null;
@@ -72,7 +69,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
               <ProjectPicker
                 label="Project"
                 value={project?.id ?? ""}
-                onChange={(v) => setProjectId(projects.data!.find((p) => p.id === v)?.isHome ? null : v)}
+                onChange={setPicked}
                 projects={projects.data!}
                 detail={(p) => MODE_WORD[p.mode]}
                 quiet={<Folder size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />}

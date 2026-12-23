@@ -14,11 +14,11 @@ export const cleanAddresses = (list: string[]): string[] => {
 };
 
 /** Headers a request can carry. One without a new value keeps its saved one. */
-export function cleanHeaders(given: Record<string, string | null>, saved: Record<string, string> = {}): Record<string, string> {
+export function cleanHeaders(given: Record<string, string>, saved: Record<string, string> = {}): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [raw, typed] of Object.entries(given)) {
     const name = raw.trim();
-    const value = typed?.trim() || saved[name];
+    const value = typed.trim() || saved[name];
     if (!value) throw new Invalid(`Enter a value for the header ${name || "without a name"}.`);
     try {
       new Headers({ [name]: value });

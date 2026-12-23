@@ -112,7 +112,6 @@ export function ModelListNotes({ lists, errors = true }: { lists: ModelList[]; e
 }
 
 export function ModelPicker({
-  id,
   value,
   onChange,
   lists,
@@ -122,7 +121,6 @@ export function ModelPicker({
   quiet,
   disabled,
 }: {
-  id?: string;
   value: ModelRef | null;
   onChange: (r: ModelRef) => void;
   /** Undefined until the providers are known. */
@@ -138,7 +136,6 @@ export function ModelPicker({
   const key = refKey(value);
   return (
     <Select
-      id={id}
       label={label}
       mono={!quiet}
       quiet={quiet}

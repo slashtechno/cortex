@@ -55,15 +55,14 @@ export type ToolContext = {
   services: ToolServices;
 };
 
-/** `image`: an image the model is shown after the result, relative to the task's folder. */
-/** `items`: a list result as separate items, which a watch reads in place of splitting the output. */
+/** `image`: an image the model is shown after the result, relative to the task's folder. `items`: a list result as separate items, which a watch reads in place of splitting the output. */
 export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; items?: { id: string; text: string }[] };
 
 /** What the gate weighs; null means the call never needs a decision. */
 export type GateInfo = GateInput;
 
 /** What a tool may look at to say so. */
-export type GateAt = { task: Pick<Task, "id" | "parentId">; browser: Browser };
+export type GateAt = { task: Pick<Task, "id">; browser: Browser };
 
 export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   name: string;

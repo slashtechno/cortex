@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { fail } from "./fail.ts";
 
 const Add = z.object({
   name: z.string().max(40),
@@ -15,9 +14,9 @@ const Add = z.object({
   addresses: z.array(z.string().max(320)).max(100).optional(),
 });
 const Edit = z.object({
-  headers: z.record(z.string().max(100), z.string().max(10_000).nullable()).optional(),
-  clientId: z.string().max(500).nullable().optional(),
-  clientSecret: z.string().max(2000).nullable().optional(),
+  headers: z.record(z.string().max(100), z.string().max(10_000)).optional(),
+  clientId: z.string().max(500).optional(),
+  clientSecret: z.string().max(2000).optional(),
 });
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), addresses: z.array(z.string().max(320)).max(100) });
@@ -35,68 +34,40 @@ export function connectionRoutes(o: ApiDeps) {
   app.post("/connections", async (c) => {
     const b = await body(c, Add);
     if (b instanceof Response) return b;
-    try {
-      return c.json(await connections.add(b), 201);
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(await connections.add(b), 201);
   });
   // Signs in to a mail account that is not saved yet and lists its folders; the answer is what the allowlist is chosen from.
   app.post("/connections/mailboxes", async (c) => {
     const b = await body(c, Probe);
     if (b instanceof Response) return b;
-    try {
-      return c.json({ mailboxes: await connections.mailboxes(b) });
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json({ mailboxes: await connections.mailboxes(b) });
   });
   app.get("/connections/:id/mailboxes", async (c) => {
-    try {
-      return c.json({ mailboxes: await connections.mailboxesOf(c.req.param("id")) });
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json({ mailboxes: await connections.mailboxesOf(c.req.param("id")) });
   });
   app.put("/connections/:id/mailboxes", async (c) => {
     const b = await body(c, Mailboxes);
     if (b instanceof Response) return b;
-    try {
-      return c.json(await connections.setMailScope(c.req.param("id"), b.mailboxes, b.addresses));
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(await connections.setMailScope(c.req.param("id"), b.mailboxes, b.addresses));
   });
   app.patch("/connections/:id", async (c) => {
     const b = await body(c, Edit);
     if (b instanceof Response) return b;
-    try {
-      return c.json(await connections.edit(c.req.param("id"), b));
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(await connections.edit(c.req.param("id"), b));
   });
   app.delete("/connections/:id", (c) => (connections.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such connection" }, 404)));
   app.post("/connections/:id/refresh", async (c) => (known(c.req.param("id")) ? c.json(await connections.refresh(c.req.param("id"))) : c.json({ error: "No such connection" }, 404)));
   app.put("/connections/:id/token", async (c) => {
     const b = await body(c, Token);
     if (b instanceof Response) return b;
-    try {
-      connections.setToken(c.req.param("id"), b.token);
-      return c.json(await connections.refresh(c.req.param("id")));
-    } catch (e) {
-      return fail(c, e);
-    }
+    connections.setToken(c.req.param("id"), b.token);
+    return c.json(await connections.refresh(c.req.param("id")));
   });
   app.patch("/connections/:id/tools/:tool", async (c) => {
     const b = await body(c, Policy);
     if (b instanceof Response) return b;
-    try {
-      connections.setPolicy(c.req.param("id"), c.req.param("tool"), b.policy);
-      return c.json(connections.get(c.req.param("id")));
-    } catch (e) {
-      return fail(c, e);
-    }
+    connections.setPolicy(c.req.param("id"), c.req.param("tool"), b.policy);
+    return c.json(connections.get(c.req.param("id")));
   });
   // Lets the connection reach its own host on a private or local address; the UI confirms with the host named.
   app.put("/connections/:id/local", async (c) => {
@@ -108,28 +79,18 @@ export function connectionRoutes(o: ApiDeps) {
   app.put("/connections/:id/projects", async (c) => {
     const b = await body(c, Projects);
     if (b instanceof Response) return b;
-    try {
-      connections.setProjects(c.req.param("id"), b.projectIds);
-      return c.json(connections.get(c.req.param("id")));
-    } catch (e) {
-      return fail(c, e);
-    }
+    connections.setProjects(c.req.param("id"), b.projectIds);
+    return c.json(connections.get(c.req.param("id")));
   });
+
+  app.post("/connections/:id/signout", async (c) => c.json(await connections.signOut(c.req.param("id"))));
 
   // The redirect goes back to the origin the browser used, so it works behind any proxy or tunnel.
   app.post("/connections/:id/authorize", async (c) => {
     const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
-    try {
-      const start = await connections.authorize(c.req.param("id"), origin);
-      // A device sign-in is read from the connection itself, which also reports when it stops.
-      return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
-    } catch (e) {
-      try {
-        return fail(c, e);
-      } catch {
-        return c.json({ error: `Sign-in failed: ${e instanceof Error ? e.message : e}` }, 502);
-      }
-    }
+    const start = await connections.authorize(c.req.param("id"), origin);
+    // A device sign-in is read from the connection itself, which also reports when it stops.
+    return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
   });
 
   app.get("/connections/:id/oauth/callback", async (c) => {

@@ -9,7 +9,7 @@ export interface Link {
   whenOnline(connection: string, signal: AbortSignal): Promise<void>;
   /** Fails with the program's own words, or `LinkLost`. Never sent twice. */
   request<T>(connection: string, body: unknown, signal?: AbortSignal): Promise<T>;
-  onEvent(fn: (connection: string, body: unknown) => void): () => void;
+  onEvent(fn: (connection: string, body: unknown) => void): void;
   /** The program connected; `fresh`: it restarted since, so anything it was holding is gone. */
-  onReady(fn: (connection: string, fresh: boolean) => void): () => void;
+  onReady(fn: (connection: string, fresh: boolean) => void): void;
 }

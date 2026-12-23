@@ -1,30 +1,6 @@
-// The one retention tick: it expires pending actions through the gate, deletes expired job rows and devices, and empties old Trash.
+// The one retention tick: it deletes expired devices and unanswered scheduled runs, and empties old Trash.
 import { expect, test } from "bun:test";
-import { pendingAction, rig, settled, waiting } from "./helpers.ts";
-
-test("an action past its expiry is expired: the call does not run and the run moves on", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] }, { text: "it expired, so nothing ran" }]);
-  const t = r.store.createTask({ model: "fake" });
-  r.send(t.id, "clean up");
-  const id = pendingAction(await waiting(r.store, t.id));
-  r.store.db.run("UPDATE actions SET expires_at = ? WHERE id = ?", [Date.now() + 60_000, id]);
-  await r.lifecycle.retention();
-  expect(r.store.action(id)?.state).toBe("pending");
-
-  r.store.db.run("UPDATE actions SET expires_at = ? WHERE id = ?", [Date.now() - 1, id]);
-  await r.lifecycle.retention();
-  const v = await settled(r.store, t.id);
-  expect(r.store.action(id)?.state).toBe("expired");
-  expect(r.box.execs).toHaveLength(0);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({
-    state: "error",
-    decision: "expired",
-    output: expect.stringContaining("NOT RUN: bash (rm -rf build) did not run, so nothing changed"),
-  });
-  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "it expired, so nothing ran" });
-  expect(r.runner.decide(id, "approve").ok).toBe(false);
-  r.close();
-});
+import { rig } from "./helpers.ts";
 
 test("expired devices and old Trash are removed", async () => {
   const r = rig([]);

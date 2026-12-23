@@ -1,11 +1,10 @@
-// Connecting the user's own browser: install the extension, then click it on this page, which offers it the name.
+// Connecting the user's own browser: install the extension, which then asks to connect to this page.
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, CONNECTION_NAME, LINK_VERSION, VERSION_ATTRIBUTE, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { cn } from "../../lib/cn.ts";
-import { errorText } from "../../lib/format.ts";
 import { Button, buttonClass, Field, FormError, TextInput, Warning } from "../Form.tsx";
 import { Command } from "../CopyButton.tsx";
 
@@ -77,12 +76,12 @@ export function BrowserForm({ again, onDone, onCancel }: { again?: ConnectionSum
         </li>
         <li>Press Load unpacked and choose the unzipped folder.</li>
         <li>
-          Back on this page, click the Cortex icon in the toolbar and press Connect.
-          <p className="mt-1 text-2 text-ink-2">The icon may be under the puzzle piece. Chrome asks to allow this address.</p>
+          Press Connect when the extension asks.
+          <p className="mt-1 text-2 text-ink-2">If it does not ask, click the Cortex icon, which may be under the puzzle piece.</p>
         </li>
       </ol>
       <p className="text-2 text-ink-2">Keep Cortex open in a tab there while tasks use the browser.</p>
-      <FormError error={connections.error ? errorText(connections.error) : undefined} />
+      <FormError error={connections.error} />
       {close}
     </div>
   );

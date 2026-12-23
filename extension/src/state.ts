@@ -1,4 +1,4 @@
-// What outlives the service worker: the Cortex to work for, the sites always allowed and the switch on disk, the tabs it works in for as long as Chrome runs.
+// What outlives the service worker: the Cortex to work for, the sites always allowed and whether it is off on disk, the tabs it works in for as long as Chrome runs.
 import type { LinkFromCore, LinkFromProgram } from "@cortex/shared";
 
 /** `name`: what the user called this browser. `connection`: Cortex's id for it, once it has answered. */
@@ -13,8 +13,7 @@ export type FromPage = LinkFromCore | { type: "open" };
 export type ToPage = LinkFromProgram | { type: "stop" };
 
 type Local = { cortex?: Cortex; sites?: string[]; off?: boolean };
-/** `asked`: the Cortex being connected while Chrome asks about its address. */
-type Session = { tasks?: Tasks; group?: number; now?: Record<string, number[]>; asked?: Cortex };
+type Session = { tasks?: Tasks; group?: number; now?: Record<string, number[]> };
 
 export const local = {
   get: () => chrome.storage.local.get<Local>(["cortex", "sites", "off"]),
@@ -22,17 +21,15 @@ export const local = {
   forget: () => chrome.storage.local.remove("cortex"),
 };
 export const session = {
-  get: () => chrome.storage.session.get<Session>(["tasks", "group", "now", "asked"]),
+  get: () => chrome.storage.session.get<Session>(["tasks", "group", "now"]),
   set: (v: Session) => chrome.storage.session.set(v),
-  answered: () => chrome.storage.session.remove("asked"),
 };
 
-/** The permission for a Cortex's address, which its script needs. */
-export const originsOf = (url: string) => ({ origins: [`${url}/*`] });
+/** Every page of a Cortex. */
+export const pagesOf = (url: string) => [`${url}/*`];
 
-/** What the popup shows. `asks`: sites a task waits for. `front`: the tab in front, when it could be shared. */
+/** What the popup shows. `asks`: sites a task waits for. `share`: the site of the tab in front, when it could be shared and is not. */
 export type PopupState = {
-  host: string | null;
   url: string | null;
   connection: string | null;
   status: LinkStatus;
@@ -41,14 +38,13 @@ export type PopupState = {
   always: string[];
   now: string[];
   asks: string[];
-  front: { site: string; shared: boolean } | null;
+  share: string | null;
 };
 export type PopupRequest =
   | { ask: "state"; tab?: number }
-  | { ask: "connect" }
+  | { ask: "connect"; cortex: Cortex }
   | { ask: "switch"; off: boolean }
   | { ask: "allow"; site: string; length: "now" | "always" }
   | { ask: "remove"; site: string }
-  | { ask: "share"; tab: number; site: string }
-  | { ask: "unshare"; tab: number };
+  | { ask: "share"; tab: number; site: string };
 export type PopupReply = PopupState | { error: string };

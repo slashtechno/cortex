@@ -8,9 +8,9 @@ import { SecretRefused } from "../vault/index.ts";
 export const bash = defineTool({
   name: "bash",
   description:
-    "Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
-    "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
-    "A server listening on 0.0.0.0 can be opened by the user from Tasks while it runs; to keep one running as an app, set name and port: it restarts by itself, and starting it again with the same name replaces it, to run changed code.",
+    "Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end; the result names the file with all of it. " +
+    "A command that runs long continues as a background job, which job reads, waits for or stops. " +
+    "To give the user a web app to open, set name and port and listen on 0.0.0.0; the same name again replaces it.",
   schema: z.object({
     command: z.string().min(1),
     background: z.boolean().optional().describe("Run as a background job and return at once"),
@@ -37,7 +37,7 @@ export const bash = defineTool({
     if (a.name !== undefined && a.port !== undefined) {
       const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
       if ("refused" in room) return { ok: false, output: `${NOT_RUN} ${room.refused}` };
-      const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
+      const job = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port }, ctx.task.id);
       return {
         ok: true,
@@ -46,9 +46,8 @@ export const bash = defineTool({
       };
     }
     if (a.background) {
-      const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
-      const lines = [`Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`];
-      return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job) };
+      const job = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
+      return { ok: true, output: `Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`, job: ctx.jobs.status(job) };
     }
     const spillPath = `.cortex/out/${id}.log`;
     const startedAt = Date.now();
@@ -70,11 +69,11 @@ export const bash = defineTool({
     );
     const files = r.filesChanged?.length ? { filesChanged: r.filesChanged } : {};
     if (r.promoted) {
-      const { job } = ctx.jobs.promoted(ctx.task, id, a.command, startedAt);
+      const job = ctx.jobs.promoted(ctx.task, id, a.command, startedAt);
       const lines = [
         r.output.trimEnd() || "(no output yet)",
         `[Still running after ${Math.round(ctx.jobs.promoteAfterMs / 1000)} s, so it continues as background job ${job.id}. Its end arrives as a notice; use job to read, wait or stop. If it is a server for the user to open, stop it and start it with name and port.]`,
-      ].filter(Boolean);
+      ];
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job), ...files };
     }
     const notes: string[] = [];

@@ -11,7 +11,7 @@ export function jobRoutes(o: ApiDeps) {
   const missing = (c: { json: (b: object, s: 404) => Response }) => c.json({ error: "No such job" }, 404);
 
   app.get("/activity", async (c) => {
-    const [a, cortex] = [await o.jobs.activity(), await addressOf(c, o)];
+    const [a, cortex] = [await o.jobs.activity(), addressOf(c, o)];
     return c.json({ ...a, listeners: a.listeners.map((l) => ({ ...l, url: o.apps.urlFor(cortex, l.port) })) } satisfies Activity);
   });
 

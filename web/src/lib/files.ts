@@ -59,9 +59,8 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
   return rows;
 }
 
-const parent = (path: string) => path.split("/").slice(0, -1).join("/");
-const baseName = (path: string) => path.split("/").at(-1) ?? path;
-export { baseName, parent };
+export const parent = (path: string) => path.split("/").slice(0, -1).join("/");
+export const baseName = (path: string) => path.split("/").at(-1) ?? path;
 
 /** Each path's shortest ending of whole folders that no other path in the list shares, so two index.html files read apart. */
 export function shortNames(paths: string[]): Map<string, string> {

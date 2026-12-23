@@ -1,5 +1,5 @@
 // Sign in with a passkey, or the password and then a code when two-factor is on. Until anyone has signed in, the page says where the generated password is.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useReducer, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -11,56 +11,54 @@ import { TabTitle } from "../components/Page.tsx";
 
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
-/** `autofill` waits for a passkey picked from the password field; the page never says whether one exists. */
-function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; onLogin: (password: string, code?: string) => Promise<void>; onPasskey?: (autofill: boolean) => Promise<void> }) {
+/** The page never says whether a passkey exists. */
+function LoginForm({ firstLogin, onSignedIn }: { firstLogin: boolean; onSignedIn: () => void }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [needsCode, setNeedsCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const blocked = onPasskey ? passkeyBlocked() : null;
-  const passkey = onPasskey && !blocked ? onPasskey : undefined;
-  const latest = useRef(passkey);
-  latest.current = passkey;
-  const rearm = useRef<() => void>(() => {});
-  const armed = !!passkey;
+  const blocked = passkeyBlocked();
+  const armed = !blocked;
+  const [round, rearm] = useReducer((n: number) => n + 1, 0);
+  const autofilled = useEffectEvent(onSignedIn);
 
   // Offers the passkey in the password field's suggestions; a fresh challenge after a failure or when the page is shown again, as one may expire while a laptop sleeps.
   useEffect(() => {
     if (!armed) return;
     let live = true;
-    const arm = async () => {
-      if (!live || !(await autofillAvailable())) return;
+    const offer = async () => {
+      if (!(await autofillAvailable()) || !live) return;
       try {
-        await latest.current?.(true);
+        await signInWithPasskey(true);
+        autofilled();
       } catch (e) {
         if (!live || isAbort(e)) return;
         setError(passkeyError(e));
         // Only after a refused passkey: an unreachable core or a lockout would loop.
-        if (e instanceof ApiError && e.status === 401) void arm();
+        if (e instanceof ApiError && e.status === 401) rearm();
       }
     };
-    rearm.current = () => void arm();
-    const shown = () => document.visibilityState === "visible" && void arm();
+    const shown = () => document.visibilityState === "visible" && rearm();
     document.addEventListener("visibilitychange", shown);
-    void arm();
+    void offer();
     return () => {
       live = false;
-      rearm.current = () => {};
       document.removeEventListener("visibilitychange", shown);
       cancelPasskey();
     };
-  }, [armed]);
+  }, [armed, round]);
 
   async function withPasskey() {
-    if (!passkey || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await passkey(false);
+      await signInWithPasskey();
+      onSignedIn();
     } catch (e) {
       setError(passkeyError(e));
-      rearm.current();
+      rearm();
     } finally {
       setBusy(false);
     }
@@ -72,7 +70,8 @@ function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; on
     setBusy(true);
     setError(null);
     try {
-      await onLogin(password, needsCode ? code : undefined);
+      await api.login(password, needsCode ? code : undefined);
+      onSignedIn();
     } catch (err) {
       // The server asks for the second step after a right password.
       if (err instanceof ApiError && err.field === "code" && !needsCode) setNeedsCode(true);
@@ -94,7 +93,7 @@ function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; on
       <input
         id="password"
         type="password"
-        autoComplete={passkey ? "current-password webauthn" : "current-password"}
+        autoComplete={armed ? "current-password webauthn" : "current-password"}
         autoFocus={!needsCode}
         readOnly={needsCode}
         value={password}
@@ -139,7 +138,7 @@ function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; on
       >
         {busy ? "Signing in" : "Sign in"}
       </button>
-      {passkey && !needsCode && (
+      {armed && !needsCode && (
         <button
           type="button"
           onClick={withPasskey}
@@ -166,20 +165,13 @@ const appNext = () => {
   return next?.startsWith("/api/auth/app?") ? next : null;
 };
 
-/** Back to the app that sent the browser here, else Home. */
-function signedIn(navigate: (to: string, o: { replace: true }) => void) {
-  const next = appNext();
-  if (next) location.replace(next);
-  else navigate("/", { replace: true });
-}
-
 export function Login() {
   // Always fresh: a sign-out leaves a placeholder without the passkey flag.
   const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always" });
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const next = appNext();
   if (auth.data?.signedIn) {
-    const next = appNext();
     if (!next) return <Navigate to="/" replace />;
     location.replace(next);
     return null;
@@ -194,15 +186,10 @@ export function Login() {
       ) : (
         <LoginForm
           firstLogin={auth.data?.firstLogin ?? false}
-          onLogin={async (password, code) => {
-            await api.login(password, code);
+          onSignedIn={() => {
             qc.clear();
-            signedIn(navigate);
-          }}
-          onPasskey={async (autofill: boolean) => {
-            await signInWithPasskey(autofill);
-            qc.clear();
-            signedIn(navigate);
+            if (next) location.replace(next);
+            else navigate("/", { replace: true });
           }}
         />
       )}

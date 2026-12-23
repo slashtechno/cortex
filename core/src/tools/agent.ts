@@ -6,7 +6,7 @@ import { defineTool } from "./spec.ts";
 export const agent = defineTool({
   name: "agent",
   description:
-    "Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. With task, give one of this task's children its next instructions (a running child reads them in its current run), or stop it with stop. It returns at once; the child's reply arrives later as a notice, so do not poll it. read_task on this task lists its children.",
+    "Start a child task on a separate piece of the job, in this task's folder; with task, send that child its next instructions or stop it. It returns at once and the child's reply arrives later as a notice, so do not poll.",
   schema: z.object({
     title: z.string().min(1).max(MAX_TITLE).optional().describe("A short title for a new child task"),
     prompt: z.string().min(1).optional().describe("Everything the child needs to know and do; it does not see this conversation"),

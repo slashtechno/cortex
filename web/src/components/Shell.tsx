@@ -82,15 +82,15 @@ export function SignOut({ className }: { className?: string }) {
   );
 }
 
-/** `rail` and `bar` say where a destination shows. */
-type Destination = { to: string; label: string; icon: LucideIcon; rail?: boolean; bar?: boolean };
+type Destination = { to: string; label: string; icon: LucideIcon };
 const DESTINATIONS: Destination[] = [
-  { to: "/", label: "Home", icon: House, rail: true, bar: true },
-  { to: "/tasks", label: "Tasks", icon: ListTodo, rail: true, bar: true },
-  { to: "/scheduled", label: "Scheduled", icon: CalendarClock, rail: true, bar: true },
-  { to: "/files", label: "Files", icon: Folder, rail: true, bar: true },
-  { to: "/settings", label: "Settings", icon: Settings, bar: true },
+  { to: "/", label: "Home", icon: House },
+  { to: "/tasks", label: "Tasks", icon: ListTodo },
+  { to: "/scheduled", label: "Scheduled", icon: CalendarClock },
+  { to: "/files", label: "Files", icon: Folder },
 ];
+/** Last in the bar, and at the foot of the rail. */
+const SETTINGS: Destination = { to: "/settings", label: "Settings", icon: Settings };
 
 /** How many rows Needs you has, beside Home; this device's notifications for tasks that no longer wait close. */
 function Waiting() {
@@ -120,13 +120,13 @@ function RailLink({ to, label, icon: Icon }: Destination) {
 
 /** The destinations at the bottom of a narrow screen, above the home indicator. */
 function BottomBar() {
-  const shown = DESTINATIONS.filter((d) => d.bar);
+  const shown = [...DESTINATIONS, SETTINGS];
   const cell = "press relative flex h-14 flex-col items-center justify-center gap-0.5 text-1";
   return (
     <nav
       aria-label="Main"
       style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
-      className={cn("inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", "fixed md:hidden")}
+      className="fixed inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {shown.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn(cell, isActive ? "text-ink" : "text-ink-3")}>
@@ -168,7 +168,7 @@ export function Shell() {
         <SearchHost taskId={taskId}>
           <div className="flex min-h-dvh">
             <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
-              <div className="flex h-14 items-center justify-between px-4">
+              <div className="flex h-14 items-center px-4">
                 <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">
                   cortex
                 </Link>
@@ -178,13 +178,13 @@ export function Shell() {
                   <SquarePen size={16} strokeWidth={1.75} aria-hidden /> New task
                 </Link>
                 <RailSearch />
-                {DESTINATIONS.filter((d) => d.rail).map((d) => (
+                {DESTINATIONS.map((d) => (
                   <RailLink key={d.to} {...d} />
                 ))}
               </div>
               <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
               <div className="border-t border-rule px-2 py-2">
-                <RailLink to="/settings" label="Settings" icon={Settings} />
+                <RailLink {...SETTINGS} />
                 <SignOut />
               </div>
             </aside>

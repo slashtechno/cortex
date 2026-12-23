@@ -1,4 +1,4 @@
-// A port a task opened in the box: the address it opens at, Open as app and Stop while its process runs.
+// A port a task opened in the box: the address it opens at, Keep as app and Stop while its process runs.
 import type { AppSummary, JobSummary, ListenerSummary } from "@cortex/shared";
 import { AppAddress } from "./AppRow.tsx";
 import { OpenAsApp } from "./OpenAsApp.tsx";

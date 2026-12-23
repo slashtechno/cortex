@@ -1,8 +1,7 @@
 // Tasks, messages, approvals, stop, edit-and-retry, compaction, move and delete.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { Busy, NotFound } from "../runner/index.ts";
-import { NotAllowed } from "../lifecycle/index.ts";
+import { Busy } from "../runner/index.ts";
 import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
@@ -69,6 +68,7 @@ export function taskRoutes(o: ApiDeps) {
     const b = await body(c, Patch);
     if (b instanceof Response) return b;
     const id = c.req.param("id");
+    if (b.browser && !o.connections.isBrowser(b.browser)) return c.json({ error: "No such browser" }, 404);
     if (b.providerId || b.model) {
       if (!b.providerId || !b.model) return c.json({ error: "Give both the provider and the model." }, 400);
       if (!store.provider(b.providerId)) return c.json({ error: "No such provider" }, 404);
@@ -76,7 +76,6 @@ export function taskRoutes(o: ApiDeps) {
       store.setTaskModel(id, b.providerId, b.model);
     }
     if (b.mode) store.setTaskMode(id, b.mode);
-    if (b.browser && !o.connections.isBrowser(b.browser)) return c.json({ error: "No such browser" }, 404);
     if (b.browser !== undefined) store.setTaskBrowser(id, b.browser);
     if (b.title) store.setTitle(id, b.title);
     return c.json(store.tasks().find((t) => t.id === id) ?? null);
@@ -108,7 +107,6 @@ export function taskRoutes(o: ApiDeps) {
     try {
       await o.projects.moveTask(c.req.param("id"), b.projectId);
     } catch (e) {
-      if (e instanceof NotAllowed) return c.json({ error: e.message }, 409);
       if (e instanceof Invalid) return c.json({ error: e.message }, 404);
       throw e;
     }
@@ -135,12 +133,7 @@ export function taskRoutes(o: ApiDeps) {
     if (!known(c)) return missing(c);
     const b = await body(c, Retry);
     if (b instanceof Response) return b;
-    try {
-      await runner.retry(c.req.param("id"), b.seq, b.text, b.requestId);
-    } catch (e) {
-      if (e instanceof NotFound) return c.json({ error: e.message }, 409);
-      throw e;
-    }
+    await runner.retry(c.req.param("id"), b.seq, b.text, b.requestId);
     return c.body(null, 202);
   });
 

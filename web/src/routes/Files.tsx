@@ -121,7 +121,6 @@ export function Files() {
       )}
       {naming && (
         <NameDialog
-          open
           onOpenChange={setNaming}
           title="New folder"
           label={`Name, in ${where}`}

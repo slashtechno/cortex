@@ -1,5 +1,6 @@
 // The tabs Cortex may use are those in its tab group: the ones it opens and the ones the user adds. Taking one out of the group takes it from Cortex. Each command is checked against the sites the user allows, and a page may not leave for another.
 import { ADDED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
+import { createTurns } from "./inTurn.ts";
 import { commandPolicy, eventPassed, setsUp } from "./policy.ts";
 import type { Sites } from "./sites.ts";
 import { session, type Tasks } from "./state.ts";
@@ -37,10 +38,6 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   /** Where a tab is on a site not allowed, as when the user signs in, is not told. */
   const shown = (t: chrome.tabs.Tab): UserTab => (allowed(t.url) ? { tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" } : { tab: t.id!, url: "about:blank", title: "" });
 
-  function drop(tab: number) {
-    attached.delete(tab);
-    setup.delete(tab);
-  }
   const detach = (tab: number) => (attached.delete(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
 
   /** The tab is no longer Cortex's: it leaves the group and stays open for the user. */
@@ -48,8 +45,8 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     const task = ownerOf(tab);
     if (task === undefined) return;
     tasks[task]! = tasks[task]!.filter((t) => t !== tab);
+    setup.delete(tab);
     if (attached.has(tab)) await detach(tab);
-    drop(tab);
     await Promise.all([save(), sites.left(tab)]);
     if ((await chrome.tabs.get(tab).catch(() => null))?.groupId === group) await chrome.tabs.ungroup(tab).catch(() => {});
     o.tell({ event: "closed", task, tab });
@@ -74,13 +71,11 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     await clean();
   }
   // In turn, or two first tabs would each make a group.
-  let grouping: Promise<unknown> = Promise.resolve();
+  const inTurn = createTurns();
 
   async function adopt(task: string, tab: number) {
     (tasks[task] ??= []).push(tab);
-    const grouped = grouping.then(() => toGroup(tab));
-    grouping = grouped.catch(() => {});
-    await grouped;
+    await inTurn(() => toGroup(tab));
     await save();
     await sites.used(tab, (await chrome.tabs.get(tab)).url ?? "");
     o.changed();
@@ -238,7 +233,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     attached.delete(source.tabId);
     if (reason === "canceled_by_user") o.off();
   });
-  chrome.tabs.onRemoved.addListener((tab) => void loaded.then(() => (drop(tab), letGo(tab))));
+  chrome.tabs.onRemoved.addListener((tab) => void loaded.then(() => letGo(tab)));
   chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId, url }) => {
     void (async () => {
       await loaded;
@@ -263,29 +258,24 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     await save();
   }
 
+  /** All but `loaded` need it first. */
   return {
+    loaded,
     rest,
     /** Leaves every tab to the user, once there is no Cortex to work for. */
     releaseAll: async () => {
-      await loaded;
       for (const task of Object.keys(tasks)) await release(task);
     },
-    count: async () => {
-      await loaded;
-      return Object.values(tasks).reduce((n, t) => n + t.length, 0);
-    },
-    share: (tab: number, site: string) => loaded.then(() => share(tab, site)),
-    unshare: (tab: number) => loaded.then(() => letGo(tab)),
+    count: () => Object.values(tasks).flat().length,
+    share,
     has: (tab: number) => ownerOf(tab) !== undefined,
     /** Leaves the user every tab on a site they removed. */
     async leave(site: string) {
-      await loaded;
       for (const tab of Object.values(tasks).flat()) if (sites.site((await chrome.tabs.get(tab).catch(() => null))?.url) === site) await letGo(tab);
     },
-    clean: () => loaded.then(clean),
+    clean,
 
     async handle(r: Exclude<UserBrowserRequest, { op: "asks" }>): Promise<unknown> {
-      await loaded;
       // A tab the user added can only be listed until a task takes it.
       if ("task" in r && r.task === ADDED && r.op !== "tabs") throw new Error("No task was named.");
       switch (r.op) {

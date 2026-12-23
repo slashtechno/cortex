@@ -103,7 +103,7 @@ test("a server that does not register apps asks for a client ID, then signs in b
   try {
     const c = await r.connections.add({ name: "github", url: a.url });
     const refused = await call("POST", `/connections/${c.id}/authorize`);
-    expect(await refused.json()).toMatchObject({ connection: { status: "needs_client", error: null } });
+    expect(await refused.json()).toMatchObject({ connection: { status: "needs_auth", error: expect.stringContaining("client ID") } });
 
     const edited = await (await call("PATCH", `/connections/${c.id}`, { clientId: " Iv1.abc ", clientSecret: "shh" })).json();
     expect(edited).toMatchObject({ clientId: "Iv1.abc", status: "needs_auth", device: null });
@@ -128,6 +128,11 @@ test("a server that does not register apps asks for a client ID, then signs in b
       path: "/token",
       form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "dev-1", client_id: "Iv1.abc", client_secret: "shh", resource: a.url },
     });
+
+    r.connections.setPolicy(c.id, "whoami", "deny");
+    const out = await (await call("POST", `/connections/${c.id}/signout`)).json();
+    expect(out).toMatchObject({ status: "needs_auth", signedIn: false, clientId: "Iv1.abc", tools: [{ policy: "deny" }] });
+    expect(listedWith).toEqual(["gho_1"]);
   } finally {
     r.close();
     await a.server.stop(true);
@@ -189,7 +194,7 @@ test("a server that names a registration address but will not register Cortex as
   try {
     const c = await r.connections.add({ name: "notes", url: a.url });
     const res = await call("POST", `/connections/${c.id}/authorize`);
-    expect(await res.json()).toMatchObject({ connection: { status: "needs_client", error: null } });
+    expect(await res.json()).toMatchObject({ connection: { status: "needs_auth", error: expect.stringContaining("client ID") } });
   } finally {
     r.close();
     await a.server.stop(true);
@@ -228,7 +233,7 @@ function headerOnly(o: { device?: Record<string, unknown> } = {}) {
 test("a server that names its sign-in only in its refusal asks for a client ID, and its device token names the server and is refreshed", async () => {
   const { a, port, t, state, enter } = headerOnly();
   try {
-    await expect(port.authorize(t, "https://cortex.example.com/callback")).rejects.toMatchObject({ needs: "needs_client" });
+    await expect(port.authorize(t, "https://cortex.example.com/callback")).rejects.toThrow("client ID");
     enter();
     await port.authorize(t, "https://cortex.example.com/callback");
     expect(a.asked.at(-1)).toEqual({ path: "/device", form: { client_id: "abc", scope: "profile", resource: a.url } });

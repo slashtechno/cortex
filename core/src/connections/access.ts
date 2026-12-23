@@ -1,6 +1,6 @@
 // Turns a connection row into what the port needs to reach it: opened credentials, the OAuth store, the address guard and the target.
 import type { Connection, Store } from "../store/index.ts";
-import { kindOf, type ConnectionTarget, type OAuthState, type OAuthStore } from "../ports/connections.ts";
+import { kindOf, type ConnectionTarget, type OAuthState, type OAuthStore, type SignInTarget } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
 
@@ -33,13 +33,13 @@ export function createAccess(o: { store: Store; vault: Vault; guard: UrlGuard })
     return kind === "mail" ? `https://${new URL(url).host}/` : url;
   };
   const check = (c: Connection) => guardFor(c)(probe(c.url, credentials(c).token));
+  const local = (c: Connection) => (c.allowHost ? { allowHost: c.allowHost } : {});
+  const mcpTarget = (c: Connection): SignInTarget => ({ url: c.url, headers: credentials(c).headers, oauth: oauthStore(c.id), ...local(c) });
   const target = (c: Connection): ConnectionTarget => {
-    const local = c.allowHost ? { allowHost: c.allowHost } : {};
     const kind = kindOf(c.url);
-    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [], addresses: c.addresses ?? [] } : {}), ...local };
-    const { headers } = credentials(c);
-    return { url: c.url, ...(headers ? { headers } : {}), oauth: oauthStore(c.id), ...local };
+    if (kind === "mcp") return mcpTarget(c);
+    return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [], addresses: c.addresses ?? [] } : {}), ...local(c) };
   };
 
-  return { credentials, seal, oauthStore, guardFor, probe, check, target };
+  return { credentials, seal, oauthStore, guardFor, probe, check, target, mcpTarget };
 }

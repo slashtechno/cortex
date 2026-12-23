@@ -31,7 +31,8 @@ test("a site allowed for now ends with the last tab that used it, not when a tab
   await sites.left(2);
   expect(sites.allows("https://docs.example.com/")).toBe(false);
   await sites.allow("docs.example.com", "now");
-  await sites.unused();
-  expect(sites.allows("https://docs.example.com/")).toBe(false);
+  await sites.allow("later.example.com", "now");
+  await sites.unused("docs.example.com");
+  expect(sites.now()).toEqual(["later.example.com"]);
   expect(disk.sites).not.toContain("docs.example.com");
 });

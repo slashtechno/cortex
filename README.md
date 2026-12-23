@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex is a self-hosted agent for one person. It can sort an inbox, edit Notion pages, research a question, and write a small web app and leave it running. It runs in Docker on a laptop or a server, and commands run in a container that holds only the workspace.
+Cortex is a self-hosted agent for one person. It can sort an inbox, edit Notion pages, research a question, use the sites you are signed in to through your own browser, and write a small web app and leave it running. It runs in Docker on a laptop or a server, and commands run in a container that holds only the workspace.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/task-approval-dark.png">
@@ -22,12 +22,26 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
   </tr>
 </table>
 
+## In your own browser
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/your-browser-dark.png">
+  <img alt="A task in the user's own browser, asking before it presses Renew on their library's site" src="docs/images/your-browser-light.png">
+</picture>
+
+A task can work in your own Chrome, Edge or other Chromium browser, where you are already signed in. You connect it with an extension and pick it for a task by name.
+
+- You allow one site at a time, in the extension. The list is kept in your browser, and Cortex cannot add to it.
+- Tasks work only in the tabs of the Cortex tab group. Drag a tab in to share it, or out to take it back.
+- Tasks without it use Cortex's own browser, which has none of your sign-ins.
+
+[Your own browser](docs/operations.md#your-own-browser) has the setup, and [Security](docs/security.md#your-own-browser) says what a task can do on a site you allow.
+
 ## Other things it does
 
 - A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
 - An app a task starts gets its own address, which opens only in a browser signed in to Cortex.
 - A mail connection reads only the folders and addresses you choose.
-- Your own browser can be connected. A task you set to it can use a site you are signed in to, once you allow that site.
 - Notion and other MCP servers add their tools to your tasks.
 - Model keys and connection tokens stay in the core container and never reach the one that runs commands.
 - Approvals are stored in the database, so they are still waiting after a restart or a night with the laptop closed. A command that was cut off halfway is marked as possibly run and is not run again unless it is safe to repeat.

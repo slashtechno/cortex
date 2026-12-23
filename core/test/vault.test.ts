@@ -38,9 +38,9 @@ test("the secrets key is in one place: the variable wins and removes a file, a f
     }
   };
   // Fresh, no variable: a file is made, and it is the key from then on.
-  expect(at().inData).toBe(true);
+  at();
   const made = readFileSync(file, "utf8");
-  expect(at().inData).toBe(true);
+  at();
   expect(readFileSync(file, "utf8")).toBe(made);
   // A variable that opens nothing, with no file that does: refused, and the file is left as it was.
   writeFileSync(file, "not the key");
@@ -49,11 +49,11 @@ test("the secrets key is in one place: the variable wins and removes a file, a f
   expect(readFileSync(file, "utf8")).toBe("not the key");
   writeFileSync(file, made);
   // The variable arrives: everything moves under it and the file goes.
-  expect(at("from env")).toMatchObject({ inData: false, notes: [expect.stringContaining("now CORTEX_SECRETS_KEY")] });
+  expect(at("from env")).toMatchObject({ notes: [expect.stringContaining("now CORTEX_SECRETS_KEY")] });
   expect(existsSync(file)).toBe(false);
   // A stale file beside a variable that opens the data is removed.
   writeFileSync(file, "stale");
-  expect(at("from env")).toMatchObject({ inData: false, notes: [expect.stringContaining("Removed")] });
+  expect(at("from env")).toMatchObject({ notes: [expect.stringContaining("Removed")] });
   expect(existsSync(file)).toBe(false);
   // Without the variable and without the file, nothing is generated over data that has a key.
   expect(() => at()).toThrow(SecretsKeyRefused);
@@ -86,7 +86,7 @@ test("moving to the variable seals every saved key and token again, and forgetti
     null,
   ]);
   expect(r.store.connections()[0]!.status).toBe("needs_auth");
-  expect(resolveKey({ store: r.store, env: "a fresh key", file, iterations: 1000 }).inData).toBe(false);
+  expect(() => resolveKey({ store: r.store, env: "a fresh key", file, iterations: 1000 })).not.toThrow();
   r.close();
 });
 

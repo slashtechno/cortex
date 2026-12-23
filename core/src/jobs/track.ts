@@ -10,11 +10,6 @@ export type ShellEnv = (names: string[], use: { jobId: string; taskId: string | 
 
 // The end of a job's output quoted in its notice.
 const NOTICE_TAIL = 2000;
-/** How a job restarts: in its task's folder and project now, which a move may have changed, with its secrets. */
-export function restartOf(store: Store, j: Job, env: Record<string, string> | undefined) {
-  const t = j.taskId ? store.task(j.taskId) : null;
-  return { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), ...(env ? { env } : {}) };
-}
 
 // An app that ends this soon after starting counts as crashing, and waits longer before each restart.
 const QUICK_EXIT_MS = 30_000;
@@ -27,7 +22,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
   const backoff = new Map<string, { failures: number; notBefore: number; pending: boolean }>();
 
   const endState = (j: Job, exitCode: number | null): Exclude<JobState, "running"> => (j.stopReason ? "stopped" : exitCode === 0 ? "done" : exitCode === null ? "lost" : "failed");
-  // An app's end, or one the user or its expiry caused, is noted without starting a run.
+  // An app's end, or one someone asked for, is noted without starting a run.
   const startsRun = (j: Job) => !j.keep && !j.stopReason;
 
   /** Appends the end's notice to the owning task, once, with the end of the job's output. */
@@ -48,6 +43,14 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     else store.markNotified(j.id);
   }
 
+  /** Starts an app's process again: in its task's folder and project now, which a move may have changed, with its secrets. */
+  async function restart(j: Job, crashed: boolean): Promise<void> {
+    const t = j.taskId ? store.task(j.taskId) : null;
+    const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+    await box.restartJob(j.id, { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), ...(env ? { env } : {}) });
+    store.restartedJob(j.id, now(), crashed);
+  }
+
   /** A kept job whose process is gone: start it again, after a delay that grows while it keeps crashing. */
   async function supervise(j: Job): Promise<void> {
     const b = backoff.get(j.id) ?? { failures: 0, notBefore: 0, pending: false };
@@ -60,9 +63,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     if (now() < b.notBefore) return;
     b.pending = false;
     try {
-      const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
-      await box.restartJob(j.id, restartOf(store, j, env));
-      store.restartedJob(j.id, now());
+      await restart(j, true);
     } catch (e) {
       console.error(`core: could not restart app ${j.name ?? j.id}: ${e instanceof Error ? e.message : e}`);
     }
@@ -87,6 +88,12 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     track,
     tell,
 
+    /** Starts a stopped app again under the same row. */
+    async start(j: Job): Promise<void> {
+      await restart(j, false);
+      backoff.delete(j.id);
+    },
+
     /** The box's view of one job, settled if it ended. `notify` false when the caller tells the model itself. */
     async refresh(id: string, notify: boolean): Promise<Job | null> {
       const j = store.job(id);
@@ -99,7 +106,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
       return store.job(id);
     },
 
-    /** Forgets a job's crash count, when it is stopped, started by hand or deleted. */
+    /** Forgets a job's crash count, when it is stopped or deleted. */
     forget: (id: string) => void backoff.delete(id),
   };
 }

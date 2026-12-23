@@ -1,6 +1,6 @@
 // A call's arguments as a preview for its kind (a command, a file, a change, a message, a schedule), and as sent on demand.
 import { Fragment, useId, useState } from "react";
-import { continuesHere, describeTiming, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
+import { continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
 import { count } from "../../lib/format.ts";
 import { useZone } from "../../lib/time.ts";
 import { Code } from "../code/Code.tsx";
@@ -43,6 +43,8 @@ export function ToolArgs({ item }: { item: ToolItem }) {
     );
   // A read names its file in the line; its output is the file, shown below.
   if (item.tool === "read") return null;
+  // A click names its element in the line, as the page does; what a step types or sends stays in view.
+  if (isBrowserTool(item.tool) && item.target?.element && Object.keys(a).every((k) => k === "action" || k === "target")) return null;
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
 }
 

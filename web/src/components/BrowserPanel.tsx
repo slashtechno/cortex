@@ -1,17 +1,15 @@
 // The task's browser, live: watch the agent's steps, take control to click and type (a captcha, a sign-in), and hand it back.
 import { Tabs } from "@base-ui/react/tabs";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X } from "lucide-react";
-import type { TaskItem, ToolItem } from "@cortex/shared";
+import type { LiveStep, TaskItem, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-import { addressOf, keyMessage, mouseMessage, toPage, wheelMessage } from "../lib/browserInput.ts";
+import { addressOf } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
+import { usePageInput } from "../lib/pageInput.ts";
 import { Button, errorText, IconButton, TextInput } from "./Form.tsx";
 import { Clamp } from "./Clamp.tsx";
-
-const TAP_SLOP = 8;
-const DOUBLE_MS = 400;
 
 const isBrowser = (i: TaskItem): i is ToolItem => i.kind === "tool" && i.tool === "browser";
 
@@ -34,7 +32,6 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   const [failed, setFailed] = useState<string | null>(null);
   const error = failed ?? live.error;
   const dismiss = () => (setFailed(null), live.clearError());
-  const wantControl = useRef(false);
 
   // The stage's size: the frame fits it, and with control the page is sized to it.
   useEffect(() => {
@@ -45,18 +42,28 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     return () => ro.disconnect();
   }, []);
   const viewport = () => ({ width: box.width, height: box.height, scale: Math.min(2, Math.max(1, devicePixelRatio || 1)) });
+  const step = (step: LiveStep) => send({ type: "step", step });
+  const take = () => send({ type: "control", take: true, ...viewport() });
+  const giveBack = () => send({ type: "control", take: false });
+  const input = usePageInput({ canvas, typer, meta, on: mine, send });
+
   useEffect(() => {
     if (!mine || !box.width || !size || (Math.abs(size.width - box.width) < 3 && Math.abs(size.height - box.height) < 3)) return;
-    const t = setTimeout(() => send({ type: "step", step: { kind: "viewport", ...viewport() } }), 250);
+    const t = setTimeout(() => step({ kind: "viewport", ...viewport() }), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, box.width, box.height]);
 
   // A page the user opened themselves comes up with control, since they opened it to use it.
+  const wantControl = useRef(false);
+  const openPage = (url: string) => {
+    if (!open) wantControl.current = true;
+    step({ kind: "open", url });
+  };
   useEffect(() => {
     if (open && wantControl.current && state?.control === null) {
       wantControl.current = false;
-      send({ type: "control", take: true, ...viewport() });
+      take();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, state?.control]);
@@ -67,18 +74,13 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     if (!open) send({ type: "check" });
   }, [steps, open, send]);
 
-  const take = () => send({ type: "control", take: true, ...viewport() });
-  const giveBack = () => send({ type: "control", take: false });
-
   const address = editingAddress ?? active?.url ?? state?.last?.url ?? "";
 
   function go(e: FormEvent) {
     e.preventDefault();
-    const url = addressOf(address);
     if (!address.trim()) return;
     setTyped(null);
-    if (!open) wantControl.current = true;
-    send({ type: "step", step: { kind: "open", url } });
+    openPage(addressOf(address));
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -96,106 +98,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     }
   }
 
-  // Pointer input, scaled from the shown frame to the page. A touch taps to click and drags to scroll.
-  const touch = useRef<{ x: number; y: number; lastY: number; lastX: number; scrolled: boolean } | null>(null);
-  const lastPress = useRef({ at: 0, x: 0, y: 0, count: 0 });
-  const point = (e: { clientX: number; clientY: number }) => (meta.current && canvas.current ? toPage(e.clientX, e.clientY, canvas.current.getBoundingClientRect(), meta.current) : null);
-  const scale = () => (meta.current && canvas.current ? meta.current.deviceWidth / canvas.current.getBoundingClientRect().width : 1);
-
-  function down(e: PointerEvent<HTMLCanvasElement>) {
-    if (!mine) return setHint(true);
-    const at = point(e);
-    if (!at) return;
-    canvas.current?.focus({ preventScroll: true });
-    canvas.current?.setPointerCapture(e.pointerId);
-    if (e.pointerType === "touch") {
-      touch.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, scrolled: false };
-      return;
-    }
-    const p = lastPress.current;
-    const again = e.timeStamp - p.at < DOUBLE_MS && Math.hypot(at.x - p.x, at.y - p.y) < 6;
-    lastPress.current = { at: e.timeStamp, ...at, count: again ? Math.min(3, p.count + 1) : 1 };
-    send(mouseMessage("mousePressed", at, e, lastPress.current.count));
-  }
-  function move(e: PointerEvent<HTMLCanvasElement>) {
-    if (!mine) return;
-    const at = point(e);
-    if (!at) return;
-    const t = touch.current;
-    if (e.pointerType === "touch" && t) {
-      if (!t.scrolled && Math.hypot(e.clientX - t.x, e.clientY - t.y) < TAP_SLOP) return;
-      t.scrolled = true;
-      send(wheelMessage(at, (t.lastX - e.clientX) * scale(), (t.lastY - e.clientY) * scale(), e));
-      t.lastX = e.clientX;
-      t.lastY = e.clientY;
-      return;
-    }
-    send(mouseMessage("mouseMoved", at, e));
-  }
-  function up(e: PointerEvent<HTMLCanvasElement>) {
-    if (!mine) return;
-    const at = point(e);
-    if (!at) return;
-    if (e.pointerType === "touch") {
-      const t = touch.current;
-      touch.current = null;
-      if (t && !t.scrolled) {
-        const press = { ...e, button: 0, buttons: 1 };
-        send(mouseMessage("mousePressed", at, press));
-        send(mouseMessage("mouseReleased", at, { ...press, buttons: 0 }));
-      }
-      return;
-    }
-    send(mouseMessage("mouseReleased", at, e, lastPress.current.count));
-  }
-
-  useEffect(() => {
-    const c = canvas.current;
-    if (!c) return;
-    const wheel = (e: WheelEvent) => {
-      if (!mine) return;
-      e.preventDefault();
-      const at = point(e);
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1;
-      if (at) send(wheelMessage(at, e.deltaX * unit, e.deltaY * unit, e));
-    };
-    c.addEventListener("wheel", wheel, { passive: false });
-    return () => c.removeEventListener("wheel", wheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine]);
-
-  function key(e: KeyboardEvent<HTMLElement>, type: "keyDown" | "keyUp") {
-    if (!mine) return;
-    // Paste lands in the hidden field (Safari fires no paste on a canvas), which sends it as text; the shortcut itself is not sent.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
-      if (type === "keyDown") typer.current?.focus({ preventScroll: true });
-      return;
-    }
-    e.preventDefault();
-    send(keyMessage(type, e));
-  }
-  const pressKey = (k: string, code = k) => {
-    const base = { key: k, code, keyCode: k === "Enter" ? 13 : k === "Backspace" ? 8 : 0, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
-    send(keyMessage("keyDown", base));
-    send(keyMessage("keyUp", base));
-  };
-
-  // A phone's keyboard types into a hidden field; its text is sent whole, and Backspace and Enter as keys.
-  const composing = useRef(false);
-  function typed(e: FormEvent<HTMLTextAreaElement>) {
-    const el = e.currentTarget;
-    const kind = (e.nativeEvent as InputEvent).inputType ?? "";
-    if (composing.current) return;
-    if (kind.startsWith("delete")) pressKey("Backspace");
-    else if (kind === "insertLineBreak") pressKey("Enter");
-    else if (el.value) send({ type: "step", step: { kind: "text", text: el.value } });
-    el.value = "";
-    // A paste from a keyboard goes back to the page; a phone keeps typing here.
-    if (kind === "insertFromPaste" && matchMedia("(pointer: fine)").matches) canvas.current?.focus({ preventScroll: true });
-  }
-
   const fit = size && box.width ? Math.min(1, box.width / size.width, box.height / size.height) : 1;
-  const busy = !!handover;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -213,7 +116,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             label={label}
             title={mine ? label : "Take control to use the page"}
             disabled={!mine}
-            onClick={() => send({ type: "step", step: { kind } })}
+            onClick={() => step({ kind })}
             className={cn(kind === "forward" && "max-sm:hidden")}
           />
         ))}
@@ -236,7 +139,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
       </div>
 
       {tabs.length > 1 && (
-        <Tabs.Root value={tabs.find((t) => t.active)?.tabId ?? null} onValueChange={(id) => send({ type: "step", step: { kind: "tab", id: id as (typeof tabs)[number]["tabId"] } })}>
+        <Tabs.Root value={active?.tabId ?? null} onValueChange={(id) => step({ kind: "tab", id: id as (typeof tabs)[number]["tabId"] })}>
           <Tabs.List aria-label="Tabs" className="flex shrink-0 gap-1 overflow-x-auto border-b border-rule px-[var(--gutter)] py-1.5">
             {tabs.map((t) => (
               <Tabs.Tab
@@ -254,11 +157,11 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
       )}
 
       <div
-        hidden={!open && !busy && !error}
-        className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-[var(--gutter)] py-1.5 text-2", busy ? "border-signal bg-signal-wash" : "border-rule")}
+        hidden={!open && !handover && !error}
+        className={cn("flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-[var(--gutter)] py-1.5 text-2", handover ? "border-signal bg-signal-wash" : "border-rule")}
       >
         <p className="flex min-w-0 flex-1 items-center gap-2">
-          {busy ? (
+          {handover ? (
             <>
               <Hand size={15} strokeWidth={1.75} aria-hidden className="shrink-0 text-signal-ink" />
               <span className="min-w-0 font-medium text-ink">{String(handover.args.reason ?? "Take over the browser")}</span>
@@ -279,16 +182,16 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
         <div className="flex shrink-0 items-center gap-1.5">
           {mine && <IconButton icon={Keyboard} label="Keyboard" onClick={() => typer.current?.focus()} className="pointer-fine:hidden" />}
           {open && !mine && (
-            <Button variant={busy ? "primary" : "outline"} size="sm" onClick={take}>
+            <Button variant={handover ? "primary" : "outline"} size="sm" onClick={take}>
               Take control
             </Button>
           )}
-          {mine && !busy && (
+          {mine && !handover && (
             <Button size="sm" onClick={giveBack}>
               Hand back
             </Button>
           )}
-          {busy && (
+          {handover && (
             <>
               <Button variant="quiet" size="sm" disabled={deciding} onClick={() => void decide("deny")}>
                 Skip
@@ -315,13 +218,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             ref={canvas}
             tabIndex={mine ? 0 : -1}
             aria-label={mine ? "The page; you have control" : "The page"}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={() => (touch.current = null)}
-            onContextMenu={(e) => mine && e.preventDefault()}
-            onKeyDown={(e) => key(e, "keyDown")}
-            onKeyUp={(e) => key(e, "keyUp")}
+            {...(mine ? input.page : { onPointerDown: () => setHint(true) })}
             style={size ? { width: size.width * fit, height: size.height * fit } : { display: "none" }}
             className={cn("block bg-raised outline-none", mine ? "cursor-default touch-none ring-2 ring-signal ring-inset" : "cursor-not-allowed")}
           />
@@ -333,14 +230,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          onInput={typed}
-          onCompositionStart={() => (composing.current = true)}
-          onCompositionEnd={(e) => {
-            composing.current = false;
-            const el = e.currentTarget;
-            if (el.value) send({ type: "step", step: { kind: "text", text: el.value } });
-            el.value = "";
-          }}
+          {...input.text}
           className="pointer-events-none absolute top-0 left-0 size-px resize-none text-base opacity-0"
         />
 
@@ -371,13 +261,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
                     {state.last.url}
                   </Clamp>
                 </div>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    wantControl.current = true;
-                    send({ type: "step", step: { kind: "open", url: state.last!.url } });
-                  }}
-                >
+                <Button variant="primary" onClick={() => openPage(state.last!.url)}>
                   Reopen
                 </Button>
               </>

@@ -1,4 +1,5 @@
 // A step with reasoning but no text is nudged once per run; web tools return text from the Web port.
+import { searchWith } from "../src/adapters/web/search.ts";
 import { expect, test } from "bun:test";
 import { lastSent, rig, settled } from "./helpers.ts";
 
@@ -60,7 +61,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
     const w = web({
       pick: async () => ["127.0.0.1"],
       connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
-      searchKey: () => null,
+      engine: () => ({ engine: "exa", key: null }),
     });
     const page = await w.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 10_000, signal: AbortSignal.timeout(5000) });
     expect(page.text).toContain("Docs");
@@ -69,10 +70,36 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
     expect(page.text).not.toContain("alert");
     const blocked = web({
       connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
-      searchKey: () => null,
+      engine: () => ({ engine: "exa", key: null }),
     });
     await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("private");
   } finally {
     server.stop(true);
   }
+});
+
+test("with web search set to None a task has no web_search, a removed provider means Exa again, and Ollama's search gets the count its API reads", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "x" } }] }, { text: "done" }]);
+  const cloud = r.store.createProvider({ kind: "ollama-cloud", name: "Cloud", url: "https://ollama.com", apiKey: r.vault.seal("key"), options: {} });
+  const id = typeof cloud === "string" ? cloud : cloud.id;
+  r.webSearch.set({ use: id });
+  expect(r.webSearch.engine()).toEqual({ engine: "ollama", key: "key" });
+  r.webSearch.set({ use: "none" });
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "look up");
+  const v = await settled(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error" });
+  r.webSearch.set({ use: id });
+  r.models.remove(id);
+  expect(r.webSearch.settings()).toMatchObject({ use: "exa", providers: [] });
+  r.close();
+
+  let sent: unknown;
+  const get = (async (_url: string, init: RequestInit) => {
+    sent = JSON.parse(String(init.body));
+    return Response.json({ results: [{ title: "Docs", url: "https://docs.example.com/", content: "Text" }] });
+  }) as unknown as typeof fetch;
+  const connections = { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} };
+  expect(await searchWith({ engine: "ollama", key: "key" }, { connections, get })("x", { count: 20, signal: AbortSignal.timeout(1000) })).toBe("Docs\nhttps://docs.example.com/\nText");
+  expect(sent).toEqual({ query: "x", max_results: 10 });
 });

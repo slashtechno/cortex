@@ -34,10 +34,8 @@ export function createJobs(o: {
   /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
   promoteAfterMs?: number;
 }) {
-  const { store, box, tasks } = o;
-  const { now } = o;
-  const { shellEnv } = o;
-  const tracker = createTracker({ store, box, tasks, now, shellEnv });
+  const { store, box, tasks, now } = o;
+  const tracker = createTracker({ store, box, tasks, now, shellEnv: o.shellEnv });
 
   const owned = (task: Task, id: string): Job => {
     const j = store.job(id);
@@ -67,7 +65,7 @@ export function createJobs(o: {
     newId: newJobId,
 
     /** Starts a background job: the row first, then the process. */
-    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<{ job: Job }> {
+    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<Job> {
       const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id), ...(req.secrets ? { secrets: req.secrets } : {}) });
       try {
         await box.startJob({
@@ -85,13 +83,12 @@ export function createJobs(o: {
         });
         throw e;
       }
-      return { job };
+      return job;
     },
 
     /** Records a foreground command the box kept running past the promotion time. */
-    promoted(task: Task, id: string, command: string, startedAt: number): { job: Job } {
-      const job = store.createJob({ id, projectId: task.projectId, taskId: task.id, command, logPath: logPathOf(id), startedAt });
-      return { job };
+    promoted(task: Task, id: string, command: string, startedAt: number): Job {
+      return store.createJob({ id, projectId: task.projectId, taskId: task.id, command, logPath: logPathOf(id), startedAt });
     },
 
     status: (j: Job): JobStatus => statusOf(j, now()),
@@ -152,7 +149,7 @@ export function createJobs(o: {
       return box.jobLog(id, from, max);
     },
 
-    ...createApps({ store, box, tracker, stop, now, shellEnv }),
+    ...createApps({ store, box, tracker, stop }),
 
     activity: (recent?: number) => activity(store, box, recent),
   };

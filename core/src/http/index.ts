@@ -4,7 +4,7 @@ import { MIMEType } from "node:util";
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { isIP } from "node:net";
-import { underIpDns } from "../apps/hosts.ts";
+import { parseHost, underIpDns } from "../apps/hosts.ts";
 import type { ApiDeps } from "./deps.ts";
 import { authRoutes } from "./auth.ts";
 import { healthRoutes } from "./health.ts";
@@ -31,6 +31,7 @@ import { storageRoutes } from "./storage.ts";
 import { aboutRoutes } from "./about.ts";
 import { browserRoutes } from "./browser.ts";
 import { linkRoutes } from "./link.ts";
+import { onError } from "./fail.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -42,10 +43,10 @@ export { proxyCheck } from "./peer.ts";
  * Never a name under sslip.io: those are ports' in the box.
  */
 export const servesHost = (o: Pick<ApiDeps, "hosts" | "apps" | "access">) => (host: string | undefined | null) => {
-  if (!host || !URL.canParse(`http://${host}`)) return false;
-  const name = new URL(`http://${host}`).hostname.toLowerCase();
+  const name = parseHost(host)?.host;
+  if (!name) return false;
   // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
-  return !underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
+  return !underIpDns(name) && (o.hosts.has(name) || isIP(name) !== 0 || name === o.access.tailnetHost());
 };
 
 const isJson = (type: string) => {
@@ -59,7 +60,7 @@ const isJson = (type: string) => {
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
 
-  app.onError((err, c) => c.json({ error: err.message }, 500));
+  app.onError(onError);
   // JSON only: a raw file may answer a byte range, and the stream must not wait on a compressor.
   app.use(compress({ contentTypeFilter: isJson }));
 

@@ -16,7 +16,6 @@ export type Action = {
   reason: string;
   waits: "ask" | "stage";
   createdAt: number;
-  expiresAt: number | null;
 };
 
 type ActionRow = {
@@ -31,7 +30,6 @@ type ActionRow = {
   verdict: string;
   waits: "ask" | "stage";
   created_at: number;
-  expires_at: number | null;
 };
 const toAction = (r: ActionRow): Action => ({
   id: r.id,
@@ -45,15 +43,14 @@ const toAction = (r: ActionRow): Action => ({
   reason: r.verdict,
   waits: r.waits,
   createdAt: r.created_at,
-  expiresAt: r.expires_at,
 });
 
 export function createActionRows(db: Database, now: () => number) {
   return {
     /** A staged action waits for Approve or Deny; an asked one waits until a decision or until the task moves on. */
-    createAction(o: { taskId: string; runId: string; callId: string; tool: string; args: Record<string, unknown>; seq: number; reason: string; waits?: "ask" | "stage"; expiresAt?: number }): string {
+    createAction(o: { taskId: string; runId: string; callId: string; tool: string; args: Record<string, unknown>; seq: number; reason: string; waits?: "ask" | "stage" }): string {
       const id = newId("a");
-      db.run("INSERT INTO actions (id, task_id, run_id, call_id, tool, args, seq, verdict, waits, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+      db.run("INSERT INTO actions (id, task_id, run_id, call_id, tool, args, seq, verdict, waits, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,
         o.taskId,
         o.runId,
@@ -64,7 +61,6 @@ export function createActionRows(db: Database, now: () => number) {
         o.reason,
         o.waits ?? "ask",
         now(),
-        o.expiresAt ?? null,
       ]);
       return id;
     },
@@ -100,11 +96,6 @@ export function createActionRows(db: Database, now: () => number) {
 
     markApplied(id: string) {
       db.run("UPDATE actions SET applied_at = ? WHERE id = ?", [now(), id]);
-    },
-
-    /** Pending actions whose `expires_at` has passed. */
-    dueActions(): Action[] {
-      return db.query<ActionRow, [number]>("SELECT * FROM actions WHERE state = 'pending' AND expires_at <= ? ORDER BY created_at").all(now()).map(toAction);
     },
 
     /** Moves a pending action to `state`; false when someone else settled it first. */

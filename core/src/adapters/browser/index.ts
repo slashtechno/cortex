@@ -5,8 +5,6 @@ import type { AgentStep, Browser, BrowserPage, BrowserTab, PageElement, UserStep
 import { publicAddresses } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
-export { startEgressProxy, type PickAddress } from "../../net/egressProxy.ts";
-
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;
 // A status or list call answers at once; past this the daemon is stuck.

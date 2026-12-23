@@ -3,7 +3,7 @@ import { ADDED, siteOf, type LinkState, type UserBrowserEvent, type UserTab } fr
 import type { Browser } from "../ports/browser.ts";
 import { kindOf } from "../ports/connections.ts";
 import type { Link } from "../ports/link.ts";
-import type { Store, Task } from "../store/index.ts";
+import type { Store } from "../store/index.ts";
 import { userBrowser, type OtherBrowser, type ToolSpec } from "../tools/index.ts";
 
 export type UserBrowser = ReturnType<typeof createUserBrowser>;
@@ -11,10 +11,20 @@ export type UserBrowser = ReturnType<typeof createUserBrowser>;
 /** Builds the browser port over the link; main passes the real one and tests a fake. */
 export type MakeUserBrowser = (o: { link: Link; connectionOf: (task: string) => string | null; allowed: (task: string, url: string) => boolean }) => Browser;
 
+/** A reload of the Cortex tab, or a restart of core, drops the link for a moment. */
+const GRACE_MS = 10_000;
+
 /** `allowed`: the site a waiting call asked for is allowed now, so it can go on. `ours`: whether Cortex or one of its apps answers at a host. The user is signed in there, so a task could approve its own requests. */
-export function createUserBrowser(o: { store: Store; link: Link; allowed: (actionId: string) => void; make: MakeUserBrowser; ours: (host: string) => boolean; idleMs: () => number }) {
+export function createUserBrowser(o: {
+  store: Store;
+  link: Link;
+  allowed: (actionId: string) => void;
+  make: MakeUserBrowser;
+  ours: (host: string) => boolean;
+  idleMs: () => number;
+  graceMs?: number | undefined;
+}) {
   const { store, link } = o;
-  type Who = Pick<Task, "id" | "parentId">;
   /** The sites each browser last said its user allows. */
   const told = new Map<string, NonNullable<LinkState["sites"]>>();
   /** The sites each was last told that tasks wait for; forgotten when it speaks, as it may have restarted. */
@@ -29,11 +39,11 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     return (t?.browser && offered(t.projectId).find((c) => c.id === t.browser)?.id) || null;
   }
   const nameOf = (c: string) => store.connection(c)?.name ?? "your browser";
-  function site(task: Pick<Who, "id">, url: string): ReturnType<OtherBrowser["site"]> {
+  function site(task: string, url: string): ReturnType<OtherBrowser["site"]> {
     const host = siteOf(url);
     if (!host) return { refusal: "Only https addresses open in the user's browser, and not IP addresses or localhost." };
     if (o.ours(host)) return { refusal: "Cortex's own pages and apps do not open in the user's browser." };
-    const c = connectionOf(task.id);
+    const c = connectionOf(task);
     if (!c) return { refusal: "The user's browser is no longer chosen for this task." };
     const sites = told.get(c);
     // Before the browser has said, the step goes to it, and it refuses what is not allowed.
@@ -45,9 +55,9 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     const asks = new Map([...told.keys()].filter(link.online).map((c) => [c, new Set<string>()]));
     for (const a of asks.size ? store.allPending() : []) {
       const c = a.tool === "user_browser" ? connectionOf(a.taskId) : null;
-      const gated = store.events(a.taskId, a.seq - 1).find((e) => e.type === "tool.gated" && e.data.actionId === a.id);
-      if (!c || gated?.type !== "tool.gated" || !gated.data.target?.grant) continue;
-      const s = site({ id: a.taskId }, String(a.args.url ?? ""));
+      // The gate asks about an address only while its site is not allowed.
+      if (!c || a.args.action !== "open") continue;
+      const s = site(a.taskId, String(a.args.url ?? ""));
       if ("refusal" in s) continue;
       if (s.allowed) o.allowed(a.id);
       else asks.get(c)?.add(s.site);
@@ -75,13 +85,23 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     store.changed("connection", connection);
     reviewSoon();
   });
-  const unhear = store.onEvent((_, e) => ((e.type === "tool.gated" && e.data.target?.grant) || e.type === "action.settled") && reviewSoon());
+  /** The user is asked to do a step themselves: their own navigation must not be held. */
+  function handOver(task: string) {
+    const c = connectionOf(task);
+    if (c && link.online(c)) void link.request(c, { op: "rest", task }).catch(() => {});
+  }
+  const unhear = store.onEvent((task, e) => {
+    if (e.type === "action.settled" || (e.type === "tool.gated" && e.data.target?.grant)) return reviewSoon();
+    if (e.type !== "tool.gated" || e.data.verdict !== "ask" || !e.data.actionId) return;
+    const a = store.action(e.data.actionId);
+    if (a?.tool === "user_browser" && a.args.action === "handover") handOver(task);
+  });
 
   const browser = o.make({
     link,
     connectionOf,
     allowed: (task, url) => {
-      const s = site({ id: task }, url);
+      const s = site(task, url);
       return "site" in s && s.allowed;
     },
   });
@@ -122,18 +142,25 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
         const c = connectionOf(task);
         if (!c || link.online(c)) return;
         onWait();
-        await link.whenOnline(c, signal);
+        // Mid-task it is likely asleep and comes back; before the first page it may not be there at all.
+        if (browser.lastPage(task)) return link.whenOnline(c, signal);
+        const soon = AbortSignal.timeout(o.graceMs ?? GRACE_MS);
+        await link.whenOnline(c, AbortSignal.any([signal, soon])).catch((e) => {
+          if (signal.aborted || !soon.aborted) throw e;
+          throw new Error(`${nameOf(c)} is offline: Cortex is not open there, or its extension is off or not installed. Go on without it where you can, and tell the user what needs it.`);
+        });
       },
       stale: () => false,
       fresh: () => {},
       handBack: async () => {},
       refresh: () => {},
     },
-    site,
-    name(task) {
-      const c = connectionOf(task);
-      return c ? nameOf(c) : undefined;
+    site(task, url) {
+      const s = site(task, url);
+      // Offline it cannot be asked to allow a site, so the step goes on to wait for it or fail.
+      return "site" in s && !link.online(connectionOf(task) ?? "") ? { ...s, allowed: true } : s;
     },
+    name: chosen,
     sites(task) {
       const s = told.get(connectionOf(task) ?? "");
       return s ? [...s.now, ...s.always] : [];
@@ -146,10 +173,10 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
       return browser.step(task, { kind: "tab", id: t.id }, signal);
     },
     started(task) {
-      clearTimeout(idle.get(task.id)?.timer);
-      idle.delete(task.id);
+      clearTimeout(idle.get(task)?.timer);
+      idle.delete(task);
     },
-    ended: (task) => letGoLater(task.id),
+    ended: letGoLater,
   };
 
   const tool = userBrowser(other);
@@ -165,11 +192,5 @@ export function createUserBrowser(o: { store: Store; link: Link; allowed: (actio
     stop: () => (unwatch(), unhear()),
     chosen,
     sites: (connection: string): LinkState["sites"] => told.get(connection) ?? null,
-
-    /** The user is asked to do a step themselves: their own navigation must not be held. */
-    handedOver(taskId: string) {
-      const c = connectionOf(taskId);
-      if (c && link.online(c)) void link.request(c, { op: "rest", task: taskId }).catch(() => {});
-    },
   };
 }

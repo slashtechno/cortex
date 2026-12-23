@@ -4,7 +4,6 @@ import { z } from "zod";
 import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type TimingPreview } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
-import { fail } from "./fail.ts";
 
 const Timing = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cron"), expr: z.string().max(100) }),
@@ -36,24 +35,16 @@ export function scheduleRoutes(o: ApiDeps) {
   app.post("/schedules", async (c) => {
     const b = await body(c, Input);
     if (b instanceof Response) return b;
-    try {
-      return c.json(schedules.create(b, { createdBy: "user" }), 201);
-    } catch (e) {
-      return fail(c, e);
-    }
+    return c.json(schedules.create(b, { createdBy: "user" }), 201);
   });
   app.patch("/schedules/:id", async (c) => {
     const b = await body(c, Patch);
     if (b instanceof Response) return b;
     const id = c.req.param("id");
     if (!schedules.get(id)) return missing(c);
-    try {
-      const { enabled, ...rest } = b;
-      if (Object.keys(rest).length) schedules.update(id, rest);
-      return c.json(enabled === undefined ? schedules.get(id) : schedules.setEnabled(id, enabled));
-    } catch (e) {
-      return fail(c, e);
-    }
+    const { enabled, ...rest } = b;
+    if (Object.keys(rest).length) schedules.update(id, rest);
+    return c.json(enabled === undefined ? schedules.get(id) : schedules.setEnabled(id, enabled));
   });
   app.post("/schedules/bulk", async (c) => {
     const b = await body(c, Bulk);

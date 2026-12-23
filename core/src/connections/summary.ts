@@ -6,7 +6,7 @@ import type { Access } from "./access.ts";
 import type { DeviceSignIns } from "./device.ts";
 import { autoGate } from "./tools.ts";
 
-export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked?: (id: string) => LinkState }) {
+export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked: (id: string) => LinkState }) {
   const { store, access, device, now } = o;
 
   function signInSummary(c: Connection): Pick<ConnectionSummary, "headers" | "signedIn" | "clientId" | "device"> {
@@ -51,6 +51,6 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
       gate: autoGate(t, alwaysAsks(c.url, t.name)),
     })),
     projectIds: store.connectionProjects(c.id),
-    link: (kindOf(c.url) === "browser" && o.linked?.(c.id)) || null,
+    link: kindOf(c.url) === "browser" ? o.linked(c.id) : null,
   });
 }

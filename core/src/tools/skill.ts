@@ -6,14 +6,13 @@ import { defineTool } from "./spec.ts";
 
 export const skillWrite = defineTool({
   name: "skill_write",
-  description:
-    "Create or replace a skill: written instructions for recurring work, with any scripts or references beside them, that every task lists by name and description once the user keeps it under Settings, Skills.",
+  description: "Create or replace a skill: written instructions for recurring work, which tasks list by name and description once the user keeps it.",
   schema: z.object({
     name: z.string().regex(SKILL_NAME, SKILL_NAME_RULE).describe("Folder name, such as weekly-report"),
     // Every new task lists each skill's description, so one written here stays short.
     description: z.string().min(1).max(200).describe("One line: when to use it"),
     body: z.string().min(1).max(MAX_SKILL_TEXT).describe("The instructions, in Markdown"),
-    files: z.record(z.string(), z.string().max(MAX_SKILL_TEXT)).optional().describe("Other text files by path in the skill's folder, such as scripts/report.sh; the body says when to use each"),
+    files: z.record(z.string(), z.string().max(MAX_SKILL_TEXT)).optional().describe("Other text files by path in the skill's folder, such as scripts/report.sh"),
   }),
   gate: (a) => ({ kind: "suggest", summary: `skill_write: ${a.name}` }),
   async run(a, ctx) {

@@ -13,6 +13,8 @@ export function createSites() {
   const keep = () => local.set({ sites: always });
   const hold = () => session.set({ now });
   const has = (site: string) => always.includes(site) || site in now;
+  /** One exact host, as it is written, that is not Cortex's own. */
+  const valid = (site: string) => siteOf(`https://${site}`) === site && site !== own;
 
   return {
     /** Again whenever the Cortex to work for changes. */
@@ -30,11 +32,11 @@ export function createSites() {
       const site = siteOf(url ?? "");
       return site === own ? null : site;
     },
-    /** A site Cortex asks for, as it is written, and not allowed yet. */
-    open: (site: string) => siteOf(`https://${site}`) === site && site !== own && !has(site),
+    /** A site Cortex may ask for: not allowed yet. */
+    open: (site: string) => valid(site) && !has(site),
     allows: (url: string) => has(siteOf(url) ?? ""),
     async allow(site: string, length: "now" | "always", tab?: number) {
-      if (siteOf(`https://${site}`) !== site || site === own || always.includes(site)) return;
+      if (!valid(site) || always.includes(site)) return;
       if (length === "now") now[site] = [...(now[site] ?? []), ...(tab === undefined ? [] : [tab])];
       else {
         delete now[site];
@@ -43,9 +45,9 @@ export function createSites() {
       }
       await hold();
     },
-    /** Ends what was allowed for now and no tab has used. */
-    async unused() {
-      for (const site of Object.keys(now)) if (!now[site]!.length) delete now[site];
+    /** Ends what was allowed for now and no tab has used: one site, or all. */
+    async unused(only?: string) {
+      for (const site of only ? [only] : Object.keys(now)) if (!now[site]?.length) delete now[site];
       await hold();
     },
     async remove(site: string) {

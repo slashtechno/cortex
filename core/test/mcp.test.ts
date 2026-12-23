@@ -137,9 +137,9 @@ test("a connection's headers change in place: a saved value stays unless replace
   const kept = await (await edit({ "X-Api-Key": "k-9", "X-Workspace": "w1" })).json();
   expect(kept).toMatchObject({ headers: ["X-Api-Key", "X-Workspace"], status: "ready" });
   expect(kept.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
-  await edit({ "X-Api-Key": null, "X-Workspace": "w2" });
+  await edit({ "X-Api-Key": "", "X-Workspace": "w2" });
   expect(f.targets.at(-1)?.headers).toEqual({ "X-Api-Key": "k-9", "X-Workspace": "w2" });
-  for (const bad of [{ "bad header": "v" }, { "X-New": null }]) expect((await edit(bad)).status).toBe(400);
+  for (const bad of [{ "bad header": "v" }, { "X-New": "" }]) expect((await edit(bad)).status).toBe(400);
   await edit({});
   expect(f.targets.at(-1)?.headers).toEqual({});
   r.close();

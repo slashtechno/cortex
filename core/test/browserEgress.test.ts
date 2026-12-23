@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect } from "node:net";
-import { agentBrowser, startEgressProxy, type PickAddress } from "../src/adapters/browser/index.ts";
+import { agentBrowser } from "../src/adapters/browser/index.ts";
+import { startEgressProxy, type PickAddress } from "../src/net/egressProxy.ts";
 import { publicAddress, publicAddresses } from "../src/net/ssrf.ts";
 
 // A second server stands for an internal service; it counts every request that reaches it.

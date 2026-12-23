@@ -126,7 +126,7 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     markApp(id: string, o: { name: string; port: number }): boolean {
       const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, id]).changes;
       if (n) changed("job", id);
-      return n === 1;
+      return n > 0;
     },
 
     /** Every app, newest first. */
@@ -139,22 +139,20 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       return r ? toJob(r) : null;
     },
 
-    /** Records a restart of a kept job's process. */
-    restartedJob(id: string, startedAt: number) {
-      db.run("UPDATE jobs SET restarts = restarts + 1, started_at = ?, state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0 WHERE id = ?", [startedAt, id]);
-      changed("job", id);
-    },
-
-    /** Starts a stopped app again under the same row. */
-    reopenApp(id: string, startedAt: number) {
-      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ? WHERE id = ? AND keep = 1", [startedAt, id]);
+    /** Records a new process for an app; only a restart after a crash counts in `restarts`. */
+    restartedJob(id: string, startedAt: number, crashed: boolean) {
+      db.run("UPDATE jobs SET restarts = restarts + ?, started_at = ?, state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0 WHERE id = ?", [
+        crashed ? 1 : 0,
+        startedAt,
+        id,
+      ]);
       changed("job", id);
     },
 
     deleteJob(id: string): boolean {
       const n = db.run("DELETE FROM jobs WHERE id = ?", [id]).changes;
       if (n) changed("job", id);
-      return n === 1;
+      return n > 0;
     },
 
     jobIds(): Set<string> {

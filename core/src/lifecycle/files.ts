@@ -2,7 +2,7 @@
 import { posix } from "node:path";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { confine, isTaskDir, parts, Refused } from "./paths.ts";
+import { confine, isOwned, isTaskDir, parts, Refused } from "./paths.ts";
 
 const OWNED = "A project, shared or task folder goes with its project or task.";
 
@@ -23,8 +23,7 @@ export function createFiles(o: { store: Store; box: Box; exclusive: <T>(f: () =>
   /** A path that may be moved or copied: never a project, shared or task folder itself. */
   function movable(path: string): string {
     const p = confine(path);
-    const { slug, rest } = parts(p);
-    if (!slug || rest.length === 0 || (rest.length === 1 && (isTaskDir(rest[0]!) || rest[0] === "shared"))) throw new Refused(OWNED);
+    if (isOwned(p)) throw new Refused(OWNED);
     return p;
   }
 

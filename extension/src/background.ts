@@ -1,8 +1,9 @@
 // The service worker: joins the connection to the tabs, keeps the script in Cortex's own tabs, and answers the popup.
-import type { UserBrowserRequest } from "@cortex/shared";
+import { CONNECT_PAGE, type UserBrowserRequest } from "@cortex/shared";
+import { createTurns } from "./inTurn.ts";
 import { createLink } from "./link.ts";
 import { createSites } from "./sites.ts";
-import { local, originsOf, session, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
+import { local, pagesOf, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";
 import { createTabs } from "./tabs.ts";
 
 const SCRIPT = { id: "link", js: ["page.js"] };
@@ -15,7 +16,6 @@ let asks: string[] = [];
 const sites = createSites();
 // Its scripts in pages have no use for what is stored.
 void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
-const loaded = Promise.all([local.get().then((s) => (off = !!s.off)), sites.load()]);
 const waiting = () => (link.status() !== "online" ? [] : asks.filter(sites.open));
 
 const changed = () => {
@@ -23,12 +23,14 @@ const changed = () => {
   // Nobody listens while the popup is closed.
   void chrome.runtime.sendMessage({ changed: true }).catch(() => {});
 };
-const tabs = createTabs({ sites, ready: loaded, off: () => void setOff(true), changed: () => sitesChanged(), tell: (e) => link.event(e) });
+const read = Promise.all([local.get().then((s) => (off = !!s.off)), sites.load()]);
+const tabs = createTabs({ sites, ready: read, off: () => void setOff(true), changed: () => sitesChanged(), tell: (e) => link.event(e) });
+const { loaded } = tabs;
 const link = createLink({
+  // Asked before anything else, so the rest finds all of it loaded.
   cortex: async () => (await loaded, off ? undefined : (await local.get()).cortex),
   label,
   handle: async (body) => {
-    await loaded;
     const r = body as UserBrowserRequest;
     if (r.op !== "asks") return tabs.handle(r);
     const before = waiting();
@@ -39,18 +41,28 @@ const link = createLink({
   accepted: async (connection) => {
     const { cortex } = await local.get();
     if (cortex) await local.set({ cortex: { ...cortex, connection } });
-    await loaded;
     tell();
   },
   removed: () => void inTurn(forget),
   changed,
 });
 
-/** Shows the question by itself to a user who is looking at Cortex here. Anywhere else it waits behind the icon. */
+/** Shows the popup's question by itself to a user who is looking at Cortex here. Anywhere else it waits behind the icon. */
 async function ask() {
   const { cortex } = await local.get();
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (cortex && tab?.url && new URL(tab.url).origin === cortex.url) await chrome.action.openPopup({ windowId: tab.windowId }).catch(() => {});
+  if (cortex && tab?.url && new URL(tab.url).origin === cortex.url) await openPopup(tab.windowId);
+}
+const openPopup = (windowId: number) => chrome.action.openPopup({ windowId }).catch(() => {});
+
+/** A page that offers to connect this browser came up: the popup asks. Any site can look like one, so nothing connects without the user. */
+async function offered(tab: chrome.tabs.Tab | null) {
+  if (!tab?.active || !tab.url) return;
+  const { origin, searchParams } = new URL(tab.url);
+  const { cortex } = await local.get();
+  if (cortex?.url === origin && !searchParams.has("again")) return;
+  // Refused for an address that is not encrypted.
+  if (await chrome.permissions.contains({ origins: pagesOf(origin) })) await openPopup(tab.windowId);
 }
 
 const tell = () => link.event({ event: "sites", always: sites.always(), now: sites.now() });
@@ -82,25 +94,18 @@ function label(): string {
   return ua?.platform ? `${brand} on ${ua.platform}` : brand;
 }
 
-// Connecting and forgetting change the same things, and Chrome may report a permission while the popup asks.
-let last: Promise<unknown> = Promise.resolve();
-const inTurn = (work: () => Promise<void>) => {
-  const turn = last.then(work);
-  last = turn.catch(() => {});
-  return turn;
-};
+// Connecting and forgetting change the same things.
+const inTurn = createTurns(loaded);
 
 /** Puts the script in every tab of the Cortex, open now or later. */
 async function join({ url }: Cortex) {
   await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
-  await chrome.scripting.registerContentScripts([{ ...SCRIPT, matches: originsOf(url).origins, runAt: "document_start" }]);
-  for (const t of await chrome.tabs.query({}))
-    if (t.id !== undefined && t.url && URL.canParse(t.url) && new URL(t.url).origin === url) await chrome.scripting.executeScript({ target: { tabId: t.id }, files: SCRIPT.js }).catch(() => {});
+  await chrome.scripting.registerContentScripts([{ ...SCRIPT, matches: pagesOf(url), runAt: "document_start" }]);
+  for (const t of await chrome.tabs.query({ url: pagesOf(url) })) if (t.id !== undefined) await chrome.scripting.executeScript({ target: { tabId: t.id }, files: SCRIPT.js }).catch(() => {});
 }
 
 /** Leaves Cortex. Its sites were allowed for it alone, so the next one starts with none. */
 async function forget() {
-  const { cortex } = await local.get();
   link.stop();
   await tabs.releaseAll();
   await local.forget();
@@ -108,20 +113,15 @@ async function forget() {
   asks = [];
   await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT.id] }).catch(() => {});
   await sites.clear();
-  if (cortex) await chrome.permissions.remove(originsOf(cortex.url)).catch(() => {});
   changed();
 }
 
-/** Connects to the Cortex the popup asked for, once Chrome allows its address. */
-async function connect() {
-  const { asked } = await session.get();
-  if (!asked || !(await chrome.permissions.contains(originsOf(asked.url)))) return;
-  await session.answered();
+async function connect(to: Cortex) {
   const { cortex } = await local.get();
   // The same Cortex under another of its connections keeps the sites.
-  if (cortex?.url === asked.url) link.stop();
+  if (cortex?.url === to.url) link.stop();
   else if (cortex) await forget();
-  await local.set({ cortex: asked });
+  await local.set({ cortex: to });
   await sites.load();
   await setOff(false);
 }
@@ -131,34 +131,30 @@ async function state(tab?: number): Promise<PopupState> {
   const { cortex } = await local.get();
   const site = tab === undefined ? null : sites.site((await chrome.tabs.get(tab).catch(() => null))?.url);
   return {
-    host: cortex ? new URL(cortex.url).host : null,
     url: cortex?.url ?? null,
     connection: cortex?.connection ?? null,
     status: link.status(),
     off,
-    tabs: await tabs.count(),
+    tabs: tabs.count(),
     always: sites.always(),
     now: sites.now(),
     asks: waiting(),
-    front: tab !== undefined && site ? { site, shared: tabs.has(tab) } : null,
+    share: tab !== undefined && site && !tabs.has(tab) ? site : null,
   };
 }
 
 async function act(r: PopupRequest) {
-  await loaded;
   switch (r.ask) {
     case "connect":
-      return connect();
+      return connect(r.cortex);
     case "switch":
       return setOff(r.off);
     case "share":
       if (!(await tabs.share(r.tab, r.site))) throw new Error("The tab moved to another site. Open this popup again.");
       return;
-    case "unshare":
-      return tabs.unshare(r.tab);
     case "allow":
       await sites.allow(r.site, r.length);
-      setTimeout(() => void sites.unused().then(sitesChanged), UNUSED_MS);
+      setTimeout(() => void sites.unused(r.site).then(sitesChanged), UNUSED_MS);
       return sitesChanged();
     case "remove":
       await sites.remove(r.site);
@@ -180,23 +176,20 @@ chrome.runtime.onMessage.addListener((m: PopupRequest, sender, reply: (r: PopupR
   return true;
 });
 
-// Chrome's question closes the popup, so the answer is acted on here.
-chrome.permissions.onAdded.addListener(() => void inTurn(connect));
-// The user can also take the permission back in Chrome's own settings.
-chrome.permissions.onRemoved.addListener(
-  () =>
-    void inTurn(async () => {
-      const { cortex } = await local.get();
-      if (cortex && !(await chrome.permissions.contains(originsOf(cortex.url)))) await forget();
-    }),
-);
+const watched = { url: [{ pathEquals: CONNECT_PAGE.path, queryContains: CONNECT_PAGE.query }] };
+for (const event of [chrome.webNavigation.onCompleted, chrome.webNavigation.onHistoryStateUpdated])
+  event.addListener(({ tabId, frameId }) => void (frameId === 0 && chrome.tabs.get(tabId).then(offered, () => {})), watched);
+
 // Chrome drops the script when the extension is updated or reloaded.
 chrome.runtime.onInstalled.addListener(
   () =>
     void inTurn(async () => {
       const { cortex } = await local.get();
       await tabs.clean();
-      if (cortex) await join(cortex);
+      if (cortex) return join(cortex);
+      // Just installed, from chrome://extensions: back to the page that asked for it.
+      const [page] = await chrome.tabs.query({ url: `*://*${CONNECT_PAGE.path}?*${CONNECT_PAGE.query}*` });
+      if (page?.id !== undefined) await offered((await chrome.tabs.update(page.id, { active: true })) ?? null);
     }),
 );
 chrome.runtime.onStartup.addListener(() => void inTurn(tabs.clean));

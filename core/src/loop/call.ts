@@ -1,6 +1,6 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
 import { NOT_RUN, type Delta, type Settings } from "@cortex/shared";
-import { newId, type Run, type Store, type Task } from "../store/index.ts";
+import { folderOf, newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
@@ -30,8 +30,6 @@ export type CallDeps = {
   limits: () => Settings;
 };
 
-import { folderOf } from "../store/index.ts";
-/** A task's folder; a child works in its parent's. */
 export { folderOf };
 
 /** The ports every call's context carries, from the loop or from a watch's source read. */
@@ -71,7 +69,12 @@ const issueText = (i: { path: PropertyKey[]; message: string }) => {
 export const MAYBE_RAN = "Cortex restarted while this was running, so it may or may not have finished. Check its effects before running it again.";
 const LIVE_TAIL = 4000;
 
-export class Stopped extends Error {}
+export class Stopped extends Error {
+  /** `tail`: the output a tool had given when it was stopped. */
+  constructor(readonly tail = "") {
+    super();
+  }
+}
 
 /** Runs a tool's effect, streaming its output tail as a delta. Throws only when stopped. */
 export async function runTool(
@@ -106,11 +109,7 @@ export async function runTool(
       output: await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit }),
     };
   } catch (e) {
-    if (o.signal.aborted) {
-      const err = new Stopped();
-      (err as Stopped & { tail?: string }).tail = tail;
-      throw err;
-    }
+    if (o.signal.aborted) throw new Stopped(tail);
     return { ok: false, output: e instanceof Error ? e.message : String(e) };
   } finally {
     deps.onDelta(task.id, null);
@@ -140,8 +139,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
     } catch (e) {
       if (!(e instanceof Stopped)) throw e;
-      const tail = (e as Stopped & { tail?: string }).tail;
-      finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
+      finish(false, e.tail ? `${e.tail.trimEnd()}\n[Stopped]` : "Stopped.");
       throw e;
     }
     return "done" as const;

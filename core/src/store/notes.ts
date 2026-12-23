@@ -85,9 +85,8 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
     },
 
     /** A note with this text in these projects, kept or suggested, so the same suggestion is not saved twice. */
-    noteWithText(text: string, projectIds: string[]): Note | null {
-      const marks = projectIds.map(() => "?").join(",");
-      const r = db.query<Row, string[]>(`${SELECT} WHERE n.text = ? AND n.project_id IN (${marks})`).get(text, ...projectIds);
+    noteWithText(text: string, projectId: string): Note | null {
+      const r = db.query<Row, [string, string]>(`${SELECT} WHERE n.text = ? AND n.project_id = ?`).get(text, projectId);
       return r ? toNote(r) : null;
     },
 

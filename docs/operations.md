@@ -116,23 +116,31 @@ Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chro
 
 1. In Settings, Connections, press Add connection, then Your browser. Name the browser and download the extension.
 2. Unzip it where it can stay. In `chrome://extensions`, turn on Developer mode, press Load unpacked and choose the folder.
-3. Back on that page, click the Cortex icon in the browser's toolbar and press Connect. Chrome asks to allow Cortex's address.
+3. The extension asks to connect to your Cortex: press Connect. If it does not ask, open that page again and click the Cortex icon in the toolbar.
 
 Keep Cortex open in a tab of that browser while tasks use it; a tab in the background is enough.
 
-Then choose the browser by name in a task's message box. Cortex can use the sites you allow, in the tabs of its tab group. The first time a task needs a site, it waits until you press **Allow** in the extension. That opens by itself when Cortex is the tab in front there; otherwise click the Cortex icon. The site stays allowed until the tabs that use it have left the group. **Keep** beside it allows it until you remove it. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
+Then choose the browser by name in a task's message box. Cortex can use the sites you allow, in the tabs of its tab group. The first time a task needs a site, it waits until you press **Allow** in the extension. That opens by itself when Cortex is the tab in front there; otherwise click the Cortex icon. The site stays allowed until the tabs that use it have left the group. **Always** beside it keeps it allowed until you remove it. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
 
 - **Choose it for a task:** every task starts in Cortex's isolated browser. Once yours is connected, the browser menu in the message box lists it by name; the task then works only in that one. Child tasks follow, and so do schedules the task makes. A schedule's form has the same menu.
-- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share tab. Then ask a task to use the tab you added. Its site is allowed while it stays in the group.
-- **Take a tab back:** drag it out of the group, or press Take back. When a task is done with a tab, the tab leaves the group and stays open.
-- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon, press Share tab, then Keep beside the site. Only `https` sites can be allowed.
-- **Remove a site:** click the Cortex icon and press Remove. The connection's row in Settings lists the sites.
+- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added. Its site is allowed while it stays in the group.
+- **Take a tab back:** drag it out of the group. When a task is done with a tab, the tab leaves the group and stays open.
+- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon, press Share this tab, then Always beside the site. Only `https` sites can be allowed.
+- **Remove a site:** click the Cortex icon and press Remove, which also takes its tabs back. The connection's row in Settings lists the sites.
 - **Choose per project:** "Offered in" on the connection's row.
-- **Turn it off:** use the switch in the extension, or Cancel on Chrome's bar. Tasks wait until you turn it on.
-- **Offline:** a step waits until Cortex is open and signed in, in a tab of that browser.
+- **Turn it off:** press Cancel on the bar Chrome shows while a task works there. Tasks wait until you click the Cortex icon and press Turn on.
+- **Offline:** a task that was using the browser waits until Cortex is open and signed in, in a tab there. One that had not started with it is told, and goes on without it.
 - **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`. The connection and the sites you always allow stay.
-- **Extension reinstalled:** in that browser, open the connection's row, press Reconnect, then click the Cortex icon and press Connect. Tasks and schedules stay as they are, but you allow the sites again.
+- **Extension reinstalled:** in that browser, open the connection's row and press Connect again, then press Connect when the extension asks. Tasks and schedules stay as they are, but you allow the sites again.
 - **Disconnect:** remove the row. That also forgets the browser's sites. If that Cortex is gone, remove the extension.
+
+## Web search
+
+Settings, Connections, Web search sets what a task's `web_search` goes through:
+
+- **Exa**, on its free tier or with your own key.
+- **An Ollama Cloud provider**, with the key it already has. Tasks on any model can use it.
+- **None:** tasks have no `web_search`. Choose it to search with a connection instead, such as an MCP server.
 
 ## Shell in the box
 

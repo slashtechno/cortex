@@ -17,7 +17,7 @@ function childResult(taskId: string, events: TaskEvent[], status: string): strin
   const text = last?.type === "message.assistant" ? last.data.text.trim() : "";
   if (status === "error") {
     const end = events.findLast((e) => e.type === "run.finished");
-    return `Failed: ${(end?.type === "run.finished" && end.data.error) || "the run failed."}${text ? `\nLast reply:\n${text}` : ""}`;
+    return `Failed: ${end?.data.error || "the run failed."}${text ? `\nLast reply:\n${text}` : ""}`;
   }
   if (status === "aborted") return `Stopped before finishing.${text ? `\nLast reply:\n${text}` : ""}`;
   if (!text) return "Finished with no reply.";

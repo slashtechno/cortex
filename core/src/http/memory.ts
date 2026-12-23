@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { fail } from "./fail.ts";
 import { HOME_PROJECT } from "../store/index.ts";
 
 // Undo after a delete sends the note's origin, source and whether it was kept back.
@@ -29,12 +28,8 @@ export function memoryRoutes(o: ApiDeps) {
   app.post("/notes", async (c) => {
     const b = await body(c, Add);
     if (b instanceof Response) return b;
-    try {
-      notes.create(b);
-      return c.json(notes.state(b.projectId), 201);
-    } catch (e) {
-      return fail(c, e);
-    }
+    notes.create(b);
+    return c.json(notes.state(b.projectId), 201);
   });
   // Keeps the named suggestions; `projectId` is the scope the page shows.
   app.post("/notes/keep", async (c) => {

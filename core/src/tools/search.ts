@@ -11,7 +11,7 @@ const line = (h: TaskHit) =>
 
 export const searchTasks = defineTool({
   name: "search_tasks",
-  description: "Search other tasks: messages and replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task.",
+  description: "Search other tasks' messages and replies. Returns each task's best match as a /t/<id>#<n> link for read_task.",
   schema: z.object({
     query: z.string().min(1).max(MAX_QUERY),
     project: z.string().optional().describe('"this", a project name, or all (default)'),

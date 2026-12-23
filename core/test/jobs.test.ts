@@ -41,7 +41,7 @@ test("a job that ends while core is down is still told exactly once after restar
   const box = fakeBox();
   const first = rig([], { box });
   const t = first.store.createTask({ model: "fake" });
-  const { job } = await first.jobs.start(t, { id: "j_restart1", command: "make", cwd: `projects/home/${t.id}` });
+  const job = await first.jobs.start(t, { id: "j_restart1", command: "make", cwd: `projects/home/${t.id}` });
   first.store.close();
 
   box.endJob(job.id, 2, "error: missing target\n");
