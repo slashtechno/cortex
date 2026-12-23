@@ -64,7 +64,7 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
       className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[env(safe-area-inset-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
       {panel.kind === "browser" ? (
-        <BrowserPanel taskId={taskId} items={items} onClose={onClose} />
+        <BrowserPanel key={tasks.data?.find((t) => t.id === taskId)?.browser} taskId={taskId} items={items} onClose={onClose} />
       ) : panel.kind === "file" ? (
         <FilePreview
           key={`${panel.path}:${panel.line ?? ""}`}

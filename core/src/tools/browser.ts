@@ -21,6 +21,7 @@ const ACTIONS = [
   "wait",
   "dialog",
   "tab",
+  "close",
   "back",
   "screenshot",
   "eval",
@@ -32,7 +33,7 @@ const CHANGES = new Set(["click", "fill", "select", "check", "uncheck", "press",
 // Acting on a reference the user may have moved since the last read could land on something else.
 const BY_REFERENCE = new Set(["click", "fill", "select", "check", "uncheck", "hover", "upload", "download"]);
 // Steps after which the page may show something new, so the result is the page read again; typing and choices skip it so a form stays cheap.
-const READS_AFTER = new Set(["open", "click", "press", "hover", "scroll", "wait", "dialog", "tab", "back"]);
+const READS_AFTER = new Set(["open", "click", "press", "hover", "scroll", "wait", "dialog", "tab", "close", "back"]);
 const tooBig = (ctx: ToolContext) => new Error(`Files over ${ctx.fileBytes / 1024 ** 2} MB are not moved (Settings, Limits).`);
 
 const at = (p: BrowserPage) => `${p.title ? `${p.title} · ` : ""}${p.url}`;
@@ -41,7 +42,8 @@ const tabLine = (t: BrowserTab) => `${t.id}${t.active ? " (in front)" : ""} · $
 const Schema = z.object({
   action: z.enum(ACTIONS),
   url: z.string().optional().describe("open: the http or https address"),
-  target: z.string().optional().describe("An @eN reference; tab: a tab such as t2, or none to list them"),
+  new_tab: z.boolean().optional().describe("open: in a new tab, keeping this one"),
+  target: z.string().optional().describe("An @eN reference; tab: a tab such as t2, or none to list them; close: a tab, or none for the one in front"),
   text: z.string().optional().describe("fill: text to type; select: the option; wait: text to wait for; dialog: a prompt's answer"),
   key: z.string().optional().describe("press: a key such as Enter or Escape"),
   direction: z.enum(["up", "down"]).optional().describe("scroll"),
@@ -102,7 +104,7 @@ function browserTool(o: { name: string; description: string; actions: readonly A
     schema: Schema.extend({ action: z.enum(o.actions as [Args["action"], ...Args["action"][]]) }),
     check(a, ctx) {
       // Listing tabs needs no page, and the browser itself keeps a tab to the allowed sites.
-      if (!other || a.action === "handover" || a.action === "tab") return null;
+      if (!other || a.action === "handover" || a.action === "tab" || a.action === "close") return null;
       const url = a.action === "open" ? (a.url ?? "") : other.browser.lastPage(ctx.task.id)?.url;
       if (!url) return "No page is open in the user's browser. Open one first.";
       const s = other.site(ctx.task.id, url);
@@ -235,7 +237,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
   const agent = (st: AgentStep) => ctx.browser.step(s, st, ctx.signal);
   switch (a.action) {
     case "open":
-      return done("Opened.", await ctx.browser.open(s, need(a.url, "url"), ctx.signal));
+      return done("Opened.", await ctx.browser.open(s, need(a.url, "url"), ctx.signal, a.new_tab));
     case "read": {
       const { page, text } = await ctx.browser.snapshot(s, ctx.signal);
       ctx.services.browser.fresh(s);
@@ -265,6 +267,8 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
       const tabs = await ctx.browser.tabs(s, ctx.signal);
       return { ok: true, output: tabs.map(tabLine).join("\n") || "No tabs are open." };
     }
+    case "close":
+      return done(a.target ? `Closed ${a.target}.` : "Closed the tab.", await agent({ kind: "close", ...(a.target ? { id: need(a.target, "target") } : {}) }));
     case "back":
       return done("Went back.", await ctx.browser.back(s, ctx.signal));
     case "screenshot": {

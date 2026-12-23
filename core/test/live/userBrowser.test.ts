@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { websocket } from "hono/bun";
 import { chromium } from "playwright-core";
-import type { ToolItem } from "@cortex/shared";
+import type { LiveServerMessage, ToolItem } from "@cortex/shared";
 import { userBrowser } from "../../src/adapters/browser/user.ts";
 import type { FakeReply } from "../../src/adapters/fake/model.ts";
 import { rig, signIn, view } from "../helpers.ts";
 
+type Tabs = { chrome: { tabs: { query(q: object): Promise<{ id: number; url: string; groupId: number }[]>; group(o: object): Promise<number>; ungroup(id: number): Promise<void> } } };
 const executablePath = process.env.CORTEX_LIVE_CHROMIUM ?? "";
 const EXTENSION = new URL("../../../extension/dist", import.meta.url).pathname;
 const ends: (() => unknown)[] = [];
@@ -177,6 +178,36 @@ test.skipIf(!executablePath)(
     await marks.evaluate((e) => new MutationObserver(() => (e.ownerDocument.title = `hidden ${(e as HTMLElement).hidden || e.ownerDocument.title}`)).observe(e, { attributeFilter: ["hidden"] }));
     expect(await step({ action: "screenshot" })).toMatchObject({ state: "ok" });
     expect(await drawn.title()).toBe("hidden hidden true");
+    // The pane shows the page and what a step changes, and can do nothing to it.
+    const seen: LiveServerMessage[] = [];
+    const pane = r.live.connect(task.id, (m: string) => {
+      const x = JSON.parse(m) as LiveServerMessage;
+      seen.push(x);
+      if (x.type === "frame") pane.receive(JSON.stringify({ type: "ack", seq: x.seq }));
+    });
+    const frames = () => seen.filter((m) => m.type === "frame").length;
+    const more = async (than: number) => {
+      for (let i = 0; i < 100 && frames() <= than; i++) await Bun.sleep(50);
+      expect(frames()).toBeGreaterThan(than);
+    };
+    await more(0);
+    pane.receive(JSON.stringify({ type: "step", step: { kind: "open", url: "https://mail.example.com/pane" } }));
+    const shownBefore = frames();
+    page = await step({ action: "click", target: ref(page, "Save") });
+    await more(shownBefore);
+    expect(page.output).not.toContain("/pane");
+
+    // A second tab leaves the first as it was; one the user takes back is not reported as a new one.
+    expect((await step({ action: "open", url: "https://mail.example.com/second", new_tab: true })).output).toContain("a new tab, t2");
+    expect((await step({ action: "tab" })).output).toMatch(/t1 · .*\nt2 \(in front\) · .*second/);
+    expect((await step({ action: "close" })).output).toMatch(/Closed the tab\.[\s\S]*https:\/\/mail\.example\.com\/\n/);
+    await worker.evaluate(async () => {
+      const { tabs } = (globalThis as unknown as Tabs).chrome;
+      await tabs.ungroup((await tabs.query({})).find((t) => t.url.includes("mail.example.com") && t.groupId !== -1)!.id);
+    });
+    await Bun.sleep(1000);
+    page = await open();
+    expect(page.output).not.toContain("new tab,");
     expect((await step({ action: "click", target: ref(page, "Leave") })).output).toContain("tried to go to https://other.example.org/");
     expect((await step({ action: "open", url: "https://mail.example.com/away" })).output).toContain("tried to go to https://other.example.org/redirected");
     page = await open();
@@ -194,6 +225,12 @@ test.skipIf(!executablePath)(
     await first.close();
     expect(await step({ action: "read" })).toMatchObject({ state: "ok" });
     expect(r.connections.list()).toHaveLength(1);
+    // The pane goes on after the connection dropped.
+    const dropped = frames();
+    page = await step({ action: "read" });
+    await step({ action: "click", target: ref(page, "Save") });
+    await more(dropped + 3);
+    pane.close();
 
     await tell({ ask: "remove", site: "mail.example.com" });
     for (let i = 0; i < 100 && r.connections.get(id).link?.sites?.always.length; i++) await Bun.sleep(50);
@@ -206,7 +243,6 @@ test.skipIf(!executablePath)(
     // A tab the user moves into the group is theirs to use with its site, until the user takes it out again.
     const mine = await context.newPage();
     await mine.goto("https://docs.example.com/mine");
-    type Tabs = { chrome: { tabs: { query(q: object): Promise<{ id: number; url: string; groupId: number }[]>; group(o: object): Promise<number>; ungroup(id: number): Promise<void> } } };
     const move = (way: "in" | "out") =>
       worker.evaluate(async (way) => {
         const { tabs } = (globalThis as unknown as Tabs).chrome;
@@ -233,6 +269,13 @@ test.skipIf(!executablePath)(
     await mine.goto("https://other.example.org/mine");
     expect((await step({ action: "tab" })).output).not.toContain("other.example.org");
     await mine.goto("https://docs.example.com/mine");
+    expect(await step({ action: "tab", target: "a1" })).toMatchObject({ state: "ok" });
+    // Closed by the task, a tab the user added is only given back.
+    expect(await step({ action: "close" })).toMatchObject({ state: "ok" });
+    await now([]);
+    expect(mine.isClosed()).toBe(false);
+    await move("in");
+    await now(["docs.example.com"]);
     expect(await step({ action: "tab", target: "a1" })).toMatchObject({ state: "ok" });
     await move("out");
     await now([]);

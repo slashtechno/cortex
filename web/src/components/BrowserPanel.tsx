@@ -1,8 +1,8 @@
-// The task's browser, live: watch the agent's steps, take control to click and type (a captcha, a sign-in), and hand it back.
+// The task's browser, live: watch the agent's steps, take control to click and type (a captcha, a sign-in), and hand it back. The user's own browser is only watched.
 import { Tabs } from "@base-ui/react/tabs";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X } from "lucide-react";
-import type { LiveStep, TaskItem, ToolItem } from "@cortex/shared";
+import { isBrowserTool, type LiveStep, type TaskItem, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { addressOf } from "../lib/browserInput.ts";
@@ -11,7 +11,7 @@ import { usePageInput } from "../lib/pageInput.ts";
 import { Button, errorText, IconButton, TextInput } from "./Form.tsx";
 import { Clamp } from "./Clamp.tsx";
 
-const isBrowser = (i: TaskItem): i is ToolItem => i.kind === "tool" && i.tool === "browser";
+const isBrowser = (i: TaskItem): i is ToolItem => i.kind === "tool" && isBrowserTool(i.tool);
 
 export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items: TaskItem[]; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -19,6 +19,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   const typer = useRef<HTMLTextAreaElement>(null);
   const live = useLiveBrowser(taskId, canvas);
   const { state, tabs, meta, size, send } = live;
+  // Its name, when it is the user's own.
+  const theirs = state?.watching;
   const mine = state?.control === "you";
   const open = !!state?.open;
   const handover = items.findLast((i): i is ToolItem => isBrowser(i) && isHandover(i) && i.state === "waiting" && !!i.actionId);
@@ -103,24 +105,25 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-rule px-[var(--gutter)]">
-        {(
-          [
-            ["back", ArrowLeft, "Back"],
-            ["forward", ArrowRight, "Forward"],
-            ["reload", RotateCw, "Reload"],
-          ] as const
-        ).map(([kind, Icon, label]) => (
-          <IconButton
-            key={kind}
-            icon={Icon}
-            label={label}
-            title={mine ? label : "Take control to use the page"}
-            disabled={!mine}
-            onClick={() => step({ kind })}
-            className={cn(kind === "forward" && "max-sm:hidden")}
-          />
-        ))}
-        <form onSubmit={go} className="ml-1 min-w-0 flex-1">
+        {!theirs &&
+          (
+            [
+              ["back", ArrowLeft, "Back"],
+              ["forward", ArrowRight, "Forward"],
+              ["reload", RotateCw, "Reload"],
+            ] as const
+          ).map(([kind, Icon, label]) => (
+            <IconButton
+              key={kind}
+              icon={Icon}
+              label={label}
+              title={mine ? label : "Take control to use the page"}
+              disabled={!mine}
+              onClick={() => step({ kind })}
+              className={cn(kind === "forward" && "max-sm:hidden")}
+            />
+          ))}
+        <form onSubmit={go} className={cn("min-w-0 flex-1", !theirs && "ml-1")}>
           <TextInput
             mono
             aria-label="Address"
@@ -128,11 +131,11 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             onChange={(e) => setTyped(e.target.value)}
             onFocus={(e) => (setTyped(address), e.currentTarget.select())}
             onBlur={() => setTyped(null)}
-            readOnly={open && !mine}
-            placeholder="Search or address"
+            readOnly={!!theirs || (open && !mine)}
+            placeholder={theirs ? `No page open in ${theirs}` : "Search or address"}
             inputMode="url"
             autoCorrect="off"
-            className={cn("h-8", open && !mine && "text-ink-2")}
+            className={cn("h-8", (theirs || (open && !mine)) && "text-ink-2")}
           />
         </form>
         <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />
@@ -176,12 +179,12 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
               <span className="text-ink-2">Running a browser step</span>
             </>
           ) : (
-            <span className="text-ink-2">Watching</span>
+            <span className="text-ink-2">{theirs ? `Watching ${theirs}` : "Watching"}</span>
           )}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           {mine && <IconButton icon={Keyboard} label="Keyboard" onClick={() => typer.current?.focus()} className="pointer-fine:hidden" />}
-          {open && !mine && (
+          {open && !mine && !theirs && (
             <Button variant={handover ? "primary" : "outline"} size="sm" onClick={take}>
               Take control
             </Button>
@@ -196,7 +199,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
               <Button variant="quiet" size="sm" disabled={deciding} onClick={() => void decide("deny")}>
                 Skip
               </Button>
-              {mine && (
+              {(mine || theirs) && (
                 <Button variant="primary" size="sm" disabled={deciding} onClick={() => void decide("approve")}>
                   {deciding ? "Handing back" : "Done"}
                 </Button>
@@ -234,7 +237,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           className="pointer-events-none absolute top-0 left-0 size-px resize-none text-base opacity-0"
         />
 
-        {hint && !mine && open && (
+        {hint && !mine && !theirs && open && (
           <div className="absolute inset-x-0 bottom-4 flex justify-center px-4">
             <p className="flex items-center gap-3 rounded-2 border border-rule-strong bg-raised px-3 py-2 text-2 shadow-float">
               Take control to use the page
@@ -255,20 +258,22 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             <Globe size={22} strokeWidth={1.5} aria-hidden className="text-ink-3" />
             {state.last ? (
               <>
-                <p className="text-ink">The browser closed</p>
+                <p className="text-ink">{theirs ? (handover ? `Your turn in ${theirs}` : `Not using ${theirs} now`) : "The browser closed"}</p>
                 <div className="w-full">
                   <Clamp lines={2} className="font-mono text-1 break-all text-ink-3">
                     {state.last.url}
                   </Clamp>
                 </div>
-                <Button variant="primary" onClick={() => openPage(state.last!.url)}>
-                  Reopen
-                </Button>
+                {!theirs && (
+                  <Button variant="primary" onClick={() => openPage(state.last!.url)}>
+                    Reopen
+                  </Button>
+                )}
               </>
             ) : (
               <>
                 <p className="text-ink">No page open</p>
-                <p className="text-ink-3">Enter an address above, or ask in the task.</p>
+                <p className="text-ink-3">{theirs ? `Pages the task opens in ${theirs} show here.` : "Enter an address above, or ask in the task."}</p>
               </>
             )}
           </Cover>

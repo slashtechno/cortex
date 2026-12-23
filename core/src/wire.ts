@@ -322,7 +322,7 @@ export function wireCore(o: WireOptions) {
     storage: storageState({ store, box, backups, trashDays: () => settings.get().trashDays }),
     about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),
     services,
-    live,
+    live: { ...live, connect: ((task, send, id?: string) => (userBrowser.chosen(task) ? userBrowser : live).connect(task, send, id)) satisfies typeof live.connect },
     skills: o.skills,
     skillSuggestions,
     modelFor,

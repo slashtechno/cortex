@@ -15,7 +15,7 @@ function viewerId(taskId: string): string {
   return id;
 }
 
-type LiveState = { open: boolean; last: LivePage | null; control: LiveControl };
+type LiveState = { open: boolean; last: LivePage | null; control: LiveControl; watching?: string | undefined };
 
 export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasElement | null>) {
   const [link, setLink] = useState<"connecting" | "live" | "lost">("connecting");
@@ -67,7 +67,7 @@ export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasEleme
         else if (m.type === "tabs") setTabs(m.tabs);
         else if (m.type === "error") setError(m.message);
         else if (m.type === "state") {
-          setState({ open: m.open, last: m.last, control: m.control });
+          setState({ open: m.open, last: m.last, control: m.control, watching: m.watching });
           if (!m.open) {
             meta.current = null;
             setSize(null);

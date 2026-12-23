@@ -17,7 +17,7 @@ export const MARKS_PORT = "marks";
 export type Mark = { mark: "move" | "press"; x: number; y: number } | { mark: "hidden"; hidden: boolean };
 
 type Local = { cortex?: Cortex; sites?: string[]; off?: boolean };
-type Session = { tasks?: Tasks; group?: number; now?: Record<string, number[]> };
+type Session = { tasks?: Tasks; taken?: number[]; group?: number; now?: Record<string, number[]> };
 
 export const local = {
   get: () => chrome.storage.local.get<Local>(["cortex", "sites", "off"]),

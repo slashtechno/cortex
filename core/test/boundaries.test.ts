@@ -40,7 +40,7 @@ const ALLOW: Record<string, string[]> = {
   tools: ["store", "ports", "jobs", "vault", "gate", "notes", "skills", "schedules", "browser", "search"],
   connections: ["store", "ports", "vault", "net", "tools"],
   link: ["ports"],
-  userBrowser: ["store", "ports", "tools"],
+  userBrowser: ["store", "ports", "browser", "tools"],
   loop: ["store", "ports", "gate", "tools", "notes", "net"],
   sources: ["store", "gate", "loop", "tools", "schedules"],
   runner: ["store", "ports", "tasks", "gate", "loop"],

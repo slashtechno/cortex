@@ -2,7 +2,7 @@
 import { ADDED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
 import { createTurns } from "./inTurn.ts";
 import { createMarks } from "./marks.ts";
-import { commandPolicy, eventPassed, setsUp } from "./policy.ts";
+import { commandPolicy, eventPassed, setsUp, watches } from "./policy.ts";
 import type { Sites } from "./sites.ts";
 import { session, type Tasks } from "./state.ts";
 
@@ -26,16 +26,18 @@ type Attached = { ready: Promise<void>; frames: Set<string>; nested: Set<string>
 export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () => void; changed: () => void; tell: (e: UserBrowserEvent) => void }) {
   const { sites } = o;
   let tasks: Tasks = {};
+  // Tabs the user added that a task took: never closed, only given back.
+  let taken: number[] = [];
   let group: number | undefined;
   // Before the sites are read, a tab that closes could not end what it was allowed.
-  const loaded = Promise.all([session.get().then((s) => ((tasks = s.tasks ?? {}), (group = s.group))), o.ready]);
+  const loaded = Promise.all([session.get().then((s) => ((tasks = s.tasks ?? {}), (taken = s.taken ?? []), (group = s.group))), o.ready]);
   const attached = new Map<number, Attached>();
   const marks = createMarks();
   const showMarks = (tab: number) => void marks.show(tab, () => attached.has(tab));
   const setup = new Map<number, Map<string, Record<string, unknown>>>();
   let idle: ReturnType<typeof setTimeout> | undefined;
 
-  const save = () => session.set({ tasks, ...(group === undefined ? {} : { group }) });
+  const save = () => session.set({ tasks, taken, ...(group === undefined ? {} : { group }) });
   const ownerOf = (tab: number) => Object.keys(tasks).find((t) => tasks[t]!.includes(tab));
   const allowed = (url: string | undefined) => !url || url === "about:blank" || sites.allows(url);
   /** Where a tab is on a site not allowed, as when the user signs in, is not told. */
@@ -48,6 +50,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     const task = ownerOf(tab);
     if (task === undefined) return;
     tasks[task]! = tasks[task]!.filter((t) => t !== tab);
+    taken = taken.filter((t) => t !== tab);
     setup.delete(tab);
     if (attached.has(tab)) await detach(tab);
     await Promise.all([save(), sites.left(tab)]);
@@ -170,8 +173,10 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     if (policy === "ignore") return {};
     if (policy === "refuse") throw new Error(`${r.method} is not allowed in the user's browser.`);
     if (ownerOf(r.tab) !== r.task) throw new Error("That tab is not one of this task's.");
+    if (r.method === "Page.stopScreencast") setup.get(r.tab)?.delete("Page.startScreencast");
+    if (watches(r.method) && r.method !== "Page.startScreencast" && !attached.has(r.tab)) return {};
     if (!allowed((await chrome.tabs.get(r.tab)).url)) {
-      await letGo(r.tab);
+      if (!watches(r.method)) await letGo(r.tab);
       throw new Error("That tab is on a site that is not allowed, so it was left to the user. Open the page you need.");
     }
     if (r.method === "Page.navigate" && !allowed(String(r.params.url))) throw new Error("The user does not allow that site in their browser. Open it again to ask them.");
@@ -241,7 +246,13 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       if (!frame.parentId && !allowed(frame.url)) a.frames.delete(source.sessionId);
     }
     if ((source.sessionId && !a.frames.has(source.sessionId)) || !eventPassed(method)) return;
-    o.tell({ event: "devtools", task, tab, ...(source.sessionId ? { session: source.sessionId } : {}), method, params });
+    const pass = () => o.tell({ event: "devtools", task, tab, ...(source.sessionId ? { session: source.sessionId } : {}), method, params });
+    if (method !== "Page.screencastFrame") return pass();
+    // A picture has no address of its own to check.
+    void chrome.tabs.get(tab).then(
+      (t) => allowed(t.url) && pass(),
+      () => {},
+    );
   });
 
   chrome.debugger.onDetach.addListener((source, reason) => {
@@ -299,6 +310,13 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       switch (r.op) {
         case "keep":
           for (const task of Object.keys(tasks)) if (task !== ADDED && !r.tasks.includes(task)) await release(task);
+          // Chrome sends no more pictures while one that was lost with the connection is not acknowledged.
+          for (const tab of attached.keys()) {
+            const watched = setup.get(tab)?.get("Page.startScreencast");
+            if (!watched) continue;
+            await chrome.debugger.sendCommand({ tabId: tab }, "Page.stopScreencast").catch(() => {});
+            await chrome.debugger.sendCommand({ tabId: tab }, "Page.startScreencast", watched).catch(() => {});
+          }
           return null;
         case "rest":
           await Promise.all((tasks[r.task] ?? []).filter((t) => attached.has(t)).map(detach));
@@ -309,6 +327,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
           if (ownerOf(r.tab) !== ADDED || !allowed((await chrome.tabs.get(r.tab)).url)) throw new Error("That tab is no longer there. List the tabs again.");
           tasks[ADDED] = tasks[ADDED]!.filter((t) => t !== r.tab);
           (tasks[r.task] ??= []).push(r.tab);
+          taken.push(r.tab);
           await save();
           const tab = shown(await chrome.tabs.get(r.tab));
           o.tell({ event: "opened", task: r.task, tab });
@@ -323,7 +342,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
           return shown(tab);
         }
         case "closeTab":
-          if (ownerOf(r.tab) === r.task) await chrome.tabs.remove(r.tab);
+          if (ownerOf(r.tab) === r.task) await (taken.includes(r.tab) ? letGo(r.tab) : chrome.tabs.remove(r.tab));
           return null;
         case "command":
           return command(r);

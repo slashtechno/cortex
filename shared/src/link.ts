@@ -2,7 +2,7 @@
 
 export const LINK_PATH = "/api/link";
 /** Raised when either side would misread the other; core tells an older program to update. */
-export const LINK_VERSION = 6;
+export const LINK_VERSION = 7;
 /** Core pings this often, so a program that hears nothing for twice as long knows the connection is dead. */
 export const LINK_PING_MS = 20_000;
 

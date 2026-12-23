@@ -1,5 +1,6 @@
 // The user's own browser as tasks use it: which connected browser a task works in, the sites the user allows there, and the tool. The browser keeps that list and holds every step to it; core's copy only decides whether to ask.
 import { ADDED, siteOf, type LinkState, type UserBrowserEvent, type UserTab } from "@cortex/shared";
+import { createBrowserLive } from "../browser/live.ts";
 import type { Browser } from "../ports/browser.ts";
 import { kindOf } from "../ports/connections.ts";
 import type { Link } from "../ports/link.ts";
@@ -134,9 +135,14 @@ export function createUserBrowser(o: {
     return c ? nameOf(c) : undefined;
   };
 
+  const handingOver = (task: string) => store.pendingActions(task).some((a) => a.tool === "user_browser" && a.args.action === "handover");
+  // Not while the user does a step themselves, such as a sign-in: showing the page would hold it to the allowed sites.
+  const shown: Browser = { ...browser, live: async (task) => (link.online(connectionOf(task) ?? "") && !handingOver(task) ? browser.live(task) : null) };
+  const view = createBrowserLive({ browser: shown, waiting: () => false, idleMs: o.idleMs, watching: chosen });
+
   const other: OtherBrowser = {
     browser,
-    // There is nothing to watch or take over from here: the user has the browser in front of them.
+    // Nothing is taken over from here, so a step waits only for the browser to be there.
     live: {
       whenFree: async (task, signal, onWait) => {
         const c = connectionOf(task);
@@ -153,7 +159,7 @@ export function createUserBrowser(o: {
       stale: () => false,
       fresh: () => {},
       handBack: async () => {},
-      refresh: () => {},
+      refresh: view.refresh,
     },
     site(task, url) {
       const s = site(task, url);
@@ -191,6 +197,8 @@ export function createUserBrowser(o: {
     },
     stop: () => (unwatch(), unhear()),
     chosen,
+    /** What the pane shows of a task's page. */
+    connect: view.connect,
     sites: (connection: string): LinkState["sites"] => told.get(connection) ?? null,
   };
 }

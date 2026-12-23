@@ -13,7 +13,9 @@ export type AgentStep =
   | { kind: "scroll"; direction: "up" | "down" }
   | { kind: "wait"; text: string }
   | { kind: "dialog"; accept: boolean; text?: string }
-  | { kind: "tab"; id: string };
+  | { kind: "tab"; id: string }
+  /** The tab in front when `id` is left out. */
+  | { kind: "close"; id?: string };
 
 export type BrowserTab = { id: string; title: string; url: string; active: boolean };
 
@@ -27,8 +29,8 @@ export type UserStep =
   | { kind: "reset" };
 
 export interface Browser {
-  /** Opens the address in the task's session; the address is checked first, like every page the session lands on. */
-  open(session: string, url: string, signal: AbortSignal): Promise<BrowserPage>;
+  /** Opens the address in the task's session, in the tab in front or a new one; the address is checked first, like every page the session lands on. */
+  open(session: string, url: string, signal: AbortSignal, newTab?: boolean): Promise<BrowserPage>;
   /** The page's accessibility tree, with @eN references to act on. */
   snapshot(session: string, signal: AbortSignal): Promise<{ page: BrowserPage; text: string }>;
   /** What a reference stands for on the page last read; null when that page had none such. */

@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { AppWindow, ChevronLeft, CornerLeftUp, Globe, Plug } from "lucide-react";
-import { viewState, type TaskSummary, type TaskView } from "@cortex/shared";
+import { isBrowserTool, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ownershipPath, projectNameOf, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
@@ -47,8 +47,8 @@ export function TaskHeader({
   const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId && !mine.some((a) => a.port === l.port)) ?? []);
   const openBrowser = () => side.open({ kind: "browser" });
   const browserOpen = side.panel?.kind === "browser";
-  const browsed = browserOpen || view?.items.some((i) => i.kind === "tool" && i.tool === "browser");
-  const handingOver = view?.items.some((i) => i.kind === "tool" && i.tool === "browser" && isHandover(i) && i.state === "waiting");
+  const browsed = browserOpen || view?.items.some((i) => i.kind === "tool" && isBrowserTool(i.tool));
+  const handingOver = view?.items.some((i) => i.kind === "tool" && isHandover(i) && i.state === "waiting");
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["tasks"] });
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {

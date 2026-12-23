@@ -13,8 +13,8 @@ export type LiveControl = "you" | "other" | null;
 export type LiveServerMessage =
   | { type: "frame"; seq: number; data: string; metadata: FrameMeta }
   | { type: "tabs"; tabs: LiveTab[] }
-  /** `open`: a browser is open for the task; `last`: the page it was last on, after it closed. */
-  | { type: "state"; open: boolean; last: LivePage | null; control: LiveControl }
+  /** `open`: a browser is open for the task; `last`: the page it was last on, after it closed; `watching`: the name of the user's own browser, which can only be watched here. */
+  | { type: "state"; open: boolean; last: LivePage | null; control: LiveControl; watching?: string }
   | { type: "error"; message: string };
 
 export type LiveStep =

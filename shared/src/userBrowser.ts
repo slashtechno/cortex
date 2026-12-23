@@ -31,6 +31,7 @@ export type UserBrowserRequest =
   /** Gives the task a tab the user added. */
   | { op: "take"; task: string; tab: number }
   | { op: "newTab"; task: string }
+  /** Closes a tab the task opened; one the user added is given back instead. */
   | { op: "closeTab"; task: string; tab: number }
   /** A DevTools command to a tab, or to a frame of it by `session`. */
   | { op: "command"; task: string; tab: number; session?: string; method: string; params: Record<string, unknown> }

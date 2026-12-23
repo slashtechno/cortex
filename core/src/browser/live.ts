@@ -59,6 +59,8 @@ export function createBrowserLive(o: {
   connect?: (url: string) => WebSocket;
   /** How long a browser nobody uses stays open, with its sign-ins (`browserIdleMinutes`). */
   idleMs: () => number;
+  /** The name of the user's own browser: it is only watched, and whoever uses it decides when its tabs go. */
+  watching?: (task: string) => string | undefined;
 }) {
   const viewers = new Map<string, Set<Viewer>>();
   const holders = new Map<string, Hold>();
@@ -70,6 +72,7 @@ export function createBrowserLive(o: {
 
   /** Something stopped using the task's browser: it closes once nobody watches, holds or waits on it for the idle time. */
   function used(task: string) {
+    if (o.watching) return;
     clearTimeout(idle.get(task));
     idle.set(
       task,
@@ -83,7 +86,8 @@ export function createBrowserLive(o: {
 
   const out = (v: Viewer, m: LiveServerMessage) => v.closed || v.send(JSON.stringify(m));
   const controlFor = (task: string, v: Viewer): LiveControl => (holders.get(task)?.id === v.id ? "you" : holders.has(task) ? "other" : null);
-  const state = (task: string, v: Viewer) => out(v, { type: "state", open: v.open, last: o.browser.lastPage(task), control: controlFor(task, v) });
+  const state = (task: string, v: Viewer) =>
+    out(v, { type: "state", open: v.open, last: o.browser.lastPage(task), control: controlFor(task, v), ...(o.watching ? { watching: o.watching(task) ?? "your browser" } : {}) });
   const broadcast = (task: string) => {
     for (const v of viewers.get(task) ?? []) state(task, v);
   };
@@ -173,6 +177,7 @@ export function createBrowserLive(o: {
       const r = Message.safeParse(parse(raw));
       if (!r.success) return;
       const m = r.data;
+      if (o.watching && m.type !== "ack" && m.type !== "check") return fail("Use this browser on its own computer.");
       const holding = holders.get(task)?.viewer === v;
       switch (m.type) {
         case "ack":

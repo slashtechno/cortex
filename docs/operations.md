@@ -131,7 +131,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 - **Allow a site:** the first time a task needs one, it waits until you press Allow in the extension. That lasts until the tabs using it leave the Cortex group. **Always** keeps it until you remove it.
 - **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added.
 - **Allow a site ahead,** as for a schedule: share a tab on it, then press Always.
-- **Watch:** a tab a task works in has a border, and Cortex's cursor moves to what it clicks.
+- **Watch:** a tab a task works in has a border, and Cortex's cursor moves to what it clicks. From any device, press Browser in the task to see the page live.
 - **Stop:** click the Cortex icon and press Stop. Tasks wait until you press Turn on.
 - **Take a tab back:** drag it out of the group. **Remove**, beside a site, takes all its tabs back.
 

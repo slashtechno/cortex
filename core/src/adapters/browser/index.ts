@@ -200,7 +200,8 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     const tabs = tabsOf(r.at(-3));
     const before = tabIds.get(session);
     tabIds.set(session, new Set(tabs.map((t) => t.id)));
-    const opened = before && tabs.find((t) => t.active && !before.has(t.id));
+    // A tab that took the place of ones the user closed or took back is no news.
+    const opened = before && tabs.some((t) => before.has(t.id)) && tabs.find((t) => t.active && !before.has(t.id));
     const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
     const held = attach?.held(session);
     if (held) page.held = held;
@@ -235,6 +236,9 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
       case "tab":
         if (!/^t\d+$/.test(s.id)) throw new BrowserFailed("A tab is named like t2; list the tabs to see them.");
         return ["tab", s.id];
+      case "close":
+        if (s.id && !/^t\d+$/.test(s.id)) throw new BrowserFailed("A tab is named like t2; list the tabs to see them.");
+        return ["tab", "close", ...(s.id ? [s.id] : [])];
     }
   };
 
@@ -279,12 +283,13 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   }
 
   return {
-    async open(session, url, signal) {
+    async open(session, url, signal, newTab) {
       if (!(await allowed(session, url)))
         throw new BrowserFailed(
           attach ? `${url} is not on a site the user allows in their browser. Open it again to ask them.` : `${url} is not a public http or https address, so the browser may not open it.`,
         );
-      return act(session, [["open", url]], signal);
+      // With no browser open yet, the first tab is new anyway.
+      return act(session, [...(newTab && launched.has(session) ? [["tab", "new"]] : []), ["open", url]], signal);
     },
     async snapshot(session, signal) {
       const r = await batch(
@@ -342,7 +347,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     },
     // The list is read first: asking a session that does not exist for its stream would start its daemon.
     async live(session) {
-      if (attach || !(await isOpen(session))) return null;
+      if (!(await isOpen(session))) return null;
       const status = await cli(["--session", name(session), "stream", "status"]);
       return status?.connected && typeof status.port === "number" ? `ws://127.0.0.1:${status.port}/${LIVE_QUERY}` : null;
     },

@@ -59,6 +59,7 @@ agent-browser ─ CDP, loopback ─ relay ─ link ─ wss ─ Cortex tab ─ ex
 - **The browser dials core,** through a script the extension puts in an open Cortex tab (`extension/src/page.ts`). Core needs no way in to the user's computer, and the connection carries the user's sign-in, which the worker's own socket would not. A Web Lock picks one tab; the next takes over when it closes.
 - **The extension decides.** It keeps the allowed sites (`sites.ts`) and the tab group (`tabs.ts`) and checks both before each command, since Chrome's `debugger` permission is not limited to sites. Core holds the list only in memory, to know when to ask.
 - **Marks are only drawn.** The border, label and cursor (`marks.ts`, `marksPage.ts`) take no clicks, follow the pointer agent-browser moves (`--human`), and are hidden from the task's screenshots.
+- **The pane only watches.** agent-browser streams the page through the same relay. Core passes on no input for this browser, and starts no stream during a hand-over, since attaching would hold the user's own sign-in to the allowed sites.
 - **Offline.** A step waits if the task already has a page there; otherwise it fails after a few seconds, since the extension may be gone. A step that is cut off is reported as "may or may not have happened" and never repeated.
 
 ## The event log

@@ -29,7 +29,7 @@ import type { AboutState, StorageState } from "@cortex/shared";
 
 export type ApiDeps = {
   /** The live browser view each task page can open. */
-  live: BrowserLive;
+  live: Pick<BrowserLive, "connect">;
   hosts: Set<string>;
   store: Store;
   tasks: Tasks;
