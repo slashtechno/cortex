@@ -2,7 +2,7 @@
 
 For AI agents only, not humans. Keep it short (well under 200 lines): principles, pillars and hard rules, with detail in `docs/`. Read directly by Claude Code, Codex and others; there is no `CLAUDE.md`.
 
-Docs: [README](README.md), [development](docs/development.md), [install](docs/install.md), [architecture](docs/architecture.md), [security](docs/security.md), [operations](docs/operations.md), [gotchas](docs/gotchas.md), [reference](docs/reference.md).
+Docs: [README](README.md), [development](docs/development.md), [install](docs/install.md), [architecture](docs/architecture.md), [security](docs/security.md), [operations](docs/operations.md), [gotchas](docs/gotchas.md), [reference](docs/reference.md), [roadmap](ROADMAP.md).
 
 Cortex is a self-hosted agent for one person: organize the inbox, edit Notion, do research, write small full-stack apps that run until stopped, with local or hosted models. The yardstick is "simple like Pi, safe and polished like a SaaS product". A feature or a piece of complexity earns its place by serving one of those flows; generality for its own sake does not.
 
@@ -16,6 +16,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Safe and polished like a SaaS.** Fully responsive (390 px up), lucide icons never emoji, shared UI primitives, every error visible and input kept. Fix the root cause: never call a failing test pre-existing or environmental before finding why.
 - **No invisible limits.** A limit the user can run into is a setting in Settings, Limits with a recommended value; a fixed constant is only for what the user never meets (a page size, a timer that frees resources) and is named with its reason.
 - **Finish the scope.** Small adjacent work belongs in the current change; defer only what is large and orthogonal.
+- **Planned work lives only in `ROADMAP.md`**, under the rules and size caps at its top. Delete an item in the commit that ships it.
 - **Derive, don't store.** A view that can be computed from rows (a list, a count, a label) is computed where it is shown, never kept as a second copy that can drift.
 - **Comments are one terse line** explaining a non-obvious why, never history or a restatement of the code.
 - **Few tests, each for a named bug.** Never pin constants, wording or class names. When behavior changes, edit or delete its tests; never weaken one just to make it pass.
