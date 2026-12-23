@@ -124,6 +124,25 @@ test.skipIf(!executablePath)(
     expect(r.connections.get(id).link?.online).toBe(true);
     await stray.close();
 
+    // A group left from before, and two tasks that open their first tab at once, still make one group.
+    const groups = () =>
+      worker.evaluate(async () => {
+        type Groups = {
+          chrome: {
+            tabs: { query(q: object): Promise<{ id: number; groupId: number }[]>; group(o: object): Promise<number> };
+            tabGroups: { query(q: object): Promise<unknown[]>; update(id: number, o: object): Promise<void> };
+          };
+        };
+        const { tabs, tabGroups } = (globalThis as unknown as Groups).chrome;
+        const before = (await tabGroups.query({ title: "Cortex" })).length;
+        if (!before) await tabGroups.update(await tabs.group({ tabIds: [(await tabs.query({}))[0]!.id] }), { title: "Cortex", color: "grey" });
+        return before;
+      });
+    expect(await groups()).toBe(0);
+    await Promise.all(["one", "two"].map((task) => r.link.request(id, { op: "newTab", task })));
+    expect(await groups()).toBe(1);
+    for (const task of ["one", "two"]) await r.link.request(id, { op: "release", task });
+
     const task = r.store.createTask({ model: "fake", mode: "auto", browser: id });
     const step = async (args: Record<string, unknown>): Promise<ToolItem> => {
       replies.push({ text: "", calls: [{ tool: "user_browser", args }] });

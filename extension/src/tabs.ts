@@ -56,11 +56,31 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     o.changed();
   }
 
+  /** Takes apart any other group that looks like Cortex's, as one left from before a restart: nothing in it is Cortex's any more. */
+  async function clean() {
+    for (const g of await chrome.tabGroups.query(LOOK)) {
+      if (g.id === group) continue;
+      const ids = (await chrome.tabs.query({ groupId: g.id })).flatMap((t) => t.id ?? []);
+      if (ids.length) await chrome.tabs.ungroup(ids as [number, ...number[]]).catch(() => {});
+    }
+  }
+
+  async function toGroup(tab: number) {
+    // The group closes with its last tab.
+    const there = group !== undefined && (await chrome.tabGroups.get(group).catch(() => null));
+    group = await chrome.tabs.group({ tabIds: [tab], ...(there ? { groupId: group } : {}) });
+    if (there) return;
+    await chrome.tabGroups.update(group, LOOK).catch(() => {});
+    await clean();
+  }
+  // In turn, or two first tabs would each make a group.
+  let grouping: Promise<unknown> = Promise.resolve();
+
   async function adopt(task: string, tab: number) {
     (tasks[task] ??= []).push(tab);
-    // The group may have been closed with its last tab.
-    group = await chrome.tabs.group({ tabIds: [tab], ...(group === undefined ? {} : { groupId: group }) }).catch(() => chrome.tabs.group({ tabIds: [tab] }));
-    await chrome.tabGroups.update(group, LOOK).catch(() => {});
+    const grouped = grouping.then(() => toGroup(tab));
+    grouping = grouped.catch(() => {});
+    await grouped;
     await save();
     await sites.used(tab, (await chrome.tabs.get(tab)).url ?? "");
     o.changed();
@@ -262,15 +282,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       await loaded;
       for (const tab of Object.values(tasks).flat()) if (sites.site((await chrome.tabs.get(tab).catch(() => null))?.url) === site) await letGo(tab);
     },
-    /** Takes apart the group of an extension that restarted since: nothing in it is Cortex's any more. */
-    async clean() {
-      await loaded;
-      for (const g of await chrome.tabGroups.query(LOOK)) {
-        if (g.id === group) continue;
-        const ids = (await chrome.tabs.query({ groupId: g.id })).flatMap((t) => t.id ?? []);
-        if (ids.length) await chrome.tabs.ungroup(ids as [number, ...number[]]).catch(() => {});
-      }
-    },
+    clean: () => loaded.then(clean),
 
     async handle(r: Exclude<UserBrowserRequest, { op: "asks" }>): Promise<unknown> {
       await loaded;
