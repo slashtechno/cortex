@@ -1,7 +1,7 @@
 // Connecting the user's own browser: install the extension, then click it on this page, which offers it the name.
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, CONNECTION_NAME, LINK_VERSION, VERSION_ATTRIBUTE, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { cn } from "../../lib/cn.ts";
@@ -10,9 +10,9 @@ import { Button, buttonClass, Field, FormError, TextInput, Warning } from "../Fo
 import { Command } from "../CopyButton.tsx";
 
 const EXTENSION = "/cortex-extension.zip";
-export const ExtensionLink = ({ children }: { children: ReactNode }) => (
-  <a href={EXTENSION} download className="underline underline-offset-2">
-    {children}
+export const ExtensionDownload = ({ className }: { className?: string }) => (
+  <a href={EXTENSION} download className={cn(buttonClass("outline", "sm"), className)}>
+    <Download size={14} strokeWidth={1.75} aria-hidden /> Download extension
   </a>
 );
 
@@ -68,9 +68,7 @@ export function BrowserForm({ again, onDone, onCancel }: { again?: ConnectionSum
       <ol className="grid list-decimal gap-3 pl-5 text-3 text-ink marker:text-ink-3">
         <li>
           Download the extension and unzip it where it can stay.
-          <a href={EXTENSION} download className={cn(buttonClass("outline", "sm"), "mt-2 flex w-fit")}>
-            <Download size={14} strokeWidth={1.75} aria-hidden /> Download extension
-          </a>
+          <ExtensionDownload className="mt-2 flex w-fit" />
           <p className="mt-1 text-2 text-ink-2">Already installed? Replace its folder with this one, then press Reload in chrome://extensions.</p>
         </li>
         <li>

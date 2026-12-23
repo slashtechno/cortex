@@ -42,9 +42,9 @@ export function HeaderFields({ value, onChange }: { value: Header[]; onChange: (
   );
 }
 
-/** A saved connection's sign-in, changed without removing it. `needsClient`: its server asked for a client ID. */
-export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void; needsClient?: boolean }) {
-  const client = needsClient || c.clientId !== null;
+/** A saved connection's sign-in, changed without removing it. */
+export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
+  const client = c.status === "needs_auth" || c.clientId !== null;
   const [headers, setHeaders] = useState<Header[]>(c.headers.map((name) => ({ name, value: "", saved: true })));
   const [clientId, setClientId] = useState(c.clientId ?? "");
   const [secret, setSecret] = useState("");
@@ -73,7 +73,7 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
       {client && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Client ID" hint="Of an OAuth app you create at the provider. GitHub: github.com/settings/developers.">
+            <Field label="Client ID" hint="Only if the server asks for one. Create an OAuth app at the provider.">
               {(id, d) => <TextInput id={id} aria-describedby={d} value={clientId} onChange={(e) => setClientId(e.target.value)} mono />}
             </Field>
             <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">

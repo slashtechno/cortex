@@ -7,14 +7,14 @@ import { cn } from "../../lib/cn.ts";
 import { browserStatus } from "../../lib/browserStatus.ts";
 import { count } from "../../lib/format.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
-import { ApiError, api } from "../../lib/api.ts";
+import { api } from "../../lib/api.ts";
 import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, FormActions, IconButton, Row, Select, Switch, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, Loading, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { SearchKey } from "../../components/SearchKey.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
-import { BrowserForm, ExtensionLink } from "../../components/connections/BrowserForm.tsx";
+import { BrowserForm, ExtensionDownload } from "../../components/connections/BrowserForm.tsx";
 import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
 import { DeviceCode } from "../../components/connections/DeviceCode.tsx";
 import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
@@ -80,8 +80,8 @@ function statusOf(c: ConnectionSummary): { word: string; className: string } {
   return c.status === "ready" ? { ...STATUS.ready, word: `${STATUS.ready.word} · ${count(c.tools.length, "tool")}` } : STATUS[c.status];
 }
 
-/** `authorize`: goes to the sign-in. `needsClient`: its server wants a client ID first. */
-function ConnectionCard({ c, onReconnect, authorize, needsClient }: { c: ConnectionSummary; onReconnect: () => void; authorize: () => Promise<void>; needsClient: boolean }) {
+/** `authorize`: goes to the sign-in. */
+function ConnectionCard({ c, onReconnect, authorize }: { c: ConnectionSummary; onReconnect: () => void; authorize: () => Promise<void> }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [open, setOpen] = useState(c.status !== "ready");
@@ -137,11 +137,6 @@ function ConnectionCard({ c, onReconnect, authorize, needsClient }: { c: Connect
       {c.device && <DeviceCode device={c.device} />}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3">
-          {c.link?.outdated && (
-            <p className="text-2 text-ink-2">
-              Replace the extension's folder with <ExtensionLink>the current one</ExtensionLink>, then press Reload in chrome://extensions.
-            </p>
-          )}
           {browser && (
             <div>
               <p className="text-2 text-ink-3">Allowed sites</p>
@@ -158,16 +153,25 @@ function ConnectionCard({ c, onReconnect, authorize, needsClient }: { c: Connect
               <p className="mt-1 text-2 text-ink-2">{c.link?.sites ? "Allow or remove a site from the Cortex icon in that browser." : "Shown once this browser connects."}</p>
             </div>
           )}
-          {c.link && !c.link.online && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-2 text-ink-2">Reinstalled the extension? Connect it as this browser again.</p>
-              <Button size="sm" onClick={onReconnect}>
-                Reconnect
-              </Button>
+          {c.link && (
+            <div>
+              <p className="text-2 text-ink-3">Extension</p>
+              <p className="mt-1 text-2 text-ink-2">
+                {c.link.outdated ? "Out of date. " : ""}To update or repair it, replace its folder with a new download, then press Reload in chrome://extensions.
+                {!c.link.online && " If you installed it again, press Reconnect."}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <ExtensionDownload />
+                {!c.link.online && (
+                  <Button size="sm" onClick={onReconnect}>
+                    Reconnect
+                  </Button>
+                )}
+              </div>
             </div>
           )}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
-          {c.kind === "mcp" && <SignIn c={c} onSaved={put} needsClient={needsClient} />}
+          {c.kind === "mcp" && <SignIn c={c} onSaved={put} />}
           {c.kind === "mail" && (
             <form
               className="flex flex-wrap items-end gap-2"
@@ -271,14 +275,10 @@ export function Connections() {
     void qc.invalidateQueries({ queryKey: ["connections"] });
   }, [params, setParams, toast, qc]);
 
-  const [needsClient, setNeedsClient] = useState<string | null>(null);
   const authorize = async (c: ConnectionSummary) => {
     try {
       const r = await api.authorizeConnection(c.id);
       if ("url" in r) window.location.assign(r.url);
-    } catch (e) {
-      if (e instanceof ApiError && e.field === "clientId") setNeedsClient(c.id);
-      throw e;
     } finally {
       await qc.invalidateQueries({ queryKey: ["connections"] });
     }
@@ -316,7 +316,7 @@ export function Connections() {
       {connections.isPending && <Loading />}
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account, a calendar or your browser." />}
       {connections.data?.map((c) => (
-        <ConnectionCard key={c.id} c={c} onReconnect={() => setReconnecting(c)} authorize={() => authorize(c)} needsClient={needsClient === c.id} />
+        <ConnectionCard key={c.id} c={c} onReconnect={() => setReconnecting(c)} authorize={() => authorize(c)} />
       ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a connection">
         <div className="mb-4">
