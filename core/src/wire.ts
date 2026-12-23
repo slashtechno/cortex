@@ -255,6 +255,10 @@ export function wireCore(o: WireOptions) {
     trashDays: () => settings.get().trashDays,
     runDays: () => settings.get().runDays,
     halt: (ids) => runner.halt(ids),
+    forget: (ids) => {
+      for (const id of ids) live.forget(id);
+      void push.forget(ids).catch(logError);
+    },
     now,
   });
   const projects = createProjects({ store, box, lifecycle });

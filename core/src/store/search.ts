@@ -168,6 +168,11 @@ export function createSearchRows(db: Database) {
         .get({ model, ...scopeParams({}) })!;
     },
 
+    /** Drops the words of deleted chats and notes, which FTS5 only marks as deleted; its own secure-delete does so at once but takes minutes on a long chat. */
+    tidySearch() {
+      for (const t of ["chat_fts", "chat_tri", "notes_fts"]) db.run(`INSERT INTO ${t}(${t}) VALUES ('optimize')`);
+    },
+
     /** Drops vectors from any model but `model`, or all of them. */
     dropOtherVectors(model: string | null) {
       db.query("DELETE FROM chat_vectors WHERE $model IS NULL OR model != $model").run({ model });

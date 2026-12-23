@@ -22,6 +22,8 @@ export function createLifecycle(o: {
   runDays: () => number;
   /** Aborts live loops of these tasks and waits for them. */
   halt: (taskIds: string[]) => Promise<void>;
+  /** These tasks are gone: whatever outside the store still names them lets go. */
+  forget: (taskIds: string[]) => void;
   now: () => number;
 }) {
   const { store, box, now } = o;
@@ -132,7 +134,9 @@ export function createLifecycle(o: {
           for (const t of tasks) store.deleteTask(t.id);
           for (const p of projects) store.deleteProject(p.id);
         });
-        await converge();
+        o.forget(ids);
+        // The rows are gone, so the delete is done: with the box away, the reconciler's next pass removes the files.
+        await converge().catch((e) => console.error(`core: files of what was deleted go later: ${e instanceof Error ? e.message : e}`));
       });
     },
 

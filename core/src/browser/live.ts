@@ -263,6 +263,14 @@ export function createBrowserLive(o: {
     fresh: (task: string) => void stale.delete(task),
     /** A hand-over is done: whoever holds the browser lets go. */
     handBack: (task: string) => release(task),
+    /** The task was deleted: its browser closes now, not after the idle time. */
+    forget(task: string) {
+      if (!idle.has(task)) return;
+      clearTimeout(idle.get(task));
+      idle.delete(task);
+      stale.delete(task);
+      void o.browser.close(task).catch(() => {});
+    },
     /** Viewers attached to the task's browser, after the task's own steps may have opened one. */
     refresh: (task: string) => {
       used(task);

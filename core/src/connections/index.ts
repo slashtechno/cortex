@@ -208,7 +208,17 @@ export function createConnections(o: {
       return api.get(id);
     },
 
-    remove: (id: string) => store.deleteConnection(id),
+    /** Its rules go too, or one added later under its name would start with them. */
+    remove(id: string): boolean {
+      const c = store.connection(id);
+      if (!c) return false;
+      const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
+      const names = store.connections().map((x) => x.name);
+      return store.tx(() => {
+        for (const rule of store.rules()) if (renamedTool(rule.tool.trim(), from, c.name, names) !== null) store.deleteRule(rule.id);
+        return store.deleteConnection(id);
+      });
+    },
 
     /** Lets the connection reach its own host on a private or local address, and nothing else there; then lists its tools again. */
     async setAllowLocal(id: string, on: boolean): Promise<ConnectionSummary> {

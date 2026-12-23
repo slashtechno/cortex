@@ -120,6 +120,8 @@ export function createBackups(o: {
     async nightly(): Promise<BackupSummary | null> {
       const last = (await list()).find((b) => b.kind !== "pre-restore");
       if (last && now() - last.createdAt < DAY_MS) return null;
+      // Before the copy, so it holds nothing of what was deleted either.
+      o.store.tidySearch();
       const b = await backups.create("nightly");
       const nightly = (await list()).filter((x) => x.kind === "nightly");
       for (const x of nightly.slice(o.store.home().backupsKept)) await rm(join(dir, x.name), { force: true });

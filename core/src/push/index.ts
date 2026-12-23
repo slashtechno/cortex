@@ -118,6 +118,18 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     /** The task was opened: its failure notification closes on every device. */
     opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
 
+    /** The tasks were deleted: their notifications close on every device that can, and no device's list names them. */
+    async forget(taskIds: string[]) {
+      const ofThem = (tag: string) => taskIds.some((id) => tag === `run:${id}` || tag.startsWith(actionTag(id, "")));
+      for (const tag of new Set(store.pushDevices().flatMap((d) => d.tags.filter(ofThem)))) await deliver({ kind: "clear", tag }).catch(() => {});
+      for (const d of store.pushDevices())
+        if (d.tags.some(ofThem))
+          store.setDeviceTags(
+            d.id,
+            d.tags.filter((t) => !ofThem(t)),
+          );
+    },
+
     /** Turns log events into pushes. */
     listen(): () => void {
       const sendUpdate = (taskId: string, scheduleId: string | undefined, text: string) => {

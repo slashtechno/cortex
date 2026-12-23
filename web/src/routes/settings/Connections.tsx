@@ -229,11 +229,11 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
         onOpenChange={setRemoving}
         title="Remove connection"
         path={`${c.name} · ${whereOf(c)}`}
-        detail={browser ? "Tasks can no longer use this browser, and its allowed sites are forgotten." : "Its tools leave every task, and its sign-in is deleted."}
+        detail={browser ? "Tasks can no longer use this browser, and its allowed sites are forgotten." : "Its tools leave every task, and its sign-in and permission rules are deleted."}
         action="Remove"
         onConfirm={async () => {
           await api.deleteConnection(c.id);
-          await qc.invalidateQueries({ queryKey: ["connections"] });
+          await Promise.all(["connections", "rules"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
         }}
       />
     </section>

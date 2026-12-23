@@ -174,12 +174,20 @@ test("renaming a connection takes its rules and watches along, so a deny still h
   r.close();
 });
 
-test("removing a connection with tools succeeds; the cascade's rows are not mistaken for a missing one", async () => {
+test("removing a connection takes the rules for its tools, so one added later under its name starts with none", async () => {
   const r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   expect(c.tools.length).toBeGreaterThan(0);
+  await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
+  for (const tool of ["mcp__notes__update_page", "mcp__notes__*", "mcp__notes__old__search", "mcp__*", "bash"]) r.store.createRule({ tool, pattern: null, verdict: "allow" });
   const call = await signIn(r);
   expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(204);
   expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(404);
+  expect(
+    r.store
+      .rules()
+      .map((x) => x.tool)
+      .sort(),
+  ).toEqual(["bash", "mcp__*", "mcp__notes__old__search"]);
   r.close();
 });
