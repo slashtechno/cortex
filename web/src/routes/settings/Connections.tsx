@@ -30,7 +30,9 @@ import { Clamp } from "../../components/Clamp.tsx";
 const STATUS: Record<ConnectionSummary["status"], { word: string; className: string }> = {
   new: { word: "Not listed yet", className: "text-ink-3" },
   ready: { word: "Ready", className: "text-ok" },
-  needs_auth: { word: "Needs authorization", className: "text-signal-ink" },
+  needs_auth: { word: "Sign-in needed", className: "text-signal-ink" },
+  needs_client: { word: "Client ID needed", className: "text-signal-ink" },
+  needs_header: { word: "Header needed", className: "text-signal-ink" },
   error: { word: "Error", className: "text-fail" },
 };
 const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (sends or deletes)", review: "reviewer decides", always: "always asks" };
@@ -80,8 +82,8 @@ function statusOf(c: ConnectionSummary): { word: string; className: string } {
   return c.status === "ready" ? { ...STATUS.ready, word: `${STATUS.ready.word} · ${count(c.tools.length, "tool")}` } : STATUS[c.status];
 }
 
-/** `authorize`: goes to the sign-in. */
-function ConnectionCard({ c, onReconnect, authorize }: { c: ConnectionSummary; onReconnect: () => void; authorize: () => Promise<void> }) {
+/** `signIn`: goes to the provider, or leaves the row saying what is missing. */
+function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onReconnect: () => void; signIn: (c: ConnectionSummary) => Promise<void> }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [open, setOpen] = useState(c.status !== "ready");
@@ -101,14 +103,14 @@ function ConnectionCard({ c, onReconnect, authorize }: { c: ConnectionSummary; o
         aside={
           <>
             <span className={cn("text-2", status.className)}>{status.word}</span>
-            {c.kind === "mcp" && (c.status === "needs_auth" || c.signedIn) && (
+            {c.kind === "mcp" && (c.status === "needs_auth" || (c.status === "ready" && c.signedIn)) && (
               <Button
                 size="sm"
                 variant={c.status === "needs_auth" && !c.device?.waiting ? "primary" : "quiet"}
                 disabled={!!busy}
-                onClick={() => run("auth", () => authorize().finally(() => setOpen(true)))}
+                onClick={() => run("auth", () => signIn(c).finally(() => setOpen(true)))}
               >
-                {busy === "auth" ? "Opening" : c.device ? "Start again" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
+                {busy === "auth" ? "Opening" : c.device ? "Start again" : c.status === "needs_auth" ? "Sign in" : "Sign in again"}
               </Button>
             )}
             {!browser && (
@@ -171,7 +173,7 @@ function ConnectionCard({ c, onReconnect, authorize }: { c: ConnectionSummary; o
             </div>
           )}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
-          {c.kind === "mcp" && <SignIn c={c} onSaved={put} />}
+          {c.kind === "mcp" && <SignIn key={c.status} c={c} onSaved={put} signIn={signIn} />}
           {c.kind === "mail" && (
             <form
               className="flex flex-wrap items-end gap-2"
@@ -270,12 +272,12 @@ export function Connections() {
     const id = params.get("connection");
     if (!id) return;
     const error = params.get("error");
-    toast.add(error ? { title: "Authorization failed", description: error, type: "error" } : { title: "Connection authorized" });
+    toast.add(error ? { title: "Sign-in failed", description: error, type: "error" } : { title: "Signed in" });
     setParams({}, { replace: true });
     void qc.invalidateQueries({ queryKey: ["connections"] });
   }, [params, setParams, toast, qc]);
 
-  const authorize = async (c: ConnectionSummary) => {
+  const signIn = async (c: ConnectionSummary) => {
     try {
       const r = await api.authorizeConnection(c.id);
       if ("url" in r) window.location.assign(r.url);
@@ -289,13 +291,15 @@ export function Connections() {
     setReconnecting(null);
     await qc.invalidateQueries({ queryKey: ["connections"] });
     // The row shows what went wrong and what to enter.
-    if (c.kind === "mcp" && c.status === "needs_auth") return authorize(c).catch(() => {});
+    if (c.kind === "mcp" && c.status === "needs_auth") return signIn(c).catch(() => {});
     toast.add(
       c.kind === "browser"
         ? { title: `${c.name} connected`, description: "Choose it in a task's message box." }
         : c.status === "ready"
           ? { title: `${c.name} added`, description: count(c.tools.length, "tool") }
-          : { title: `${c.name} added with an error`, type: "error" },
+          : c.status === "error"
+            ? { title: `${c.name} added with an error`, type: "error" }
+            : { title: `${c.name} added`, description: `${statusOf(c).word}.` },
     );
   };
 
@@ -316,7 +320,7 @@ export function Connections() {
       {connections.isPending && <Loading />}
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account, a calendar or your browser." />}
       {connections.data?.map((c) => (
-        <ConnectionCard key={c.id} c={c} onReconnect={() => setReconnecting(c)} authorize={() => authorize(c)} />
+        <ConnectionCard key={c.id} c={c} onReconnect={() => setReconnecting(c)} signIn={signIn} />
       ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a connection">
         <div className="mb-4">

@@ -47,7 +47,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
           await access.check(c);
           return await port.call(access.target(c), tool, args, ctx.signal, o.callMs());
         } catch (e) {
-          if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });
+          if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: e.needs, error: e.message });
           throw e;
         }
       },

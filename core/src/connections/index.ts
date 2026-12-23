@@ -15,7 +15,7 @@ import {
 } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
-import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port } from "../ports/connections.ts";
+import { NeedsAuth, alwaysAsks, kindOf, type AuthStart, type Connections as Port } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
@@ -26,7 +26,7 @@ import { createConnectionTools } from "./tools.ts";
 
 export type Connections = ReturnType<typeof createConnections>;
 
-export { Invalid, NeedsClient };
+export { Invalid };
 
 const LIST_MS = 15_000;
 
@@ -194,25 +194,30 @@ export function createConnections(o: {
           store.setConnection(id, { status: "ready", error: null });
         });
       } catch (e) {
-        const needsAuth = e instanceof NeedsAuth;
+        const needs = e instanceof NeedsAuth ? e.needs : null;
         const msg = timedOut(signal) ? noAnswer(new URL(c.url).host, LIST_MS) : plainError(e, c.url);
         // Before the first sign-in there is nothing wrong to report.
-        const first = needsAuth && !credentials(c).oauth?.tokens && !credentials(c).headers;
-        store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: first ? null : msg });
+        const first = needs && !credentials(c).oauth?.tokens && !credentials(c).headers;
+        store.setConnection(id, { status: needs ?? "error", error: first ? null : msg });
       }
       return api.get(id);
     },
 
-    /** Where the browser goes, or the code to type while core asks for the tokens; null when the stored tokens already work. */
+    /** Where the browser goes, or the code to type while core asks for the tokens; null when neither is needed or the row now says what is missing. */
     async authorize(id: string, origin: string): Promise<AuthStart | null> {
       const c = need(id);
       if (kindOf(c.url) !== "mcp") throw new Invalid("Only an MCP server is signed in to this way.");
       await guardFor(c)(c.url);
       device.cancel(id);
       const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, oauthCallback(origin, id)).catch((e) => {
-        store.setConnection(id, { error: plainError(e, c.url) });
-        throw e;
+        const needs = e instanceof NeedsAuth ? e.needs : "needs_auth";
+        // What is missing is the row's state; only headers the server refused are an error.
+        const missing = needs === "needs_client" || (needs === "needs_header" && !credentials(c).headers);
+        store.setConnection(id, { status: needs, error: missing ? null : plainError(e, c.url) });
+        if (needs === "needs_auth") throw e;
+        return undefined;
       });
+      if (start === undefined) return null;
       if (!start) await api.refresh(id);
       else if ("device" in start) {
         store.setConnection(id, { status: "needs_auth", error: null });
@@ -226,7 +231,10 @@ export function createConnections(o: {
       const c = need(id);
       const pending = oauthStore(id).load();
       if (!state || !pending.state || state !== pending.state) throw new Invalid("This authorization was not started here, or it was already used. Start it again from Settings.");
-      await port.finishAuthorize({ ...target(c), oauth: oauthStore(id) }, code);
+      await port.finishAuthorize({ ...target(c), oauth: oauthStore(id) }, code).catch((e) => {
+        store.setConnection(id, { status: "needs_auth", error: plainError(e, c.url) });
+        throw e;
+      });
       return api.refresh(id);
     },
 

@@ -10,12 +10,12 @@ const post = (fetchFn: typeof fetch, url: string, form: Record<string, string>) 
 const httpsUrl = (v: unknown): string | undefined => (typeof v === "string" && URL.canParse(v) && new URL(v).protocol === "https:" ? v : undefined);
 const said = (b: Record<string, unknown>, fallback: string) => String(b.error_description ?? b.error ?? fallback);
 
-/** Null when the provider does not let this client sign in by code. */
+/** Null when the provider refuses to sign this client in by code; each names that differently, and the browser may still do. */
 export async function startDevice(o: { endpoint: string; tokenEndpoint: string; client: Client; scope?: string; resource?: string; fetch: typeof fetch; now: number }): Promise<DeviceFlow | null> {
   const res = await post(o.fetch, o.endpoint, { client_id: o.client.client_id, ...(o.scope ? { scope: o.scope } : {}), ...(o.resource ? { resource: o.resource } : {}) });
   const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (b.error === "unauthorized_client") return null;
-  if (!res.ok || b.error || typeof b.device_code !== "string" || typeof b.user_code !== "string" || !httpsUrl(b.verification_uri))
+  if (b.error) return null;
+  if (!res.ok || typeof b.device_code !== "string" || typeof b.user_code !== "string" || !httpsUrl(b.verification_uri))
     throw new Error(`The authorization server did not start a sign-in: ${said(b, `it answered ${res.status}`)}`);
   return {
     deviceCode: b.device_code,

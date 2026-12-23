@@ -5,11 +5,11 @@ import { Plus, X } from "lucide-react";
 import { oauthCallback, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Command } from "../CopyButton.tsx";
-import { Button, Field, FormActions, IconButton, TextInput, FormError } from "../Form.tsx";
+import { Button, Field, FormActions, FormError, IconButton, TextInput } from "../Form.tsx";
 
 /** `saved`: core holds its value, so an empty one keeps it. */
 export type Header = { name: string; value: string; saved?: boolean };
-export const headersOf = (all: Header[]) => Object.fromEntries(all.filter((h) => h.name.trim() || h.value).map((h) => [h.name, h.value]));
+export const headersOf = (all: Header[]) => Object.fromEntries(all.filter((h) => h.saved || h.value).map((h) => [h.name, h.value]));
 
 export function HeaderFields({ value, onChange }: { value: Header[]; onChange: (v: Header[]) => void }) {
   const set = (i: number, next: Partial<Header>) => onChange(value.map((h, n) => (n === i ? { ...h, ...next } : h)));
@@ -42,26 +42,39 @@ export function HeaderFields({ value, onChange }: { value: Header[]; onChange: (
   );
 }
 
-/** A saved connection's sign-in, changed without removing it. */
-export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
-  const client = c.status === "needs_auth" || c.clientId !== null;
-  const [headers, setHeaders] = useState<Header[]>(c.headers.map((name) => ({ name, value: "", saved: true })));
+const saved = (c: ConnectionSummary): Header[] => c.headers.map((name) => ({ name, value: "", saved: true }));
+
+/** What an MCP server still needs from the user, or what they gave it. Saving goes on to the sign-in when that is next. */
+export function SignIn({ c, onSaved, signIn }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void; signIn: (c: ConnectionSummary) => Promise<void> }) {
+  const needsClient = c.status === "needs_client";
+  const needsHeader = c.status === "needs_header";
+  const [headers, setHeaders] = useState<Header[]>(needsHeader && !c.headers.length ? [{ name: "Authorization", value: "" }] : saved(c));
   const [clientId, setClientId] = useState(c.clientId ?? "");
   const [secret, setSecret] = useState("");
-  const newHeaders = headers.length !== c.headers.length || headers.some((h) => !h.saved || h.value);
-  const newClient = client && (clientId.trim() !== (c.clientId ?? "") || !!secret);
+  const newHeaders = headers.filter((h) => h.saved).length !== c.headers.length || headers.some((h) => h.value);
+  const newClient = clientId.trim() !== (c.clientId ?? "") || !!secret;
   const submit = useMutation({
     mutationFn: async () => {
       const next = await api.editConnection(c.id, {
         ...(newHeaders ? { headers: Object.fromEntries(Object.entries(headersOf(headers)).map(([k, v]) => [k, v || null])) } : {}),
         ...(newClient ? { clientId, ...(secret ? { clientSecret: secret } : {}) } : {}),
       });
-      onSaved(next);
-      setHeaders(next.headers.map((name) => ({ name, value: "", saved: true })));
+      if (next.status === "needs_auth") await signIn(next);
+      else onSaved(next);
+      setHeaders(saved(next));
       setSecret("");
     },
   });
   const changed = newHeaders || newClient;
+  const client = (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Client ID">{(id) => <TextInput id={id} value={clientId} onChange={(e) => setClientId(e.target.value)} mono autoComplete="off" spellCheck={false} />}</Field>
+      <Field label="Client secret" hint={c.clientId ? "Empty keeps the saved one." : "Only if the app has one."}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" spellCheck={false} />}
+      </Field>
+    </div>
+  );
+  const callback = <Command label="Copy callback URL">{oauthCallback(location.origin, c.id)}</Command>;
   return (
     <form
       className="grid gap-4"
@@ -70,25 +83,32 @@ export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: C
         if (changed) submit.mutate();
       }}
     >
-      {client && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Client ID" hint="Only if the server asks for one. Create an OAuth app at the provider.">
-              {(id, d) => <TextInput id={id} aria-describedby={d} value={clientId} onChange={(e) => setClientId(e.target.value)} mono />}
-            </Field>
-            <Field label="Client secret" hint="Optional. Empty keeps the saved one for this client ID.">
-              {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" spellCheck={false} />}
-            </Field>
-          </div>
-          <div className="min-w-0">
-            <p className="mb-1.5 text-2 text-ink-2">Callback URL for that app</p>
-            <Command label="Copy callback URL">{oauthCallback(location.origin, c.id)}</Command>
-          </div>
-        </>
+      {needsClient ? (
+        <ol className="grid list-decimal gap-4 pl-5 text-3 text-ink marker:text-ink-3">
+          <li>
+            <p className="mb-2">Create an OAuth app at the provider with this callback URL.</p>
+            {callback}
+          </li>
+          <li>
+            <p className="mb-2">Enter what it gives you.</p>
+            {client}
+          </li>
+        </ol>
+      ) : (
+        c.clientId !== null && (
+          <>
+            {client}
+            <div className="min-w-0">
+              <p className="mb-1.5 text-2 text-ink-2">Callback URL for that app</p>
+              {callback}
+            </div>
+          </>
+        )
       )}
-      <HeaderFields value={headers} onChange={setHeaders} />
+      {needsHeader && !c.headers.length && <p className="text-3 text-ink">This server has no sign-in. Add the header it expects, usually a key.</p>}
+      {(!needsClient || c.headers.length > 0) && <HeaderFields value={headers} onChange={setHeaders} />}
       <FormError error={submit.error} />
-      {changed && <FormActions submit="Save" busy="Saving" pending={submit.isPending} />}
+      {(changed || needsClient || needsHeader) && <FormActions submit={newClient || needsClient ? "Save and sign in" : "Save"} busy="Saving" pending={submit.isPending} disabled={!changed} />}
     </form>
   );
 }

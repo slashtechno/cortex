@@ -4,7 +4,6 @@ import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 import { fail } from "./fail.ts";
-import { NeedsClient } from "../connections/index.ts";
 
 const Add = z.object({
   name: z.string().max(40),
@@ -125,12 +124,10 @@ export function connectionRoutes(o: ApiDeps) {
       // A device sign-in is read from the connection itself, which also reports when it stops.
       return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
     } catch (e) {
-      // `field` tells the form which input the answer is about.
-      if (e instanceof NeedsClient) return c.json({ error: e.message, field: "clientId" }, 409);
       try {
         return fail(c, e);
       } catch {
-        return c.json({ error: `Authorization failed: ${e instanceof Error ? e.message : e}` }, 502);
+        return c.json({ error: `Sign-in failed: ${e instanceof Error ? e.message : e}` }, 502);
       }
     }
   });

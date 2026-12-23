@@ -39,10 +39,15 @@ export type Mailbox = { path: string; all: boolean };
 /** `items`: the result as separate items with stable ids, when it is a list, for a watch to see each one once. */
 export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
 
-/** The server wants (new) authorization: the user must authorize the connection in Settings. */
-export class NeedsAuth extends Error {}
-/** The authorization server does not register apps itself: the user must enter a client ID. */
-export class NeedsClient extends Error {}
+/** The server refused, and `needs` says what the user must do in Settings: sign in, enter a client ID, or add a header. */
+export class NeedsAuth extends Error {
+  constructor(
+    message: string,
+    readonly needs: "needs_auth" | "needs_client" | "needs_header" = "needs_auth",
+  ) {
+    super(message);
+  }
+}
 
 export interface Connections {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;

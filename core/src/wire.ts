@@ -161,7 +161,7 @@ export function wireCore(o: WireOptions) {
     if (!spec) {
       const down = store.connections().find((c) => c.status !== "ready" && src.tool.startsWith(`mcp__${c.name}__`));
       return down
-        ? `The connection ${down.name} is not connected (${down.status === "needs_auth" ? "it needs signing in again" : (down.error ?? down.status)}). Fix it in Settings, Connections.`
+        ? `The connection ${down.name} is not connected (${down.status.startsWith("needs_") ? "it needs signing in again" : (down.error ?? down.status)}). Fix it in Settings, Connections.`
         : `There is no tool named ${src.tool} in this project.`;
     }
     const args = spec.schema.safeParse(src.args);

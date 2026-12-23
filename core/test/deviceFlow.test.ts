@@ -103,7 +103,7 @@ test("a server that does not register apps asks for a client ID, then signs in b
   try {
     const c = await r.connections.add({ name: "github", url: a.url });
     const refused = await call("POST", `/connections/${c.id}/authorize`);
-    expect([refused.status, await refused.json()]).toEqual([409, { error: expect.stringContaining("Client ID"), field: "clientId" }]);
+    expect(await refused.json()).toMatchObject({ connection: { status: "needs_client", error: null } });
 
     const edited = await (await call("PATCH", `/connections/${c.id}`, { clientId: " Iv1.abc ", clientSecret: "shh" })).json();
     expect(edited).toMatchObject({ clientId: "Iv1.abc", status: "needs_auth", device: null });
@@ -183,14 +183,13 @@ test("a restart in the middle of a device sign-in leaves the code shown as no lo
   }
 });
 
-test("a server that registers apps itself needs no client ID and goes through the browser", async () => {
+test("a server that names a registration address but will not register Cortex asks for a client ID", async () => {
   const a = authServer({ registration: true });
   const { r, call } = await setUp();
   try {
     const c = await r.connections.add({ name: "notes", url: a.url });
     const res = await call("POST", `/connections/${c.id}/authorize`);
-    // Registration itself is not served here; the point is that no client ID is asked for.
-    expect(res.status).not.toBe(409);
+    expect(await res.json()).toMatchObject({ connection: { status: "needs_client", error: null } });
   } finally {
     r.close();
     await a.server.stop(true);
@@ -229,7 +228,7 @@ function headerOnly(o: { device?: Record<string, unknown> } = {}) {
 test("a server that names its sign-in only in its refusal asks for a client ID, and its device token names the server and is refreshed", async () => {
   const { a, port, t, state, enter } = headerOnly();
   try {
-    await expect(port.authorize(t, "https://cortex.example.com/callback")).rejects.toThrow("Client ID");
+    await expect(port.authorize(t, "https://cortex.example.com/callback")).rejects.toMatchObject({ needs: "needs_client" });
     enter();
     await port.authorize(t, "https://cortex.example.com/callback");
     expect(a.asked.at(-1)).toEqual({ path: "/device", form: { client_id: "abc", scope: "profile", resource: a.url } });
@@ -244,7 +243,7 @@ test("a server that names its sign-in only in its refusal asks for a client ID, 
 });
 
 test("a client that may not sign in by code goes through the browser, and the way back finds the same authorization server", async () => {
-  const { a, port, t, state, enter } = headerOnly({ device: { error: "unauthorized_client" } });
+  const { a, port, t, state, enter } = headerOnly({ device: { error: "invalid_grant" } });
   try {
     enter();
     const r = (await port.authorize(t, "https://cortex.example.com/callback")) as { url: string };
@@ -321,10 +320,7 @@ test("GitHub's device answers: the code, pending, slow_down with its new interva
   expect(g.sent.at(-1)).toEqual({ accept: "application/json", grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: d.deviceCode, client_id: "Iv1.abc" });
 });
 
-test("GitHub's device refusals each end the sign-in with a reason, and a dropped connection or a 502 keeps waiting", async () => {
-  const off = github([{ error: "device_flow_disabled", error_description: "Device Flow must be explicitly enabled for this App", error_uri: GITHUB_DOCS }]);
-  await expect(start(off.fetchFn)).rejects.toThrow("Device Flow must be explicitly enabled for this App");
-
+test("GitHub's refusals each end the sign-in with a reason, and a dropped connection or a 502 keeps waiting", async () => {
   const d = await start(github([{ device_code: "d", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 }]).fetchFn);
   const g = github([
     "drop",

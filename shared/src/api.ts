@@ -180,7 +180,8 @@ export type MailboxInfo = { path: string; all: boolean };
 /** The allowlist entry that stands for every folder. */
 export const EVERY_MAILBOX = "*";
 
-export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
+/** `needs_client`: the server signs in only an OAuth app the user made. `needs_header`: it has no sign-in. */
+export type ConnectionStatus = "new" | "ready" | "needs_auth" | "needs_client" | "needs_header" | "error";
 
 /** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
 export type ConnectionToolSummary = {

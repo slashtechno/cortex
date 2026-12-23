@@ -2,9 +2,10 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { auth, discoverOAuthServerInfo, extractWWWAuthenticateParams, selectResourceURL, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { OAuthError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { NeedsAuth, NeedsClient, type CallResult, type ConnectionTarget, type Connections, type OAuthStore, type RemoteTool } from "../../ports/connections.ts";
+import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type OAuthStore, type RemoteTool } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
 import { pollDevice, startDevice } from "./device.ts";
 import { guardedFetch } from "../../net/fetch.ts";
@@ -78,11 +79,9 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       return await fn(client);
     } catch (e) {
       if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof StreamableHTTPError && e.code === 401))
-        throw new NeedsAuth(
-          lower(t.headers).authorization
-            ? "The server refused the Authorization header. Change it in Settings, Connections."
-            : "The server wants authorization. Authorize this connection in Settings, Connections.",
-        );
+        throw lower(t.headers).authorization
+          ? new NeedsAuth("The server refused the Authorization header. Change it in Settings, Connections.", "needs_header")
+          : new NeedsAuth("The server wants a sign-in. Sign in to this connection in Settings, Connections.");
       throw e;
     } finally {
       await client.close().catch(() => {});
@@ -145,7 +144,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       const hint = await signInHint(t, fetchFn);
       const info = await discoverOAuthServerInfo(t.url, { ...hint, fetchFn });
       const meta = info.authorizationServerMetadata as { registration_endpoint?: string; device_authorization_endpoint?: string; token_endpoint?: string } | undefined;
-      if (!saved.client && meta && !meta.registration_endpoint) throw new NeedsClient("This server does not register apps itself. Enter the Client ID of an OAuth app made for Cortex.");
+      if (!saved.client && meta && !meta.registration_endpoint) throw new NeedsAuth("This server signs in only an OAuth app you make. Enter its client ID.", "needs_client");
       const provider = new StoredOAuth(t.oauth, redirectUrl, true);
       // An entered client signs in by device code when the server offers it: no callback address to register.
       if (saved.clientStatic && saved.client && meta?.device_authorization_endpoint && meta.token_endpoint) {
@@ -169,7 +168,9 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       }
       t.oauth.save({ ...t.oauth.load(), redirectUrl, device: undefined });
       const r = await auth(provider, { ...hint, serverUrl: t.url, fetchFn }).catch((e) => {
-        if (!info.resourceMetadata && !meta) throw new Error("This server offers no sign-in. Add the header it expects, such as Authorization.", { cause: e });
+        if (!info.resourceMetadata && !meta) throw new NeedsAuth("This server has no sign-in, and it refused these headers.", "needs_header");
+        // Some name a registration address and still take only apps they know.
+        if (e instanceof OAuthError && !t.oauth.load().client) throw new NeedsAuth("This server would not register Cortex. Enter the client ID of an OAuth app you make.", "needs_client");
         throw e;
       });
       return r === "AUTHORIZED" || !provider.authorizationUrl ? null : { url: provider.authorizationUrl };
