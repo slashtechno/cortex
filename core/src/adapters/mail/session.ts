@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { ImapFlow, type SearchObject } from "imapflow";
 import { recipientsOf, type Recipients } from "./message.ts";
 
-export type Account = { host: string; port: number; secure: boolean; user: string; pass: string /** Connect to this address instead of resolving the host again. */; address?: string };
+export type Account = { host: string; port: number; secure: boolean; user: string; pass: string /** Connect to this address instead of resolving the host again. */; address: string };
 export type Folder = { path: string; specialUse: string | null };
 /** `anyRecipient`: text one of To, Cc, Delivered-To or X-Original-To must contain; a first cut by the server, checked again by the caller. */
 export type Query = { text?: string; from?: string; subject?: string; since?: Date; before?: Date; unread?: boolean; anyRecipient?: string[] };
@@ -35,7 +35,7 @@ export type ImapClient = Pick<ImapFlow, "list" | "getMailboxLock" | "search" | "
 
 export const openImap: OpenMail = async (a) => {
   const c = new ImapFlow({
-    host: a.address ?? a.host,
+    host: a.address,
     port: a.port,
     secure: a.secure,
     // The certificate is checked against the name, also when connecting by address.

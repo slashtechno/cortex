@@ -4,7 +4,6 @@ import type { ChildStatus, JobStatus, Owner, ToolDef } from "@cortex/shared";
 import type { Box } from "../ports/box.ts";
 import type { Task } from "../store/index.ts";
 import type { Jobs } from "../jobs/index.ts";
-import type { Secrets } from "../vault/index.ts";
 import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
 import type { GateInput } from "../gate/index.ts";
@@ -49,7 +48,6 @@ export type ToolContext = {
   spawnChild: (o: { title: string; prompt: string }) => Task;
   /** Sends one of this task's children its next instructions, or stops it. */
   steerChild: (o: ChildOrder) => ContinuedChild;
-  secrets: Pick<Secrets, "forShell" | "recordUse">;
   web: Web;
   browser: Browser;
   services: ToolServices;

@@ -3,7 +3,6 @@ import { NOT_RUN } from "@cortex/shared";
 import { z } from "zod";
 import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 import { defineTool } from "./spec.ts";
-import { SecretRefused } from "../vault/index.ts";
 
 export const bash = defineTool({
   name: "bash",
@@ -15,29 +14,17 @@ export const bash = defineTool({
     command: z.string().min(1),
     background: z.boolean().optional().describe("Run as a background job and return at once"),
     timeout: z.number().positive().max(86_400).optional().describe("Seconds before it is stopped; no limit by default"),
-    secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets the user stored, passed as environment variables to this command; never ask for a value"),
     name: z.string().min(1).max(40).optional().describe("App name: lowercase letters, digits and hyphens. Needs port"),
     port: z.number().int().min(1).max(65_535).optional().describe("The port the app listens on. Needs name"),
   }),
-  gate: (a) => ({ kind: "shell", command: a.command, secrets: a.secrets ?? [] }),
+  gate: (a) => ({ kind: "shell", command: a.command }),
   async run(a, ctx) {
-    let env: Record<string, string> | undefined;
-    if (a.secrets?.length) {
-      try {
-        const s = ctx.secrets.forShell(a.secrets);
-        env = s.env;
-        ctx.secrets.recordUse(s.ids, { taskId: ctx.task.id, tool: "bash", callId: ctx.callId });
-      } catch (e) {
-        if (e instanceof SecretRefused) return { ok: false, output: `${NOT_RUN} the command did not run. ${e.message}` };
-        throw e;
-      }
-    }
     const id = ctx.jobs.newId();
     if ((a.name === undefined) !== (a.port === undefined)) return { ok: false, output: `${NOT_RUN} an app needs both name and port.` };
     if (a.name !== undefined && a.port !== undefined) {
       const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
       if ("refused" in room) return { ok: false, output: `${NOT_RUN} ${room.refused}` };
-      const app = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}), app: room.app });
+      const app = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, app: room.app });
       return {
         ok: true,
         output: `${room.replaced ? `Replaced the earlier ${app.name}. ` : ""}Started app ${app.name} as job ${app.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
@@ -45,7 +32,7 @@ export const bash = defineTool({
       };
     }
     if (a.background) {
-      const job = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
+      const job = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
       return { ok: true, output: `Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`, job: ctx.jobs.status(job) };
     }
     const spillPath = `.cortex/out/${id}.log`;
@@ -56,7 +43,7 @@ export const bash = defineTool({
         command: a.command,
         cwd: ctx.cwd,
         owner: ctx.owner,
-        ...(env ? { env } : {}),
+        env: ctx.jobs.env(ctx.task),
         // The end of the output, as much as one result holds beside its notes; the full text goes to the spill file.
         keepBytes: Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS),
         spillPath,

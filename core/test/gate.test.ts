@@ -5,7 +5,7 @@ import { check, parseCommand, readOnlyCommand, type GateContext, type GateInput 
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
 
 const rule = (tool: string, pattern: string | null, verdict: Rule["verdict"]): Rule => ({ id: `r${tool}${pattern}${verdict}`, tool, pattern, verdict, createdAt: 0 });
-const shell = (command: string, secrets: string[] = []): GateInput => ({ kind: "shell", command, secrets });
+const shell = (command: string): GateInput => ({ kind: "shell", command });
 const conn = (o: Partial<Extract<GateInput, { kind: "connection" }>> = {}): GateInput => ({
   kind: "connection",
   service: "notes",
@@ -50,18 +50,16 @@ test("each Auto layer decides in order", async () => {
   expect(reviewer.calls).toHaveLength(0);
   // git reads the repository's own config, which can name programs to run, so it is always reviewed.
   expect(await check(shell("git status"), c)).toMatchObject({ verdict: "run", by: "reviewer", reason: expect.stringMatching(/^Sent for review\. /) });
-  // Script runners and a command given secrets go to the reviewer.
+  // Script runners go to the reviewer.
   expect(await check(shell("python3 x.py"), c)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(await check(shell("cat notes.txt", ["GH_TOKEN"]), c)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(reviewer.calls.map((x) => x.summary)).toEqual(["git status", "python3 x.py", "cat notes.txt"]);
-  expect(reviewer.calls[2]!.secrets).toEqual(["GH_TOKEN"]);
+  expect(reviewer.calls.map((x) => x.summary)).toEqual(["git status", "python3 x.py"]);
 
   // 3. Connection writes that may send, publish or delete ask without review; reads run; declared-safe writes are reviewed.
   ({ c, reviewer } = ctx({ tool: "mcp__notes__update" }));
   expect(await check(conn(), c)).toMatchObject({ verdict: "ask", by: "connection" });
   expect(await check(conn({ readOnly: true }), c)).toMatchObject({ verdict: "run", by: "connection" });
   expect(await check(conn({ destructive: false, openWorld: false }), c)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(reviewer.calls).toEqual([{ tool: "mcp__notes__update", kind: "connection", summary: "notes: update", args: { id: 1 }, secrets: [] }]);
+  expect(reviewer.calls).toEqual([{ tool: "mcp__notes__update", kind: "connection", summary: "notes: update", args: { id: 1 } }]);
   expect(await check(conn({ policy: "allow" }), c)).toMatchObject({ verdict: "run", by: "rule" });
   expect(await check(conn({ readOnly: true, policy: "ask" }), c)).toMatchObject({ verdict: "ask", by: "rule" });
 

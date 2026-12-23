@@ -224,7 +224,7 @@ function headerOnly(o: { device?: Record<string, unknown> } = {}) {
   return {
     a,
     port: mcp({ pick: async () => ["127.0.0.1"] }),
-    t: { url: a.url, allowHost: "127.0.0.1", oauth },
+    t: { url: a.url, oauth },
     state: () => state,
     enter: () => void (state = { client: { client_id: "abc" }, clientStatic: true }),
   };

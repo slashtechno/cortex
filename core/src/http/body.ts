@@ -5,6 +5,9 @@ import { z } from "zod";
 /** The ids a bulk action names. */
 export const Ids = z.array(z.string().min(1).max(64)).min(1).max(1000);
 
+/** The projects something is available in. */
+export const ProjectIds = z.object({ projectIds: z.array(z.string()).max(1000) });
+
 export async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
   const r = schema.safeParse(await c.req.json().catch(() => null));
   if (r.success) return r.data;

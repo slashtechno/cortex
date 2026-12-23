@@ -71,6 +71,7 @@ services:
       - boxkey:/run/box:ro
       # The agent reads skills but cannot change them from the box.
       - ${CORTEX_SKILLS_DIR:-skills}:/work/skills:ro
+    extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [back, egress]
     restart: unless-stopped
 

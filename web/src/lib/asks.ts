@@ -43,10 +43,9 @@ const PLAIN = /^[\w@%+=:,./-]+( +[\w@%+=:,./-]+)*$/;
 /** Whether an approval may offer to set the connection's tool to Allow: only where that setting would have let the call run. */
 export const toolOffer = (t: Pick<ToolItem, "tool" | "gate">): boolean => !!connectionTool(t.tool) && (t.gate?.by === "connection" || t.gate?.by === "reviewer");
 
-/** The exact-command allow rule an approval may offer: only for one plain command the reviewer held, never one with secrets. */
+/** The exact-command allow rule an approval may offer: only for one plain command the reviewer held. */
 export function ruleOffer(t: Pick<ToolItem, "tool" | "args" | "gate">): string | null {
   if (t.tool !== "bash" || t.gate?.by !== "reviewer") return null;
-  if (Array.isArray(t.args.secrets) && t.args.secrets.length) return null;
   const command = String(t.args.command ?? "").trim();
   return PLAIN.test(command) ? command.replace(/ +/g, " ") : null;
 }

@@ -5,7 +5,6 @@ import type { ConnectionSummary, MailboxInfo } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { MAIL_PRESETS, firstChoice, mailUrl } from "../../lib/mail.ts";
 import { Field, fieldErrors, FormActions, Select, TextInput, FormError } from "../Form.tsx";
-import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { AddressPicker } from "./AddressPicker.tsx";
 import { MailboxPicker } from "./MailboxPicker.tsx";
 
@@ -16,21 +15,19 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
   const [pass, setPass] = useState("");
   const [server, setServer] = useState("");
   const [smtp, setSmtp] = useState("");
-  const [local, setLocal] = useState(false);
   const [folders, setFolders] = useState<MailboxInfo[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [addresses, setAddresses] = useState<string[]>([]);
   const preset = MAIL_PRESETS.find((p) => p.id === provider)!;
   const host = preset.host || server.trim();
   const url = user.trim() && host ? mailUrl(user, host, preset.host ? preset.smtp : smtp) : "";
-  const allowLocal = !preset.host && local && !!hostOf(url);
   const submit = useMutation({
     mutationFn: async () => {
       if (!folders) {
-        const { mailboxes } = await api.probeMailboxes({ url, token: pass, ...(allowLocal ? { allowLocal } : {}) });
+        const { mailboxes } = await api.probeMailboxes({ url, token: pass });
         setFolders(mailboxes);
         setChosen(firstChoice(mailboxes));
-      } else onDone(await api.addConnection({ name, url, token: pass, mailboxes: chosen, addresses, ...(allowLocal ? { allowLocal } : {}) }));
+      } else onDone(await api.addConnection({ name, url, token: pass, mailboxes: chosen, addresses }));
     },
   });
   // Any change to the account means the folders must be read again.
@@ -83,7 +80,6 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
       <Field label="App password" hint={preset.hint}>
         {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={pass} onChange={(e) => edit(setPass)(e.target.value)} autoComplete="off" spellCheck={false} />}
       </Field>
-      {!preset.host && <LocalSwitch name={name} host={hostOf(url)} checked={allowLocal} onChange={edit(setLocal)} />}
       {folders && <MailboxPicker all={folders} value={chosen} onChange={setChosen} hint={preset.folders} disabled={submit.isPending} />}
       {folders && <AddressPicker value={addresses} onChange={setAddresses} disabled={submit.isPending} />}
       <FormError error={errors.form} />

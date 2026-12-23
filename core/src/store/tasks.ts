@@ -2,6 +2,7 @@
 import type { Database } from "bun:sqlite";
 import { clip, runState, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
 import { HOME_PROJECT, newId } from "./db.ts";
+import { offerLikeHome } from "./offers.ts";
 import { NO_REPLY } from "./schedules.ts";
 
 /** A call as a running child's latest step, short enough for its parent's line. */
@@ -109,8 +110,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     createProject(o: { slug: string; name: string }): Project {
       const id = newId("p");
       db.run("INSERT INTO projects (id, home_id, slug, name, created_at) VALUES (?, 'home', ?, ?, ?)", [id, o.slug, o.name, now()]);
-      // A new project offers the connections Home offers.
-      db.run("INSERT INTO project_connections (project_id, connection_id) SELECT ?, connection_id FROM project_connections WHERE project_id = ?", [id, HOME_PROJECT]);
+      offerLikeHome(db, id);
       changed("project", id);
       return project(id)!;
     },

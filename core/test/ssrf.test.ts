@@ -1,29 +1,21 @@
-// The URL guard refuses private, local and odd addresses, and the guarded fetch checks every redirect hop.
+// The URL guard refuses Cortex's own and odd addresses, and the guarded fetch checks every redirect hop.
 import { afterAll, expect, test } from "bun:test";
-import { assertPublicUrl, blockedAddress, UnsafeUrl } from "../src/net/ssrf.ts";
+import { assertOpenUrl, blockedAddress, UnsafeUrl } from "../src/net/ssrf.ts";
 import { guardedFetch } from "../src/net/fetch.ts";
 
-test("private, loopback, link-local, CGNAT, reserved and IPv4-in-IPv6 addresses are blocked; public ones pass", () => {
+test("loopback, link-local, metadata, reserved and disguised addresses are blocked; public and local network ones pass, but not on a network of Cortex's own", () => {
   for (const ip of [
     "127.0.0.1",
-    "10.1.2.3",
-    "172.16.0.1",
-    "192.168.1.1",
     "169.254.169.254",
-    "100.64.0.1",
     "0.0.0.0",
     "224.0.0.1",
     "::1",
     "::",
     "fe80::1",
-    "fd00::1",
     "::ffff:127.0.0.1",
     "::ffff:169.254.169.254",
     "::ffff:7f00:1",
-    "::ffff:10.0.0.1",
-    "::ffff:100.64.0.1",
     "::127.0.0.1",
-    "100.127.255.255",
     "192.0.2.1",
     "198.18.0.1",
     "240.0.0.1",
@@ -40,16 +32,41 @@ test("private, loopback, link-local, CGNAT, reserved and IPv4-in-IPv6 addresses 
     "64:ff9b::a9fe:a9fe",
     "2002:7f00:1::",
     "not-an-ip",
+    "fd00:ec2::254",
+    "100.100.100.200",
   ])
     expect([ip, blockedAddress(ip)]).toEqual([ip, true]);
-  for (const ip of ["1.1.1.1", "93.184.216.34", "100.63.255.255", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"])
+  for (const ip of [
+    "192.168.1.1",
+    "10.1.2.3",
+    "100.64.0.1",
+    "fd00::1",
+    "::ffff:10.0.0.1",
+    "1.1.1.1",
+    "93.184.216.34",
+    "100.63.255.255",
+    "100.128.0.1",
+    "2606:4700:4700::1111",
+    "::ffff:8.8.8.8",
+    "64:ff9b::808:808",
+    "2002:808:808::1",
+  ])
     expect([ip, blockedAddress(ip)]).toEqual([ip, false]);
+  for (const ip of ["172.18.0.3", "::ffff:172.18.0.3"]) expect([ip, blockedAddress(ip, ["172.18.0.2/16", "fd12::2/64"])]).toEqual([ip, true]);
+  expect(blockedAddress("192.168.1.1", ["172.18.0.2/16"])).toBe(false);
 });
 
-test("a URL must be http(s), carry no user name, and resolve only to public addresses", async () => {
+test("a URL must be http(s), carry no user name, and resolve only to addresses core may open", async () => {
   const dns = (map: Record<string, string[]>) => async (h: string) => map[h] ?? [];
-  const resolve = dns({ "good.example": ["93.184.216.34"], "mixed.example": ["93.184.216.34", "10.0.0.1"], "meta.example": ["169.254.169.254"] });
-  expect((await assertPublicUrl("https://good.example/x", resolve)).hostname).toBe("good.example");
+  const resolve = dns({
+    "good.example": ["93.184.216.34"],
+    "mixed.example": ["93.184.216.34", "127.0.0.1"],
+    "meta.example": ["169.254.169.254"],
+    "nas.example": ["192.168.1.5"],
+    "host.docker.internal": ["0.250.250.254"],
+  });
+  expect((await assertOpenUrl("https://good.example/x", resolve)).hostname).toBe("good.example");
+  for (const host of ["nas.example", "host.docker.internal"]) expect((await assertOpenUrl(`http://${host}:8123/`, resolve)).hostname).toBe(host);
   for (const bad of [
     "file:///etc/passwd",
     "gopher://good.example",
@@ -63,7 +80,7 @@ test("a URL must be http(s), carry no user name, and resolve only to public addr
     "http://2130706433/",
     "not a url",
   ])
-    await expect(assertPublicUrl(bad, resolve)).rejects.toBeInstanceOf(UnsafeUrl);
+    await expect(assertOpenUrl(bad, resolve)).rejects.toBeInstanceOf(UnsafeUrl);
 });
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -104,30 +121,6 @@ test("every redirect hop is checked, a POST becomes a GET on 303, and credential
 
   await expect(f(`http://127.0.0.1:${main.port}/internal`)).rejects.toBeInstanceOf(UnsafeUrl);
   await expect(f(`http://127.0.0.1:${main.port}/loop`)).rejects.toThrow("redirects");
-});
-
-test("a connection's local network switch lets exactly its own host and port through; a redirect to any other local address is still refused", async () => {
-  const other = Bun.serve({ port: 0, fetch: () => new Response("other") });
-  const home: ReturnType<typeof Bun.serve> = Bun.serve({
-    port: 0,
-    fetch: (req) => {
-      const p = new URL(req.url).pathname;
-      if (p === "/same") return Response.redirect(`http://127.0.0.1:${home.port}/ok`, 302);
-      if (p === "/away") return Response.redirect(`http://127.0.0.1:${other.port}/`, 302);
-      if (p === "/name") return Response.redirect(`http://localhost:${home.port}/ok`, 302);
-      return new Response("home");
-    },
-  });
-  servers.push(other, home);
-  const f = guardedFetch({ allowHost: `127.0.0.1:${home.port}` });
-  expect(await (await f(`http://127.0.0.1:${home.port}/`)).text()).toBe("home");
-  expect(await (await f(`http://127.0.0.1:${home.port}/same`)).text()).toBe("home");
-  await expect(f(`http://127.0.0.1:${home.port}/away`)).rejects.toBeInstanceOf(UnsafeUrl);
-  await expect(f(`http://127.0.0.1:${home.port}/name`)).rejects.toBeInstanceOf(UnsafeUrl);
-  await expect(f(`http://127.0.0.1:${other.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
-  await expect(f(`http://user:pw@127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
-  // Without the switch the connection's own host is refused too.
-  await expect(guardedFetch()(`http://127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
 });
 
 test("a guarded fetch connects to the address that was checked, with no second lookup, also when ALL_PROXY names a SOCKS proxy, which Bun ignores", async () => {

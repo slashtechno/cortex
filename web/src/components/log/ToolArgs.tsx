@@ -12,18 +12,11 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   const a = item.args;
   if (item.tool === "bash")
     return (
-      <>
-        <CodeBlock label="command" copy={String(a.command ?? "")}>
-          <Pre>
-            <Words>{String(a.command ?? "")}</Words>
-          </Pre>
-        </CodeBlock>
-        {Array.isArray(a.secrets) && a.secrets.length > 0 && (
-          <p className="mt-2 text-2 text-ink-3">
-            Secrets · <span className="text-ink-2">{a.secrets.map(String).join(", ")}</span>
-          </p>
-        )}
-      </>
+      <CodeBlock label="command" copy={String(a.command ?? "")}>
+        <Pre>
+          <Words>{String(a.command ?? "")}</Words>
+        </Pre>
+      </CodeBlock>
     );
   const mail = mailCall(item);
   if (mail) return <MailArgs mail={mail} />;
@@ -50,7 +43,7 @@ export function ToolArgs({ item }: { item: ToolItem }) {
 }
 
 /** The arguments each preview shows in full; a call with only these needs no raw view. Schedules and mail are reformatted, so they always offer one. */
-const SHOWN: Record<string, string[]> = { bash: ["command", "secrets"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
+const SHOWN: Record<string, string[]> = { bash: ["command"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
 
 /** The arguments as sent, behind a toggle, for a call whose preview reformats them or leaves some out. */
 export function RawArgs({ item }: { item: ToolItem }) {

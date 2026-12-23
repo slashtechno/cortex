@@ -7,7 +7,8 @@ import { createRunRows } from "./runs.ts";
 import { createActionRows } from "./actions.ts";
 import { createHomeRows } from "./home.ts";
 import { createJobRows } from "./jobs.ts";
-import { createSecretRows } from "./secrets.ts";
+import { createOfferRows } from "./offers.ts";
+import { createVariableRows } from "./variables.ts";
 import { createRuleRows } from "./rules.ts";
 import { createProviderRows } from "./providers.ts";
 import { createConnectionRows } from "./connections.ts";
@@ -55,7 +56,8 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createRunRows(db, now),
     ...createActionRows(db, now),
     ...createHomeRows(db, now),
-    ...createSecretRows(db, now, log.changed),
+    ...createVariableRows(db, now, log.changed),
+    ...createOfferRows(db, log.changed),
     ...createRuleRows(db, now, log.changed),
     ...createProviderRows(db, now, log.changed),
     ...createConnectionRows(db, now, log.changed),

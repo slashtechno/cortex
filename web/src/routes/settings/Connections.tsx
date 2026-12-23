@@ -8,9 +8,8 @@ import { browserStatus } from "../../lib/browserStatus.ts";
 import { count, errorText } from "../../lib/format.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
-import { Button, Dialog, Field, FormActions, IconButton, Row, Select, Switch, TextInput, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, Loading, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { WebSearch } from "../../components/WebSearch.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
@@ -18,7 +17,7 @@ import { BrowserDetails } from "../../components/connections/BrowserDetails.tsx"
 import { BrowserForm } from "../../components/connections/BrowserForm.tsx";
 import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
 import { DeviceCode } from "../../components/connections/DeviceCode.tsx";
-import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
+import { AvailableIn } from "../../components/AvailableIn.tsx";
 import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
@@ -46,7 +45,7 @@ const POLICY_OPTIONS = [
 
 const ICON: Record<ConnectionKind, typeof Plug> = { mcp: Plug, mail: Mail, calendar: CalendarDays, browser: Globe };
 /** What a row shows under its name: the account for mail, the host for a calendar, the URL for an MCP server. */
-const whereOf = (c: ConnectionSummary) => (c.kind === "mail" ? `${mailAccount(c.url).user} · ${mailAccount(c.url).host}` : c.kind === "calendar" ? `${hostOf(c.url)} · read-only` : c.url);
+const whereOf = (c: ConnectionSummary) => (c.kind === "mail" ? `${mailAccount(c.url).user} · ${mailAccount(c.url).host}` : c.kind === "calendar" ? `${new URL(c.url).host} · read-only` : c.url);
 
 /** The folders and addresses a mail connection may use; the folders are read from the account when the row opens. */
 function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
@@ -85,7 +84,6 @@ function statusOf(c: ConnectionSummary): { word: string; className: string } {
 /** `connect`: lists an MCP server's tools, going to its sign-in when it wants one; the row says how that went. */
 function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onReconnect: () => void; connect: (c: ConnectionSummary) => Promise<void> }) {
   const qc = useQueryClient();
-  const projects = useProjects();
   const [open, setOpen] = useState(c.status !== "ready");
   const action = useMutation({ mutationFn: ({ fn }: { what: string; fn: () => Promise<void> }) => fn() });
   const busy = action.isPending ? action.variables.what : null;
@@ -161,26 +159,7 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
               </Button>
             </form>
           )}
-          {!browser && (
-            <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
-          )}
-          <div>
-            <p className="text-2 text-ink-3">Offered in</p>
-            <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
-              {projects.data?.map((p) => (
-                // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
-                <label key={p.id} className="flex items-center gap-2 text-2 text-ink-2">
-                  <Switch
-                    label={`Offer ${c.name} in ${projectLabel(p)}`}
-                    checked={c.projectIds.includes(p.id)}
-                    disabled={!!busy}
-                    onChange={(on) => run("projects", async () => put(await api.setConnectionProjects(c.id, on ? [...c.projectIds, p.id] : c.projectIds.filter((x) => x !== p.id))))}
-                  />
-                  {projectLabel(p)}
-                </label>
-              ))}
-            </div>
-          </div>
+          <AvailableIn name={c.name} projectIds={c.projectIds} disabled={!!busy} onChange={(ids) => run("projects", async () => put(await api.setConnectionProjects(c.id, ids)))} />
           {c.tools.length > 0 && (
             <div>
               <p className="text-2 text-ink-3">Tools</p>

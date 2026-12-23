@@ -1,5 +1,5 @@
 // The Auto-mode reviewer: an Ollama decision model answers a few yes/no questions about one call, with a probability each. It reads the tool, the command
-// or arguments, secret names and the user's own latest messages, never values, tool output or assistant text.
+// or arguments, and the user's own latest messages, never values, tool output or assistant text.
 // A failure is caution; a call is never clipped to fit: the decision endpoint refuses one past its window.
 import { randomBytes } from "node:crypto";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
@@ -50,7 +50,6 @@ export function describeCall(call: ReviewCall): string {
   if (call.kind === "shell" && call.folder) lines.push(`Working folder (the current directory): /work/${call.folder}`);
   if (call.kind === "shell") lines.push(`Shell command:\n${call.summary}`);
   else lines.push(`Action: ${call.summary}`, `Arguments:\n${JSON.stringify(call.args)}`);
-  if (call.secrets.length) lines.push(`Secrets requested by name: ${call.secrets.join(", ")}`);
   return lines.join("\n");
 }
 

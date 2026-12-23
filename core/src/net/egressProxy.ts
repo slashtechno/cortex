@@ -23,7 +23,7 @@ export type PickAddress = (host: string, port: number) => Promise<string[]>;
 
 export type EgressProxy = { port: number; close(): Promise<void> };
 
-const REFUSED = "Cortex refused this address: private and local addresses are blocked.";
+const REFUSED = "Cortex refused this address: it does not resolve, or it is internal to Cortex or a cloud provider.";
 const PROXY_HEADERS = ["proxy-connection", "proxy-authorization"];
 
 /** host:port from a CONNECT target, parsed as an address: an IPv6 host must be bracketed, and its brackets are removed. */

@@ -15,7 +15,7 @@ import type { WebSearch } from "../models/webSearch.ts";
 import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
 import type { Link } from "../link/index.ts";
-import type { Secrets, Vault } from "../vault/index.ts";
+import type { Variables, Vault } from "../vault/index.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Search } from "../search/index.ts";
 import type { Schedules } from "../schedules/index.ts";
@@ -38,7 +38,7 @@ export type ApiDeps = {
   webSearch: WebSearch;
   connections: Connections;
   link: Link;
-  secrets: Secrets;
+  variables: Variables;
   vault: Vault;
   box: Box;
   skills: SkillFiles;

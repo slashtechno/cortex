@@ -35,7 +35,6 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
     mailboxes: c.mailboxes,
     addresses: c.addresses,
     ...signInSummary(c),
-    allowHost: c.allowHost,
     status: c.status,
     error: c.error,
     tools: store.connectionTools(c.id).map((t) => ({
@@ -46,7 +45,7 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
       policy: t.policy,
       gate: autoGate(c.url, t),
     })),
-    projectIds: store.connectionProjects(c.id),
+    projectIds: store.projectsOf("connection", c.id),
     link: kindOf(c.url) === "browser" ? o.linked(c.id) : null,
   });
 }

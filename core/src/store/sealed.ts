@@ -5,7 +5,7 @@ import { Database } from "bun:sqlite";
 const SEALED = [
   ["providers", "api_key"],
   ["connections", "credentials"],
-  ["secrets", "value"],
+  ["variables", "value"],
   ["home", "totp_secret"],
   ["home", "vapid"],
   ["home", "search_key"],
@@ -29,19 +29,19 @@ export function createSealedRows(db: Database) {
     },
 
     /** Drops every sealed value and the header, for a lost key; what used them asks for them again. Counts what was dropped. */
-    forgetSealed(): { providers: number; connections: number; secrets: number; twoFactor: boolean; funnel: boolean } {
+    forgetSealed(): { providers: number; connections: number; variables: number; twoFactor: boolean; funnel: boolean } {
       return db.transaction(() => {
         const count = (sql: string) => db.query<{ n: number }, []>(sql).get()!.n;
         const out = {
           providers: count("SELECT count(*) AS n FROM providers WHERE api_key IS NOT NULL"),
           connections: count("SELECT count(*) AS n FROM connections WHERE credentials IS NOT NULL"),
-          secrets: count("SELECT count(*) AS n FROM secrets"),
+          variables: count("SELECT count(*) AS n FROM variables"),
           twoFactor: count("SELECT totp_on AS n FROM home") === 1,
           funnel: count("SELECT count(*) AS n FROM home WHERE tailscale_mode = 'funnel'") === 1,
         };
         db.run("UPDATE providers SET api_key = NULL");
         db.run("UPDATE connections SET credentials = NULL, status = 'needs_auth', error = NULL WHERE credentials IS NOT NULL");
-        db.run("DELETE FROM secrets");
+        db.run("DELETE FROM variables");
         // Two-factor goes off with its secret, and Funnel, which needs it, drops to Serve; push subscriptions were made for the old push key.
         db.run("UPDATE home SET tailscale_mode = CASE tailscale_mode WHEN 'funnel' THEN 'serve' ELSE tailscale_mode END");
         db.run(

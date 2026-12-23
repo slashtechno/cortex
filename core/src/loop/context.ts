@@ -11,10 +11,15 @@ export const SYSTEM_TEXT = [
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string };
+type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string; variables?: string[] };
 
 const placeLines = (o: PrefixParts) =>
-  [o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`, o.browser && `The user chose their own browser, ${o.browser}, for this task.`]
+  [
+    o.project && `This task is in the project ${o.project}.`,
+    o.folder && `Its working folder is ${o.folder}/.`,
+    o.browser && `The user chose their own browser, ${o.browser}, for this task.`,
+    o.variables?.length && `Commands have these environment variables, set by the user: ${o.variables.join(", ")}.`,
+  ]
     .filter(Boolean)
     .join("\n");
 
@@ -33,10 +38,10 @@ export function systemText(o: PrefixParts): string {
   return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.notes, skillsText(o.skills)].filter(Boolean).join("\n\n");
 }
 
-/** What a task is told when its notes, skills, project or browser changed since its prefix: the whole current set, which replaces the earlier one. */
+/** What a task is told when its notes, skills, project, browser or environment variables changed since its prefix: the whole current set, which replaces the earlier one. */
 export function updateText(o: PrefixParts): string {
   return [
-    "The saved notes, skills, project or browser changed since this task began. These replace the ones given before.",
+    "The saved notes, skills, project, browser or environment variables changed since this task began. These replace the ones given before.",
     placeLines(o),
     o.notes || "Memory: no saved notes.",
     skillsText(o.skills) || "Skills: none.",

@@ -1,6 +1,9 @@
-// The addresses core must not reach for a user or a model: private, loopback, link-local, CGNAT and reserved ranges, as ipaddr.js names them.
+// Which addresses core may open for a user or a model. The local network is open, since any command reaches it too;
+// closed are core's own loopback and container network, where the box daemon and the browsers' controls listen, and cloud metadata.
+import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
+import { networkInterfaces } from "node:os";
 import ipaddr from "ipaddr.js";
 
 type V6 = ReturnType<typeof ipaddr.IPv6.parse>;
@@ -18,13 +21,42 @@ function embedded(a: V6): ReturnType<typeof v4> | null {
   return null;
 }
 
-/** Only global unicast addresses pass. Anything that is not an IP address counts as blocked. */
-export function blockedAddress(ip: string): boolean {
+const LOCAL = new Set(["private", "uniqueLocal", "carrierGradeNat"]);
+// Metadata services outside the link-local range: AWS over IPv6, and Alibaba Cloud.
+const METADATA = new Set(["fd00:ec2::254", "100.100.100.200"]);
+/** The host's name in a container; some Docker programs give it an address from a reserved range. */
+const DOCKER_HOST = "host.docker.internal";
+
+type Address = ReturnType<typeof ipaddr.parse>;
+
+/** The address reached, or null for text that is not one: node's strict reading first, since ipaddr.js also accepts hex, octal and single-number IPv4. */
+function parsed(ip: string): Address | null {
   const bare = ip.split("%")[0]!;
-  // node's strict reading first: ipaddr.js also accepts hex, octal and single-number IPv4.
-  if (isIP(bare) === 0) return true;
+  if (isIP(bare) === 0) return null;
   const a = ipaddr.parse(bare);
-  return (a.kind() === "ipv6" ? (embedded(a as V6) ?? a) : a).range() !== "unicast";
+  return a.kind() === "ipv6" ? (embedded(a as V6) ?? a) : a;
+}
+
+/** An address on the local network, a VPN's included. */
+export const localAddress = (ip: string): boolean => LOCAL.has(parsed(ip)?.range() ?? "");
+
+/** The networks core's container is on. Outside a container core shares the user's own network, so there are none. */
+const ownNetworks = () =>
+  ["/.dockerenv", "/run/.containerenv"].some((f) => existsSync(f))
+    ? Object.values(networkInterfaces())
+        .flat()
+        .flatMap((i) => i?.cidr ?? [])
+    : [];
+
+/** Only public and local network addresses pass. `own`: networks that are Cortex's. */
+export function blockedAddress(ip: string, own: string[] = ownNetworks()): boolean {
+  const a = parsed(ip);
+  if (!a || METADATA.has(a.toString())) return true;
+  if (a.range() !== "unicast" && !LOCAL.has(a.range())) return true;
+  return own.some((cidr) => {
+    const [net, bits] = ipaddr.parseCIDR(cidr);
+    return net.kind() === a.kind() && a.match(net, bits);
+  });
 }
 
 export type Resolve = (host: string) => Promise<string[]>;
@@ -33,24 +65,18 @@ const resolveAll: Resolve = async (host) => (await lookup(host, { all: true })).
 export class UnsafeUrl extends Error {}
 
 /**
- * The addresses to connect to for a host, IPv4 first, when every address it resolves to is public (DNS could answer a public
+ * The addresses to connect to for a host, IPv4 first, when every one it resolves to is allowed (DNS could answer an allowed
  * address first and an internal one second); connecting to exactly these leaves no second lookup to rebind.
  */
-export async function publicAddresses(host: string, resolve: Resolve = resolveAll): Promise<string[]> {
+export async function openAddresses(host: string, resolve: Resolve = resolveAll): Promise<string[]> {
   const bare = host.replace(/^\[|\]$/g, "");
-  let all: string[];
-  try {
-    all = isIP(bare) ? [bare] : await resolve(bare);
-  } catch {
-    all = [];
-  }
-  if (!all.length || all.some(blockedAddress)) throw new UnsafeUrl(`${bare} is a private, local or unresolvable address.`);
+  const all = isIP(bare) ? [bare] : await resolve(bare).catch(() => []);
+  if (!all.length) throw new UnsafeUrl(`Can't find ${bare}. Check the address.`);
+  if (bare !== DOCKER_HOST && all.some((ip) => blockedAddress(ip)))
+    throw new UnsafeUrl(`Cortex does not open ${bare}: it is an internal address of its own or of a cloud provider. The computer Cortex runs on is ${DOCKER_HOST}.`);
   // Many homes and VPSes have no IPv6 route, so an IPv4 answer goes first.
   return [...all.filter((a) => isIP(a) === 4), ...all.filter((a) => isIP(a) !== 4)];
 }
-
-/** The first address `publicAddresses` gives, for a client that connects once. */
-export const publicAddress = async (host: string, resolve: Resolve = resolveAll): Promise<string> => (await publicAddresses(host, resolve))[0]!;
 
 /** An http(s) URL without credentials in it; throws for anything else. */
 export function webUrl(raw: string): URL {
@@ -65,23 +91,12 @@ export function webUrl(raw: string): URL {
   return url;
 }
 
-/** Throws unless the URL is http(s) and its host resolves only to public addresses. */
-export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<URL> {
+/** Throws unless the URL is http(s) and core may open its host. */
+export async function assertOpenUrl(raw: string, resolve?: Resolve): Promise<URL> {
   const url = webUrl(raw);
-  await publicAddresses(url.hostname, resolve);
+  await openAddresses(url.hostname, resolve);
   return url;
 }
 
 /** A URL check for adapters; tests swap in one that allows the loopback servers they start. */
 export type UrlGuard = (raw: string) => Promise<URL>;
-export const publicOnly: UrlGuard = (raw) => assertPublicUrl(raw);
-
-/** Lets exactly one host and port through, as the URL names them; every other address, including redirects elsewhere, still goes through `guard`. */
-export function allowingHost(host: string, guard: UrlGuard): UrlGuard {
-  const allowed = host.toLowerCase();
-  return async (raw) => {
-    const url = URL.canParse(raw) ? new URL(raw) : null;
-    if (url && /^https?:$/.test(url.protocol) && !url.username && !url.password && url.host.toLowerCase() === allowed) return url;
-    return guard(raw);
-  };
-}

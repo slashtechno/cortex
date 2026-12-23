@@ -11,7 +11,7 @@ import { Button, Checkbox, FormError } from "./Form.tsx";
 
 type Decide = typeof api.decideAll;
 
-/** A row opens on its details unless its line says everything the call does, so a recipient or a secret is never approved unseen. */
+/** A row opens on its details unless its line says everything the call does, so a recipient is never approved unseen. */
 function Row({ item, line, ticked, onTick, disabled }: { item: ToolItem; line: ReturnType<typeof waitingLine>; ticked: boolean; onTick: () => void; disabled: boolean }) {
   const [open, setOpen] = useState(!line.whole);
   const id = `waiting-${item.callId}`;

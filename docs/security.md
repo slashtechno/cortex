@@ -81,16 +81,16 @@ Each task is in Strict or Auto mode, with a default per project.
 ### Your rules and settings
 
 - **Rules** (Settings, Permissions) are read before Auto decides: deny, then ask, then allow. Deny also holds in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
-- **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task the connection is offered to. Deny also holds in Strict.
+- **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task it is available to. Deny also holds in Strict.
 - Neither can allow the last two rows of the table. Reads in the first row run before any rule is read.
 
 ### What Auto goes by
 
-- **Commands.** One runs without review only when every part is on a short list of read-only commands. Expansion, substitution and redirection go to the reviewer, and so do tools such as `git` and `find`, which a config file in the workspace can make run programs. So does any command given a secret.
+- **Commands.** One runs without review only when every part is on a short list of read-only commands. Expansion, substitution and redirection go to the reviewer, and so do tools such as `git` and `find`, which a config file in the workspace can make run programs.
 - **Connection tools.** The marks (read-only, destructive, reaching outside its service) are the server's own claims. A tool with none counts as risky.
 - **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks.
   - It must be a model Ollama lists as a decision model, such as `tev1` or `clef`. A chat model's bare yes or no missed too many dangerous calls.
-  - It sees the call, the folder, the names of secrets and your last few messages. It never sees tool output, replies or secret values, so those cannot talk it round.
+  - It sees the call, the folder and your last few messages. It never sees tool output, replies or variables' values, so those cannot talk it round.
   - With no reviewer, an error or a late answer, Auto asks.
 
 The reviewer can be wrong in both directions. It judges the command it is shown, not what a script holds: Auto writes files without review, so `bash run.sh` is judged by that line alone.
@@ -123,18 +123,19 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 ## Vault and secrets
 
-- Provider keys, connection credentials, shell secrets, the two-factor secret, the push key and the search key are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from the secrets key: `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both (`core/src/vault/index.ts`, `resolveKey`). Every sealed column is listed in `core/src/store/sealed.ts`, so a key change rewrites all of them in one transaction. Core refuses to start when no key it has opens the data, and writes no key then, so a wrong file never travels in backups. The app gate's key is derived from the same key.
+- Provider keys, connection credentials, environment variables, the two-factor secret, the push key and the search key are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from the secrets key: `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both (`core/src/vault/index.ts`, `resolveKey`). Every sealed column is listed in `core/src/store/sealed.ts`, so a key change rewrites all of them in one transaction. Core refuses to start when no key it has opens the data, and writes no key then, so a wrong file never travels in backups. The app gate's key is derived from the same key.
 - Provider keys and connection tokens stay in core and never reach the box.
-- A secret in Settings, Permissions is given to a command when the `bash` call names it, and that is recorded. Treat it as known to every task from then on: all commands run as one user in one container, so any of them can read a running command's environment, a job's output or a file it wrote, and none of that is recorded. Store tokens with the least access that works.
-- Nothing scrubs secrets from command output. A command that prints a secret puts it in the task's log and the model's context.
+- An environment variable (Settings, Permissions) is given to every command in the projects it is available in, and the agent is told its name. Assume the agent can read it: store only what it may know, with the least access that works.
+- **Available in** keeps a variable out of other projects' commands. It is not a wall: all commands run as one user in one container, so any task can read the environment of a command or app while it runs, and whatever it wrote to a file.
+- Nothing scrubs values from command output. A command that prints one puts it in the task's log and the model's context.
 - Backups are not encrypted. They hold `secrets-key` when the key is in the data volume, which opens the sealed values too; with `CORTEX_SECRETS_KEY`, they hold no key. The variable sits on the same disk as the data, so a stolen disk is covered only by disk encryption.
 
 ## The browser
 
-The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser, so no command in the box can read a sign-in made in it or drive it around the gate. Core is trusted and can reach the box, a local Ollama, its own loopback and anything on the host's networks, so the browser is held at the network layer:
+The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser, so no command in the box can read a sign-in made in it or drive it around the gate. Core's own loopback and container network hold what no page may touch (the browsers' controls, the box daemon, a sign-in proxy's inside), so the browser is held at the network layer:
 
 - Chromium starts with a proxy on core's loopback as its only way out, with loopback bypass, QUIC, WebRTC UDP outside the proxy and DNS prefetch turned off.
-- The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
+- The proxy resolves each host itself, refuses loopback, link-local, reserved and cloud metadata addresses and the networks core's container is on (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
 - That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, downloads, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
 - Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
 - `upload` copies a file from the task's folder through the box into a temporary folder in core, hands it to the file input and deletes it. `download` saves into a temporary folder in core, then into the task's folder under the server's name, never over an existing file, and deletes the temporary copy. Either refuses a file over `uploadMb` (Settings, Limits).
@@ -146,6 +147,7 @@ The live view (Browser in a task's menu or header) shows that session's page as 
 
 What it does not stop:
 
+- The local network is open: a task can open a router's or a NAS's page without asking, and a script on any page it opens can send requests there, as in a browser without local network protection. That holds in Strict too, where a command to the same address asks first. Put a password on what matters, or run Cortex on a network of its own.
 - A public site can see the requests the browser makes, including anything the model typed into it.
 - A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
 - A page's text and screenshots reach the model, which can be steered by them like by any fetched page. Clicks, typed text, choices, key presses, dialog answers, scripts, uploads and downloads go through the approval gate.
@@ -203,7 +205,7 @@ What it does not stop:
 
 ## Fetches and connections
 
-`web_fetch`, `web_search` and connection URLs go through the same proxy, checked again on every redirect, with credentials dropped across origins. Where the environment sets a proxy for the scheme (`HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`, not SOCKS), they go out through that one instead, and it or a host in `NO_PROXY` is looked up a second time after the check: a network that allows only its own proxy would otherwise block them. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
+`web_fetch`, `web_search` and connection URLs go through the same proxy, checked again on every redirect, with credentials dropped across origins. Where the environment sets a proxy for the scheme (`HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`, not SOCKS), public addresses go out through that one instead, and it or a host in `NO_PROXY` is looked up a second time after the check: a network that allows only its own proxy would otherwise block them.
 
 ## Connection sign-in
 
@@ -235,7 +237,7 @@ Addresses are patterns where `*` matches any run of characters, such as `you+cor
 
 The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so a message can steer the task that reads it.
 
-The IMAP and SMTP servers are reached at addresses that passed the address check, with their certificates checked against their names. The SMTP server is `?smtp=host:port` on the connection's address, or the IMAP host with `smtp.` for `imap.`; port 465 uses TLS from the start, any other port must offer STARTTLS. `imap://` without TLS, and SMTP without TLS, are accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
+The IMAP and SMTP servers are reached at addresses that passed the address check (without TLS, only on the local network), with their certificates checked against their names. The SMTP server is `?smtp=host:port` on the connection's address, or the IMAP host with `smtp.` for `imap.`; port 465 uses TLS from the start, any other port must offer STARTTLS. `imap://` without TLS, and SMTP without TLS, are accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
 
 A calendar connection is a private `.ics` link. The link is a credential: it is sealed, and the row keeps only its host. It has one tool, `events`, which reads; nothing writes to a calendar.
 

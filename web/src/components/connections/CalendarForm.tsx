@@ -5,7 +5,6 @@ import type { ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { calendarUrl } from "../../lib/mail.ts";
 import { Field, fieldErrors, FormActions, TextInput, FormError } from "../Form.tsx";
-import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 
 const CALENDAR_SCHEMES = new Set(["http:", "https:", "webcal:", "webcals:"]);
 const isCalendarLink = (v: string) => URL.canParse(v.trim()) && CALENDAR_SCHEMES.has(new URL(v.trim()).protocol) && !!new URL(v.trim()).host;
@@ -13,10 +12,9 @@ const isCalendarLink = (v: string) => URL.canParse(v.trim()) && CALENDAR_SCHEMES
 export function CalendarForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
   const [name, setName] = useState("calendar");
   const [link, setLink] = useState("");
-  const [local, setLocal] = useState(false);
   const submit = useMutation({
     mutationFn: async () => {
-      onDone(await api.addConnection({ name, url: calendarUrl(link), ...(local ? { allowLocal: true } : {}) }));
+      onDone(await api.addConnection({ name, url: calendarUrl(link) }));
     },
   });
   const errors = fieldErrors(submit.error, "name", "url");
@@ -34,7 +32,6 @@ export function CalendarForm({ onDone, onCancel }: { onDone: (c: ConnectionSumma
       <Field label="Calendar link (.ics)" error={errors.url} hint="Google: Settings, your calendar, Secret address in iCal format.">
         {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.url} type="password" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" mono />}
       </Field>
-      <LocalSwitch name={name} host={hostOf(link.trim())} checked={local && !!hostOf(link.trim())} onChange={setLocal} />
       <FormError error={errors.form} />
       <FormActions
         submit="Add calendar"

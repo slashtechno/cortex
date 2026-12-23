@@ -2,12 +2,12 @@
 import type { Database } from "bun:sqlite";
 import type { ConnectionStatus, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
+import { offerEverywhere } from "./offers.ts";
 
 export type Connection = {
   id: string;
   name: string;
   url: string;
-  allowHost: string | null;
   credentials: string | null;
   /** For mail, the folders it may read and change; `*` is every folder. Null for other kinds. */
   mailboxes: string[] | null;
@@ -34,7 +34,6 @@ type Row = {
   id: string;
   name: string;
   url: string;
-  allow_host: string | null;
   credentials: string | null;
   config: string | null;
   status: ConnectionStatus;
@@ -46,7 +45,6 @@ const toConnection = (r: Row): Connection => ({
   id: r.id,
   name: r.name,
   url: r.url,
-  allowHost: r.allow_host,
   credentials: r.credentials,
   mailboxes: r.config ? ((JSON.parse(r.config) as { mailboxes?: string[] }).mailboxes ?? null) : null,
   addresses: r.config ? ((JSON.parse(r.config) as { addresses?: string[] }).addresses ?? []) : null,
@@ -83,11 +81,11 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return !!db.query("SELECT 1 FROM connections WHERE name = ?").get(name);
     },
 
-    /** Offered in every project that exists now. */
-    createConnection(o: { name: string; url: string; credentials: string | null; allowHost: string | null }): Connection {
+    /** Available in every project that exists now. */
+    createConnection(o: { name: string; url: string; credentials: string | null }): Connection {
       const id = newId("c");
-      db.run("INSERT INTO connections (id, home_id, name, url, credentials, allow_host, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?)", [id, o.name, o.url, o.credentials, o.allowHost, now()]);
-      db.run("INSERT INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects", [id]);
+      db.run("INSERT INTO connections (id, home_id, name, url, credentials, created_at) VALUES (?, 'home', ?, ?, ?, ?)", [id, o.name, o.url, o.credentials, now()]);
+      offerEverywhere(db, "connection", id);
       changed("connection", id);
       return connection(id)!;
     },
@@ -98,8 +96,8 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       changed("connection", id);
     },
 
-    setConnection(id: string, patch: Partial<Pick<Connection, "name" | "credentials" | "status" | "error" | "listedAt" | "url" | "allowHost">>) {
-      const cols: Record<string, string> = { name: "name", credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", allowHost: "allow_host" };
+    setConnection(id: string, patch: Partial<Pick<Connection, "name" | "credentials" | "status" | "error" | "listedAt" | "url">>) {
+      const cols: Record<string, string> = { name: "name", credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE connections SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);
@@ -148,19 +146,6 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       const ok = db.run("UPDATE connection_tools SET policy = ? WHERE connection_id = ? AND name = ?", [policy, connectionId, name]).changes > 0;
       if (ok) changed("connection", connectionId);
       return ok;
-    },
-
-    connectionProjects(connectionId: string): string[] {
-      return db
-        .query<{ project_id: string }, [string]>("SELECT project_id FROM project_connections WHERE connection_id = ?")
-        .all(connectionId)
-        .map((r) => r.project_id);
-    },
-
-    setConnectionProjects(connectionId: string, projectIds: string[]) {
-      db.run("DELETE FROM project_connections WHERE connection_id = ?", [connectionId]);
-      for (const p of projectIds) db.run("INSERT OR IGNORE INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects WHERE id = ?", [connectionId, p]);
-      changed("connection", connectionId);
     },
 
     /** Ready connections a project offers. */

@@ -25,7 +25,6 @@ export function createJobs(o: {
   box: Box;
   tasks: Tasks;
   limits: () => { commandSeconds: number };
-  /** The environment for a restarted app's secrets, for those that still exist. */
   shellEnv: ShellEnv;
   now: () => number;
   /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
@@ -60,19 +59,17 @@ export function createJobs(o: {
       return o.promoteAfterMs ?? o.limits().commandSeconds * 1000;
     },
     newId: newJobId,
+    /** The variables a task's commands get. */
+    env: (task: Pick<Task, "projectId">) => o.shellEnv(task.projectId),
 
     /** Starts a background command, or with `app` (as makeRoom allows it) an app: the row first, then the process. */
-    async start(
-      task: Task,
-      req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number; app?: { name: string; port: number } },
-    ): Promise<Job> {
+    async start(task: Task, req: { id: string; command: string; cwd: string; timeoutSec?: number; app?: { name: string; port: number } }): Promise<Job> {
       const job = store.createJob({
         id: req.id,
         projectId: task.projectId,
         taskId: task.id,
         command: req.command,
         logPath: logPathOf(req.id),
-        ...(req.secrets ? { secrets: req.secrets } : {}),
         ...(req.app ? { app: req.app } : {}),
       });
       try {
@@ -81,7 +78,7 @@ export function createJobs(o: {
           command: req.command,
           cwd: req.cwd,
           owner: { projectId: task.projectId, taskId: task.id },
-          ...(req.env ? { env: req.env } : {}),
+          env: o.shellEnv(task.projectId),
           ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
         });
       } catch (e) {

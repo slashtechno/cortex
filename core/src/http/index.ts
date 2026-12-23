@@ -15,7 +15,7 @@ import { jobRoutes } from "./jobs.ts";
 import { fileRoutes } from "./files.ts";
 import { settingsRoutes } from "./settings.ts";
 import { modelRoutes } from "./models.ts";
-import { secretRoutes } from "./secrets.ts";
+import { variableRoutes } from "./variables.ts";
 import { ruleRoutes } from "./rules.ts";
 import { connectionRoutes } from "./connections.ts";
 import { homeRoutes } from "./home.ts";
@@ -91,7 +91,7 @@ export function createApi(o: ApiDeps) {
   app.route("/", fileRoutes(o));
   app.route("/", settingsRoutes(o));
   app.route("/", modelRoutes(o));
-  app.route("/", secretRoutes(o));
+  app.route("/", variableRoutes(o));
   app.route("/", ruleRoutes(o));
   app.route("/", connectionRoutes(o));
   app.route("/", homeRoutes(o));

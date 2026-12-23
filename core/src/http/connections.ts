@@ -2,14 +2,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, ProjectIds } from "./body.ts";
 
 const Add = z.object({
   name: z.string().max(40),
   url: z.string().max(1000),
   headers: z.record(z.string().max(100), z.string().max(10_000)).optional(),
   token: z.string().max(10_000).nullable().optional(),
-  allowLocal: z.boolean().optional(),
   mailboxes: z.array(z.string().max(500)).max(500).optional(),
   addresses: z.array(z.string().max(320)).max(100).optional(),
 });
@@ -18,12 +17,10 @@ const Edit = z.object({
   clientId: z.string().max(500).optional(),
   clientSecret: z.string().max(2000).optional(),
 });
-const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
+const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000) });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), addresses: z.array(z.string().max(320)).max(100) });
 const Name = z.object({ name: z.string().max(40) });
-const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
-const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
 const Token = z.object({ token: z.string().min(1).max(10_000) });
 
 export function connectionRoutes(o: ApiDeps) {
@@ -75,15 +72,8 @@ export function connectionRoutes(o: ApiDeps) {
     connections.setPolicy(c.req.param("id"), c.req.param("tool"), b.policy);
     return c.json(connections.get(c.req.param("id")));
   });
-  // Lets the connection reach its own host on a private or local address; the UI confirms with the host named.
-  app.put("/connections/:id/local", async (c) => {
-    const b = await body(c, Local);
-    if (b instanceof Response) return b;
-    if (!known(c.req.param("id"))) return c.json({ error: "No such connection" }, 404);
-    return c.json(await connections.setAllowLocal(c.req.param("id"), b.on));
-  });
   app.put("/connections/:id/projects", async (c) => {
-    const b = await body(c, Projects);
+    const b = await body(c, ProjectIds);
     if (b instanceof Response) return b;
     connections.setProjects(c.req.param("id"), b.projectIds);
     return c.json(connections.get(c.req.param("id")));

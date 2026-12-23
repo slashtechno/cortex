@@ -31,7 +31,7 @@ import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
 import { VERSION } from "./system/version.ts";
 import { readAccessEnv } from "./access/env.ts";
-import { publicOnly } from "./net/ssrf.ts";
+import { assertOpenUrl } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
 const env = (k: string, d: string) => process.env[k] || d;
@@ -131,7 +131,7 @@ const core = wireCore({
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),
-  guard: publicOnly,
+  guard: (raw) => assertOpenUrl(raw),
   vault,
   // Where a local Ollama may answer, most likely first: in a container that is the host, else this machine.
   ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, ...(existsSync("/.dockerenv") ? [HOST_OLLAMA, LOCAL_OLLAMA] : [LOCAL_OLLAMA, HOST_OLLAMA])].filter((u): u is string => !!u))],

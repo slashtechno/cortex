@@ -37,7 +37,7 @@ function said(p: Part): string {
 
 /** `transport` replaces HTTP, for tests with an in-process server. */
 export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) => Transport } = {}): Connections {
-  const fetchFor = (t: ConnectionTarget) => guardedFetch({ allowHost: t.allowHost, pick: o.pick });
+  const fetchFn = guardedFetch({ pick: o.pick });
 
   const renewing = new Map<string, Promise<void>>();
   /** Gets a new access token, one at a time for a server: many cancel a refresh token once it is used, and take a second use for theft. */
@@ -46,7 +46,6 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       .catch(() => {})
       .then(async () => {
         if (t.oauth.load().tokens?.access_token !== used) return;
-        const fetchFn = fetchFor(t);
         await auth(new StoredOAuth(t.oauth, undefined, false), { ...(await signInHint(t, fetchFn)), serverUrl: t.url, fetchFn });
       });
     renewing.set(t.url, turn);
@@ -69,7 +68,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     const transport =
       o.transport?.(t) ??
       new StreamableHTTPClientTransport(new URL(t.url), {
-        fetch: fetchFor(t),
+        fetch: fetchFn,
         requestInit: { headers: { ...(access ? { authorization: `Bearer ${access}` } : {}), ...lower(t.headers) } },
       });
     const client = new Client({ name: "cortex", version: "0.0.0" });
@@ -133,7 +132,6 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     },
 
     async authorize(t, redirectUrl) {
-      const fetchFn = fetchFor(t);
       const was = t.oauth.load();
       // A client Cortex registered for another of its addresses cannot come back to this one.
       if (was.client && !was.clientStatic && was.redirectUrl !== redirectUrl) t.oauth.save({});
@@ -175,14 +173,13 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     async pollAuthorize(t) {
       const s = t.oauth.load();
       if (!s.device || !s.client) throw new NeedsAuth("No sign-in is in progress. Start again.");
-      const r = await pollDevice(s.device, s.client as { client_id: string }, fetchFor(t));
+      const r = await pollDevice(s.device, s.client as { client_id: string }, fetchFn);
       if ("tokens" in r) t.oauth.save({ ...t.oauth.load(), tokens: r.tokens, device: undefined });
       else if (r.wait !== s.device) t.oauth.save({ ...t.oauth.load(), device: r.wait });
       return "tokens" in r;
     },
 
     async finishAuthorize(t, code) {
-      const fetchFn = fetchFor(t);
       const provider = new StoredOAuth(t.oauth, undefined, true);
       const r = await auth(provider, { ...(await signInHint(t, fetchFn)), serverUrl: t.url, authorizationCode: code, fetchFn });
       if (r !== "AUTHORIZED") throw new NeedsAuth("The authorization server did not accept the code. Try again.");

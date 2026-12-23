@@ -72,7 +72,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
       connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
       engine: () => ({ engine: "exa", key: null }),
     });
-    await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("private");
+    await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("does not open");
   } finally {
     server.stop(true);
   }

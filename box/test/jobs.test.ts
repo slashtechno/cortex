@@ -51,7 +51,9 @@ test("a log read never splits a character", async () => {
 });
 
 test("stop ends the job's whole group; the exit file records the signal", async () => {
-  await post("/jobs", { id: "j3", command: "(sleep 5; touch late) & sleep 5", cwd: "t3", owner });
+  await post("/jobs", { id: "j3", command: "echo up; (sleep 5; touch late) & sleep 5", cwd: "t3", owner });
+  // Bash loses a signal that lands as it starts the command; the kill after the grace period would then end it.
+  await until(async () => (await get("/jobs/j3/log")).text === "up\n");
   expect(await post("/jobs/j3/stop", {})).toEqual({ stopped: true });
   const j = await until(async () => ((await job("j3"))?.running === false ? job("j3") : false));
   expect(j.exitCode).toBe(143);

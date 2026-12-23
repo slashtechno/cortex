@@ -43,7 +43,7 @@ if (area === "secrets") {
   const gone = store.forgetSealed();
   store.close();
   rmSync(join(dataDir, "secrets-key"), { force: true });
-  console.log(`Forgot ${count(gone.providers, "provider key")}, ${count(gone.connections, "connection sign-in")} and ${count(gone.secrets, "shell secret")}; push is off on every device.`);
+  console.log(`Forgot ${count(gone.providers, "provider key")}, ${count(gone.connections, "connection sign-in")} and ${count(gone.variables, "environment variable")}; push is off on every device.`);
   if (gone.twoFactor) console.log("Two-factor sign-in is off. Set it up again in Settings, Account.");
   if (gone.funnel) console.log("Tailscale Funnel needs two-factor, so it is now Serve (tailnet only).");
   console.log("Start Cortex: a new secrets key is made, or CORTEX_SECRETS_KEY is used. Then add them again.");

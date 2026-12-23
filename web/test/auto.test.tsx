@@ -11,7 +11,6 @@ let Query: typeof import("@tanstack/react-query");
 let WaitingList: typeof import("../src/components/WaitingList.tsx").WaitingList;
 let messageNames: typeof import("../src/lib/waiting.ts").messageNames;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
-let ToolArgs: typeof import("../src/components/log/ToolArgs.tsx").ToolArgs;
 let Log: typeof import("../src/components/log/Log.tsx").Log;
 let Toast: typeof import("@base-ui/react/toast").Toast;
 
@@ -24,7 +23,7 @@ beforeAll(async () => {
   ({ WaitingList } = await import("../src/components/WaitingList.tsx"));
   ({ messageNames } = await import("../src/lib/waiting.ts"));
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
-  ({ ToolArgs } = await import("../src/components/log/ToolArgs.tsx"));
+
   ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ Toast } = await import("@base-ui/react/toast"));
 });
@@ -47,7 +46,7 @@ const staged: ToolItem = {
   seq: 1,
   callId: "c",
   tool: "bash",
-  args: { command: "gh pr merge 42", secrets: ["GITHUB_TOKEN"] },
+  args: { command: "gh pr merge 42" },
   state: "staged",
   actionId: "a1",
   gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. Risky." },
@@ -82,7 +81,6 @@ test("held calls are one checklist: a message is named by the search that found 
   expect(r.container.textContent).toContain("Mark read in mail 9@INBOX");
   // A command opens on its details; a move or flag the line spells out in full does not.
   expect([...r.container.querySelectorAll("button[aria-expanded]")].map((b) => b.getAttribute("aria-expanded"))).toEqual(["true", "false", "false"]);
-  expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
   rtl.fireEvent.click(r.getByRole("checkbox", { name: "Mark read in mail: 9@INBOX" }));
   await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Approve 2, deny 1")));
@@ -111,9 +109,6 @@ test("an open tool line says who decided and why", () => {
   expect(r.container.textContent).toContain("ran · read-only list");
   expect(r.container.textContent).toContain("A read-only command.");
   r.unmount();
-  const a = wrap(React.createElement(ToolArgs, { item: { ...staged, state: "waiting" } }));
-  expect(a.container.textContent).toContain("Secrets · GITHUB_TOKEN");
-  a.unmount();
 });
 
 test("a held email shows every recipient, the subject and the whole body", () => {

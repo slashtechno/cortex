@@ -2,7 +2,7 @@
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
 import { parse as parseDisposition } from "content-disposition";
 import type { AgentStep, Browser, BrowserPage, BrowserTab, PageElement, UserStep } from "../../ports/browser.ts";
-import { publicAddresses } from "../../net/ssrf.ts";
+import { openAddresses } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
@@ -69,12 +69,12 @@ export type Attach = {
 };
 
 /**
- * `pick` decides which addresses the browser may reach; it defaults to public addresses only.
+ * `pick` decides which addresses the browser may reach; it defaults to the check in net/ssrf.ts.
  * `owner` names this install's sessions, so its sweep closes only its own and never another Cortex's on the same machine.
  */
 export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string; attach?: Attach } = {}): Browser {
   const { attach } = o;
-  const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
+  const pick: PickAddress = o.pick ?? ((host) => openAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
   const elements = new Map<string, Record<string, PageElement>>();
@@ -181,11 +181,11 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     return parsed;
   }
 
-  /** Leaves a page the browser may not show, such as a file: or chrome: page or a private address the top frame landed on. */
+  /** Leaves a page the browser may not show, such as a file: or chrome: page or one of Cortex's own addresses the top frame landed on. */
   async function leaveIfRefused(session: string, page: BrowserPage, signal: AbortSignal) {
     if (await allowed(session, page.url)) return;
     await batch(session, [["open", "about:blank"]], signal).catch(() => {});
-    throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only public http and https addresses are allowed"}.`);
+    throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only http and https addresses that are not internal to Cortex are allowed"}.`);
   }
 
   /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up and whether a new tab came to the front. */

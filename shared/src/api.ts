@@ -1,5 +1,5 @@
 // Request and response shapes shared by core's routes and the web client.
-import type { Delta, JobState, RunTrigger, TaskEvent, ScheduleKind } from "./events.ts";
+import type { Delta, TaskEvent, ScheduleKind } from "./events.ts";
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
@@ -97,7 +97,7 @@ export type Resource =
   | "job"
   | "project"
   | "file"
-  | "secret"
+  | "variable"
   | "rule"
   | "provider"
   | "connection"
@@ -135,9 +135,8 @@ export type ModelChoices = { default: ModelRef | null; background: ModelRef | nu
 /** GET /api/setup: what the first-run path still needs. `ollama`: a local Ollama that answered; `ollamaUrl`: the address a new Ollama provider starts with, null when core knows none. */
 export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null; ollamaUrl: string | null };
 
-export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
-
-export type SecretUse = { taskId: string | null; taskTitle: string | null; tool: string; callId: string; at: number };
+/** An environment variable of commands: its name and where it is available, never its value. */
+export type VariableSummary = { id: string; name: string; updatedAt: number; projectIds: string[] };
 
 export type RuleVerdict = "allow" | "ask" | "deny";
 
@@ -180,8 +179,6 @@ export type ConnectionSummary = {
   /** OAuth only: a sign-in is saved. */
   signedIn: boolean;
   device: DeviceSignIn | null;
-  /** The private or local host this connection may reach; null keeps such addresses blocked. */
-  allowHost: string | null;
   /** MCP only: the names of the headers sent with every request. */
   headers: string[];
   status: ConnectionStatus;
@@ -198,8 +195,8 @@ export type LinkState = { online: boolean; sites: { always: string[]; now: strin
 /** What a connection may be named: its tools carry the name. */
 export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 
-/** `allowLocal`: let it reach its own host on a private or local address. Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
-export type ConnectionInput = { name: string; url: string; headers?: Record<string, string>; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
+/** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
+export type ConnectionInput = { name: string; url: string; headers?: Record<string, string>; token?: string | null; mailboxes?: string[]; addresses?: string[] };
 
 /**
  * A change to how an MCP connection signs in. `headers` replaces them all; an empty value keeps the saved one.

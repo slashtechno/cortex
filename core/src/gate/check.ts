@@ -7,7 +7,7 @@ import { readOnlyCommand } from "./parse.ts";
 import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 
 export type GateInput =
-  | { kind: "shell"; command: string; secrets: string[] }
+  | { kind: "shell"; command: string }
   | { kind: "write"; summary: string }
   /** Forgetting a note, changing or deleting a schedule that is not the task's own: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
@@ -118,7 +118,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "message") return v("run", "mode", "Auto sends messages to other tasks.");
   if (input.kind === "app") return v("run", "mode", "Auto starts, stops and deletes apps.");
   if (input.kind === "browser" && input.light) return v("run", "mode", "Auto moves and types on sites you allowed.");
-  if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
+  if (input.kind === "shell" && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
     if (input.own) return v("run", "connection", "It stays in the user's own mail account.");
@@ -130,10 +130,10 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (!reviewer) return v("ask", "reviewer", "Sent for review, but no reviewer is chosen in Settings, Models, so Auto asks.");
   const base =
     input.kind === "shell"
-      ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets, ...(ctx.folder ? { folder: ctx.folder } : {}) }
+      ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, ...(ctx.folder ? { folder: ctx.folder } : {}) }
       : input.kind === "browser"
-        ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args, secrets: [] }
-        : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
+        ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args }
+        : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args };
   const call = ctx.asked ? { ...base, asked: ctx.asked } : base;
   const deadline = AbortSignal.timeout(ctx.reviewMs);
   try {

@@ -2,7 +2,7 @@
 // allowlist, or addressed to one of its allowed addresses; that check is here, on every call, and nothing a model sends can widen it.
 // `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
-import { publicAddress } from "../../net/ssrf.ts";
+import { localAddress, openAddresses } from "../../net/ssrf.ts";
 import { addressLiteral, addressedTo, EVERY_MAILBOX as EVERY, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, parse, type Parsed } from "./message.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
@@ -14,12 +14,11 @@ const SMTP_PORT = 587;
 
 const canonical = (m: string) => (m.toUpperCase() === "INBOX" ? "INBOX" : m);
 
-/** `imaps://user@host:993`; a user name with an @ in it is percent-encoded. Plain `imap://` is for a local address only. */
+/** `imaps://user@host:993`; a user name with an @ in it is percent-encoded. Plain `imap://` is for a local address only, checked once it is resolved. */
 function accountOf(t: ConnectionTarget): Omit<Account, "address"> {
   const u = URL.canParse(t.url) ? new URL(t.url) : null;
   if (!u || !/^imaps?:$/.test(u.protocol) || !u.hostname || !u.username) throw new Error("A mail address reads imaps://user@host:993.");
   const secure = u.protocol === "imaps:";
-  if (!secure && !t.allowHost) throw new Error("imap:// without TLS is for a local address only. Use imaps://.");
   return { host: u.hostname, port: Number(u.port) || (secure ? 993 : 143), secure, user: decodeURIComponent(u.username), pass: t.secret ?? "" };
 }
 
@@ -126,16 +125,15 @@ const forwarded = (m: Parsed) =>
 export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> } = {}): Connections {
   const open = o.open ?? openImap;
   const send = o.send ?? sendSmtp;
-  const resolve = o.resolve ?? publicAddress;
+  const resolve = o.resolve ?? (async (host: string) => (await openAddresses(host))[0]!);
 
   async function withSession<T>(t: ConnectionTarget, fn: (s: MailSession, a: Omit<Account, "address">) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const a = accountOf(t);
-    // Only the host the user allowed may be private or local; any other is connected to by its checked public address.
-    const local = !!t.allowHost && t.allowHost.toLowerCase() === new URL(t.url).host.toLowerCase();
-    const address = local ? undefined : await resolve(a.host);
+    const address = await resolve(a.host);
+    if (!a.secure && !localAddress(address)) throw new Error("imap:// without TLS is for a local address only. Use imaps://.");
     let s: MailSession;
     try {
-      s = await open({ ...a, ...(address ? { address } : {}) });
+      s = await open({ ...a, address });
     } catch (e) {
       throw new Error(`${a.host} said: ${serverText(e)}`);
     }
@@ -277,10 +275,8 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         if (source && "ok" in source) return source;
         const server = smtpOf(t, a.host);
         if (!server) return fail(`No SMTP server is known for ${a.host}. Remove this connection and add it again with its SMTP server.`);
-        // As with IMAP: only the host the user allowed may be private or local.
-        const local = !!t.allowHost && new URL(`smtp://${t.allowHost}`).hostname.toLowerCase() === server.host.toLowerCase();
-        const address = local ? undefined : await resolve(server.host);
-        const account: SmtpAccount = { ...server, secure: server.port === 465, plain: local && !a.secure, user: a.user, pass: a.pass, ...(address ? { address } : {}) };
+        const address = await resolve(server.host);
+        const account: SmtpAccount = { ...server, secure: server.port === 465, plain: !a.secure && localAddress(address), user: a.user, pass: a.pass, address };
         const text = source ? `${body}\n\n${forwarded(source.message)}` : body;
         const raw = await compose({ from: me, to, ...(cc ? { cc } : {}), ...(bcc ? { bcc } : {}), subject, text, ...(parent ? { replyTo: parent.message } : {}) });
         try {

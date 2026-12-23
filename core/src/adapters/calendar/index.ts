@@ -67,12 +67,12 @@ const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v
 
 /** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. `timeZone`: the user's, which dates are read and times written in. */
 export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZone: () => string }): Connections {
-  const fetchFor = (t: ConnectionTarget) => guardedFetch({ allowHost: t.allowHost, pick: o.pick });
+  const guarded = guardedFetch({ pick: o.pick });
 
   /** The link is the credential, so no error repeats it. */
   async function load(t: ConnectionTarget, signal?: AbortSignal) {
     if (!t.secret) throw new Error("This calendar has no link saved.");
-    const res = await fetchFor(t)(t.secret.replace(/^webcal/i, "http"), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]) : AbortSignal.timeout(FETCH_MS) });
+    const res = await guarded(t.secret.replace(/^webcal/i, "http"), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]) : AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) throw new Error(`The calendar's server answered ${res.status}.`);
     const max = o.maxBytes();
     const { bytes, cut } = await readCapped(res, max);

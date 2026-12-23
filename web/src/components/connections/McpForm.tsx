@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Field, fieldErrors, FormActions, TextInput, FormError } from "../Form.tsx";
-import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { HeaderFields, headersOf, type Header } from "./SignIn.tsx";
 
 // Hosted servers that sign in with OAuth; a tap fills the name and address.
@@ -18,10 +17,9 @@ export function McpForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) =
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [headers, setHeaders] = useState<Header[]>([]);
-  const [local, setLocal] = useState(false);
   const submit = useMutation({
     mutationFn: async () => {
-      onDone(await api.addConnection({ name, url, ...(headers.length ? { headers: headersOf(headers) } : {}), ...(local ? { allowLocal: true } : {}) }));
+      onDone(await api.addConnection({ name, url, ...(headers.length ? { headers: headersOf(headers) } : {}) }));
     },
   });
   const errors = fieldErrors(submit.error, "name", "url");
@@ -49,7 +47,6 @@ export function McpForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) =
         )}
       </Field>
       <HeaderFields value={headers} onChange={setHeaders} />
-      <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
       <FormError error={errors.form} />
       <FormActions submit="Add connection" busy="Connecting" pending={submit.isPending} disabled={!name || !url} onCancel={onCancel} />
     </form>

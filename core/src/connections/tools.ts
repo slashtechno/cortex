@@ -45,7 +45,6 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
         const c = store.connection(connectionId);
         if (!c) return { ok: false, output: `The ${service} connection was removed.` };
         try {
-          await access.check(c);
           return await port.call(access.target(c), tool, args, ctx.signal, o.callMs());
         } catch (e) {
           if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });

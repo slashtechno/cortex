@@ -1,8 +1,8 @@
-// fetch that reaches public addresses only, on the first address and on every redirect.
+// fetch that checks where it connects (ssrf.ts), on the first address and on every redirect.
 import { proxyUrl, type PickAddress } from "./egressProxy.ts";
-import { publicAddresses, webUrl } from "./ssrf.ts";
+import { localAddress, openAddresses, webUrl } from "./ssrf.ts";
 
-const publicOnly: PickAddress = (host) => publicAddresses(host);
+const checked: PickAddress = (host) => openAddresses(host);
 
 const MAX_REDIRECTS = 5;
 
@@ -13,15 +13,15 @@ const CROSS_ORIGIN_SAFE = new Set(["accept", "accept-language", "content-type", 
 const networkProxy = (url: URL) =>
   [`${url.protocol.slice(0, -1)}_proxy`, "all_proxy"].some((k) => [process.env[k], process.env[k.toUpperCase()]].some((v) => v && (!v.includes("://") || /^https?:/i.test(v))));
 
-/** `allowHost`: the one host and port, private or local, that is reached directly. `pick`: which addresses are allowed, for tests with loopback servers. */
-export function guardedFetch({ allowHost, pick = publicOnly }: { allowHost?: string; pick?: PickAddress } = {}): typeof fetch {
+/** `pick`: which addresses are allowed, for tests with loopback servers. */
+export function guardedFetch({ pick = checked }: { pick?: PickAddress } = {}): typeof fetch {
   // The proxy connects to the address it checked, so a name cannot change its answer between the check and the connection.
   const get = async (raw: string, init: RequestInit) => {
     const url = webUrl(raw);
-    if (url.host === allowHost?.toLowerCase()) return fetch(url, init);
     // Checked here too, for an error that names the address.
-    await pick(url.hostname, Number(url.port || (url.protocol === "https:" ? 443 : 80)));
-    return fetch(url, networkProxy(url) ? init : { ...init, proxy: await proxyUrl(pick) });
+    const ips = await pick(url.hostname, Number(url.port || (url.protocol === "https:" ? 443 : 80)));
+    // The network's own proxy is its way out to the internet, not to a neighbor.
+    return fetch(url, networkProxy(url) && !ips.some(localAddress) ? init : { ...init, proxy: await proxyUrl(pick) });
   };
   return (async (input: string | URL | Request, init?: RequestInit) => {
     let url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;

@@ -54,7 +54,7 @@ type RigOptions<B> = {
   /** Answers the model's structured calls (the noticing pass). */
   object?: (r: ObjectRequest) => unknown;
   notifier?: Notifier;
-  /** The address guard; tests allow everything by default. */
+  /** The check of an added connection's address; tests allow everything by default. */
   guard?: (u: string) => Promise<URL>;
   skills?: SkillFiles;
   ollamaCandidates?: string[];

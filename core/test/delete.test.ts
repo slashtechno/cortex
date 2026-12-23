@@ -62,8 +62,6 @@ for (const by of ["task", "project"] as const)
     store.createJob({ id: "j_gone", projectId: p.id, taskId: child.id, command: "true", logPath: `jobs/j_gone.log` });
     store.createNote({ projectId: "p_home", kind: "fact", text: "Likes tea", origin: "agent", kept: true, sourceTaskId: child.id, sourceSeq: 1 });
     store.suggestSkill({ name: "tea", text: "tea", files: {}, sourceTaskId: t.id });
-    const secretId = r.secrets.set("TOKEN", "v");
-    store.recordSecretUse({ secretId, taskId: t.id, tool: "bash", callId: "c" });
     const timing = { kind: "once", at: Date.now() + 3_600_000 } as const;
     r.schedules.create({ title: "Follow up", instruction: "Look", timing, targetTaskId: t.id }, { createdBy: "user" });
     const gone = [t.id, child.id, "j_gone", "zebrafinch", ...(by === "project" ? [p.id] : [])];

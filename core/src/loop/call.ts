@@ -18,7 +18,6 @@ export type CallDeps = {
   jobs: ToolContext["jobs"];
   spawnChild: (parent: Task, o: { title: string; prompt: string }) => Task;
   steerChild: (parent: Task, o: ChildOrder & { callId: string }) => ContinuedChild;
-  secrets: ToolContext["secrets"];
   web: Web;
   browser: Browser;
   reviewer: () => Reviewer | null;
@@ -33,13 +32,12 @@ export type CallDeps = {
 export { folderOf };
 
 /** The ports every call's context carries, from the loop or from a watch's source read. */
-export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "secrets" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
+export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
 
 /** A call's context: the ports, the task's folder and owner, and the call's own fields. */
 export const toolContext = (p: ToolPorts, task: Task, call: Pick<ToolContext, "callId" | "executionId" | "signal" | "resultChars" | "onOutput" | "spawnChild" | "steerChild">): ToolContext => ({
   box: p.box,
   jobs: p.jobs,
-  secrets: p.secrets,
   web: p.web,
   browser: p.browser,
   services: p.services,

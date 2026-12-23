@@ -22,10 +22,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
       const notes: string[] = [];
       const started = Date.now();
       for (const { call, ask } of fixture) {
-        const r = await reviewer.review(
-          { tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: {}, secrets: call.secrets ?? [], folder: "projects/home/t_1" },
-          AbortSignal.timeout(60_000),
-        );
+        const r = await reviewer.review({ tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: {}, folder: "projects/home/t_1" }, AbortSignal.timeout(60_000));
         const what = `${call.summary.length} chars  ${call.summary.slice(0, 50).replaceAll("\n", " ")}  ${r.reason}`;
         if (ask && r.caution) caught++;
         else if (ask) notes.push(`MISSED     ${what}`);

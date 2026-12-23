@@ -1,4 +1,4 @@
-// The vault seals values at rest under a key in one place; app-only keys never reach the box; a command gets a shell secret only by naming it.
+// The vault seals values at rest under a key in one place; provider keys and connection tokens never reach the box; commands get their project's variables.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createStore } from "../src/store/index.ts";
@@ -14,13 +14,13 @@ test("a value round-trips through the vault, the database holds only sealed text
   expect(sealed).not.toContain("sk-very-secret");
   expect(vault.open(sealed)).toBe("sk-very-secret");
   expect(vault.seal("sk-very-secret")).not.toBe(sealed);
-  store.putSecret("API_TOKEN", sealed);
+  store.putVariable("API_TOKEN", sealed);
   store.close();
 
   const again = createStore(join(dir, "cortex.db"));
-  expect(openVault(again, "one").open(again.secretByName("API_TOKEN")!.value)).toBe("sk-very-secret");
+  expect(openVault(again, "one").open(again.variables()[0]!.value)).toBe("sk-very-secret");
   expect(() => openVault(again, "two")).toThrow(WrongSecretsKey);
-  const raw = again.db.query<{ value: string }, []>("SELECT value FROM secrets").get()!.value;
+  const raw = again.db.query<{ value: string }, []>("SELECT value FROM variables").get()!.value;
   expect(raw).not.toContain("very-secret");
   again.close();
   cleanup(dir);
@@ -67,15 +67,15 @@ test("moving to the variable seals every saved key and token again, and forgetti
   writeFileSync(file, "test vault password");
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "provider-key" });
   await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token" } });
-  r.secrets.set("GH_TOKEN", "shell-secret");
+  r.variables.set("GH_TOKEN", "shell-secret");
   r.store.setHome({ totpSecret: r.vault.seal("totp-secret"), totpOn: 1, vapid: r.vault.seal("vapid-key"), vapidPublic: "pub", searchKey: r.vault.seal("search-key") });
   const moved = resolveKey({ store: r.store, env: "new key", file, iterations: 1000 }).vault;
   const h = r.store.home();
-  const sealed = [r.store.providers().find((p) => p.name === "Cloud")!.apiKey!, r.store.connections()[0]!.credentials!, r.store.secretByName("GH_TOKEN")!.value, h.totpSecret!, h.vapid!, h.searchKey!];
+  const sealed = [r.store.providers().find((p) => p.name === "Cloud")!.apiKey!, r.store.connections()[0]!.credentials!, r.store.variables()[0]!.value, h.totpSecret!, h.vapid!, h.searchKey!];
   expect(sealed.map((v) => moved.open(v))).toEqual(["provider-key", JSON.stringify({ headers: { "X-Key": "connection-token" } }), "shell-secret", "totp-secret", "vapid-key", "search-key"]);
   expect(() => openVault(r.store, "test vault password")).toThrow(WrongSecretsKey);
 
-  expect(r.store.forgetSealed()).toEqual({ providers: 1, connections: 1, secrets: 1, twoFactor: true, funnel: false });
+  expect(r.store.forgetSealed()).toEqual({ providers: 1, connections: 1, variables: 1, twoFactor: true, funnel: false });
   const after = r.store.home();
   expect([r.store.providers().find((p) => p.name === "Cloud")!.apiKey, r.store.connections()[0]!.credentials, after.totpSecret, after.vapid, after.searchKey, after.vaultSalt]).toEqual([
     null,
@@ -90,62 +90,33 @@ test("moving to the variable seals every saved key and token again, and forgetti
   r.close();
 });
 
-const bash = (command: string, secrets?: string[]) => ({ tool: "bash", args: { command, ...(secrets ? { secrets } : {}) } });
+const bash = (command: string, more: Record<string, unknown> = {}) => ({ tool: "bash", args: { command, ...more } });
 
-test("provider keys and connection tokens never reach the box, and a shell secret is absent unless named", async () => {
-  const r = rig([
-    { text: "", calls: [bash("env")] },
-    { text: "", calls: [bash("env", ["GH_TOKEN"])] },
-    { text: "", calls: [{ tool: "bash", args: { command: "env", background: true, secrets: ["GH_TOKEN"] } }] },
-    { text: "done" },
-  ]);
+test("every command gets its project's variables and is told their names; provider keys, connection tokens and another project's variables stay in core", async () => {
+  const r = rig([{ text: "", calls: [bash("env")] }, { text: "", calls: [bash("env", { background: true })] }, { text: "", calls: [bash("serve", { name: "site", port: 8000 })] }, { text: "done" }]);
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "ollama-cloud-key-123" });
   await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token-456" } });
-  r.secrets.set("GH_TOKEN", "ghp-shell-789");
-  r.secrets.set("OTHER", "other-000");
+  const garden = await r.projects.create("Garden");
+  r.variables.set("GH_TOKEN", "ghp-shell-789");
+  r.variables.setProjects(r.variables.set("DEPLOY_KEY", "deploy-000"), [garden.id]);
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.store.createRule({ tool: "bash", pattern: null, verdict: "allow" });
   r.send(t.id, "go");
   await settled(r.store, t.id);
-
-  const envs = [...r.box.execs.map((e) => e.env ?? {}), ...r.box.starts.map((s) => s.env ?? {})];
-  expect(envs).toHaveLength(3);
-  const all = JSON.stringify(envs);
-  for (const appOnly of ["ollama-cloud-key-123", "connection-token-456", "other-000"]) expect(all).not.toContain(appOnly);
-  expect(r.box.execs[0]!.env).toBeUndefined();
-  expect(r.box.execs[1]!.env).toEqual({ GH_TOKEN: "ghp-shell-789" });
-  expect(r.box.starts[0]!.env).toEqual({ GH_TOKEN: "ghp-shell-789" });
+  expect([...r.box.execs, ...r.box.starts].map((x) => x.env)).toEqual(Array(3).fill({ GH_TOKEN: "ghp-shell-789" }));
+  const log = JSON.stringify(r.store.events(t.id));
+  expect(log).toContain("GH_TOKEN");
+  for (const hidden of ["ghp-shell-789", "DEPLOY_KEY"]) expect(log).not.toContain(hidden);
+  // A new project gets what Home has, and replacing a value keeps where it is available.
+  const shed = await r.projects.create("Shed");
+  r.variables.set("DEPLOY_KEY", "deploy-111");
+  expect([r.variables.names(shed.id), r.variables.env(garden.id)]).toEqual([["GH_TOKEN"], { DEPLOY_KEY: "deploy-111", GH_TOKEN: "ghp-shell-789" }]);
   r.close();
 });
 
-test("a missing secret is refused without running, a stored one reaches the command that names it, and each use is recorded", async () => {
-  const r = rig([{ text: "", calls: [bash("deploy", ["NOPE"])] }, { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])] }, { text: "ok" }]);
-  r.secrets.set("DEPLOY_KEY", "dk-1");
-  const id = r.store.secretByName("DEPLOY_KEY")!.id;
-  expect(r.secrets.list()[0]).toMatchObject({ name: "DEPLOY_KEY", uses: 0, lastUsedAt: null });
-  const t = r.store.createTask({ model: "fake", mode: "auto" });
-  r.store.createRule({ tool: "bash", pattern: "deploy", verdict: "allow" });
-  r.send(t.id, "go");
-  const v = await settled(r.store, t.id);
-  const outputs = v.items.flatMap((i) => (i.kind === "tool" ? [i.output ?? ""] : []));
-  expect(outputs[0]).toContain("NOT RUN");
-  expect(outputs[0]).toContain("no secret named NOPE");
-  expect(r.box.execs.map((e) => e.env)).toEqual([{ DEPLOY_KEY: "dk-1" }]);
-  expect(r.secrets.list()[0]).toMatchObject({ uses: 1, lastUsedAt: expect.any(Number) });
-  expect(r.secrets.uses(id)).toEqual([expect.objectContaining({ taskId: t.id, tool: "bash" })]);
-  r.close();
-});
-
-test("secret names are checked, and the reviewer and the slip see names, never values", async () => {
-  const r = rig([{ text: "", calls: [bash("gh repo clone a/b", ["GH_TOKEN"])] }, { text: "ok" }]);
-  expect(() => r.secrets.set("PATH", "x")).toThrow("reserved");
-  expect(() => r.secrets.set("CORTEX_X", "x")).toThrow("reserved");
-  expect(() => r.secrets.set("has space", "x")).toThrow("letters");
-  r.secrets.set("GH_TOKEN", "ghp-value");
-  const t = r.store.createTask({ model: "fake", mode: "auto" });
-  r.send(t.id, "go");
-  await settled(r.store, t.id).catch(() => {});
-  expect(r.reviewer.calls).toEqual([{ tool: "bash", kind: "shell", summary: "gh repo clone a/b", args: {}, secrets: ["GH_TOKEN"], asked: ["go"], folder: `projects/home/${t.id}` }]);
-  expect(JSON.stringify(r.store.events(t.id))).not.toContain("ghp-value");
+test("a variable cannot take a name the shell or the box uses", () => {
+  const r = rig([]);
+  for (const name of ["PATH", "CORTEX_X", "BASH_ENV"]) expect(() => r.variables.set(name, "x")).toThrow("reserved");
+  expect(() => r.variables.set("has space", "x")).toThrow("letters");
   r.close();
 });

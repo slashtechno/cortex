@@ -57,7 +57,7 @@ The restore backs up what is there first (`pre-restore`), refuses a backup from 
 
 ## Secrets key
 
-Provider keys, connection sign-ins, shell secrets, the two-factor secret and the push key are sealed with one key, in one place:
+Provider keys, connection sign-ins, environment variables, the two-factor secret and the push key are sealed with one key, in one place:
 
 - `secrets-key` in the data volume, made at the first start. Backups and copies of the data folder hold it.
 - `CORTEX_SECRETS_KEY` in `.env`, kept out of the data volume and its backups. Set it when backups leave the machine.
@@ -146,11 +146,19 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 
 ## Connections
 
-Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. "Offered in" on a row sets which projects can use it.
+Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. **Available in** on a row sets which projects can use it.
 
 - **MCP server:** enter its address, and any headers it needs. If it asks for a sign-in, press Connect.
 - **Rename:** press the pencil on the row. Its rules and watches follow; if one cannot, the rename is refused and names it.
 - **Which calls ask:** each tool on the row can be set to Allow, Ask or Deny. **Always allow** on an approval card sets that tool to Allow; change it back here. [Security](security.md#approvals) lists the defaults.
+
+## Environment variables
+
+Settings, Permissions adds a variable for commands, such as a token. Every command in the projects it is **Available in** gets it, and so do scripts and apps they start; a running app gets a new value when it restarts. [The agent can read it](security.md#vault-and-secrets).
+
+## Your local network
+
+The agent reaches servers on your network by their address, such as `http://192.168.1.5:8123`, with commands, `web_fetch`, its built-in browser and connections. A server on the computer Cortex runs on is at `host.docker.internal`, not `localhost`, and must listen on more than `127.0.0.1` on Linux.
 
 ## Web search
 

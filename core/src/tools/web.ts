@@ -1,4 +1,4 @@
-// Web search and page fetches, run by core: a page comes back as text, and private or local addresses are refused.
+// Web search and page fetches, run by core: a page comes back as text, and Cortex's own addresses are refused.
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
 import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";

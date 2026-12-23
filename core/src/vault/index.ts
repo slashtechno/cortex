@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Store, VaultHeader } from "../store/index.ts";
 import { deriveKey, seal, unseal } from "./crypto.ts";
 
-export { createSecrets, SecretRefused, type Secrets } from "./secrets.ts";
+export { createVariables, VariableRefused, type Variables } from "./variables.ts";
 
 export type Vault = { seal(text: string): string; open(sealed: string): string; subkey(info: string): Buffer };
 

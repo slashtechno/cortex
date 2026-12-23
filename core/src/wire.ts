@@ -28,7 +28,7 @@ import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
 import { createWebSearch } from "./models/webSearch.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
-import { createSecrets, type Vault } from "./vault/index.ts";
+import { createVariables, type Vault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createLink } from "./link/index.ts";
@@ -94,7 +94,7 @@ export function wireCore(o: WireOptions) {
   const settings = createSettings(store);
   // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
   const clockNow = () => clockText(now(), settings.timeZone());
-  const secrets = createSecrets({ store, vault });
+  const variables = createVariables({ store, vault });
   const models = createModels({
     store,
     vault,
@@ -141,15 +141,7 @@ export function wireCore(o: WireOptions) {
   const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
   const tasks = createTasks({ store, onQueued: (run) => runner.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
-  // A restarted app gets the secrets it was started with that still exist; the restart is recorded as a use.
-  const shellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => {
-    const on = names.filter((n) => store.secretByName(n));
-    if (!on.length) return undefined;
-    const s = secrets.forShell(on);
-    if (use.taskId) secrets.recordUse(s.ids, { taskId: use.taskId, tool: "app restart", callId: use.jobId });
-    return s.env;
-  };
-  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv: variables.env, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
   const modelFor = (projectId: string) => {
     const p = store.project(projectId);
@@ -164,7 +156,7 @@ export function wireCore(o: WireOptions) {
   const skillSuggestions = createSkillSuggestions({ store, files: o.skills });
   const sources = createSources({
     store,
-    ports: { box, jobs, secrets, web: o.web, browser: o.browser, limits: () => settings.get() },
+    ports: { box, jobs, web: o.web, browser: o.browser, limits: () => settings.get() },
     services: () => services,
     tools: projectTools,
     modelFor,
@@ -212,7 +204,6 @@ export function wireCore(o: WireOptions) {
     bootId: o.bootId,
     onDelta: o.onDelta,
     jobs,
-    secrets,
     web: o.web,
     browser: o.browser,
     reviewer: () => models.reviewer(),
@@ -237,6 +228,7 @@ export function wireCore(o: WireOptions) {
       skills: await o.skills.list(),
       project: store.project(task.projectId)?.name,
       browser: userBrowser.chosen(task.id),
+      variables: variables.names(task.projectId),
     }),
   });
   const totp = createTotp({ store, vault, now });
@@ -297,7 +289,7 @@ export function wireCore(o: WireOptions) {
   return {
     settings,
     vault,
-    secrets,
+    variables,
     models,
     connections,
     link,

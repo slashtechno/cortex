@@ -6,7 +6,8 @@ import type { Tasks } from "../tasks/index.ts";
 import { describe, statusOf } from "./describe.ts";
 
 export type Tracker = ReturnType<typeof createTracker>;
-export type ShellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => Record<string, string> | undefined;
+/** The variables of a project's commands. */
+export type ShellEnv = (projectId: string) => Record<string, string>;
 
 // The end of a job's output quoted in its notice.
 const NOTICE_TAIL = 2000;
@@ -43,11 +44,11 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     else store.markNotified(j.id);
   }
 
-  /** Starts an app's process again: in its task's folder and project now, which a move may have changed, with its secrets. */
+  /** Starts an app's process again: in its task's folder and project now, which a move may have changed, with the variables its project has now. */
   async function restart(j: Job, crashed: boolean): Promise<void> {
     const t = j.taskId ? store.task(j.taskId) : null;
-    const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
-    await box.restartJob(j.id, { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), ...(env ? { env } : {}) });
+    const env = o.shellEnv((t ?? j).projectId);
+    await box.restartJob(j.id, { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), env });
     store.restartedJob(j.id, now(), crashed);
   }
 

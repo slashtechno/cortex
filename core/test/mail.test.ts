@@ -92,7 +92,7 @@ async function account() {
       if (envelope.to.some((x) => x.endsWith("@refused.example"))) throw new Error("Message failed: 550 No such user");
       sent.push({ account, raw, envelope });
     },
-    resolve: async () => "203.0.113.9",
+    resolve: async (host) => (host.endsWith(".lan") ? "192.168.7.7" : "203.0.113.9"),
   });
   return { port, boxes, put, opened, touched, searches, sent };
 }
@@ -213,10 +213,11 @@ test("the SMTP server comes from ?smtp= on the address, with TLS from the start 
   expect((await send("imaps://me%40example.com@imap.example.com:993?smtp=mail.example.net:465")).ok).toBe(true);
   expect(a.sent[0]!.account).toMatchObject({ host: "mail.example.net", port: 465, secure: true });
   expect(await send("imaps://me%40example.com@outlook.example.com:993")).toEqual({ ok: false, output: expect.stringContaining("No SMTP server is known for outlook.example.com") });
-  // Only the allowed local host is reached without the address check.
-  expect((await a.port.call({ ...at("imap://me@mail.lan:143?smtp=mail.lan:25"), allowHost: "mail.lan:143" }, "send", { to: "x@example.com", subject: "S", body: "B" }, none)).ok).toBe(true);
-  expect(a.sent[1]!.account).toMatchObject({ host: "mail.lan", port: 25, secure: false, plain: true });
-  expect(a.sent[1]!.account.address).toBeUndefined();
+  // Without TLS only on the local network.
+  expect((await a.port.call(at("imap://me@mail.lan:143?smtp=mail.lan:25"), "send", { to: "x@example.com", subject: "S", body: "B" }, none)).ok).toBe(true);
+  expect(a.sent[1]!.account).toMatchObject({ host: "mail.lan", port: 25, secure: false, plain: true, address: "192.168.7.7" });
+  await send("imap://me@mail.lan:143?smtp=smtp.example.com:587");
+  expect(a.sent[2]!.account).toMatchObject({ host: "smtp.example.com", plain: false });
 });
 
 test("send always asks, even past an allow rule, stages when unattended, and cannot be set to Allow", async () => {

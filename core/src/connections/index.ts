@@ -44,8 +44,8 @@ export function createConnections(o: {
   linked: (id: string) => LinkState;
 }) {
   const { store, vault, port, now } = o;
-  const access = createAccess({ store, vault, guard: o.guard });
-  const { credentials, seal, oauthStore, guardFor, probe, check, target, mcpTarget } = access;
+  const access = createAccess({ store, vault });
+  const { credentials, seal, oauthStore, probe, target, mcpTarget } = access;
   const device = createDeviceSignIns({ store, port, access, now, sleep: o.sleep ?? ((ms: number) => Bun.sleep(ms)), signedIn: (id) => api.refresh(id) });
   const summary = createSummary({ store, access, device, now, linked: o.linked });
   const tools = createConnectionTools({ store, port, access, callMs: o.callMs });
@@ -72,7 +72,6 @@ export function createConnections(o: {
         name: free,
         url: `browser:${encodeURIComponent(label)}`,
         credentials: null,
-        allowHost: null,
       });
       store.setConnection(c.id, { status: "ready" });
       return c.id;
@@ -87,15 +86,14 @@ export function createConnections(o: {
     get: (id: string): ConnectionSummary => summary(need(id)),
 
     /** Mail only: every folder the account has, before the connection is saved, to choose the allowlist from. Fails with the server's own words. */
-    async mailboxes(i: Pick<ConnectionInput, "url" | "token" | "allowLocal">): Promise<MailboxInfo[]> {
+    async mailboxes(i: Pick<ConnectionInput, "url" | "token">): Promise<MailboxInfo[]> {
       const url = i.url.trim();
       if (kindOf(url) !== "mail" || !URL.canParse(url) || !new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
       if (!i.token) throw new Invalid("Enter the app password.");
-      const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
       const signal = AbortSignal.timeout(LIST_MS);
       try {
-        await guardFor({ allowHost })(probe(url));
-        return (await port.mailboxes?.({ url, secret: i.token, ...(allowHost ? { allowHost } : {}) }, signal)) ?? [];
+        await o.guard(probe(url));
+        return (await port.mailboxes?.({ url, secret: i.token }, signal)) ?? [];
       } catch (e) {
         throw new Invalid(timedOut(signal) ? noAnswer(new URL(url).host, LIST_MS) : e instanceof Error ? e.message : String(e));
       }
@@ -105,7 +103,7 @@ export function createConnections(o: {
     async mailboxesOf(id: string): Promise<MailboxInfo[]> {
       const c = need(id);
       if (kindOf(c.url) !== "mail") throw new Invalid("This is not a mail connection.");
-      return api.mailboxes({ url: c.url, token: credentials(c).token ?? null, allowLocal: !!c.allowHost });
+      return api.mailboxes({ url: c.url, token: credentials(c).token ?? null });
     },
 
     /** Replaces the folders and addresses a mail connection may read and change, then lists its tools again so they name the new ones. */
@@ -123,27 +121,26 @@ export function createConnections(o: {
       if (!URL.canParse(url)) throw new Invalid(`${i.url} is not a valid URL.`, "url");
       const kind = kindOf(url);
       if (kind === "browser") throw new Invalid("Connect a browser from its extension.", "url");
-      const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
       try {
-        await guardFor({ allowHost })(probe(url));
+        await o.guard(probe(url));
       } catch (e) {
-        throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`, "url");
+        throw new Invalid(e instanceof Error ? e.message : String(e), "url");
       }
       if (kind === "mail") {
         if (!new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
         if (!i.token) throw new Invalid("Enter the app password.");
         const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []), addresses: cleanAddresses(i.addresses ?? []) };
-        const c = store.createConnection({ name, url, credentials: seal({ token: i.token }), allowHost });
+        const c = store.createConnection({ name, url, credentials: seal({ token: i.token }) });
         store.setMailScope(c.id, scope);
         return api.refresh(c.id);
       }
       if (kind === "calendar") {
         // The link is the credential: it is sealed, and the row keeps only its host.
         const link = new URL(url);
-        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, credentials: seal({ token: link.href }), allowHost });
+        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, credentials: seal({ token: link.href }) });
         return api.refresh(c.id);
       }
-      const c = store.createConnection({ name, url, credentials: i.headers ? seal({ headers: cleanHeaders(i.headers) }) : null, allowHost });
+      const c = store.createConnection({ name, url, credentials: i.headers ? seal({ headers: cleanHeaders(i.headers) }) : null });
       return api.refresh(c.id);
     },
 
@@ -228,14 +225,6 @@ export function createConnections(o: {
       });
     },
 
-    /** Lets the connection reach its own host on a private or local address, and nothing else there; then lists its tools again. */
-    async setAllowLocal(id: string, on: boolean): Promise<ConnectionSummary> {
-      const c = need(id);
-      if (kindOf(c.url) === "browser") throw new Invalid("A browser has no address to allow.");
-      store.setConnection(id, { allowHost: on ? new URL(c.url).host.toLowerCase() : null });
-      return api.refresh(id);
-    },
-
     setToken(id: string, token: string) {
       const c = need(id);
       if (kindOf(c.url) !== "mail") throw new Invalid("Only a mail connection has an app password.");
@@ -248,7 +237,6 @@ export function createConnections(o: {
       if (kindOf(c.url) === "browser") return api.get(id);
       const signal = AbortSignal.timeout(LIST_MS);
       try {
-        await check(c);
         const tools = await port.listTools(target(c), signal);
         store.tx(() => {
           store.replaceConnectionTools(id, tools);
@@ -268,7 +256,6 @@ export function createConnections(o: {
     async authorize(id: string, origin: string): Promise<AuthStart | null> {
       const c = need(id);
       if (kindOf(c.url) !== "mcp") throw new Invalid("Only an MCP server is signed in to this way.");
-      await guardFor(c)(c.url);
       device.cancel(id);
       let start: AuthStart | null;
       try {
@@ -305,7 +292,7 @@ export function createConnections(o: {
 
     setProjects(id: string, projectIds: string[]) {
       need(id);
-      store.setConnectionProjects(id, projectIds);
+      store.tx(() => store.setProjectsOf("connection", id, projectIds));
     },
 
     toolsFor: tools.toolsFor,
