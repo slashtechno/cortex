@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BoxJob, BoxTrashEntry, ExecResult, Proc } from "@cortex/shared";
+import type { BoxJob, TrashEntry, ExecResult, Proc } from "@cortex/shared";
 import { createBoxApp } from "../src/app.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-jobs-")));
@@ -94,7 +94,7 @@ test("Trash keeps where an item came from; restore puts it back and refuses to o
   const e = await post("/fs", { op: "trash", cwd: "projects/p", path: "t_7" });
   expect(e).toMatchObject({ path: "projects/p/t_7", name: "t_7", type: "dir", size: 4 });
   expect(existsSync(join(root, "projects/p/t_7"))).toBe(false);
-  expect((await post("/fs", { op: "trashList" })).entries.map((x: BoxTrashEntry) => x.id)).toContain(e.id);
+  expect((await post("/fs", { op: "trashList" })).entries.map((x: TrashEntry) => x.id)).toContain(e.id);
   expect(await post("/fs", { op: "restore", id: e.id })).toEqual({ path: "projects/p/t_7" });
   expect(await Bun.file(join(root, "projects/p/t_7/report.md")).text()).toBe("# hi");
   const again = await post("/fs", { op: "trash", cwd: ".", path: "projects/p/t_7/report.md" });

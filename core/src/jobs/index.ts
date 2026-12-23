@@ -151,6 +151,6 @@ export function createJobs(o: {
 
     ...createApps({ store, box, tracker, stop }),
 
-    activity: (recent?: number) => activity(store, box, recent),
+    activity: () => activity(store, box),
   };
 }

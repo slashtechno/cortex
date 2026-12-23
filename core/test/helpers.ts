@@ -65,6 +65,9 @@ type RigOptions<B> = {
   env?: { CORTEX_URL?: string; CORTEX_APPS_URL?: string; CORTEX_SIGN_IN_PROXY?: string; CORTEX_PROXY_USER?: string };
 };
 
+/** The latest runs, newest first. */
+export const recentRuns = (store: Store) => store.db.query<{ taskId: string; trigger: string }, []>("SELECT task_id AS taskId, trigger FROM runs ORDER BY created_at DESC").all();
+
 /** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. Every task runs on one fake provider, the default. */
 export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: RigOptions<B> = {}) {
   const dir = o.dir ?? tempDir();

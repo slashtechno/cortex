@@ -39,7 +39,7 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
   userWrote: true,
   ...o,
 });
-const listener = (port: number, taskId: string | null) => ({ port, address: "0.0.0.0", pid: null, taskId, jobId: null, url: `http://box:${port}` });
+const listener = (port: number, taskId: string | null) => ({ port, address: "0.0.0.0", taskId, jobId: null, url: `http://box:${port}` });
 
 test("a child's port shows on its parent's row, a port with no task is listed apart, and a task with calls waiting is under Needs you", () => {
   const qc = new Query.QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
@@ -48,7 +48,7 @@ test("a child's port shows on its parent's row, a port with no task is listed ap
   // A scheduled run the user never wrote in shows only while it waits for them.
   const unanswered = { kind: "scheduled", userWrote: false } as const;
   qc.setQueryData(["tasks"], [task("t_parent"), task("t_child", { parentId: "t_parent" }), task("t_staged", unanswered), task("t_routine", unanswered)]);
-  qc.setQueryData(["activity"], { live: [], jobs: [], recent: [], listeners: [listener(3000, "t_child"), listener(4000, null)] } satisfies Activity);
+  qc.setQueryData(["activity"], { jobs: [], listeners: [listener(3000, "t_child"), listener(4000, null)] } satisfies Activity);
   qc.setQueryData(["apps"], []);
   qc.setQueryData(["needs"], {
     tasks: [{ taskId: "t_staged", title: "t_staged", count: 1, since: 1 }],

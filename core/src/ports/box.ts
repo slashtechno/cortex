@@ -1,6 +1,6 @@
 // The box port: files, commands, background jobs and listening ports in the one container that holds the workspace.
 import { posix } from "node:path";
-import type { BoxErrorCode, BoxHealth, BoxJob, BoxJobLog, BoxUsage, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
+import type { BoxErrorCode, BoxHealth, BoxJob, JobLog, BoxUsage, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
 
 export class BoxError extends Error {
   constructor(
@@ -23,7 +23,7 @@ export interface Box {
   /** Starts an ended job's command again under its id, appending to its log; `cwd` and `projectId`: where the owning task is now, which a move may have changed since the job started. */
   restartJob(id: string, o: { cwd?: string; projectId?: string; env?: Record<string, string> }): Promise<void>;
   jobs(): Promise<BoxJob[]>;
-  jobLog(id: string, from: number, max: number): Promise<BoxJobLog>;
+  jobLog(id: string, from: number, max: number): Promise<JobLog>;
   /** False when the job was not running. */
   stopJob(id: string): Promise<boolean>;
   /** Deletes the files of jobs that are no longer running. */

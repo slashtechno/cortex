@@ -22,6 +22,6 @@ export const skillWrite = defineTool({
       if (e instanceof SkillRefused) return { ok: false, output: `${NOT_RUN} ${e.message}` };
       throw e;
     }
-    return { ok: true, output: `Suggested skill ${a.name}. No task lists it until the user keeps it under Settings, Skills; carry on.` };
+    return { ok: true, output: `Suggested skill ${a.name}. No task lists it until the user keeps it under Settings, Memory & skills; carry on.` };
   },
 });

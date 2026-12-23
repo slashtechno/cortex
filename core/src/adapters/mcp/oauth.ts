@@ -22,7 +22,7 @@ export class StoredOAuth implements OAuthClientProvider {
 
   get redirectUrl(): string {
     const url = this.redirect ?? this.store.load().redirectUrl;
-    if (!url) throw new NeedsAuth("Authorize this connection in Settings, Connections.");
+    if (!url) throw new NeedsAuth("Connect it in Settings, Connections.");
     return url;
   }
 
@@ -31,7 +31,7 @@ export class StoredOAuth implements OAuthClientProvider {
   }
 
   state(): string {
-    if (!this.interactive) throw new NeedsAuth("The connection's authorization expired. Authorize it again in Settings, Connections.");
+    if (!this.interactive) throw new NeedsAuth("The connection's sign-in expired. Connect it again in Settings, Connections.");
     const state = randomBytes(24).toString("hex");
     this.update((s) => void (s.state = state));
     return state;
@@ -54,7 +54,7 @@ export class StoredOAuth implements OAuthClientProvider {
   }
 
   redirectToAuthorization(url: URL) {
-    if (!this.interactive) throw new NeedsAuth("The connection's authorization expired. Authorize it again in Settings, Connections.");
+    if (!this.interactive) throw new NeedsAuth("The connection's sign-in expired. Connect it again in Settings, Connections.");
     this.authorizationUrl = url.toString();
   }
 

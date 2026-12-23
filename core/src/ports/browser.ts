@@ -1,5 +1,7 @@
 // The browser port: one headless browser session per task, driven by page references from its accessibility snapshot, and watched or driven by the user through its live view.
 /** `newTab`: a tab the step opened, which is now in front; `dialog`: an alert, confirm or prompt the step opened, which blocks the page until answered; `held`: an address the page tried to leave for, which is not allowed. */
+import type { LiveStep } from "@cortex/shared";
+
 export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string; held?: string };
 
 /** An element as the page describes it, from the last snapshot. */
@@ -20,13 +22,7 @@ export type AgentStep =
 export type BrowserTab = { id: string; title: string; url: string; active: boolean };
 
 /** A step the user takes from the live view: toolbar, tabs, typed text, and the page size while they have control. */
-export type UserStep =
-  | { kind: "open"; url: string }
-  | { kind: "back" | "forward" | "reload" }
-  | { kind: "tab"; id: string }
-  | { kind: "text"; text: string }
-  | { kind: "viewport"; width: number; height: number; scale: number }
-  | { kind: "reset" };
+export type UserStep = LiveStep | { kind: "reset" };
 
 export interface Browser {
   /** Opens the address in the task's session, in the tab in front or a new one; the address is checked first, like every page the session lands on. */

@@ -35,7 +35,7 @@ async function account() {
   const need = (box: string) => {
     touched.push(box);
     const list = boxes.get(box);
-    if (!list) throw Object.assign(new Error("Command failed"), { responseText: `Mailbox doesn't exist: ${box}` });
+    if (!list) throw Object.assign(new Error("Command failed"), { responseText: `MailboxInfo doesn't exist: ${box}` });
     return list;
   };
   const session = (): MailSession => ({

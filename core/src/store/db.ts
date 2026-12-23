@@ -65,4 +65,4 @@ export function openDb(path: string, version?: { version: string; snapshots: str
 /** The Home project's id, made with the database. */
 export const HOME_PROJECT = "p_home";
 
-export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k" | "g") => `${prefix}_${Bun.randomUUIDv7()}`;
+export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k") => `${prefix}_${Bun.randomUUIDv7()}`;

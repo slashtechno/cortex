@@ -8,8 +8,6 @@ import { BACKUP_FILES, createBackups, run, type Manifest } from "./backup.ts";
 
 export class RestoreRefused extends Error {}
 
-const OLD_KEY_FILE = "vault-password";
-
 /** Empties a folder, keeping the entries named in `keep`. */
 async function empty(dir: string, keep: string[] = []) {
   await mkdir(dir, { recursive: true });
@@ -57,9 +55,8 @@ export async function restore(o: {
     await copyFile(join(tmp, BACKUP_FILES.db), dbPath);
     // The key goes with its backup: one with none must not leave this folder's own file beside it.
     const keyFile = join(o.dataDir, BACKUP_FILES.secretsKey);
-    // A backup from before the rename names its key file vault-password.
-    const carried = [BACKUP_FILES.secretsKey, OLD_KEY_FILE].map((f) => join(tmp, f)).find((f) => existsSync(f));
-    if (carried) await copyFile(carried, keyFile);
+    const carried = existsSync(join(tmp, BACKUP_FILES.secretsKey));
+    if (carried) await copyFile(join(tmp, BACKUP_FILES.secretsKey), keyFile);
     else await rm(keyFile, { force: true });
     const key = keyOutcome(readVaultHeader(dbPath), { env: o.secretsKey, file: carried ? (await readFile(keyFile, "utf8")).trim() : null });
     if (existsSync(join(tmp, BACKUP_FILES.skills))) {

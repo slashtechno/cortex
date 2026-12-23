@@ -51,7 +51,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "uploadMb", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
       { key: "connectionMinutes", label: "One connection tool call", unit: "min", detail: "Past it, the call fails." },
       { key: "attachments", label: "Files per message", unit: "files" },
-      { key: "browserIdleMinutes", label: "Keep an unused browser open", unit: "min", detail: "Closing it signs out of sites." },
+      { key: "browserIdleMinutes", label: "Keep an unused browser open", unit: "min", detail: "Then the built-in one signs out, and yours gets its tabs back." },
     ],
   },
   {

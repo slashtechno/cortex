@@ -42,14 +42,14 @@ export type JobStart = { id: string; command: string; cwd: string; owner: Owner;
 /** A job as the box sees it. `exitCode` is null while running, and when the process died without writing one. */
 export type BoxJob = { id: string; owner: Owner; command: string; pid: number; startedAt: number; running: boolean; exitCode: number | null; logBytes: number };
 
-export type BoxJobLog = { text: string; from: number; next: number; size: number };
+export type JobLog = { text: string; from: number; next: number; size: number };
 
 /** A process group the box started, or (on Linux) any process carrying an owner tag. */
 export type Proc = { pid: number; pgid: number; owner: Owner };
 
 export type FileEntry = { name: string; type: "file" | "dir" | "link" | "other"; size: number; mtime: number };
 
-export type BoxTrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
+export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
 
 export type FsRequest =
   | { op: "list"; cwd: string; path: string }
@@ -79,11 +79,10 @@ export type FsResponse = {
   write: { path: string; size: number; created: boolean };
   move: { from: string; to: string };
   copy: { from: string; to: string };
-  remove: { path: string; removed: boolean };
   mkdir: { path: string };
   usage: { path: string; bytes: number; files: number };
-  trash: BoxTrashEntry;
-  trashList: { entries: BoxTrashEntry[]; bytes: number };
+  trash: TrashEntry;
+  trashList: { entries: TrashEntry[]; bytes: number };
   restore: { path: string };
   emptyTrash: { removed: number };
 };

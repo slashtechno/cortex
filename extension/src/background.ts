@@ -1,6 +1,5 @@
 // The service worker: joins the connection to the tabs, keeps the script in Cortex's own tabs, and answers the popup.
-import { CONNECT_PAGE, type UserBrowserRequest } from "@cortex/shared";
-import { createTurns } from "./inTurn.ts";
+import { CONNECT_PAGE, createTurns, type UserBrowserRequest } from "@cortex/shared";
 import { createLink } from "./link.ts";
 import { createSites } from "./sites.ts";
 import { local, pagesOf, type Cortex, type PopupReply, type PopupRequest, type PopupState } from "./state.ts";

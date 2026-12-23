@@ -25,7 +25,7 @@ export const Settings = z.object({
   attachments: n(1, MAX_ATTACHMENTS).describe("Files one message may carry"),
   everyMinutes: n(1, 60).describe("Minutes between a repeating schedule's runs, at least"),
   calendarMb: n(1, 50).describe("Megabytes a calendar link's .ics file may take"),
-  browserIdleMinutes: n(5, 240).describe("Minutes an unused browser stays open, with its sign-ins"),
+  browserIdleMinutes: n(5, 240).describe("Minutes a task keeps an unused browser: the built-in one then closes and signs out, the user's own gets its tabs back"),
   noticeSeconds: n(10, 600).describe("Seconds the background model has to judge one new item for a watch"),
   compactMinutes: n(2, 60).describe("Minutes the background model has to compact a task's context"),
 } satisfies Record<keyof Limits | "sessionDays", z.ZodNumber>);

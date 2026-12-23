@@ -23,20 +23,17 @@ import { dirname, join } from "node:path";
 export type { Task, Mode, Project } from "./tasks.ts";
 export { folderOf } from "./tasks.ts";
 export type { Job } from "./jobs.ts";
-export type { Run, RunStatus } from "./runs.ts";
+export type { Run } from "./runs.ts";
 export type { Action } from "./actions.ts";
-export type { Home, Device } from "./home.ts";
-export type { SecretRow } from "./secrets.ts";
+export type { Device } from "./home.ts";
 export type { Provider } from "./providers.ts";
-export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
+export type { Connection, ConnectionTool } from "./connections.ts";
 export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
 export { readVaultHeader, type VaultHeader } from "./sealed.ts";
-export { isQuietReply, withoutQuietToken, runReply, NO_REPLY, QUIET_REPLY, scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
+export { isQuietReply, withoutQuietToken, runReply, QUIET_REPLY, scheduleKind, type Schedule } from "./schedules.ts";
 export type { Note } from "./notes.ts";
-export type { ChatMatch, ChatScope, ChatVector } from "./search.ts";
-export type { PushDevice } from "./home.ts";
-export type { Passkey } from "./passkeys.ts";
+export type { ChatMatch, ChatScope } from "./search.ts";
 
 export type Store = ReturnType<typeof createStore>;
 

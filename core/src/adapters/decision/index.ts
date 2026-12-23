@@ -86,9 +86,9 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
     scores[id] = a.probability;
   }
   const over = QUESTION_IDS.filter((id) => scores[id]! > THRESHOLD).sort((a, b) => scores[b]! - scores[a]!);
-  if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about.", scores };
+  if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about." };
   const top = over[0]!;
-  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).`, scores };
+  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).` };
 }
 
 export const decisionReviewer = (model: Experimental_DecisionModelV4): Reviewer => ({ review: (call, signal) => review(call, model, signal) });

@@ -1,8 +1,7 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
-import { DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
+import { createTurns, DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { numbered, type Box } from "../ports/box.ts";
-import { createMutex } from "./mutex.ts";
 import { confine, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
 
@@ -26,7 +25,8 @@ export function createLifecycle(o: {
   now: () => number;
 }) {
   const { store, box, now } = o;
-  const exclusive = createMutex();
+  // The reconciler, deletes, moves and Trash all rearrange folders, so they never interleave.
+  const exclusive = createTurns();
   const fileChanged = (path: string) => store.changed("file", path);
 
   /** Kills processes and trashes folders that no row owns. Callers hold the lock. */

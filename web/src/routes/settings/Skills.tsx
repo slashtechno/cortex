@@ -1,4 +1,4 @@
-// Settings, Skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
+// Settings, Memory & skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

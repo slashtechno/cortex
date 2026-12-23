@@ -1,7 +1,7 @@
 // An in-memory box for tests: files in a map, commands answered by a handler that tests script, and jobs tests end by hand.
 import { posix } from "node:path";
 import { pageLines } from "@cortex/shared";
-import type { BoxJob, BoxTrashEntry, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Owner, Proc } from "@cortex/shared";
+import type { BoxJob, TrashEntry, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Owner, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
 export type FakeExec = (req: ExecRequest, signal: AbortSignal) => Promise<Partial<ExecResult> & { output: string }> | (Partial<ExecResult> & { output: string });
@@ -22,7 +22,7 @@ export type FakeBox = Box & {
   strays: Proc[];
   killed: string[];
   listening: Listener[];
-  trashed: BoxTrashEntry[];
+  trashed: TrashEntry[];
   /** Ends a running job as if its command exited. */
   endJob(id: string, exitCode: number | null, output?: string): void;
   restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[];
@@ -37,7 +37,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
   const starts: JobStart[] = [];
   const reads: string[] = [];
   const boxJobs = new Map<string, FakeJob>();
-  const trashed: BoxTrashEntry[] = [];
+  const trashed: TrashEntry[] = [];
   const restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[] = [];
   const at = (cwd: string, p: string) => {
     const full = posix.normalize(posix.join("/", cwd, p)).slice(1);
@@ -137,7 +137,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         const p = at(r.cwd, r.path);
         if (!exists(p)) throw new BoxError("not_found", `${p} does not exist`);
         const size = [...files.entries()].filter(([k]) => under(p)(k)).reduce((n, [, v]) => n + v.length, 0);
-        const e: BoxTrashEntry = { id: `2026-01-01/${trashed.length}`, path: p, name: posix.basename(p), type: files.has(p) ? "file" : "dir", size, trashedAt: Date.now() };
+        const e: TrashEntry = { id: `2026-01-01/${trashed.length}`, path: p, name: posix.basename(p), type: files.has(p) ? "file" : "dir", size, trashedAt: Date.now() };
         relocate(p, `.trash/${e.id}/${e.name}`);
         trashed.push(e);
         return e;

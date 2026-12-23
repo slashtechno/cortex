@@ -1,7 +1,7 @@
 // Trash: `.trash/<date>/<entry>/` holds one removed file or folder under its own name, and `.origin.json` says where it was.
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { BoxTrashEntry, FileEntry } from "@cortex/shared";
+import type { TrashEntry, FileEntry } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
 import { exists, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
@@ -17,7 +17,7 @@ function entryDir(root: string, id: string): string {
   return join(root, TRASH_DIR, id);
 }
 
-export async function trash(root: string, cwd: string, path: string, now = Date.now()): Promise<BoxTrashEntry> {
+export async function trash(root: string, cwd: string, path: string, now = Date.now()): Promise<TrashEntry> {
   const from = resolveIn(root, cwd, path);
   const rel = shown(root, from);
   if (rel === "." || rel === TRASH_DIR || rel.startsWith(`${TRASH_DIR}/`)) throw new BoxError("invalid", `${rel} cannot be moved to Trash`);
@@ -33,8 +33,8 @@ export async function trash(root: string, cwd: string, path: string, now = Date.
   return { id, ...origin };
 }
 
-export async function list(root: string): Promise<{ entries: BoxTrashEntry[]; bytes: number }> {
-  const entries: BoxTrashEntry[] = [];
+export async function list(root: string): Promise<{ entries: TrashEntry[]; bytes: number }> {
+  const entries: TrashEntry[] = [];
   const base = join(root, TRASH_DIR);
   for (const day of await readdir(base).catch(() => [] as string[])) {
     for (const name of await readdir(join(base, day)).catch(() => [] as string[])) {

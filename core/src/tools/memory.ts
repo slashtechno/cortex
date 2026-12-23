@@ -19,7 +19,7 @@ export const remember = defineTool({
     const n = ctx.services.notes.create({ projectId, kind: a.kind, text: a.text, origin: "agent", kept: false, sourceTaskId: ctx.task.id, sourceCallId: ctx.callId });
     return {
       ok: true,
-      output: n.keptAt ? `Note ${n.id} is already kept.` : `Suggested note ${n.id}. Tasks load it once the user keeps it under Settings, Memory; carry on.`,
+      output: n.keptAt ? `Note ${n.id} is already kept.` : `Suggested note ${n.id}. Tasks load it once the user keeps it under Settings, Memory & skills; carry on.`,
     };
   },
 });

@@ -1,6 +1,6 @@
 // The box daemon over HTTP with the shared token: JSON for files and jobs, server-sent events for a running command.
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import type { BoxFailure, BoxHealth, BoxJob, BoxJobLog, BoxUsage, ExecResult, Listener, Proc } from "@cortex/shared";
+import type { BoxFailure, BoxHealth, BoxJob, JobLog, BoxUsage, ExecResult, Listener, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
 // Health and usage feed status pages: a box that does not answer soon shows as down rather than holding the page.
@@ -53,7 +53,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     startJob: async (req) => void (await call("POST", "/jobs", req)),
     restartJob: async (id, o) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, o)),
     jobs: () => json<BoxJob[]>("GET", "/jobs"),
-    jobLog: (id, from, max) => json<BoxJobLog>("GET", `/jobs/${encodeURIComponent(id)}/log?from=${from}&max=${max}`),
+    jobLog: (id, from, max) => json<JobLog>("GET", `/jobs/${encodeURIComponent(id)}/log?from=${from}&max=${max}`),
     stopJob: async (id) => (await json<{ stopped: boolean }>("POST", `/jobs/${encodeURIComponent(id)}/stop`, {})).stopped,
     forgetJobs: async (ids) => (await json<{ forgotten: string[] }>("POST", "/jobs/forget", { ids })).forgotten,
     procs: () => json<Proc[]>("GET", "/procs"),

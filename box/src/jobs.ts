@@ -5,7 +5,7 @@ import os from "node:os";
 import { sandboxed } from "./sandbox.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { BoxJob, BoxJobLog, JobStart, Owner, Proc } from "@cortex/shared";
+import type { BoxJob, JobLog, JobStart, Owner, Proc } from "@cortex/shared";
 import { resolveIn } from "./paths.ts";
 import { BoxError } from "./errors.ts";
 
@@ -189,7 +189,7 @@ function charEnd(bytes: Uint8Array): number {
 }
 
 /** Up to `max` bytes from `from`; a negative `from` counts back from the end. */
-export async function readLog(root: string, id: string, from: number, max: number): Promise<BoxJobLog> {
+export async function readLog(root: string, id: string, from: number, max: number): Promise<JobLog> {
   const p = jobPaths(root, id);
   const file = Bun.file(p.log);
   if (!(await file.exists())) throw new BoxError("not_found", `No log for job ${id}`);

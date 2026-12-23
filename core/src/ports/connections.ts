@@ -1,6 +1,6 @@
 // The connections port: a service's tools, calling one, and the OAuth flow that authorizes it.
 // An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
-import type { ConnectionKind } from "@cortex/shared";
+import type { ConnectionKind, MailboxInfo } from "@cortex/shared";
 
 export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
 
@@ -37,8 +37,6 @@ export type ConnectionTarget = { url: string; headers?: Record<string, string>; 
 /** An MCP server as the sign-in needs it. */
 export type SignInTarget = ConnectionTarget & { oauth: OAuthStore };
 
-export type Mailbox = { path: string; all: boolean };
-
 /** `items`: the result as separate items with stable ids, when it is a list, for a watch to see each one once. */
 export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
 
@@ -55,7 +53,7 @@ export interface Connections {
   /** Exchanges the code the authorization server sent back. */
   finishAuthorize(t: SignInTarget, code: string): Promise<void>;
   /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
-  mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<Mailbox[]>;
+  mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<MailboxInfo[]>;
 }
 
 /** `browser`: the user's own, connected over the link; it has a tool of its own rather than a server that lists some. */

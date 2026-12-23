@@ -1,6 +1,6 @@
 // Run rows: queued, claimed by one process, parked on an approval, finished.
 import type { Database } from "bun:sqlite";
-import type { RunSummary, RunTrigger, Usage } from "@cortex/shared";
+import type { RunTrigger, Usage } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type RunStatus = "queued" | "running" | "parked" | "done" | "error" | "aborted";
@@ -11,32 +11,6 @@ export type Run = { id: string; taskId: string; trigger: RunTrigger; attended: b
 
 type RunRow = { id: string; task_id: string; trigger: RunTrigger; attended: number; status: RunStatus; owner: string | null };
 const toRun = (r: RunRow): Run => ({ id: r.id, taskId: r.task_id, trigger: r.trigger, attended: !!r.attended, status: r.status, owner: r.owner });
-
-type SummaryRow = {
-  id: string;
-  task_id: string;
-  title: string;
-  project_id: string;
-  trigger: RunTrigger;
-  status: string;
-  created_at: number;
-  finished_at: number | null;
-  tokens_in: number;
-  tokens_out: number;
-};
-const SUMMARY = "SELECT r.id, r.task_id, t.title, t.project_id, r.trigger, r.status, r.created_at, r.finished_at, r.tokens_in, r.tokens_out FROM runs r JOIN tasks t ON t.id = r.task_id";
-const toSummary = (r: SummaryRow): RunSummary => ({
-  id: r.id,
-  taskId: r.task_id,
-  taskTitle: r.title,
-  projectId: r.project_id,
-  trigger: r.trigger,
-  status: r.status,
-  createdAt: r.created_at,
-  finishedAt: r.finished_at,
-  tokensIn: r.tokens_in,
-  tokensOut: r.tokens_out,
-});
 
 export function createRunRows(db: Database, now: () => number) {
   return {
@@ -92,15 +66,6 @@ export function createRunRows(db: Database, now: () => number) {
 
     finishRun(runId: string, status: "done" | "error" | "aborted") {
       db.run("UPDATE runs SET status = ?, finished_at = ? WHERE id = ?", [status, now(), runId]);
-    },
-
-    /** Runs that are queued, running or parked, across tasks. */
-    liveRuns(): RunSummary[] {
-      return db.query<SummaryRow, []>(`${SUMMARY} WHERE r.status IN ('queued','running','parked') ORDER BY r.created_at`).all().map(toSummary);
-    },
-
-    recentRuns(limit: number): RunSummary[] {
-      return db.query<SummaryRow, [number]>(`${SUMMARY} ORDER BY r.created_at DESC LIMIT ?`).all(limit).map(toSummary);
     },
 
     /** Tasks whose latest run failed since `after`, with the error the log recorded. */

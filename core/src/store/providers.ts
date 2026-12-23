@@ -3,10 +3,10 @@ import type { Database } from "bun:sqlite";
 import type { ProviderKind, ProviderOptions } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type Provider = { id: string; kind: ProviderKind; name: string; url: string; apiKey: string | null; options: ProviderOptions; createdAt: number };
+export type Provider = { id: string; kind: ProviderKind; name: string; url: string; apiKey: string | null; options: ProviderOptions };
 
 type Row = { id: string; kind: ProviderKind; name: string; url: string; api_key: string | null; options: string; created_at: number };
-const toProvider = (r: Row): Provider => ({ id: r.id, kind: r.kind, name: r.name, url: r.url, apiKey: r.api_key, options: JSON.parse(r.options), createdAt: r.created_at });
+const toProvider = (r: Row): Provider => ({ id: r.id, kind: r.kind, name: r.name, url: r.url, apiKey: r.api_key, options: JSON.parse(r.options) });
 
 export function createProviderRows(db: Database, now: () => number, changed: (resource: "provider", id: string) => void) {
   const provider = (id: string): Provider | null => {

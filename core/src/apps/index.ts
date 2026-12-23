@@ -4,7 +4,7 @@ import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { appAt, portUrl, type AppHosts, type Site, type TailnetHosts } from "./hosts.ts";
 
-export { appAt, cortexAddress, parseHost, portUrl, kindOf, readTemplate, sitesOf, type AppAt, type AppHosts, type AppsTemplate, type Site, type TailnetHosts } from "./hosts.ts";
+export { appAt, cortexAddress, parseHost, portUrl, readTemplate, type AppAt, type AppHosts, type Site, type TailnetHosts } from "./hosts.ts";
 
 export type Apps = ReturnType<typeof createApps>;
 

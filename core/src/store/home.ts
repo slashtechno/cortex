@@ -30,7 +30,6 @@ export type Home = Settings & {
   recoveryCodes: string;
   lastBackupAt: number | null;
   backupError: string | null;
-  bootVersion: string | null;
 };
 
 // A limit's column is its key in snake_case.
@@ -64,7 +63,6 @@ const COLUMNS: Record<keyof Home, string> = {
   recoveryCodes: "recovery_codes",
   lastBackupAt: "last_backup_at",
   backupError: "backup_error",
-  bootVersion: "boot_version",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS)
   .map(([k, c]) => `${c} AS ${k}`)

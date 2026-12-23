@@ -44,7 +44,7 @@ services:
     volumes:
       - ${CORTEX_DATA_DIR:-data}:/data
       - boxkey:/run/box
-      # Only core writes skills: Settings, Skills, or a suggestion the user keeps.
+      # Only core writes skills: Settings, Memory & skills, or a suggestion the user keeps.
       - ${CORTEX_SKILLS_DIR:-skills}:/skills
       # The sidecar's LocalAPI socket and the serve config core writes; both empty without the `tailscale` profile.
       - tssocket:/var/run/tailscale

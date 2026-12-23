@@ -1,7 +1,7 @@
 // Child tasks: the agent tool starts one in the same project and folder, and its result reaches the parent as a notice, once.
 import { expect, test } from "bun:test";
 import type { StreamRequest } from "../src/ports/model.ts";
-import { rig, settled, texts, until, users } from "./helpers.ts";
+import { rig, settled, texts, until, users, recentRuns } from "./helpers.ts";
 
 const isChild = (r: StreamRequest) => texts(r).includes("Count the files.");
 
@@ -26,8 +26,7 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   expect(v.items.find((i) => i.kind === "notice")).toMatchObject({ source: "child", ref: child.id, text: expect.stringContaining("There are 3 files.") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "The child found 3 files." });
   expect(
-    r.store
-      .recentRuns(10)
+    recentRuns(r.store)
       .filter((x) => x.taskId === parent.id)
       .map((x) => x.trigger),
   ).toEqual(["child", "message"]);

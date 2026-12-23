@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
 import { fakeBox } from "../src/adapters/fake/box.ts";
-import { lastSent, pendingAction, rig, sent, settled, until, view, waiting } from "./helpers.ts";
+import { lastSent, pendingAction, rig, sent, settled, until, view, waiting, recentRuns } from "./helpers.ts";
 
 const notices = (events: TaskEvent[]) => events.flatMap((e) => (e.type === "notice" ? [e.data] : []));
 const bash = (args: Record<string, unknown>) => ({ tool: "bash", args });
@@ -32,7 +32,7 @@ test("bash with background starts a job; its end is told to the task once, which
   expect(r.store.job(id)).toMatchObject({ state: "done", notified: true });
   // The line that started the job now shows how it ended.
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ job: { id, state: "done", exitCode: 0 } });
-  expect(r.store.recentRuns(5).map((x) => x.trigger)).toEqual(["job", "message"]);
+  expect(recentRuns(r.store).map((x) => x.trigger)).toEqual(["job", "message"]);
   expect(lastSent(r.model.requests.at(-1)!)).toMatchObject({ role: "user", text: expect.stringContaining("[job]") });
   r.close();
 });
@@ -186,8 +186,8 @@ test("listening ports are mapped to the jobs that own them, to their task when n
   ];
   const a = await r.jobs.activity();
   expect(a.listeners).toEqual([
-    { port: 5173, address: "0.0.0.0", pid: 10, taskId: t.id, jobId: "j_port0001" },
-    { port: 8000, address: "127.0.0.1", pid: 11, taskId: t.id, jobId: null },
+    { port: 5173, address: "0.0.0.0", taskId: t.id, jobId: "j_port0001" },
+    { port: 8000, address: "127.0.0.1", taskId: t.id, jobId: null },
   ]);
   expect(a.jobs).toMatchObject([{ id: "j_port0001", state: "running", taskId: t.id }]);
   r.close();

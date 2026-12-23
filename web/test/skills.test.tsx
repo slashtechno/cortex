@@ -1,4 +1,4 @@
-// Settings, Skills: the list finds skills by any word of their name or description, and gains a search field past eight.
+// Settings, Memory & skills: the list finds skills by any word of their name or description, and gains a search field past eight.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { SkillSummary } from "@cortex/shared";
 import { installDom } from "./dom.ts";

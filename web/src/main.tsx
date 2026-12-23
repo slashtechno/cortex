@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { queries } from "./lib/queries.ts";
 import "./styles.css";
@@ -55,7 +55,6 @@ const router = createBrowserRouter([
               { path: "/scheduled", element: <Scheduled /> },
               { path: "/t/:taskId", element: <Task /> },
               { path: "/files", element: <Files /> },
-              { path: "/activity", element: <Navigate to="/tasks" replace /> },
               {
                 path: "/settings",
                 element: <Settings />,

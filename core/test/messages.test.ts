@@ -5,7 +5,7 @@ import type { StreamRequest } from "../src/ports/model.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { check } from "../src/gate/index.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
-import { asked, lastSent, pendingAction, rig, sent, settled, texts, until, view, waiting } from "./helpers.ts";
+import { asked, lastSent, pendingAction, rig, sent, settled, texts, until, view, waiting, recentRuns } from "./helpers.ts";
 
 const lastText = (r: StreamRequest) => texts(r).at(-1) ?? "";
 const send = (task: string, text: string) => ({ tool: "message_task", args: { task, text } });
@@ -18,7 +18,7 @@ test("an idle task runs on a message, attended, and reads it as a notice from th
   const v = await settled(r.store, b.id);
   expect(v.items[0]).toMatchObject({ kind: "notice", source: "task", ref: a.id, text: `From "Alpha" (/t/${a.id}):\nBuild is green.` });
   expect(texts(r.model.requests[0]!).at(-1)).toBe(`[task] From "Alpha" (/t/${a.id}):\nBuild is green.`);
-  expect(r.store.recentRuns(5).find((x) => x.taskId === b.id)).toMatchObject({ trigger: "task" });
+  expect(recentRuns(r.store).find((x) => x.taskId === b.id)).toMatchObject({ trigger: "task" });
   expect(r.store.events(b.id).find((e) => e.type === "run.started")).toMatchObject({ data: { attended: true } });
   expect(askedBy(r.store, b)).toEqual([]);
   r.close();
@@ -132,7 +132,7 @@ test("two tasks messaging each other stop: once per user message, and past the r
   await settled(r.store, ids.a);
   const b = await until(r.store, ids.b, (x) => x.items.at(-1)?.kind === "notice" && x.items.at(-1)!.kind === "notice" && (x.items.at(-1) as { source: string }).source === "system");
   expect(b.items.at(-1)).toMatchObject({ text: "Not started: the last 1 run in a row came from jobs, child tasks or other tasks. Reply to continue." });
-  expect(r.store.recentRuns(20).filter((x) => x.taskId === ids.b)).toHaveLength(1);
+  expect(recentRuns(r.store).filter((x) => x.taskId === ids.b)).toHaveLength(1);
   r.close();
 });
 

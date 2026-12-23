@@ -7,8 +7,6 @@ import type { Link } from "../ports/link.ts";
 import type { Store } from "../store/index.ts";
 import { userBrowser, type OtherBrowser, type ToolSpec } from "../tools/index.ts";
 
-export type UserBrowser = ReturnType<typeof createUserBrowser>;
-
 /** Builds the browser port over the link; main passes the real one and tests a fake. */
 export type MakeUserBrowser = (o: { link: Link; connectionOf: (task: string) => string | null; allowed: (task: string, url: string) => boolean }) => Browser;
 

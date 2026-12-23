@@ -20,12 +20,12 @@ type Local = { cortex?: Cortex; sites?: string[]; off?: boolean };
 type Session = { tasks?: Tasks; taken?: number[]; group?: number; now?: Record<string, number[]> };
 
 export const local = {
-  get: () => chrome.storage.local.get<Local>(["cortex", "sites", "off"]),
+  get: () => chrome.storage.local.get<Local>(null),
   set: (v: Local) => chrome.storage.local.set(v),
   forget: () => chrome.storage.local.remove("cortex"),
 };
 export const session = {
-  get: () => chrome.storage.session.get<Session>(["tasks", "group", "now"]),
+  get: () => chrome.storage.session.get<Session>(null),
   set: (v: Session) => chrome.storage.session.set(v),
 };
 

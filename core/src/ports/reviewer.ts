@@ -16,7 +16,7 @@ export type ReviewCall = {
 };
 
 /** `caution`: the call should ask. Every failure is caution, with the reason saying what failed. */
-export type Review = { caution: boolean; reason: string; scores?: Record<string, number> };
+export type Review = { caution: boolean; reason: string };
 
 export interface Reviewer {
   review(call: ReviewCall, signal: AbortSignal): Promise<Review>;

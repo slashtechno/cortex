@@ -15,7 +15,7 @@ import { browser } from "./browser.ts";
 export { userBrowser, type OtherBrowser } from "./browser.ts";
 import type { ToolSpec } from "./spec.ts";
 
-export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices, ContinuedChild, ChildOrder } from "./spec.ts";
+export type { ToolSpec, ToolContext, ToolResult, ToolServices, ContinuedChild, ChildOrder } from "./spec.ts";
 export { toToolDef, defineTool } from "./spec.ts";
 
 export const builtinTools = (): Map<string, ToolSpec> =>

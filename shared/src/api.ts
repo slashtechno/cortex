@@ -41,45 +41,22 @@ export type Impact = { tasks: number; jobs: number; runningJobs: number; files: 
 
 export type JobSummary = {
   id: string;
-  projectId: string;
   taskId: string | null;
   taskTitle: string;
   command: string;
   state: JobState;
-  exitCode: number | null;
-  startedAt: number;
-  finishedAt: number | null;
-  logBytes: number;
   /** Set for an app, which Tasks lists with the apps. */
   name: string | null;
-  port: number | null;
 };
 
 /** `url`: where the port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
-export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null; url: string | null };
+export type ListenerSummary = { port: number; address: string; taskId: string | null; jobId: string | null; url: string | null };
 
-export type RunSummary = {
-  id: string;
-  taskId: string;
-  taskTitle: string;
-  projectId: string;
-  trigger: RunTrigger;
-  status: string;
-  createdAt: number;
-  finishedAt: number | null;
-  tokensIn: number;
-  tokensOut: number;
-};
-
-export type Activity = { live: RunSummary[]; jobs: JobSummary[]; listeners: ListenerSummary[]; recent: RunSummary[]; listenersError?: string };
-
-export type JobLog = { text: string; from: number; next: number; size: number };
+export type Activity = { jobs: JobSummary[]; listeners: ListenerSummary[]; listenersError?: string };
 
 export type FileListing = { path: string; entries: FileEntry[] };
 
 export type FilePreview = { path: string; text: string; size: number; truncated: boolean; binary: boolean };
-
-export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
@@ -189,8 +166,6 @@ export type ConnectionToolSummary = {
   toolName: string;
   description: string;
   readOnly: boolean;
-  destructive: boolean;
-  openWorld: boolean;
   policy: RuleVerdict | null;
   /** What Auto does with no policy set; `always` asks in both modes whatever the policy. */
   gate: "run" | "ask" | "review" | "always";
@@ -217,7 +192,6 @@ export type ConnectionSummary = {
   headers: string[];
   status: ConnectionStatus;
   error: string | null;
-  listedAt: number | null;
   tools: ConnectionToolSummary[];
   projectIds: string[];
   /** The user's own browser only. */
@@ -240,7 +214,7 @@ export type ConnectionInput = { name: string; url: string; headers?: Record<stri
 export type ConnectionEdit = { headers?: Record<string, string>; clientId?: string; clientSecret?: string };
 
 /** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
-export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
+export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; waiting: boolean };
 
 /** A task with calls waiting for the user's decision: `count` of them, the oldest from `since`. */
 export type WaitingTask = { taskId: string; title: string; count: number; since: number };

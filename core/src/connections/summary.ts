@@ -21,7 +21,6 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
             userCode: d.userCode,
             verificationUri: d.verificationUri,
             verificationUriComplete: d.verificationUriComplete ?? null,
-            expiresAt: d.expiresAt,
             waiting: device.waiting(c.id) && now() < d.expiresAt,
           }
         : null,
@@ -39,14 +38,11 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
     allowHost: c.allowHost,
     status: c.status,
     error: c.error,
-    listedAt: c.listedAt,
     tools: store.connectionTools(c.id).map((t) => ({
       name: t.name,
       toolName: toolNameOf(c.name, t.name),
       description: t.description,
       readOnly: t.readOnly,
-      destructive: t.destructive,
-      openWorld: t.openWorld,
       policy: t.policy,
       gate: autoGate(c.url, t),
     })),

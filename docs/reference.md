@@ -83,7 +83,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `attachments` | 50 | 1 to 200 | Files one message may carry |
 | `everyMinutes` | 5 | 1 to 60 | Minutes between a repeating schedule's runs, at least |
 | `calendarMb` | 20 | 1 to 50 | Megabytes a calendar link's .ics file may take |
-| `browserIdleMinutes` | 30 | 5 to 240 | Minutes an unused browser stays open, with its sign-ins |
+| `browserIdleMinutes` | 30 | 5 to 240 | Minutes a task keeps an unused browser: the built-in one then closes and signs out, the user's own gets its tabs back |
 | `noticeSeconds` | 120 | 10 to 600 | Seconds the background model has to judge one new item for a watch |
 | `compactMinutes` | 20 | 2 to 60 | Minutes the background model has to compact a task's context |
 

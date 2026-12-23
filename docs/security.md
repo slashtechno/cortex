@@ -24,7 +24,7 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 **Lockout.** Attempts are checked one at a time, after a delay that grows, and an address is locked out after several failures. Failed passkeys count too. The address is the socket peer's or, from a peer `CORTEX_PROXY` names, the last `X-Forwarded-For` entry, since earlier ones are the client's own claim. Without `CORTEX_PROXY`, every client behind a proxy shares one lockout.
 
-**Two-factor.** TOTP with single-use recovery codes. Funnel requires it, and turning it off drops Funnel to Serve.
+**Two-factor.** TOTP with single-use recovery codes. Funnel requires it, so Settings refuses to turn it off while Funnel is on; `cortex two-factor off` drops Funnel to Serve.
 
 **Passkeys.** A passkey signs in alone, in place of the password and the code.
 
@@ -125,7 +125,7 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 - Provider keys, connection credentials, shell secrets, the two-factor secret, the push key and the search key are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from the secrets key: `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both (`core/src/vault/index.ts`, `resolveKey`). Every sealed column is listed in `core/src/store/sealed.ts`, so a key change rewrites all of them in one transaction. Core refuses to start when no key it has opens the data, and writes no key then, so a wrong file never travels in backups. The app gate's key is derived from the same key.
 - Provider keys and connection tokens stay in core and never reach the box.
-- A secret on the Secrets page is given to a command when the `bash` call names it, and that is recorded. Treat it as known to every task from then on: all commands run as one user in one container, so any of them can read a running command's environment, a job's output or a file it wrote, and none of that is recorded. Store tokens with the least access that works.
+- A secret in Settings, Permissions is given to a command when the `bash` call names it, and that is recorded. Treat it as known to every task from then on: all commands run as one user in one container, so any of them can read a running command's environment, a job's output or a file it wrote, and none of that is recorded. Store tokens with the least access that works.
 - Nothing scrubs secrets from command output. A command that prints a secret puts it in the task's log and the model's context.
 - Backups are not encrypted. They hold `secrets-key` when the key is in the data volume, which opens the sealed values too; with `CORTEX_SECRETS_KEY`, they hold no key. The variable sits on the same disk as the data, so a stolen disk is covered only by disk encryption.
 

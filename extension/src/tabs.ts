@@ -1,6 +1,5 @@
 // The tabs Cortex may use are those in its tab group: the ones it opens and the ones the user adds. Taking one out of the group takes it from Cortex. Each command is checked against the sites the user allows, and a page may not leave for another.
-import { ADDED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
-import { createTurns } from "./inTurn.ts";
+import { ADDED, createTurns, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
 import { createMarks } from "./marks.ts";
 import { commandPolicy, eventPassed, setsUp, watches } from "./policy.ts";
 import type { Sites } from "./sites.ts";

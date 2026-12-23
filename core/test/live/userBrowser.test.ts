@@ -121,7 +121,7 @@ test.skipIf(!executablePath)(
 
     // A group left from before, and two tasks that open their first tab at once, still make one group.
     const groups = () =>
-      worker.evaluate(async () => {
+      popup.evaluate(async () => {
         type Groups = {
           chrome: {
             tabs: { query(q: object): Promise<{ id: number; groupId: number }[]>; group(o: object): Promise<number> };
@@ -244,7 +244,7 @@ test.skipIf(!executablePath)(
     const mine = await context.newPage();
     await mine.goto("https://docs.example.com/mine");
     const move = (way: "in" | "out") =>
-      worker.evaluate(async (way) => {
+      popup.evaluate(async (way) => {
         const { tabs } = (globalThis as unknown as Tabs).chrome;
         const all = await tabs.query({});
         const tab = all.find((t) => t.url.endsWith("/mine"))!;
@@ -270,7 +270,10 @@ test.skipIf(!executablePath)(
     expect((await step({ action: "tab" })).output).not.toContain("other.example.org");
     await mine.goto("https://docs.example.com/mine");
     expect(await step({ action: "tab", target: "a1" })).toMatchObject({ state: "ok" });
-    // Closed by the task, a tab the user added is only given back.
+    // Closed by the task, a tab the user added is only given back, also after Chrome stopped the worker.
+    const chrome = await context.browser()!.newBrowserCDPSession();
+    const { targetInfos } = await chrome.send("Target.getTargets");
+    await chrome.send("Target.closeTarget", { targetId: targetInfos.find((t) => t.type === "service_worker" && t.url === worker.url())!.targetId });
     expect(await step({ action: "close" })).toMatchObject({ state: "ok" });
     await now([]);
     expect(mine.isClosed()).toBe(false);

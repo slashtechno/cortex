@@ -1,4 +1,4 @@
-// Settings, Secrets: values go in and never come back. A command gets one by naming it.
+// Settings, Permissions, the secrets: values go in and never come back. A command gets one by naming it.
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";

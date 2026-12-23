@@ -33,8 +33,11 @@ const dev: ChildProcess = spawn("bun", ["run", "dev"], {
   stdio: "ignore",
   detached: true,
 });
+const stopDev = () => void (dev.pid && process.kill(-dev.pid));
+process.once("exit", stopDev);
 const ROOT = join(import.meta.dir, "..");
-await Bun.$`bun run --cwd extension build`.cwd(ROOT).quiet();
+// The web app answers once the dev server has built the extension.
+await until(() => fetch(CORE).then((r) => r.ok), "core to start");
 const clinic = await clinicSite();
 const extension = join(ROOT, "extension", "dist");
 const browser = await chromium.launchPersistentContext(join(data, "chromium"), {
@@ -53,14 +56,6 @@ const browser = await chromium.launchPersistentContext(join(data, "chromium"), {
 let page: Page | undefined;
 
 try {
-  await until(
-    () =>
-      fetch(CORE).then(
-        (r) => r.ok,
-        () => false,
-      ),
-    "core to start",
-  );
   page = await browser.newPage();
 
   await page.goto(CORE);
@@ -118,7 +113,8 @@ try {
   await browser.close();
   clinic.stop(true);
   const exited = new Promise((done) => dev.once("exit", done));
-  if (dev.pid) process.kill(-dev.pid);
+  process.off("exit", stopDev);
+  stopDev();
   await exited;
   rmSync(data, { recursive: true, force: true });
 }
@@ -230,8 +226,8 @@ async function together(site: Shots, task: Shots, name: string) {
   const css = `body{margin:0;height:900px;font:14px system-ui;background:light-dark(#dcd8cf,#2b2823);color:light-dark(#333,#ddd)}
     figure{position:absolute;margin:0;border-radius:12px;overflow:hidden;background:light-dark(#fff,#3a3732);box-shadow:0 0 0 1px light-dark(#0002,#fff2),0 16px 44px #0005} img{display:block;width:100%}
     .tabs,.bar{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px} .tabs{background:light-dark(#e9e6df,#24221e)} i{width:12px;height:12px;border-radius:50%;background:light-dark(#c9c4b9,#55514a)}
-    .group{margin-left:12px;padding:3px 10px;border-radius:7px;background:#e8930c;color:#1c1300;font-weight:600} .tab{align-self:end;padding:8px 18px;border-radius:9px 9px 0 0;background:light-dark(#fff,#3a3732)}
-    .group + .tab{border-top:2px solid #e8930c} .url{flex:1;padding:6px 14px;border-radius:99px;background:light-dark(#f1efe9,#292622)}`;
+    .group{margin-left:12px;padding:3px 10px;border-radius:7px;background:#5f6368;color:#fff;font-weight:600} .tab{align-self:end;padding:8px 18px;border-radius:9px 9px 0 0;background:light-dark(#fff,#3a3732)}
+    .group + .tab{border-top:2px solid #5f6368} .url{flex:1;padding:6px 14px;border-radius:99px;background:light-dark(#f1efe9,#292622)}`;
   for (const scheme of SCHEMES) {
     await canvas.setContent(`<style>:root{color-scheme:${scheme}}${css}</style>
       <figure style="left:28px;top:24px;width:1180px"><div class="tabs"><i></i><i></i><i></i><span class="group">Cortex</span><span class="tab">Appointments</span></div><div class="bar"><span class="url">${CLINIC}</span></div>${img(site[scheme])}</figure>

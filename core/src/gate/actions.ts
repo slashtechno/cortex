@@ -30,7 +30,6 @@ export const staged = (c: Pick<ToolCall, "tool" | "args">, why: string) =>
   `STAGED: ${subject(c)} has not run, so nothing changed yet. It waits for the user to apply or discard it. Reason: ${why.replace(/\.$/, "")}. Carry on without it, and do not say it ran.`;
 
 export const DENIED = "the user denied it. Do not retry it; ask what to do instead";
-const EXPIRED = "the approval expired before anyone answered";
 
 export type Settled = { ok: true; action: Action; requeue: Run | null } | { ok: false; action: Action | null };
 
@@ -47,7 +46,7 @@ export function settle(store: Store, actionId: string, decision: Decision): Sett
     }
     store.changed("action", actionId);
     store.append(action.taskId, "action.settled", { actionId, callId: action.callId, decision }, action.runId);
-    if (decision !== "approved") store.append(action.taskId, "tool.finished", { callId: action.callId, ok: false, output: notRun(action, decision === "denied" ? DENIED : EXPIRED) }, action.runId);
+    if (decision !== "approved") store.append(action.taskId, "tool.finished", { callId: action.callId, ok: false, output: notRun(action, DENIED) }, action.runId);
     const run = action.runId ? store.run(action.runId) : null;
     const waiting = store.pendingActions(action.taskId).length > 0;
     return { ok: true, action: { ...action, state: decision }, requeue: run && !waiting && store.unparkRun(run.id) ? { ...run, status: "queued" } : null };

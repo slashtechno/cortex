@@ -121,23 +121,6 @@ test("a backup made under CORTEX_SECRETS_KEY carries no key, its restore removes
   cleanup(dir);
 });
 
-test("a backup from before the rename restores its vault-password as the secrets key", async () => {
-  const dir = tempDir();
-  const old = join(dir, "old");
-  mkdirSync(old);
-  const store = createStore(join(old, "cortex.db"));
-  openVault(store, "old file key", 1000);
-  store.close();
-  writeFileSync(join(old, "vault-password"), "old file key");
-  writeFileSync(join(old, "manifest.json"), JSON.stringify({ version: "0.5.0", createdAt: Date.now(), kind: "manual", vaultKey: true }));
-  Bun.spawnSync(["tar", "-czf", join(old, "workspace.tar.gz"), "-C", old, "manifest.json"]);
-  Bun.spawnSync(["tar", "-cf", join(dir, "old.tar"), "-C", old, "cortex.db", "vault-password", "manifest.json", "workspace.tar.gz"]);
-  const out = await restore({ file: join(dir, "old.tar"), dataDir: join(dir, "data"), skillsDir: join(dir, "skills"), workDir: join(dir, "work"), version: "0.6.0" });
-  expect(out.key).toBe("The backup carries its secrets key.");
-  expect(readFileSync(join(dir, "data", "secrets-key"), "utf8")).toBe("old file key");
-  cleanup(dir);
-});
-
 test("a new image snapshots the database before migrating, keeps five, and an older image refuses to start", () => {
   const dir = tempDir();
   const path = join(dir, "cortex.db");
