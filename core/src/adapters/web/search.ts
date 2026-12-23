@@ -7,6 +7,9 @@ const EXA_MCP = "https://mcp.exa.ai/mcp";
 const OLLAMA_SEARCH = "https://ollama.com/api/web_search";
 // The most Ollama's API returns.
 const OLLAMA_MAX = 10;
+// Ollama can send a result's whole page, up to half a million characters.
+const EXCERPT_CHARS = 4000;
+const excerpt = (t: string) => (t.length > EXCERPT_CHARS ? `${t.slice(0, EXCERPT_CHARS)}\n[Excerpt cut; web_fetch reads the whole page.]` : t);
 const OllamaResults = z.object({ results: z.array(z.object({ title: z.string().optional(), url: z.string().optional(), content: z.string() })) });
 
 type Search = Web["search"];
@@ -31,7 +34,7 @@ const ollama =
     });
     if (!res.ok) throw new Error(`Ollama's web search answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const { results } = OllamaResults.parse(await res.json());
-    return results.map((r) => [r.title, r.url, r.content].filter(Boolean).join("\n")).join("\n\n");
+    return results.map((r) => [r.title, r.url, excerpt(r.content)].filter(Boolean).join("\n")).join("\n\n");
   };
 
 export const searchWith = (e: SearchEngine, o: { connections: Connections; get: typeof fetch }): Search => (e.engine === "ollama" ? ollama(o.get, e.key) : exa(o.connections, e.key));
