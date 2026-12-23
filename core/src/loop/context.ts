@@ -64,7 +64,7 @@ export const givenSystem = (events: TaskEvent[]): string | null => (latestUpdate
 
 /** A rough token count of messages, their images and the tools offered with them. */
 export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =>
-  estimateTokens(messages.map((m) => (m.role === "assistant" && m.toolCalls.length ? m.text + JSON.stringify(m.toolCalls) : m.text)).join("")) +
+  estimateTokens(messages.map((m) => (m.role === "assistant" ? (m.thinking ?? "") + m.text + (m.toolCalls.length ? JSON.stringify(m.toolCalls) : "") : m.text)).join("")) +
   messages.reduce((n, m) => n + (m.role === "user" ? (m.images?.length ?? 0) * IMAGE_TOKENS : 0), 0) +
   (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
 
@@ -145,7 +145,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       held = [];
       open.clear();
       for (const c of e.data.toolCalls) open.add(c.callId);
-      out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
+      out.push({ role: "assistant", text: e.data.text, ...(e.data.thinking ? { thinking: e.data.thinking } : {}), toolCalls: e.data.toolCalls });
     } else if (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage")) {
       const call = callOf.get(e.data.callId);
       const text = e.type === "tool.finished" ? stripHidden(e.data.output) : staged(call ?? { tool: "tool", args: {} }, e.data.reason);

@@ -2,7 +2,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, Output, embedMany, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
-import { ServerError, TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
+import { ServerError, TOO_LARGE, jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider, type StreamRequest } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
@@ -22,7 +22,11 @@ function toModelMessage(m: Exclude<ChatMessage, { role: "system" }>): ModelMessa
   if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
   return {
     role: "assistant",
-    content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args }))],
+    content: [
+      ...(m.thinking ? [{ type: "reasoning" as const, text: m.thinking }] : []),
+      ...(m.text ? [{ type: "text" as const, text: m.text }] : []),
+      ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args })),
+    ],
   };
 }
 
@@ -32,11 +36,48 @@ const failed = (e: unknown) => {
   return new ServerError(status === 413 ? `${TOO_LARGE} ${text}` : status ? `The server answered ${status}: ${text}` : text, status, { cause: e });
 };
 
+/** The request itself was refused, before any reply. */
+const refused = (e: unknown) => e instanceof ServerError && (e.status === 400 || e.status === 422);
+
 // The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
 const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
   const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, supportsStructuredOutputs: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
+  async function* once(r: StreamRequest): AsyncGenerator<ModelChunk> {
+    const result = streamText({
+      model: provider.chatModel(r.model),
+      ...toModelMessages(r.messages),
+      tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
+      abortSignal: r.signal,
+      maxRetries: RETRIES,
+    });
+    const toolCalls: ToolCall[] = [];
+    try {
+      for await (const p of result.stream) {
+        if (p.type === "text-delta") yield { type: "text", delta: p.text };
+        else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
+        else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: toolArgs(p.input) });
+        else if (p.type === "error") throw p.error;
+        else if (p.type === "finish") {
+          const u = p.totalUsage;
+          const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+          yield {
+            type: "done",
+            toolCalls,
+            usage: { input: (u.inputTokens ?? 0) - cached, cached, output: u.outputTokens ?? 0 },
+            stop: toolCalls.length ? "tool" : p.finishReason === "length" ? "length" : "stop",
+          };
+          return;
+        }
+      }
+    } catch (e) {
+      if (r.signal.aborted) throw new Error("Stopped");
+      throw failed(e);
+    }
+    throw new Error("The server ended the stream early");
+  }
+
   return {
     async list(signal) {
       const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
@@ -78,37 +119,17 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     },
 
     async *stream(r): AsyncGenerator<ModelChunk> {
-      const result = streamText({
-        model: provider.chatModel(r.model),
-        ...toModelMessages(r.messages),
-        tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
-        abortSignal: r.signal,
-        maxRetries: RETRIES,
-      });
-      const toolCalls: ToolCall[] = [];
       try {
-        for await (const p of result.stream) {
-          if (p.type === "text-delta") yield { type: "text", delta: p.text };
-          else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
-          else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: toolArgs(p.input) });
-          else if (p.type === "error") throw p.error;
-          else if (p.type === "finish") {
-            const u = p.totalUsage;
-            const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
-            yield {
-              type: "done",
-              toolCalls,
-              usage: { input: (u.inputTokens ?? 0) - cached, cached, output: u.outputTokens ?? 0 },
-              stop: toolCalls.length ? "tool" : p.finishReason === "length" ? "length" : "stop",
-            };
-            return;
-          }
-        }
+        yield* once(r);
       } catch (e) {
-        if (r.signal.aborted) throw new Error("Stopped");
-        throw failed(e);
+        // DeepSeek requires a step's reasoning back and a stricter server may refuse the field: a refusal is tried once without it.
+        if (!refused(e) || !r.messages.some((m) => m.role === "assistant" && m.thinking)) throw e;
+        try {
+          yield* once({ ...r, messages: r.messages.map((m) => (m.role === "assistant" ? { role: m.role, text: m.text, toolCalls: m.toolCalls } : m)) });
+        } catch (again) {
+          throw refused(again) ? e : again;
+        }
       }
-      throw new Error("The server ended the stream early");
     },
   };
 }

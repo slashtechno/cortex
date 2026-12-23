@@ -32,7 +32,12 @@ export function toOllamaMessages(messages: ChatMessage[]): Message[] {
     const prev = out.at(-1);
     if (m.role === "system" && prev?.role === "system") prev.content += `\n\n${m.text}`;
     else if (m.role === "assistant")
-      out.push({ role: "assistant", content: m.text, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.tool, arguments: c.args } })) } : {}) });
+      out.push({
+        role: "assistant",
+        content: m.text,
+        ...(m.thinking ? { thinking: m.thinking } : {}),
+        ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.tool, arguments: c.args } })) } : {}),
+      });
     else if (m.role === "tool") out.push({ role: "tool", content: m.text, tool_name: m.tool } as Message);
     else if (m.role === "user") {
       const images = (m.images ?? []).flatMap((i) => (i.data ? [i.data] : []));

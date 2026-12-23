@@ -8,7 +8,8 @@ export type ImagePart = { name: string; path: string; mime?: string; data?: Uint
 export type ChatMessage =
   | { role: "system"; text: string }
   | { role: "user"; text: string; images?: ImagePart[] }
-  | { role: "assistant"; text: string; toolCalls: ToolCall[] }
+  /** `thinking` goes back with every step: without it a model repeats checks it has made, and DeepSeek requires it beside tools. */
+  | { role: "assistant"; text: string; thinking?: string; toolCalls: ToolCall[] }
   | { role: "tool"; callId: string; tool: string; text: string };
 
 export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; delta: string } | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };

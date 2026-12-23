@@ -1,6 +1,6 @@
 // Images reach a vision model as image parts, read from the task's folder at request time; the log names them only.
 import { expect, test } from "bun:test";
-import { aiSdk } from "../src/adapters/aiSdk/index.ts";
+import { aiSdk, toModelMessages } from "../src/adapters/aiSdk/index.ts";
 import { toOllamaMessages } from "../src/adapters/ollama/index.ts";
 import type { TaskEvent } from "@cortex/shared";
 import { compact } from "../src/loop/index.ts";
@@ -105,6 +105,16 @@ test("an image stays attached into the next turn, and compaction names it in the
   const ctx = r.store.events(task.id).findLast((e) => e.type === "context.set");
   expect(ctx?.type === "context.set" && ctx.data.summary).toContain("read one to view it again): shot.png");
   r.close();
+});
+
+test("both adapters send a step's reasoning back, so a model keeps what it found between tool calls", async () => {
+  const ev = (seq: number, type: string, data: unknown) => ({ seq, at: 0, type, data }) as TaskEvent;
+  const messages = toMessages([
+    ev(1, "message.assistant", { runId: "r", text: "", thinking: "Slide 2 is fine.", toolCalls: [{ callId: "c", tool: "read", args: {} }], usage: { input: 0, cached: 0, output: 0 } }),
+    ev(2, "tool.finished", { callId: "c", ok: true, output: "ok" }),
+  ]);
+  expect(toOllamaMessages(messages)[0]).toMatchObject({ role: "assistant", thinking: "Slide 2 is fine." });
+  expect(toModelMessages(messages).messages[0]?.content).toContainEqual({ type: "reasoning", text: "Slide 2 is fine." });
 });
 
 test("the OpenAI-compatible adapter sends image_url data URLs and Ollama sends images", async () => {
