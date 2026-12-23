@@ -93,6 +93,7 @@ test("Strict ignores Auto's layers but keeps denials, and unattended runs stage"
   expect(await check(conn({ policy: "allow" }), c)).toMatchObject({ verdict: "ask", by: "mode" });
   expect(await check(conn({ readOnly: true }), c)).toMatchObject({ verdict: "run", by: "connection" });
   expect(await check(conn({ readOnly: true, policy: "deny" }), c)).toMatchObject({ verdict: "deny", by: "rule" });
+  expect(await check(conn({ readOnly: true, policy: "ask" }), c)).toMatchObject({ verdict: "ask", by: "rule" });
   expect(reviewer.calls).toHaveLength(0);
   expect(await check(shell("ls"), { ...c, attended: false })).toMatchObject({ verdict: "stage", by: "mode" });
   expect(await check(shell("rm -rf /"), { ...ctx({ attended: false }).c })).toMatchObject({ verdict: "stage", by: "reviewer" });

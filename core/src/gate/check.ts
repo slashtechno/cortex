@@ -91,6 +91,10 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
 
   if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
 
+  // What the user set to ask, asks in both modes, a read-only tool included.
+  if (restricting) return v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`);
+  if (input.kind === "connection" && input.policy === "ask") return v("ask", "rule", "Asked by this tool's setting in Settings, Connections.");
+
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "connection", "Reads through a connection run without asking.");
     const what =
@@ -108,8 +112,6 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
     return v("ask", "mode", `Strict asks before every ${what}.`);
   }
 
-  if (restricting) return v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`);
-  if (input.kind === "connection" && input.policy === "ask") return v("ask", "rule", "Asked by this tool's setting in Settings, Connections.");
   const allowing = allowingRule(ctx.rules, ctx.tool, command);
   if (allowing) return v("run", "rule", `Allowed by the rule ${describeRule(allowing)}.`);
   if (input.kind === "connection" && input.policy === "allow") return v("run", "rule", "Allowed by this tool's setting in Settings, Connections.");
