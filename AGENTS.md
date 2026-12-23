@@ -46,7 +46,7 @@ When a user points out a problem on N things, check every other instance of that
 
 ## Commands
 
-`bun install` and `bun run dev` start everything on `.dev/data`; open core at `localhost:8792`, which proxies Vite. `bun test` from the root runs every test offline. `bun run check` runs Biome (lint and formatting), typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> up --build --wait` builds and runs the images.
+`bun install` and `bun run dev` start everything on `.dev/data`; open core at `localhost:8792`, which proxies Vite. `bun run test` runs every test offline, files in parallel. `bun run check` runs Biome (lint and formatting), typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> up --build --wait` builds and runs the images.
 
 ## Boundaries
 

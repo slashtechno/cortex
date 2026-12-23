@@ -17,7 +17,7 @@ bun run dev
 
 | Command | What it does |
 |---|---|
-| `bun test` | Runs every test, offline |
+| `bun run test` | Runs every test, offline |
 | `bun run check` | Biome, types and the docs check |
 | `bun run format` | Writes formatting |
 | `bun run docs:gen` | Rewrites `docs/reference.md` |
