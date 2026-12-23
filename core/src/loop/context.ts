@@ -16,7 +16,7 @@ type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folde
 const placeLines = (o: PrefixParts) =>
   [
     o.project && `This task is in the project ${o.project}.`,
-    o.folder && `Its working folder is ${o.folder}/.`,
+    o.folder && `Commands and relative paths already start in its own folder, ${o.folder}/.`,
     o.browser && `The user chose their own browser, ${o.browser}, for this task.`,
     o.variables?.length && `Commands have these environment variables, set by the user: ${o.variables.join(", ")}.`,
   ]
