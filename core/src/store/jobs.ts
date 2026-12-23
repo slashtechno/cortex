@@ -73,8 +73,9 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
   return {
     job,
 
-    createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number; secrets?: string[] }): Job {
-      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, secrets) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+    /** `app`: the name and port that make it an app, kept running until stopped. Throws on a name another app holds. */
+    createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number; secrets?: string[]; app?: { name: string; port: number } }): Job {
+      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, secrets, keep, name, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         o.id,
         o.projectId,
         o.taskId,
@@ -82,6 +83,9 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
         o.logPath,
         o.startedAt ?? now(),
         JSON.stringify(o.secrets ?? []),
+        o.app ? 1 : 0,
+        o.app?.name ?? null,
+        o.app?.port ?? null,
       ]);
       changed("job", o.id);
       return job(o.id)!;
@@ -120,13 +124,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       if (!keys.length) return;
       db.run(`UPDATE jobs SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);
       changed("job", id);
-    },
-
-    /** Marks a running job as an app; false when it is not running. Throws on a name another app holds. */
-    markApp(id: string, o: { name: string; port: number }): boolean {
-      const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, id]).changes;
-      if (n) changed("job", id);
-      return n > 0;
     },
 
     /** Every app, newest first. */

@@ -1,4 +1,4 @@
-// The task page's side panel: a file's preview, the file tree open at the task's folder, or the live browser. Beside the conversation from xl, over it below.
+// The task page's side panel: a file's preview, the file tree open at the task's folder, the live browser, or what the task keeps running. Beside the conversation from xl, over it below.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ExternalLink, X } from "lucide-react";
@@ -9,12 +9,13 @@ import { toolView } from "../lib/toolView.ts";
 import { hm, useZone } from "../lib/time.ts";
 import type { Panel } from "../lib/panel.ts";
 import { BrowserPanel } from "./BrowserPanel.tsx";
+import { RunningPanel } from "./RunningPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
 import { FileTree } from "./files/FileTree.tsx";
 import { buttonClass, IconButton } from "./Form.tsx";
 
 /** The step in this task that last wrote the file, as a link to it in the log. */
-function WrittenBy({ item }: { item: ToolItem }) {
+function WrittenBy({ item, covering }: { item: ToolItem; covering: boolean }) {
   const { search } = useLocation();
   const zone = useZone();
   const at = item.finishedAt ?? item.startedAt;
@@ -22,7 +23,7 @@ function WrittenBy({ item }: { item: ToolItem }) {
   return (
     <p className="flex min-w-0 items-baseline gap-1.5">
       <span className="shrink-0">Written by</span>
-      <Link to={{ search, hash: String(item.seq) }} title="Show in the log" className="min-w-0 truncate text-ink-2 underline underline-offset-2">
+      <Link to={{ search: covering ? "" : search, hash: String(item.seq) }} title="Show in the log" className="min-w-0 truncate text-ink-2 underline underline-offset-2">
         {verb}
         <span className="ml-1.5 font-mono text-1">{subject}</span>
       </Link>
@@ -31,13 +32,15 @@ function WrittenBy({ item }: { item: ToolItem }) {
   );
 }
 
+const NAME = { file: "File", folder: "Files", browser: "Browser", running: "Running" } satisfies Record<Panel["kind"], string>;
+
 /** `covering`: it lies over the conversation, so it takes the focus and Escape closes it. */
 type Props = { covering: boolean; taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onUp: (path: string) => void; onClose: () => void };
 
 export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClose }: Props) {
   const projects = useProjects();
   const tasks = useTasks();
-  const path = panel.kind === "browser" ? "" : panel.path;
+  const path = "path" in panel ? panel.path : "";
   const initial = useMemo(() => [...ancestors(path), path], [path]);
   const writer = panel.kind === "file" ? items.findLast((i): i is ToolItem => i.kind === "tool" && !!i.filesChanged?.includes(panel.path)) : undefined;
   const aside = useRef<HTMLElement>(null);
@@ -60,7 +63,7 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
         // The browser's page takes Escape itself; a dialog opened from here is outside the aside.
         if (covering && e.key === "Escape" && !e.defaultPrevented && panel.kind !== "browser" && e.currentTarget.contains(e.target as Node)) onClose();
       }}
-      aria-label={panel.kind === "file" ? "File" : panel.kind === "browser" ? "Browser" : "Files"}
+      aria-label={NAME[panel.kind]}
       className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[var(--safe-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
       {panel.kind === "browser" ? (
@@ -75,18 +78,20 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
           onClose={onClose}
           onBack={() => onUp(panel.path)}
           onMoved={(to) => (to ? onOpen({ kind: "file", path: to }) : onClose())}
-          origin={writer && <WrittenBy item={writer} />}
+          origin={writer && <WrittenBy item={writer} covering={covering} />}
         />
       ) : (
         <>
           <div className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
-            <p className="min-w-0 flex-1 truncate text-3 font-medium">Files</p>
-            <Link to={`/files?open=${encodeURIComponent(panel.path)}`} className={buttonClass("quiet", "sm")}>
-              <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
-            </Link>
+            <p className="min-w-0 flex-1 truncate text-3 font-medium">{NAME[panel.kind]}</p>
+            {panel.kind === "folder" && (
+              <Link to={`/files?open=${encodeURIComponent(panel.path)}`} className={buttonClass("quiet", "sm")}>
+                <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
+              </Link>
+            )}
             <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />
           </div>
-          <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} />
+          {panel.kind === "running" ? <RunningPanel taskId={taskId} covering={covering} /> : <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} />}
         </>
       )}
     </aside>

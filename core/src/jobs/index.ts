@@ -1,14 +1,11 @@
 // Background jobs: starting and promoting them, reading their logs, waiting for and stopping them, and keeping their rows in step with the box.
-import type { JobStatus } from "@cortex/shared";
+import type { JobStatus, JobSummary } from "@cortex/shared";
 import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { activity } from "./activity.ts";
 import { createApps } from "./apps.ts";
 import { describe, statusOf } from "./describe.ts";
 import { createTracker, type ShellEnv } from "./track.ts";
-
-export { AppRefused } from "./apps.ts";
 
 export type Jobs = ReturnType<typeof createJobs>;
 
@@ -64,9 +61,20 @@ export function createJobs(o: {
     },
     newId: newJobId,
 
-    /** Starts a background job: the row first, then the process. */
-    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<Job> {
-      const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id), ...(req.secrets ? { secrets: req.secrets } : {}) });
+    /** Starts a background command, or with `app` (as makeRoom allows it) an app: the row first, then the process. */
+    async start(
+      task: Task,
+      req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number; app?: { name: string; port: number } },
+    ): Promise<Job> {
+      const job = store.createJob({
+        id: req.id,
+        projectId: task.projectId,
+        taskId: task.id,
+        command: req.command,
+        logPath: logPathOf(req.id),
+        ...(req.secrets ? { secrets: req.secrets } : {}),
+        ...(req.app ? { app: req.app } : {}),
+      });
       try {
         await box.startJob({
           id: req.id,
@@ -77,7 +85,11 @@ export function createJobs(o: {
           ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
         });
       } catch (e) {
+        // The box may have started it and only the reply was lost.
+        void box.stopJob(req.id).catch(() => false);
         store.tx(() => {
+          // An app that never ran has nothing to start again.
+          if (req.app) return void store.deleteJob(req.id);
           store.endJob(req.id, { state: "failed", exitCode: null });
           store.markNotified(req.id);
         });
@@ -151,6 +163,11 @@ export function createJobs(o: {
 
     ...createApps({ store, box, tracker, stop }),
 
-    activity: () => activity(store, box),
+    /** The background commands running now, any task's; apps are listed apart. */
+    commands: (): JobSummary[] =>
+      store
+        .jobs({ state: "running" })
+        .filter((j) => !j.keep)
+        .map((j) => ({ id: j.id, taskId: j.taskId, command: j.command, startedAt: j.startedAt })),
   };
 }

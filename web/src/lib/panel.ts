@@ -1,4 +1,4 @@
-// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>` or `browser`): Back closes it, reload keeps it.
+// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser` or `running`): Back closes it, reload keeps it.
 import { createContext, useContext, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { TaskItem } from "@cortex/shared";
@@ -6,7 +6,7 @@ import { marker } from "./marker.ts";
 import { parent } from "./files.ts";
 
 /** `line`: a file's line to show, from a link such as app.py:12. */
-export type Panel = { kind: "file"; path: string; line?: number } | { kind: "folder"; path: string } | { kind: "browser" };
+export type Panel = { kind: "file"; path: string; line?: number } | { kind: "folder"; path: string } | { kind: "browser" } | { kind: "running" };
 
 /** A positive line number from text, or undefined. */
 export const lineNumber = (v: string | null | undefined) => {
@@ -15,7 +15,7 @@ export const lineNumber = (v: string | null | undefined) => {
 };
 
 export function parsePanel(v: string | null, line?: string | null): Panel | null {
-  if (v === "browser") return { kind: "browser" };
+  if (v === "browser" || v === "running") return { kind: v };
   const at = v ? v.indexOf(":") : -1;
   const kind = at > 0 ? v!.slice(0, at) : "";
   const path = at > 0 ? v!.slice(at + 1) : "";
@@ -25,7 +25,7 @@ export function parsePanel(v: string | null, line?: string | null): Panel | null
   return kind === "folder" ? { kind, path } : null;
 }
 
-const panelParam = (p: Panel) => (p.kind === "browser" ? "browser" : `${p.kind}:${p.path}`);
+const panelParam = (p: Panel) => ("path" in p ? `${p.kind}:${p.path}` : p.kind);
 
 /** The panel and its controls. A file opened from the folder view is its own history entry, so Back returns to the tree; any other change replaces the entry, and Close goes back past every entry the panel added. */
 export function usePanel() {

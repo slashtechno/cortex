@@ -46,7 +46,7 @@ export function DeleteConfirm({ what, path, open, onOpenChange, onDeleted }: { w
       action="Delete"
       onConfirm={async () => {
         await api.delete(what, notes > 0 && withNotes);
-        await Promise.all(["projects", "tasks", "apps", "activity", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+        await Promise.all(["projects", "tasks", "apps", "jobs", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
         onDeleted?.();
       }}
     >

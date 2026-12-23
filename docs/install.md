@@ -10,7 +10,7 @@ docker compose exec core cortex password show
 
 The first start generates a password; `cortex password show` prints it until the first sign-in, and `cortex password set` sets your own from stdin. Overrides go in a `.env` beside `compose.yml`; [reference.md](reference.md#environment) lists them. `CORTEX_DATA_DIR`, `CORTEX_WORK_DIR` and `CORTEX_SKILLS_DIR` put the data on host folders instead of named volumes.
 
-Each port a task opens in the box gets a hostname of its own, and opens in a browser signed in to Cortex. Settings, Access shows both for the current browser.
+Each app a task runs opens at a hostname of its own, in a browser signed in to Cortex. Settings, Access shows both for the current browser.
 
 | Way in | Cortex at | Port 8000 at |
 |---|---|---|

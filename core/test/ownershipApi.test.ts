@@ -1,4 +1,4 @@
-// The ownership routes: projects, move, impact, files with safe headers, Trash, Activity and settings.
+// The ownership routes: projects, move, impact, files with safe headers, Trash and settings.
 import { expect, test } from "bun:test";
 import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { rig, signIn } from "./helpers.ts";
@@ -58,15 +58,16 @@ test("files are listed and served so a browser never runs them, and only under p
   r.close();
 });
 
-test("Activity lists jobs, which the user can stop and whose log can be read; settings save with their recommended values", async () => {
+test("running commands are listed, which the user can stop and whose log can be read; settings save with their recommended values", async () => {
   const { r, call } = await signedIn();
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_api00001", command: "npm run dev", cwd: `projects/home/${t.id}` });
   r.box.boxJobs.get("j_api00001")!.log = "ready on 5173\n";
-  const a = await (await call("GET", "/activity")).json();
-  expect(a.jobs).toMatchObject([{ id: "j_api00001", command: "npm run dev", state: "running", taskId: t.id, taskTitle: expect.any(String) }]);
+  await r.jobs.start(t, { id: "j_api00002", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
+  expect(await (await call("GET", "/jobs")).json()).toMatchObject([{ id: "j_api00001", command: "npm run dev", taskId: t.id }]);
   expect(await (await call("GET", "/jobs/j_api00001/log?from=0")).json()).toMatchObject({ text: "ready on 5173\n" });
   expect(await (await call("POST", "/jobs/j_api00001/stop")).json()).toEqual({ state: "stopped" });
+  expect(await (await call("GET", "/jobs")).json()).toEqual([]);
   expect((await call("POST", "/jobs/j_none/stop")).status).toBe(404);
   const s = await (await call("GET", "/settings")).json();
   // A fresh database's defaults, from the migrations, are the recommended values.

@@ -45,7 +45,11 @@ Every durable thing is a row in `cortex.db` whose foreign keys cascade from one 
 
 Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/` in the task's own folder, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload streams through core to the box and lands only in a project's `shared` folder or a task's folder.
 
-**Apps.** An app is a job kept running under a name and a port until it is stopped or deleted. It restarts when it exits and goes with its task. Starting the same name again replaces it.
+**Apps and background commands.** Both are jobs; the difference is who they are for.
+
+- **An app** is for the user: a name, a port and an address, set when it starts. It restarts when it exits, until it is stopped or deleted, and goes with its task. Starting the same name again replaces it.
+- **A background command** is for the agent to check on, such as a build or a test server. It shows as its command with no address, never restarts, and its end is told to its task.
+- **Nothing outlives its command.** The box stops what a command left running (`server &`) before the job counts as ended, so a server started with `&` never runs on without a row. Only a process that both used setsid and cleared its environment is missed until its task is deleted. `stopLeftovers` in `box/src/jobs.ts` is the one place.
 
 **Skills.** A skill is a folder with a `SKILL.md` and any other text files, in core's skills volume; the box reads them at `/work/skills`. A task lists each skill's name and description and reads the file when it needs it. One the agent suggests is a row outside the box until the user keeps it. Keep sends what the user read, so a newer suggestion of that name is refused.
 

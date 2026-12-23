@@ -1,6 +1,6 @@
 // Every listening TCP port in the box with its process and owner, read from /proc (Linux only; elsewhere the list is empty).
 import { readFile, readdir, readlink } from "node:fs/promises";
-import type { Listener, Owner } from "@cortex/shared";
+import { loopback, type Listener, type Owner } from "@cortex/shared";
 
 const LISTEN = "0A";
 
@@ -62,8 +62,6 @@ async function ownerOf(pid: number): Promise<Owner | null> {
   const jobId = vars.get("CORTEX_JOB_ID");
   return taskId && projectId ? { taskId, projectId, ...(jobId ? { jobId } : {}) } : null;
 }
-
-const loopback = (address: string) => address.startsWith("127.") || address === "[::1]";
 
 /** The user's ports: never the daemon's own, nor a loopback one no task started, such as Docker's resolver on 127.0.0.11. */
 export const shown = (l: Listener, selfPid: number) => l.pid !== selfPid && !(loopback(l.address) && !l.owner);

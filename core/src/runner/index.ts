@@ -1,5 +1,5 @@
 // Claims queued runs and drives them through the loop; owns stop, resume, approvals, edit-and-retry, compaction and delete-while-running.
-import type { CompactResult } from "@cortex/shared";
+import type { CompactResult, JobStatus } from "@cortex/shared";
 import { newId, type Action, type Run } from "../store/index.ts";
 import { closeOpen, settle, type Settled } from "../gate/index.ts";
 import { compact, runLoop, runTool, MAYBE_RAN, type LoopDeps } from "../loop/index.ts";
@@ -45,9 +45,10 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
   }
 
   async function apply(a: Action) {
-    const record = (ok: boolean, output: string, filesChanged?: string[]) =>
+    const record = (ok: boolean, output: string, { filesChanged, job }: { filesChanged?: string[]; job?: JobStatus } = {}) =>
       store.tx(() => {
-        if (store.task(a.taskId)) store.append(a.taskId, "action.applied", { actionId: a.id, callId: a.callId, ok, output, ...(filesChanged?.length ? { filesChanged } : {}) });
+        if (store.task(a.taskId))
+          store.append(a.taskId, "action.applied", { actionId: a.id, callId: a.callId, ok, output, ...(filesChanged?.length ? { filesChanged } : {}), ...(job ? { job } : {}) });
         store.markApplied(a.id);
       });
     const task = store.task(a.taskId);
@@ -63,7 +64,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
         signal: new AbortController().signal,
         window: await deps.contextWindow(task),
       });
-      record(out.ok, out.output, out.filesChanged);
+      record(out.ok, out.output, out);
     } catch (e) {
       record(false, e instanceof Error ? e.message : String(e));
     }

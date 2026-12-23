@@ -44,7 +44,7 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 ## Apps and open ports
 
-A port in the box opens only in a browser signed in to Cortex, under a hostname of its own. Core does not check that a task opened the port.
+A port in the box opens only in a browser signed in to Cortex, under a hostname of its own. Only apps show an address, but core does not check that a port is an app's, because an app could pass on any other port in the box.
 
 - **The ticket.** A page load without the app's cookie goes to Cortex, which checks the session and returns with a ticket that is bound to that app and device, short-lived and single-use. The app's name turns it into its own cookie, checked against the device on every request, so signing a device out closes its apps. Any other request without the cookie gets a 401.
 - **Never by proxy header.** App names are wildcards, which a sign-in proxy rarely guards.

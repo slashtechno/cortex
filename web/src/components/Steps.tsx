@@ -1,5 +1,6 @@
 // A turn's finished work folds into one line, "Edited 2 files and ran 3 commands · 4.2s": its calls and the reasoning between them.
 import { useId, useState } from "react";
+import { useLocation } from "react-router";
 import { cn } from "../lib/cn.ts";
 import { NOT_RUN, type TaskItem, type ToolItem } from "@cortex/shared";
 import { duration } from "../lib/format.ts";
@@ -31,6 +32,13 @@ export function Steps({ items }: { items: Step[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const calls = items.filter((i): i is ToolItem => i.kind === "tool");
+  // A link to a job opens the fold that holds its call, once per navigation.
+  const { hash, key } = useLocation();
+  const [followed, setFollowed] = useState<string | null>(null);
+  if (followed !== key && calls.some((i) => i.job && hash === `#${i.job.id}`)) {
+    setFollowed(key);
+    setOpen(true);
+  }
   // A call refused before it ran, then made right by the same tool, reads as retried; anything that ran and failed stays failed.
   const recovered = (i: ToolItem, n: number) => (i.output ?? "").startsWith(NOT_RUN) && calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok");
   // A call that ran but whose job or child task failed counts as failed too.

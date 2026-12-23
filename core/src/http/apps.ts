@@ -1,12 +1,10 @@
-// Apps: the list, mark and lifecycle routes for the UI. Requests to an app never come here; core sends them to the box (http/front.ts).
+// Apps: the list and lifecycle routes for the UI. Requests to an app never come here; core sends them to the box (http/front.ts).
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { cortexAddress } from "../apps/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
 import { requestProto } from "./peer.ts";
-
-const Mark = z.object({ name: z.string().min(1).max(40), port: z.number().int() });
 
 /** The address this browser uses for Cortex. */
 export function addressOf(c: Context, o: ApiDeps) {
@@ -18,15 +16,6 @@ export function appRoutes(o: ApiDeps) {
   const missing = (c: Context) => c.json({ error: "No such app" }, 404);
 
   app.get("/apps", async (c) => c.json(await o.apps.list(addressOf(c, o))));
-
-  // "Keep as app" on a running job's port in Tasks.
-  app.post("/jobs/:id/app", async (c) => {
-    const b = await body(c, Mark);
-    if (b instanceof Response) return b;
-    if (!o.store.job(c.req.param("id"))) return c.json({ error: "No such job" }, 404);
-    o.jobs.keep(c.req.param("id"), b);
-    return c.json(await o.apps.list(addressOf(c, o)));
-  });
 
   app.post("/apps/:id/start", async (c) => {
     try {

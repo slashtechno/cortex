@@ -118,3 +118,61 @@ test("raw serves a file's bytes, one range of them for seeking media, and refuse
   expect((await app.request("/raw?path=r", { headers: H })).status).toBe(409);
   expect((await app.request("/raw?path=../x", { headers: H })).status).toBe(400);
 });
+
+const lives = (pid: number) => {
+  try {
+    // A zombie still answers a signal.
+    return (
+      !Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)])
+        .stdout.toString()
+        .trim()
+        .startsWith("Z") && process.kill(pid, 0)
+    );
+  } catch {
+    return false;
+  }
+};
+const pidIn = async (path: string) => Number(await Bun.file(join(root, path)).text());
+
+test("what a command leaves running ends with it, and its output says so; another job's process is left alone", async () => {
+  await post("/jobs", { id: "k1", command: "sleep 30", cwd: "t7", owner });
+  const r = await exec({ id: "k2", command: "sleep 30 & echo $! > pid; echo hi", cwd: "t7", owner });
+  expect(r).toMatchObject({ exitCode: 0, output: "hi\n\n[Stopped what this command left running]\n" });
+  expect(lives(await pidIn("t7/pid"))).toBe(false);
+  // Its files go too, so no ended job stays listed.
+  expect(await job("k2")).toBeUndefined();
+  expect((await job("k1"))?.running).toBe(true);
+  await post("/jobs/k1/stop", {});
+});
+
+test("a job runs until its leftovers are stopped, so a restart under its id is not stopped with them", async () => {
+  await post("/jobs", { id: "k3", command: "test -e again && exec sleep 30; touch again; (trap '' TERM; sleep 30) & exit 3", cwd: "t8", owner });
+  await until(async () => (await job("k3"))?.exitCode === 3);
+  expect((await job("k3"))?.running).toBe(true);
+  expect(await post("/jobs/k3/restart", {})).toMatchObject({ error: { code: "exists" } });
+  await until(async () => (await job("k3"))?.running === false);
+  await post("/jobs/k3/restart", {});
+  await Bun.sleep(1500);
+  expect((await job("k3"))?.running).toBe(true);
+  await post("/jobs/k3/stop", {});
+});
+
+test("a stopped job's processes are told once, get the whole grace to shut down, and are not reported as left behind", async () => {
+  await post("/jobs", { id: "k5", command: "(trap 'echo term; sleep 0.8; echo clean; exit' TERM; echo up; while :; do sleep 0.1; done) & sleep 30", cwd: "t10", owner });
+  const log = async () => (await get("/jobs/k5/log?from=0&max=1000")).text as string;
+  await until(async () => (await log()).includes("up"));
+  await post("/jobs/k5/stop", {});
+  await until(async () => (await job("k5"))?.running === false);
+  // The shell adds its own "Terminated" line for the sleep it was in.
+  expect((await log()).split("\n").filter((l) => l && !l.startsWith("Terminated"))).toEqual(["up", "term", "clean"]);
+});
+
+test("a leftover that carries no tag is still found by its group", async () => {
+  await exec({ id: "k6", command: "env -i /bin/sleep 30 & echo $! > pid", cwd: "t11", owner });
+  expect(lives(await pidIn("t11/pid"))).toBe(false);
+});
+
+test.skipIf(process.platform !== "linux")("a process that left its command's group with setsid ends with it too", async () => {
+  await exec({ id: "k4", command: "setsid sh -c 'echo $$ > pid; exec sleep 30' & sleep 0.3", cwd: "t9", owner });
+  expect(lives(await pidIn("t9/pid"))).toBe(false);
+});

@@ -194,7 +194,7 @@ type TaskRow = { id: string; status: string; updatedAt: number };
 async function stopEverything(page: Page) {
   const get = async <T>(path: string) => (await (await page.request.get(`${CORE}/api${path}`)).json()) as T;
   for (const task of (await get<TaskRow[]>("/tasks")).filter((t) => t.status === "running" || t.status === "waiting")) await page.request.post(`${CORE}/api/tasks/${task.id}/stop`);
-  const running = async () => (await get<{ jobs: { id: string; state: string }[] }>("/activity")).jobs.filter((j) => j.state === "running");
+  const running = async () => get<{ id: string }[]>("/jobs");
   for (const job of await running()) await page.request.post(`${CORE}/api/jobs/${job.id}/stop`);
   for (const app of await get<{ id: string }[]>("/apps")) await page.request.post(`${CORE}/api/apps/${app.id}/stop`);
   await until(async () => (await running()).length === 0, "jobs to stop", 30_000);

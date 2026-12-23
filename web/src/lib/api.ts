@@ -1,6 +1,6 @@
 // The API client. Framework-free, so a UI framework change touches only components.
 import type {
-  Activity,
+  JobSummary,
   AuthState,
   CompactResult,
   ConnectionEdit,
@@ -50,7 +50,6 @@ import type {
   BulkResult,
   Owned,
   BackupSummary,
-  MarkApp,
   PasskeyChallenge,
   PasskeySummary,
   StorageState,
@@ -186,7 +185,7 @@ export const api = {
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   moveTasks: (ids: string[], projectId: string) => call<BulkResult>("POST", "/tasks/move", { ids, projectId }),
-  activity: () => call<Activity>("GET", "/activity"),
+  jobs: () => call<JobSummary[]>("GET", "/jobs"),
   jobLog: (id: string, from = -16_384) => call<JobLog>("GET", `/jobs/${id}/log?from=${from}`),
   stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),
   files: (path: string) => call<FileListing>("GET", `/files?path=${encodeURIComponent(path)}`),
@@ -241,7 +240,6 @@ export const api = {
   setProjectModel: (id: string, model: ModelRef | null) => call<ProjectSummary>("PATCH", `/projects/${id}`, { model }),
   setConnectionLocal: (id: string, on: boolean) => call<ConnectionSummary>("PUT", `/connections/${id}/local`, { on }),
   apps: () => call<AppSummary[]>("GET", "/apps"),
-  markApp: (jobId: string, m: MarkApp) => call<AppSummary[]>("POST", `/jobs/${jobId}/app`, m),
   startApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/start`),
   stopApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/stop`),
   bulkApps: (action: "stop" | "start" | "delete", ids: string[]) => call<BulkResult>("POST", "/apps/bulk", { action, ids }),

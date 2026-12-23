@@ -7,8 +7,7 @@ async function withApp(o: { now?: () => number } = {}, replies: Parameters<typeo
   const r = rig(replies, o);
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
-  const job = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}` });
-  r.jobs.keep(job.id, { name: "notes", port: 8000 });
+  const job = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}`, app: { name: "notes", port: 8000 } });
   return { r, call, t, job };
 }
 
@@ -65,14 +64,15 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
 
 test("names and ports are checked: a short label, unique, never the box's own port", async () => {
   const { r, t } = await withApp();
-  const other = await r.jobs.start(t, { id: "j_app00002", command: "bun serve.ts", cwd: "." });
-  expect(r.jobs.checkApp({ name: "notes", port: 9000 })).toContain("Delete it under Apps in Tasks");
-  expect(r.jobs.checkApp({ name: "Not_ok", port: 9000 })).toContain("lowercase");
-  expect(r.jobs.checkApp({ name: "other", port: 8793 })).toContain("cannot be an app's port");
-  expect(r.jobs.checkApp({ name: "other", port: 8000 })).toContain("already uses port 8000");
+  const other = r.store.createTask({ model: "fake" });
+  const refused = async (taskId: string, name: string, port: number) => expect(await r.jobs.makeRoom(taskId, { name, port })).toMatchObject({ refused: expect.any(String) });
+  await refused(t.id, "Not_ok", 9000);
+  await refused(t.id, "other", 8793);
+  await refused(other.id, "notes", 9000);
+  await refused(other.id, "other", 8000);
   // Its own task is told to reuse the name rather than pick a new port.
-  expect(r.jobs.checkApp({ name: "other", port: 8000 }, undefined, t.id)).toContain("Start it with name notes to replace it");
-  expect(r.jobs.keep(other.id, { name: "other", port: 9000 }).name).toBe("other");
+  expect(await r.jobs.makeRoom(t.id, { name: "other", port: 8000 })).toMatchObject({ refused: expect.stringContaining("Start it with name notes to replace it") });
+  expect(await r.jobs.makeRoom(t.id, { name: " Other", port: 9000 })).toEqual({ app: { name: "other", port: 9000 }, replaced: false });
   r.close();
 });
 
@@ -84,29 +84,25 @@ test("a task starting its own app's name again replaces it; a port held elsewher
     { port: 8000, address: "0.0.0.0", pid: 10, owner: { ...own, jobId: job.id } },
     { port: 9000, address: "0.0.0.0", pid: 11, owner: null },
     { port: 9001, address: "0.0.0.0", pid: 12, owner: { ...own, jobId: dev.id } },
-    { port: 9002, address: "0.0.0.0", pid: 13, owner: { ...own, jobId: "j_ended001" } },
   ];
   expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9000 })).toEqual({ refused: "Port 9000 is already in use by another program. Choose another port." });
   expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9001 })).toMatchObject({ refused: expect.stringContaining(`this task's job ${dev.id}. Stop it with job`) });
-  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9002 })).toMatchObject({ refused: expect.stringContaining("Stop it with kill 13") });
   expect(r.store.job(job.id)?.keep).toBe(true);
   // The old app's own port is free to take over.
-  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 8000 })).toEqual({ replaced: "notes" });
+  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 8000 })).toEqual({ app: { name: "notes", port: 8000 }, replaced: true });
   expect(r.store.job(job.id)).toBeNull();
   const other = r.store.createTask({ model: "fake" });
   r.box.listening = [];
-  await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: "." });
-  r.jobs.keep("j_app00003", { name: "notes", port: 8001 });
+  await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8001 } });
   expect(await r.jobs.makeRoom(other.id, { name: "notes", port: 8002 })).toMatchObject({ refused: expect.stringContaining("already named notes") });
   r.close();
 });
 
-test("an app's port and any port a task has open get an address from the one this browser uses, with no sign-in of their own", async () => {
+test("an app's port gets an address from the one this browser uses, and one only the box can reach says so", async () => {
   const { r, t, job, call } = await withApp();
   r.box.listening = [
     { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
-    { port: 5173, address: "0.0.0.0", pid: 11, owner: { projectId: t.projectId, taskId: t.id } },
-    { port: 8793, address: "0.0.0.0", pid: 1, owner: null },
+    { port: 8000, address: "127.0.0.1", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
   ];
   const login = await r.api.request("http://localhost/api/auth/login", {
     method: "POST",
@@ -116,13 +112,12 @@ test("an app's port and any port a task has open get an address from the one thi
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
   const from = async (host: string) => {
     const headers = { host, cookie };
-    const activity = await (await r.api.request("http://x/api/activity", { headers })).json();
-    const apps = await (await r.api.request("http://x/api/apps", { headers })).json();
-    return [...activity.listeners.map((l: { url: string }) => l.url), apps[0].url];
+    return (await (await r.api.request("http://x/api/apps", { headers })).json())[0];
   };
-  // The box daemon's own port is never listed.
-  expect(await from("localhost:8791")).toEqual(["http://p8000.localhost:8791", "http://p5173.localhost:8791", "http://p8000.localhost:8791"]);
-  expect(await from("192.0.2.10:8791")).toEqual(["http://p8000.192-0-2-10.sslip.io:8791", "http://p5173.192-0-2-10.sslip.io:8791", "http://p8000.192-0-2-10.sslip.io:8791"]);
+  expect(await from("localhost:8791")).toMatchObject({ url: "http://p8000.localhost:8791", listening: true });
+  expect(await from("192.0.2.10:8791")).toMatchObject({ url: "http://p8000.192-0-2-10.sslip.io:8791" });
+  r.box.listening = r.box.listening.slice(1);
+  expect(await from("localhost:8791")).toMatchObject({ listening: false });
   expect((await call("GET", "/apps")).status).toBe(200);
   r.close();
 });
@@ -151,8 +146,7 @@ test("deleting an app stops it and removes its row; the API never answers on an 
   const r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
-  const job = await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: "." });
-  r.jobs.keep(job.id, { name: "notes", port: 8000 });
+  const job = await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
   expect((await call("DELETE", `/apps/${job.id}`)).status).toBe(204);
   expect(r.store.job(job.id)).toBeNull();
   expect(r.box.boxJobs.get(job.id)).toBeUndefined();
@@ -185,18 +179,5 @@ test("a request naming CORTEX_URL's host was sent over its protocol; any other h
   const post = (origin: string) => api.request("http://x/api/auth/logout", { method: "POST", headers: { host: "192.0.2.10:8792", cookie, origin } }, peer);
   expect((await post("http://203.0.113.5")).status).toBe(403);
   expect((await post("http://192.0.2.10:8792")).status).toBeLessThan(300);
-  r.close();
-});
-
-test("Keep as app marks a running job, refuses a taken name, and 404s an unknown job", async () => {
-  const { r, call, t } = await withApp();
-  const job = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
-  const taken = await call("POST", `/jobs/${job.id}/app`, { name: "notes", port: 9000 });
-  expect(taken.status).toBe(400);
-  expect((await taken.json()).error).toContain("An app named notes exists");
-  expect((await call("POST", "/jobs/j_none/app", { name: "other", port: 9000 })).status).toBe(404);
-  const apps = await (await call("POST", `/jobs/${job.id}/app`, { name: "dash", port: 9000 })).json();
-  expect(apps.map((a: { name: string }) => a.name).sort()).toEqual(["dash", "notes"]);
-  expect(r.store.job(job.id)).toMatchObject({ keep: true, name: "dash", port: 9000 });
   r.close();
 });

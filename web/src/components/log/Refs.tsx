@@ -1,5 +1,5 @@
 // What a call left behind, under its line: the job or child task it started, the task it read, the files it changed.
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { shortNames } from "../../lib/files.ts";
@@ -8,31 +8,10 @@ import { taskTitle, useTasks } from "../../lib/ownership.ts";
 import { useFileLinks } from "../../lib/panel.ts";
 import { toolView } from "../../lib/toolView.ts";
 import { FileLink } from "../FileLink.tsx";
-import { Disclosure, FoldButton } from "../Fold.tsx";
-import { JobLogTail, StopButton } from "../JobLog.tsx";
+import { JobControls, StopButton } from "../JobLog.tsx";
 
 // Names shown on the line before "N more", which lists the rest.
 const MAX_FILES = 3;
-
-/** The job a call started: its output on demand, and Stop while it runs. */
-function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const running = job.state === "running";
-  return (
-    <div>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <FoldButton open={open} onToggle={() => setOpen(!open)} controls={id}>
-          Log
-        </FoldButton>
-        {running && <StopButton ids={[job.id]} job />}
-      </div>
-      <Disclosure open={open} id={id}>
-        {open && <JobLogTail id={job.id} running={running} />}
-      </Disclosure>
-    </div>
-  );
-}
 
 /** The task a call sent to or read, and where a read started. */
 function taskLink(item: ToolItem): { id: string; seq: number | null; verb: string } | null {
@@ -62,7 +41,7 @@ export function Refs({ item }: { item: ToolItem }) {
           Live view
         </button>
       )}
-      {item.job && <JobRef job={item.job} />}
+      {item.job && <JobControls id={item.job.id} running={item.job.state === "running"} />}
       {item.child && (
         <div className="flex min-w-0 items-center gap-x-3">
           <Link to={`/t/${item.child.id}`} className="min-w-0 truncate underline-offset-2 hover:underline">

@@ -18,6 +18,7 @@ test("a link in a reply resolves to a workspace file, or is left as a web link",
 test("the panel parameter names a file or a folder", () => {
   expect(parsePanel("file:projects/home/t_1/a.md")).toEqual({ kind: "file", path: "projects/home/t_1/a.md" });
   expect(parsePanel("folder:projects/home/t_1")).toEqual({ kind: "folder", path: "projects/home/t_1" });
+  expect(parsePanel("running")).toEqual({ kind: "running" });
   expect(parsePanel("job:j_1")).toBeNull();
   expect(parsePanel(null)).toBeNull();
   expect(parsePanel("file:projects/home/t_1/a.py", "12")).toEqual({ kind: "file", path: "projects/home/t_1/a.py", line: 12 });

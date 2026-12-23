@@ -33,7 +33,7 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
   const keep = req.keepBytes;
   const scanDir = req.scan !== undefined ? resolveIn(root, req.cwd, req.scan) : null;
   const before = scanDir ? await snapshot(scanDir) : null;
-  const { proc, paths } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });
+  const { proc, paths, settled } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });
 
   let exited = false;
   void proc.exited.then(() => (exited = true));
@@ -69,6 +69,7 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
       }
       await Promise.race([proc.exited, Bun.sleep(POLL_MS)]);
     }
+    if (exited) await settled;
     await drain();
   } finally {
     signal.removeEventListener("abort", onAbort);

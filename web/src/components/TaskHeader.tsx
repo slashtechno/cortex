@@ -1,14 +1,14 @@
-// The task page's header: its title under its parent, its state and menu, and what it has open (apps, ports, the browser).
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+// The task page's header: its title under its parent, its state and menu, and what it has open (apps, commands, the browser).
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
-import { AppWindow, ChevronLeft, CornerLeftUp, Globe, Plug } from "lucide-react";
+import { AppWindow, ChevronLeft, CornerLeftUp, Globe, SquareTerminal } from "lucide-react";
 import { isBrowserTool, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ownershipPath, projectNameOf, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import type { usePanel } from "../lib/panel.ts";
-import { byPort, loopback } from "../lib/ports.ts";
+import { useRunning } from "../lib/running.ts";
 import { chipClass } from "../lib/control.ts";
 import { iconClass } from "./Form.tsx";
 import { StatusGlyph } from "./Status.tsx";
@@ -40,12 +40,10 @@ export function TaskHeader({
   const state = view && view.status !== "idle" ? viewState(view.status) : null;
   const project = task ? projectNameOf(projects.data, task.projectId) : null;
   const parent = task?.parentId ? (tasks.data?.find((t) => t.id === task.parentId) ?? { id: task.parentId, title: "" }) : null;
-  // Ports change without a task event, so they are read again while the task is open.
-  const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
-  const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
-  // The task's running apps open by name; a port one of them serves is not listed again.
-  const mine = apps.data?.filter((a) => a.taskId === taskId && a.state !== "stopped") ?? [];
-  const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId && !mine.some((a) => a.port === l.port)) ?? []);
+  const { apps, commands } = useRunning(taskId);
+  // Running apps open by name from here; the panel lists them all, with the commands.
+  const open = apps.filter((a) => a.state !== "stopped");
+  const runningOpen = side.panel?.kind === "running";
   const openBrowser = () => side.open({ kind: "browser" });
   const browserOpen = side.panel?.kind === "browser";
   const browsed = browserOpen || view?.items.some((i) => i.kind === "tool" && isBrowserTool(i.tool));
@@ -82,6 +80,19 @@ export function TaskHeader({
       </p>
       {state && <StatusGlyph state={state} className="shrink-0" />}
       <div className="flex items-center gap-1 @lg:order-last">
+        {(apps.length + commands.length > 0 || runningOpen) && (
+          <button
+            type="button"
+            onClick={() => (runningOpen ? side.close() : side.open({ kind: "running" }))}
+            aria-label={`Apps and background commands, ${open.length + commands.length} running`}
+            aria-pressed={runningOpen}
+            title="Apps and background commands"
+            className={cn(iconClass("lg"), "w-auto min-w-9 gap-1 px-2 aria-pressed:bg-ink-wash aria-pressed:text-ink")}
+          >
+            <SquareTerminal size={18} strokeWidth={1.75} aria-hidden />
+            {commands.length > 0 && <span className="font-mono text-1 tabular-nums">{commands.length}</span>}
+          </button>
+        )}
         {browsed && (
           <button
             type="button"
@@ -109,25 +120,12 @@ export function TaskHeader({
           onLoaded={onLoaded}
         />
       </div>
-      {/* The apps and ports the task has open: below the title on a phone, beside it on a wide screen. */}
-      {(mine.length > 0 || ports.length > 0) && (
+      {/* The task's running apps: below the title on a phone, beside it on a wide screen. */}
+      {open.length > 0 && (
         <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] @lg:mx-0 @lg:max-w-1/2 @lg:basis-auto @lg:px-0">
-          {mine.map((a) => (
+          {open.map((a) => (
             <a key={a.id} href={a.url ?? undefined} target="_blank" rel="noreferrer" aria-disabled={!a.url} className={chipClass} title={a.url ? `Open ${a.name}` : "No address from here"}>
               <AppWindow size={14} strokeWidth={1.75} aria-hidden /> {a.name}
-            </a>
-          ))}
-          {ports.map((l) => (
-            <a
-              key={l.port}
-              href={l.url && !loopback(l) ? l.url : undefined}
-              target="_blank"
-              rel="noreferrer"
-              aria-disabled={!l.url || loopback(l)}
-              className={chipClass}
-              title={l.url && !loopback(l) ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only; listen on 0.0.0.0 to open it`}
-            >
-              <Plug size={14} strokeWidth={1.75} aria-hidden /> Port {l.port}
             </a>
           ))}
         </div>

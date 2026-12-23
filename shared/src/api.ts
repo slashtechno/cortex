@@ -45,20 +45,8 @@ export type Impact = { tasks: number; jobs: number; runningJobs: number; files: 
 /** How an action on several things went: each goes on alone, so one failure leaves the rest done. */
 export type BulkResult = { count: number; failed: { name: string; error: string }[] };
 
-export type JobSummary = {
-  id: string;
-  taskId: string | null;
-  taskTitle: string;
-  command: string;
-  state: JobState;
-  /** Set for an app, which Tasks lists with the apps. */
-  name: string | null;
-};
-
-/** `url`: where the port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
-export type ListenerSummary = { port: number; address: string; taskId: string | null; jobId: string | null; url: string | null };
-
-export type Activity = { jobs: JobSummary[]; listeners: ListenerSummary[]; listenersError?: string };
+/** A background command running now; an app is an AppSummary. */
+export type JobSummary = { id: string; taskId: string | null; command: string; startedAt: number };
 
 export type FileListing = { path: string; entries: FileEntry[] };
 
@@ -433,11 +421,9 @@ export type AppSummary = {
   restarts: number;
   /** Where its port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
   url: string | null;
-  /** Whether something listens on the port, and on which address; null when the box cannot tell. */
-  listening: { address: string } | false | null;
+  /** Whether something the user can reach listens on the port; null when the box cannot tell. */
+  listening: boolean | null;
 };
-
-export type MarkApp = { name: string; port: number };
 
 /** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
 export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };

@@ -8,26 +8,29 @@ const FOUND_MS = 2000;
 
 const entries = (content: RefObject<HTMLElement | null>) => [...(content.current?.querySelectorAll<HTMLElement>("[data-seq]") ?? [])];
 
-/** On a /t/<id>#<seq> link: leaves the stick-to-bottom lock, centers that entry once it has rendered, and marks it briefly. Returns whether earlier pages must load first. */
+/** On a /t/<id>#<seq> or #<job id> link: leaves the stick-to-bottom lock, centers that entry once it has rendered, and marks it briefly. Returns whether earlier pages must load first. */
 export function useScrollToSeq(content: RefObject<HTMLElement | null>, view: TaskView | null, stopScroll: () => void): boolean {
   const { hash, key } = useLocation();
-  const seq = /^#\d+$/.test(hash) ? Number(hash.slice(1)) : null;
+  const job = hash.startsWith("#j_") ? hash.slice(1) : null;
+  // Where a job was started; null while its call is not among the loaded entries.
+  const start = job ? view?.items.find((i) => i.kind === "tool" && i.job?.id === job)?.seq : undefined;
+  const seq = job ? (start ?? null) : /^#\d+$/.test(hash) ? Number(hash.slice(1)) : null;
   // Once per navigation, so a live run's later renders and a rewritten log's snapshot leave the reader where they are.
   const [landed, setLanded] = useState<string | null>(null);
   const first = view?.items[0]?.seq;
-  const older = seq !== null && landed !== key && !!view?.earlier && first !== undefined && first > seq;
+  const older = landed !== key && !!view?.earlier && first !== undefined && (seq === null ? !!job : first > seq);
   useEffect(() => {
     if (seq === null || !view || older || landed === key) return;
     // A link to a call lands on the nearest entry before it; one older than the whole log, on the first.
     const all = entries(content);
-    const el = all.findLast((e) => Number(e.dataset.seq) <= seq) ?? all[0];
+    const el = ((job && content.current?.querySelector(`[data-job="${CSS.escape(job)}"]`)?.closest<HTMLElement>(".entry")) || all.findLast((e) => Number(e.dataset.seq) <= seq)) ?? all[0];
     if (!el) return;
     setLanded(key);
     stopScroll();
     el.scrollIntoView({ block: "center" });
     el.dataset.found = "";
     setTimeout(() => delete el.dataset.found, FOUND_MS);
-  }, [seq, key, view, older, landed, content, stopScroll]);
+  }, [seq, job, key, view, older, landed, content, stopScroll]);
   return older;
 }
 

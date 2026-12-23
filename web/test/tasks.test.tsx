@@ -1,6 +1,6 @@
-// Tasks by state: a child's ports count on its parent's row, ports no task owns are listed apart, and staged work needs the user.
+// Tasks by state: a child's apps and commands count on its parent's row, and staged work needs the user.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { Activity, NeedsYou, ProjectSummary, TaskSummary } from "@cortex/shared";
+import type { JobSummary, NeedsYou, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { installDom } from "./dom.ts";
 
 let dom: ReturnType<typeof installDom>;
@@ -41,16 +41,15 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
   userWrote: true,
   ...o,
 });
-const listener = (port: number, taskId: string | null) => ({ port, address: "0.0.0.0", taskId, jobId: null, url: `http://box:${port}` });
 
-test("a child's port shows on its parent's row, a port with no task is listed apart, and a task with calls waiting is under Needs you", () => {
+test("a child's command shows on its parent's row, and a task with calls waiting is under Needs you", () => {
   const qc = new Query.QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   const projects: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }];
   qc.setQueryData(["projects"], projects);
   // A scheduled run the user never wrote in shows only while it waits for them.
   const unanswered = { kind: "scheduled", userWrote: false } as const;
   qc.setQueryData(["tasks"], [task("t_parent"), task("t_child", { parentId: "t_parent" }), task("t_staged", unanswered), task("t_routine", unanswered)]);
-  qc.setQueryData(["activity"], { jobs: [], listeners: [listener(3000, "t_child"), listener(4000, null)] } satisfies Activity);
+  qc.setQueryData(["jobs"], [{ id: "j_1", taskId: "t_child", command: "bun build", startedAt: 1 }] satisfies JobSummary[]);
   qc.setQueryData(["apps"], []);
   qc.setQueryData(["needs"], {
     tasks: [{ taskId: "t_staged", title: "t_staged", count: 1, since: 1 }],
@@ -65,13 +64,12 @@ test("a child's port shows on its parent's row, a port with no task is listed ap
   const section = (name: string) => r.getByRole("region", { name });
   expect(section("Needs you").textContent).toContain("t_staged");
   expect(section("Recent").textContent).toContain("t_parent");
-  expect(section("Recent").textContent).toContain("port 3000");
+  expect(section("Recent").textContent).toContain("bun build");
   // The finished child sits behind a fold under its parent.
   expect(section("Recent").textContent).not.toContain("t_child");
   rtl.fireEvent.click(r.getByText("1 finished child task"));
   expect(section("Recent").textContent).toContain("t_child");
   expect(r.container.textContent).not.toContain("t_routine");
-  expect(section("Other ports and jobs").textContent).toContain("port 4000");
   r.unmount();
 });
 

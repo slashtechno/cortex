@@ -101,3 +101,12 @@ test("a staged call keeps waiting over days and a restart, and an apply the rest
   expect(r.box.execs).toHaveLength(0);
   r.close();
 });
+
+test("a background command approved after its run keeps its job, so its line offers its log and Stop", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "bun build", background: true } }] }, { text: "staged" }]);
+  const t = await stagedTask(r, ["bun build"]);
+  await r.runner.decideAll([r.store.stagedActions(t.id)[0]!.id], []).done;
+  const item = view(r.store, t.id).items.find((i) => i.kind === "tool");
+  expect(item).toMatchObject({ state: "ok", job: { id: r.jobs.commands()[0]!.id, state: "running" } });
+  r.close();
+});

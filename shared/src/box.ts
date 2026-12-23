@@ -97,6 +97,9 @@ export type BoxErrorCode = "not_found" | "exists" | "is_directory" | "not_direct
 /** Every failed box call answers with this body. */
 export type BoxFailure = { error: { code: BoxErrorCode; message: string } };
 
+/** An address nothing outside the box can open. */
+export const loopback = (address: string) => address.startsWith("127.") || address === "[::1]";
+
 export type Listener = { port: number; address: string; pid: number | null; owner: Owner | null };
 
 export type BoxHealth = { ok: true; root: string; version: string };

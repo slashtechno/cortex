@@ -9,36 +9,24 @@ const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 /** The box daemon's own port is never an app's. */
 const BOX_PORT = 8793;
 
-export class AppRefused extends Error {}
-
 export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "user" | "task") => Promise<Job | null> }) {
   const { store, box, tracker } = o;
 
-  /** Why a name and port cannot be an app's, or null when they can. `taskId`: the task starting it, told how to reuse its own app; none: the user, pointed at Tasks. */
-  function checkApp(app: { name: string; port: number }, id?: string, taskId?: string): string | null {
-    const name = app.name.trim().toLowerCase();
+  /** Why this task cannot start an app under a name and port, or null when it can. `mine`: its own app of that name, which the new one replaces. */
+  function refusal(name: string, port: number, taskId: string, mine: Job | null): string | null {
     if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
-    if (!Number.isInteger(app.port) || app.port < 1 || app.port > 65_535 || app.port === BOX_PORT) return `Port ${app.port} cannot be an app's port.`;
-    const other = store.appByName(name);
-    if (other && other.id !== id)
-      return taskId
-        ? `Another task's app is already named ${name}. Delete it with job (app: "${name}"), then start this one; or choose another name.`
-        : `An app named ${name} exists. Delete it under Apps in Tasks, or choose another name.`;
-    const clash = store.apps().find((a) => a.port === app.port && a.state === "running" && a.id !== id);
-    if (clash && clash.taskId === taskId)
-      return `This task's app ${clash.name} already uses port ${app.port}. Start it with name ${clash.name} to replace it, stop it with job, or choose another port.`;
-    if (clash)
-      return taskId
-        ? `App ${clash.name} already uses port ${app.port}. Stop it with job (app: "${clash.name}"), or choose another port.`
-        : `App ${clash.name} already uses port ${app.port}. Stop it under Apps in Tasks.`;
+    if (!Number.isInteger(port) || port < 1 || port > 65_535 || port === BOX_PORT) return `Port ${port} cannot be an app's port.`;
+    if (!mine && store.appByName(name)) return `Another task's app is already named ${name}. Delete it with job (app: "${name}"), then start this one; or choose another name.`;
+    const clash = store.apps().find((a) => a.port === port && a.state === "running" && a.id !== mine?.id);
+    if (clash?.taskId === taskId) return `This task's app ${clash.name} already uses port ${port}. Start it with name ${clash.name} to replace it, stop it with job, or choose another port.`;
+    if (clash) return `App ${clash.name} already uses port ${port}. Stop it with job (app: "${clash.name}"), or choose another port.`;
     return null;
   }
 
-  /** Why a port is taken, naming what this task can stop itself: its running job, or a process left by one that ended. */
+  /** Why a port is taken, naming this task's own command when it holds it. */
   function heldBy(l: Listener, taskId: string): string {
     const job = l.owner?.taskId === taskId && l.owner.jobId ? store.job(l.owner.jobId) : null;
     if (job?.state === "running") return `Port ${l.port} is in use by this task's job ${job.id}. Stop it with job, then start the app; or choose another port.`;
-    if (l.owner?.taskId === taskId && l.pid) return `Port ${l.port} is in use by process ${l.pid}, which this task started. Stop it with kill ${l.pid}, then start the app; or choose another port.`;
     return `Port ${l.port} is already in use by another program. Choose another port.`;
   }
 
@@ -63,17 +51,6 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
   }
 
   return {
-    checkApp,
-
-    /** Marks a running job as an app: kept running across exits and box restarts until stopped. */
-    keep(id: string, app: { name: string; port: number }, taskId?: string): Job {
-      const refused = checkApp(app, id, taskId);
-      if (refused) throw new AppRefused(refused);
-      const name = app.name.trim().toLowerCase();
-      if (!store.markApp(id, { name, port: app.port })) throw new AppRefused("Only a running job can become an app.");
-      return store.job(id)!;
-    },
-
     startApp,
 
     deleteApp,
@@ -82,10 +59,11 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
      * Before a task starts an app: why it cannot, or room made by replacing the task's own app of that name.
      * A port another program listens on is refused, since the app would bind beside it and never be reached.
      */
-    async makeRoom(taskId: string, app: { name: string; port: number }): Promise<{ refused: string } | { replaced: string | null }> {
-      const own = store.appByName(app.name.trim().toLowerCase());
+    async makeRoom(taskId: string, app: { name: string; port: number }): Promise<{ refused: string } | { app: { name: string; port: number }; replaced: boolean }> {
+      const name = app.name.trim().toLowerCase();
+      const own = store.appByName(name);
       const mine = own?.taskId === taskId ? own : null;
-      const refused = checkApp(app, mine?.id, taskId);
+      const refused = refusal(name, app.port, taskId, mine);
       if (refused) return { refused };
       // A box that cannot list its ports leaves the check to the app's own error.
       const taken = await box.listeners().then(
@@ -94,7 +72,7 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
       );
       if (taken) return { refused: heldBy(taken, taskId) };
       if (mine) await deleteApp(mine.id);
-      return { replaced: mine?.name ?? null };
+      return { app: { name, port: app.port }, replaced: !!mine };
     },
 
     /** Stop, Start or Delete on several apps for the user; each goes on alone, so one failure leaves the rest done. */

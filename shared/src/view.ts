@@ -159,8 +159,8 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       v.status = settledStatus(v);
       break;
     case "action.applied": {
-      const { ok, output, maybeRan, filesChanged } = e.data;
-      tool(e.data.callId, () => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, finishedAt: e.at }));
+      const { ok, output, maybeRan, filesChanged, job } = e.data;
+      tool(e.data.callId, () => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, job, finishedAt: e.at }));
       break;
     }
     case "tool.started":

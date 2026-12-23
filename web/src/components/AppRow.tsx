@@ -1,12 +1,15 @@
 // An app under Tasks: its name, port and state, Open, and a menu with Stop or Start and Delete; its address, command and log fold out below. In select mode, a checkbox instead.
 import { useState } from "react";
+import { Link, type To } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Circle, CirclePlay, CircleStop, ExternalLink, LoaderCircle, Play, Trash2 } from "lucide-react";
+import { Circle, CirclePlay, CircleStop, ExternalLink, LoaderCircle, MessageSquareText, Play, Trash2 } from "lucide-react";
 import type { AppState, AppSummary } from "@cortex/shared";
 import { Words } from "./CopyButton.tsx";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { duration, count } from "../lib/format.ts";
+import { useNow } from "../lib/hooks.ts";
+import { startedAt } from "../lib/running.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Chevron, Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -24,23 +27,14 @@ const STATE = {
   stopped: { word: "Stopped", icon: Circle, look: "text-ink-3" },
 } satisfies Record<AppState, unknown>;
 
-/** The address a port opens at, as a link, or why there is none from here. */
-export function AppAddress({ url, className }: { url: string | null; className?: string }) {
-  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No address from here.</span>;
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className={cn("truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline", className)}>
-      {url}
-    </a>
-  );
-}
-
-/** `path`: the project and task the app belongs to. */
-export function AppRow({ app, path, initiallyOpen = false, selection }: { app: AppSummary; path: string; initiallyOpen?: boolean; selection: Selection }) {
+/** `path`: the project and task the app belongs to. `from`: where it was started. */
+export function AppRow({ app, path, from = startedAt(app), initiallyOpen = false, selection }: { app: AppSummary; path: string; from?: To; initiallyOpen?: boolean; selection?: Selection }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
   const [deleting, setDeleting] = useState(false);
   const live = app.state !== "stopped";
+  const now = useNow(live);
   const toggle = useMutation({
     mutationFn: async (stop: boolean) => {
       await (stop ? api.stopApp(app.id) : api.startApp(app.id));
@@ -49,13 +43,13 @@ export function AppRow({ app, path, initiallyOpen = false, selection }: { app: A
     onError: (e, stop) => toast.add({ title: `${stop ? "Stop" : "Start"} failed`, description: errorText(e), type: "error" }),
   });
   const { word, icon: Icon, look } = STATE[app.state];
-  const state = [word, live && `up ${duration(Date.now() - app.startedAt)}`, app.restarts > 0 && count(app.restarts, "restart")].filter(Boolean).join(" · ");
+  const state = [word, live && `up ${duration(now - app.startedAt)}`, app.restarts > 0 && count(app.restarts, "restart")].filter(Boolean).join(" · ");
   const owned = `${path} / ${app.name}`;
 
   return (
-    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection.has(app.id) && selectedRow)}>
+    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection?.has(app.id) && selectedRow)}>
       <div className="flex items-center gap-2">
-        <SelectBox selection={selection} id={app.id} name={app.name} />
+        {selection && <SelectBox selection={selection} id={app.id} name={app.name} />}
         <button
           type="button"
           aria-expanded={open}
@@ -74,16 +68,21 @@ export function AppRow({ app, path, initiallyOpen = false, selection }: { app: A
           />
           <Chevron open={open} className="text-ink-3" />
         </button>
-        {!selection.on && live && app.url && (
+        {!selection?.on && live && app.url && (
           <LinkButton size="sm" href={app.url}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
           </LinkButton>
         )}
-        {!selection.on && (
+        {!selection?.on && (
           <MenuButton label={`${app.name} menu`}>
             <MenuItem className={menuItem} disabled={toggle.isPending} onClick={() => toggle.mutate(live)}>
               {live ? <CircleStop size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {live ? "Stop" : "Start"}
             </MenuItem>
+            {app.taskId && (
+              <MenuItem className={menuItem} render={<Link to={from} />}>
+                <MessageSquareText size={16} strokeWidth={1.75} aria-hidden /> Show in conversation
+              </MenuItem>
+            )}
             <MenuSeparator />
             <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
               <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
@@ -95,7 +94,13 @@ export function AppRow({ app, path, initiallyOpen = false, selection }: { app: A
       <Disclosure open={open} id={`${app.id}-log`}>
         <div className="grid gap-1 pb-2 pl-6">
           <MiddleTruncate text={owned} className="font-mono text-1 text-ink-3" />
-          <AppAddress url={app.url} />
+          {app.url ? (
+            <a href={app.url} target="_blank" rel="noreferrer" className="truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
+              {app.url}
+            </a>
+          ) : (
+            <span className="text-2 text-ink-3">No address from here.</span>
+          )}
           <p className="font-mono text-1 break-words whitespace-pre-wrap text-ink-3">
             <Words>{app.command}</Words>
           </p>
@@ -112,7 +117,6 @@ export function AppRow({ app, path, initiallyOpen = false, selection }: { app: A
         onConfirm={async () => {
           await api.deleteApp(app.id);
           await qc.invalidateQueries({ queryKey: ["apps"] });
-          await qc.invalidateQueries({ queryKey: ["activity"] });
         }}
       />
     </li>

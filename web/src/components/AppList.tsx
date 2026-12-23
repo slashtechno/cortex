@@ -14,7 +14,7 @@ const idsOf = (apps: AppSummary[]) => apps.map((a) => a.id);
 export function AppList({ apps, pathOf, linked }: { apps: AppSummary[]; pathOf: (a: AppSummary) => string; linked: string }) {
   const ids = idsOf(apps);
   const selection = useSelection(ids);
-  const bulk = useBulk({ noun: "app", keys: ["apps", "activity"], selection });
+  const bulk = useBulk({ noun: "app", keys: ["apps"], selection });
   const picked = apps.filter((a) => selection.has(a.id));
   const running = apps.filter(live);
   const stopped = apps.filter((a) => !live(a));

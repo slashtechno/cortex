@@ -9,8 +9,8 @@ export const bash = defineTool({
   name: "bash",
   description:
     "Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end; the result names the file with all of it. " +
-    "A command that runs long continues as a background job, which job reads, waits for or stops. " +
-    "To give the user a web app to open, set name and port and listen on 0.0.0.0; the same name again replaces it.",
+    "A command that runs long continues as a background job, which job reads, waits for or stops. What a command leaves running with & stops when it ends. " +
+    "To give the user a web app to open, set name and port and listen on 0.0.0.0; the same name again replaces it. A server only this task checks is a background job.",
   schema: z.object({
     command: z.string().min(1),
     background: z.boolean().optional().describe("Run as a background job and return at once"),
@@ -37,11 +37,10 @@ export const bash = defineTool({
     if (a.name !== undefined && a.port !== undefined) {
       const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
       if ("refused" in room) return { ok: false, output: `${NOT_RUN} ${room.refused}` };
-      const job = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
-      const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port }, ctx.task.id);
+      const app = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}), app: room.app });
       return {
         ok: true,
-        output: `${room.replaced ? `Replaced the earlier ${room.replaced}. ` : ""}Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
+        output: `${room.replaced ? `Replaced the earlier ${app.name}. ` : ""}Started app ${app.name} as job ${app.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
         job: ctx.jobs.status(app),
       };
     }

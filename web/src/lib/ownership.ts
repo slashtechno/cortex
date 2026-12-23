@@ -48,7 +48,7 @@ export function useWaiting(): ReadonlySet<string> {
 /** Whether a child task shows in the lists without unfolding: while it runs or waits for the user. */
 export const childActive = (t: TaskSummary, waiting: ReadonlySet<string>) => ["running", "waiting"].includes(runState(t.status)) || waiting.has(t.id);
 
-/** The top task above a task, so a child's ports, jobs, waiting calls and runs count on its parent. */
+/** The top task above a task, so a child's commands, waiting calls and runs count on its parent. */
 export function rootOf(tasks: readonly TaskSummary[]): (id: string | null) => string | null {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return (id) => {

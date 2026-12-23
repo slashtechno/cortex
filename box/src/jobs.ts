@@ -1,4 +1,4 @@
-// Every command runs here as a job: a detached wrapper that appends output to a log and writes `<log>.exit` when the command ends.
+// Every command runs here as a job: a detached wrapper that appends output to a log and writes `<log>.exit` when the command ends. What it left running then ends too.
 // The files live under `.cortex/jobs/` at the root, so a job survives a daemon restart and a move of its folder.
 import { appendFile, readdir, readFile, rename, rm, stat, mkdir } from "node:fs/promises";
 import os from "node:os";
@@ -11,6 +11,9 @@ import { BoxError } from "./errors.ts";
 
 const JOBS_DIR = ".cortex/jobs";
 const KILL_GRACE_MS = 2000;
+// What a command left running gets this long to end by itself, as `>(tee log)` does, then this long after TERM.
+const LEFT_WAIT_MS = 250;
+const LEFT_GRACE_MS = 1000;
 const ID = /^[\w-]{1,100}$/;
 
 // TERM reaches the whole group; the trap lets the wrapper outlive it long enough to record the exit code.
@@ -32,13 +35,12 @@ function commandEnv(extra: Record<string, string | undefined>): Record<string, s
   return Object.fromEntries(Object.entries({ ...base, ...extra }).filter(([, v]) => v !== undefined)) as Record<string, string>;
 }
 
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+/** Signals a process, or with a negative pid its group; false when there is none. */
+function signalTo(pid: number, signal: NodeJS.Signals | 0): boolean {
   try {
-    process.kill(-pid, signal);
+    return process.kill(pid, signal);
   } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {}
+    return false;
   }
 }
 
@@ -64,20 +66,55 @@ function commandLines(): (pid: number) => string {
   return (pid) => map.get(pid) ?? "";
 }
 
-// Jobs this daemon spawned whose exit it has not yet recorded; they count as running until it has.
+// Jobs this daemon spawned whose exit it has not yet recorded, or whose leftovers it has not yet stopped; they count as running until it has.
 const unsettled = new Set<string>();
 const alive = (lines: (pid: number) => string, m: Meta) => unsettled.has(m.id) || lines(m.pid).includes(tag(m.id));
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+// Jobs told to stop, each with the timer that kills what ignores it.
+const stopping = new Map<string, ReturnType<typeof setTimeout>>();
+const settle = (id: string) => (clearTimeout(stopping.get(id)), stopping.delete(id));
 
-/** TERM to the group, then KILL after a grace period. Returns false when the job was not running. */
+/** Processes carrying a job's tag, including ones that left its group with setsid. */
+const tagged = (id: string) => taggedProcs().filter((p) => p.owner.jobId === id);
+
+/** Signals everything a job started, each process once. */
+function signalJob(id: string, pid: number, signal: NodeJS.Signals) {
+  signalTo(-pid, signal);
+  for (const p of tagged(id)) if (p.pgid !== pid) signalTo(p.pid, signal);
+}
+
+/** TERM to all of a job, then KILL after a grace period. Returns false when the job was not running. */
 export function stopProcess(root: string, id: string): boolean {
   const m = readMeta(root, id);
   if (!m || !alive(commandLines(), m)) return false;
-  signalGroup(m.pid, "SIGTERM");
-  setTimeout(() => {
-    if (alive(commandLines(), m)) signalGroup(m.pid, "SIGKILL");
-  }, KILL_GRACE_MS).unref();
+  signalJob(id, m.pid, "SIGTERM");
+  clearTimeout(stopping.get(id));
+  const kill = setTimeout(() => {
+    if (alive(commandLines(), m)) signalJob(id, m.pid, "SIGKILL");
+  }, KILL_GRACE_MS);
+  kill.unref();
+  stopping.set(id, kill);
+  return true;
+}
+
+/** Stops what an ended command left running (`server &`, setsid). False when nothing was left, or when the job was told to stop, which kills it all in time. */
+async function stopLeftovers(id: string, pid: number): Promise<boolean> {
+  // Both, since a process shows no tag while it is starting and one that used setsid is not in the group.
+  const left = () => signalTo(-pid, 0) || tagged(id).length > 0;
+  const gone = async (ms: number) => {
+    for (const end = Date.now() + ms; left(); await Bun.sleep(25)) if (Date.now() >= end) return false;
+    return true;
+  };
+  if (stopping.has(id)) {
+    await gone(KILL_GRACE_MS + LEFT_GRACE_MS);
+    return false;
+  }
+  if (await gone(LEFT_WAIT_MS)) return false;
+  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+    signalJob(id, pid, signal);
+    if (await gone(LEFT_GRACE_MS)) break;
+  }
   return true;
 }
 
@@ -96,14 +133,16 @@ function readMeta(root: string, id: string): Meta | null {
   }
 }
 
-/** Starts the command detached in its own process group. The meta file is written before this returns. `again`: a restart that keeps the log. */
-export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta }> {
+/** Starts the command detached in its own process group. The meta file is written before this returns. `again`: a restart that keeps the log. `settled`: it ended, with its exit recorded and nothing of it left running. */
+export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta; settled: Promise<void> }> {
   const cwd = resolveIn(root, req.cwd);
   await mkdir(cwd, { recursive: true });
   await mkdir(join(root, JOBS_DIR), { recursive: true });
   const paths = jobPaths(root, req.id);
   if (!again && existsSync(paths.meta)) throw new BoxError("exists", `Job ${req.id} already exists`);
   if (!again) await Bun.write(paths.log, "");
+  // A kill still due for an earlier run under this id must not reach the new one.
+  settle(req.id);
   const owner = { ...req.owner, jobId: req.id };
   const proc = Bun.spawn([...sandboxed(root), "bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
     cwd,
@@ -115,7 +154,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   await Bun.write(paths.meta, JSON.stringify(meta));
   armTimeout(root, meta);
   unsettled.add(req.id);
-  void proc.exited.then(async (code) => {
+  const settled = proc.exited.then(async (code) => {
     clearTimeout(timers.get(req.id));
     timers.delete(req.id);
     // A signal that lands before the wrapper's trap is set kills it unrecorded, so record it here.
@@ -125,9 +164,11 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
         .then(() => rename(`${paths.exit}.part`, paths.exit))
         .catch(() => {});
     }
+    if (await stopLeftovers(req.id, proc.pid)) await appendFile(paths.log, "\n[Stopped what this command left running]\n").catch(() => {});
+    settle(req.id);
     unsettled.delete(req.id);
   });
-  return { proc, paths, meta };
+  return { proc, paths, meta, settled };
 }
 
 /** Starts an ended job's command again under the same id, appending to its log; `cwd` and `projectId` follow a move of its task. */
@@ -162,7 +203,7 @@ export async function listJobs(root: string): Promise<BoxJob[]> {
       (s) => s.size,
       () => 0,
     );
-    out.push({ id: m.id, owner: m.owner, command: m.command, pid: m.pid, startedAt: m.startedAt, running: code === null && alive(lines, m), exitCode: code, logBytes: size });
+    out.push({ id: m.id, owner: m.owner, command: m.command, pid: m.pid, startedAt: m.startedAt, running: unsettled.has(m.id) || (code === null && alive(lines, m)), exitCode: code, logBytes: size });
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
 }
@@ -235,8 +276,9 @@ function taggedProcs(): Proc[] {
       const taskId = env.get("CORTEX_TASK_ID");
       const projectId = env.get("CORTEX_PROJECT_ID");
       if (!taskId || !projectId || Number(d) === process.pid) continue;
-      // Field 5 of stat is the process group, after the command name in parentheses.
-      const pgid = Number(readFileSync(`/proc/${d}/stat`, "utf8").split(") ")[1]!.split(" ")[2]);
+      // Field 5 of stat is the process group, after the command name in parentheses, which may hold any character.
+      const stat = readFileSync(`/proc/${d}/stat`, "utf8");
+      const pgid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
       const jobId = env.get("CORTEX_JOB_ID");
       out.push({ pid: Number(d), pgid, owner: { taskId, projectId, ...(jobId ? { jobId } : {}) } });
     } catch {}
@@ -260,10 +302,8 @@ export async function killOwners(root: string, taskIds: string[]): Promise<numbe
   const groups = new Set(hit);
   for (const p of taggedProcs()) {
     if (!doomed.has(p.owner.taskId) || hit.includes(p.pid) || groups.has(p.pgid)) continue;
-    signalGroup(p.pgid, "SIGTERM");
-    try {
-      process.kill(p.pid, "SIGTERM");
-    } catch {}
+    signalTo(-p.pgid, "SIGTERM");
+    signalTo(p.pid, "SIGTERM");
     hit.push(p.pid);
     setTimeout(() => {
       try {

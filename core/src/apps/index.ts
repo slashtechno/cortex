@@ -1,5 +1,5 @@
 // Apps as the UI lists them: a kept job with its state and the address its port opens at. Core routes that address in http/front.ts.
-import type { AppSummary, CortexAddress } from "@cortex/shared";
+import { loopback, type AppSummary, type CortexAddress } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { appAt, portUrl, type AppHosts, type Site, type TailnetHosts } from "./hosts.ts";
@@ -40,7 +40,8 @@ export function createApps(o: {
       const listeners = await box.listeners().catch(() => null);
       const known = !!listeners?.length;
       return apps.map((j) => {
-        const l = listeners?.find((x) => x.port === j.port && (x.owner?.jobId === j.id || !x.owner));
+        // A server may listen on several addresses; one the user can reach is enough.
+        const reachable = listeners?.some((x) => x.port === j.port && (x.owner?.jobId === j.id || !x.owner) && !loopback(x.address));
         return {
           id: j.id,
           name: j.name!,
@@ -53,7 +54,7 @@ export function createApps(o: {
           startedAt: j.startedAt,
           restarts: j.restarts,
           url: urlFor(cortex, j.port!),
-          listening: j.state !== "running" ? false : l ? { address: l.address } : known ? false : null,
+          listening: j.state === "running" && !known ? null : j.state === "running" && !!reachable,
         };
       });
     },

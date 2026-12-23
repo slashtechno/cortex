@@ -31,8 +31,7 @@ async function tailnetRig() {
   await r.access.setTailscale("serve");
   const t = r.store.createTask({ model: "fake" });
   const app = async (id: string, name: string, port: number) => {
-    await r.jobs.start(t, { id, command: "bun serve.ts", cwd: "." });
-    return r.jobs.keep(id, { name, port });
+    return r.jobs.start(t, { id, command: "bun serve.ts", cwd: ".", app: { name, port } });
   };
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   const login = await r.api.request(`https://${CORTEX}/api/auth/login`, { method: "POST", headers: { host: CORTEX, "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });

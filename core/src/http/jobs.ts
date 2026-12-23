@@ -1,8 +1,7 @@
-// Activity (live runs, jobs, ports, recent runs) and one job's log and Stop.
+// The background commands running now, and one job's log and Stop.
 import { Hono } from "hono";
-import type { Activity } from "@cortex/shared";
+import type { JobSummary } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import { addressOf } from "./apps.ts";
 
 const LOG_MAX = 256 * 1024;
 
@@ -10,10 +9,7 @@ export function jobRoutes(o: ApiDeps) {
   const app = new Hono();
   const missing = (c: { json: (b: object, s: 404) => Response }) => c.json({ error: "No such job" }, 404);
 
-  app.get("/activity", async (c) => {
-    const [a, cortex] = [await o.jobs.activity(), addressOf(c, o)];
-    return c.json({ ...a, listeners: a.listeners.map((l) => ({ ...l, url: o.apps.urlFor(cortex, l.port) })) } satisfies Activity);
-  });
+  app.get("/jobs", (c) => c.json(o.jobs.commands() satisfies JobSummary[]));
 
   app.get("/jobs/:id/log", async (c) => {
     const from = Number(c.req.query("from") ?? -16_384);
