@@ -149,7 +149,7 @@ test("renaming a connection takes its rules and watches along, so a deny still h
   const r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
   await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
-  for (const tool of ["mcp__notes__*", "mcp__notes__update_page", "mcp__notes__old__search"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
+  for (const tool of ["mcp__notes__s*", "mcp__notes__update_page", "mcp__notes__old__search"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
   const w = r.schedules.create({ title: "New pages", instruction: "", timing: { kind: "every", minutes: 60 }, source: { tool: "mcp__notes__search", args: { q: "x" } } }, { createdBy: "user" });
   const call = await signIn(r);
   expect((await call("PUT", `/connections/${c.id}/name`, { name: "Wiki" })).status).toBe(200);
@@ -158,9 +158,13 @@ test("renaming a connection takes its rules and watches along, so a deny still h
       .rules()
       .map((x) => x.tool)
       .sort(),
-  ).toEqual(["mcp__notes__old__search", "mcp__wiki__*", "mcp__wiki__update_page"]);
+  ).toEqual(["mcp__notes__old__search", "mcp__wiki__s*", "mcp__wiki__update_page"]);
   expect(r.schedules.get(w.id)?.source?.tool).toBe("mcp__wiki__search");
   expect((await call("PUT", `/connections/${c.id}/name`, { name: "notes__old" })).status).toBe(400);
+  // A pattern over part of the name cannot follow, so the rename is refused rather than the deny lost.
+  r.store.createRule({ tool: "mcp__wi*", pattern: null, verdict: "deny" });
+  expect((await call("PUT", `/connections/${c.id}/name`, { name: "pages" })).status).toBe(400);
+  expect(r.connections.get(c.id).name).toBe("wiki");
   r.close();
 });
 
