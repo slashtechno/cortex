@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import { connectionTool, toolNameOf, type ToolItem } from "@cortex/shared";
+import { toolNameOf, type ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer, toolOffer } from "../lib/asks.ts";
@@ -47,9 +47,10 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const allow = useMutation({
     mutationFn: async () => {
       if (rule) return void (await api.addRule({ tool: "bash", pattern: rule, verdict: "allow" }));
-      const c = (await api.connections()).find((c) => c.name === connectionTool(item.tool)?.connection);
-      const tool = c?.tools.find((t) => toolNameOf(c.name, t.name) === item.tool);
-      if (!c || !tool) throw new Error("This connection no longer has that tool.");
+      // Two tools can share the name the model calls, so only a single match is certain to be this one.
+      const [match, other] = (await api.connections()).flatMap((c) => c.tools.filter((t) => toolNameOf(c.name, t.name) === item.tool).map((tool) => ({ c, tool })));
+      if (!match || other) throw new Error("Cannot tell which tool this is. Set it in Settings, Connections.");
+      const { c, tool } = match;
       await api.setToolPolicy(c.id, tool.name, "allow");
       void qc.invalidateQueries({ queryKey: ["connections"] });
       toast.add({ title: `${tool.name} set to Allow`, description: `Change it in Settings, Connections, under ${c.name}.` });
