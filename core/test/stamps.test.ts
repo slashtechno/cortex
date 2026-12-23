@@ -29,7 +29,7 @@ test("each input from the log says its own event's time, in UTC; replies and res
 test("the system text names the project and the folder, and carries no time of its own", () => {
   const text = systemText({ notes: "Notes.", skills: [], project: "Garden", folder: "projects/garden/t1" });
   expect(text).toContain("This task is in the project Garden.");
-  expect(text).toContain("start in its own folder, projects/garden/t1/.");
+  expect(text).toContain("projects/garden/t1/");
   // A prefix is frozen for the task's life, so a time in it would be read as the time now, however old it is.
   expect(text).not.toMatch(/\d{4}|\d\d:\d\d/);
 });

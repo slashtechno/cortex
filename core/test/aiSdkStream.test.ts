@@ -1,6 +1,7 @@
 // The OpenAI-compatible adapter's chat: a run's system text reaches the server as its first message, which the SDK refuses inside `messages`.
 import { afterAll, expect, test } from "bun:test";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
+import { toOllamaMessages } from "../src/adapters/ollama/index.ts";
 
 let refuse: ((body: string) => string | null) | null = null;
 let sent: { messages: { role: string; content: unknown }[] } | null = null;
@@ -30,16 +31,27 @@ test("a run with system text streams, and the server gets that text first", asyn
   expect(sent?.messages[1]).toMatchObject({ role: "user" });
 });
 
-test("a server that refuses the reasoning field still answers, and any other refusal keeps its own message", async () => {
+test("a step's reasoning is sent back; a server that refuses the field is asked without it, once a run, and a context-length refusal stays one", async () => {
   const messages = [
     { role: "user" as const, text: "Hello" },
     { role: "assistant" as const, text: "Hi", thinking: "Greet.", toolCalls: [] },
     { role: "user" as const, text: "Again" },
   ];
-  const run = () => Array.fromAsync(aiSdk({ url: `http://localhost:${server.port}` }).stream({ model: "m", messages, tools: [], signal: AbortSignal.timeout(5000) }));
-  refuse = (body) => (body.includes("reasoning_content") ? "unsupported field" : null);
-  expect(await run()).toContainEqual({ type: "text", delta: "hi" });
-  // DeepSeek's shape: too long with the reasoning, and refused without it.
-  refuse = (body) => (body.includes("reasoning_content") ? "maximum context length exceeded" : "reasoning_content is required");
-  await expect(run()).rejects.toThrow("maximum context length exceeded");
+  const start = () => {
+    const model = aiSdk({ url: `http://localhost:${server.port}` });
+    return () => Array.fromAsync(model.stream({ model: "m", messages, tools: [], signal: AbortSignal.timeout(5000) }));
+  };
+  await start()();
+  expect(sent?.messages[1]).toMatchObject({ role: "assistant", reasoning_content: "Greet." });
+  expect(toOllamaMessages(messages)[1]).toMatchObject({ role: "assistant", thinking: "Greet." });
+
+  let refusals = 0;
+  refuse = (body) => (body.includes("reasoning_content") ? (refusals++, "Unknown field: reasoning_content") : null);
+  const step = start();
+  expect(await step()).toContainEqual({ type: "text", delta: "hi" });
+  await step();
+  expect(refusals).toBe(1);
+
+  refuse = (body) => (body.includes("reasoning_content") ? "Unknown field: reasoning_content" : "maximum context length exceeded");
+  await expect(start()()).rejects.toThrow("maximum context length exceeded");
 });

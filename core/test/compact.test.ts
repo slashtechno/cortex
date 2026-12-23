@@ -184,6 +184,21 @@ test("a long turn is compacted inside itself, keeping the user's request word fo
   r.close();
 });
 
+test("one very long thought beside a full-size result does not refill the window it was compacted for", async () => {
+  const long = `${"word ".repeat(17_600)}So slide 2 is fine.`;
+  const r = rig(
+    [{ text: "", thinking: "Look.", calls: [{ tool: "nope", args: {} }] }, { text: "", thinking: long, calls: [{ tool: "web_search", args: { query: "q" } }] }, { text: "- looked" }, { text: "done" }],
+    { web: { search: async () => "r".repeat(200_000), fetch: async () => Promise.reject(new Error("no")) } },
+  );
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  expect((await settled(r.store, t.id)).status).toBe("idle");
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  const kept = r.model.requests.at(-1)!.messages.flatMap((m) => (m.role === "assistant" && m.thinking ? [m.thinking] : []));
+  expect(kept.at(-1)).toEndWith("So slide 2 is fine.");
+  r.close();
+});
+
 test("a context-length refusal compacts and retries once, then fails plainly", async () => {
   const refused = { text: "", error: "Ollama 400: the input length exceeds the context length" };
   const r = rig([{ text: "a1" }, refused, { text: "- asked one" }, { text: "a2" }, refused, { text: "- asked two" }, refused]);

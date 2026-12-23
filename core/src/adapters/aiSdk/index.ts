@@ -36,14 +36,17 @@ const failed = (e: unknown) => {
   return new ServerError(status === 413 ? `${TOO_LARGE} ${text}` : status ? `The server answered ${status}: ${text}` : text, status, { cause: e });
 };
 
-/** The request itself was refused, before any reply. */
-const refused = (e: unknown) => e instanceof ServerError && (e.status === 400 || e.status === 422);
+/** The server named the reasoning field in its refusal, before any reply. */
+const refusesReasoning = (e: unknown) =>
+  e instanceof ServerError && (e.status === 400 || e.status === 422) && APICallError.isInstance(e.cause) && !!e.cause.responseBody?.includes("reasoning_content");
 
 // The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
 const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
   const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, supportsStructuredOutputs: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
+  // DeepSeek requires a step's reasoning back; a server that refuses the field gets none for the rest of the run.
+  let withoutReasoning = false;
   async function* once(r: StreamRequest): AsyncGenerator<ModelChunk> {
     const result = streamText({
       model: provider.chatModel(r.model),
@@ -51,6 +54,8 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
       abortSignal: r.signal,
       maxRetries: RETRIES,
+      // Thrown below; the SDK would also print it.
+      onError: () => {},
     });
     const toolCalls: ToolCall[] = [];
     try {
@@ -119,17 +124,15 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     },
 
     async *stream(r): AsyncGenerator<ModelChunk> {
-      try {
-        yield* once(r);
-      } catch (e) {
-        // DeepSeek requires a step's reasoning back and a stricter server may refuse the field: a refusal is tried once without it.
-        if (!refused(e) || !r.messages.some((m) => m.role === "assistant" && m.thinking)) throw e;
+      if (!withoutReasoning) {
         try {
-          yield* once({ ...r, messages: r.messages.map((m) => (m.role === "assistant" ? { role: m.role, text: m.text, toolCalls: m.toolCalls } : m)) });
-        } catch (again) {
-          throw refused(again) ? e : again;
+          return yield* once(r);
+        } catch (e) {
+          if (!refusesReasoning(e)) throw e;
+          withoutReasoning = true;
         }
       }
+      yield* once({ ...r, messages: r.messages.map((m) => (m.role === "assistant" ? { role: m.role, text: m.text, toolCalls: m.toolCalls } : m)) });
     },
   };
 }

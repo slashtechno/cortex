@@ -18,6 +18,7 @@ const clip =
   (limit: number) =>
   (m: ChatMessage): ChatMessage => {
     if (m.role === "tool" && m.text.length > limit) return { ...m, text: `${m.text.slice(0, limit)}\n[clipped]` };
+    if (m.role === "assistant" && m.thinking) return { ...m, thinking: m.thinking.slice(-limit) };
     if (m.role === "user" && m.images?.length) return { role: "user", text: [m.text, ...m.images.map((i) => `[image: ${i.path}]`)].join("\n") };
     return m;
   };

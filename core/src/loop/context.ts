@@ -80,6 +80,8 @@ export const imagesOf = (e: TaskEvent) => (e.type === "message.user" ? (e.data.a
 
 // Up to KEPT_IMAGES stay attached and older ones leave DROPPED_TOGETHER at a time, so a model server's prompt cache is not broken at every new image.
 const KEPT_IMAGES = 6;
+/** The end of each thought kept past a compaction: one long thought could refill a small window. */
+const KEPT_THINKING = 4000;
 const DROPPED_TOGETHER = 3;
 
 /**
@@ -145,7 +147,12 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       held = [];
       open.clear();
       for (const c of e.data.toolCalls) open.add(c.callId);
-      out.push({ role: "assistant", text: e.data.text, ...(e.data.thinking ? { thinking: e.data.thinking } : {}), toolCalls: e.data.toolCalls });
+      out.push({
+        role: "assistant",
+        text: e.data.text,
+        ...(e.data.thinking ? { thinking: e.seq < (compacted?.seq ?? 0) ? e.data.thinking.slice(-KEPT_THINKING) : e.data.thinking } : {}),
+        toolCalls: e.data.toolCalls,
+      });
     } else if (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage")) {
       const call = callOf.get(e.data.callId);
       const text = e.type === "tool.finished" ? stripHidden(e.data.output) : staged(call ?? { tool: "tool", args: {} }, e.data.reason);

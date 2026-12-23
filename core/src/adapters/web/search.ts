@@ -9,7 +9,7 @@ const OLLAMA_SEARCH = "https://ollama.com/api/web_search";
 const OLLAMA_MAX = 10;
 // Ollama can send a result's whole page, up to half a million characters.
 const EXCERPT_CHARS = 4000;
-const excerpt = (t: string) => (t.length > EXCERPT_CHARS ? `${t.slice(0, EXCERPT_CHARS)}\n[Excerpt cut; web_fetch reads the whole page.]` : t);
+const excerpt = (t: string) => (t.length > EXCERPT_CHARS ? `${t.slice(0, EXCERPT_CHARS)}\n[Excerpt cut; web_fetch may read more.]` : t);
 const OllamaResults = z.object({ results: z.array(z.object({ title: z.string().optional(), url: z.string().optional(), content: z.string() })) });
 
 type Search = Web["search"];
