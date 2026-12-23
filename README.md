@@ -7,15 +7,15 @@ Cortex is a self-hosted agent for one person. It can sort an inbox, edit Notion 
   <img alt="A task in Strict mode waiting for approval of an edit to the app it built, with the diff shown" src="docs/images/task-approval-light.png">
 </picture>
 
-Each task is in Strict or Auto mode. Strict asks before every command and every change, like the edit above. Auto decides on its own and asks you when one of your rules or a reviewer model flags a call. Sending mail asks in both modes. The reviewer is a model and can be wrong, so use Strict where a wrong call would matter. [Security](docs/security.md#approvals) has the exact rules.
+Each task is in Strict or Auto mode. Strict asks before every command and every change, like the edit above. Auto runs routine work and asks about the rest, partly on the judgment of a reviewer model, which can be wrong. Use Strict where a wrong call would matter. Sending mail asks in both. [What asks in each mode](docs/security.md#approvals) is one table.
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/your-browser-dark.png"><img alt="A library's page in the user's own browser, with Cortex's cursor on the loan it has just renewed" src="docs/images/your-browser-light.png"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/your-browser-dark.png"><img alt="A clinic's booking page in the user's own browser, with Cortex's cursor on the time it has just chosen, and in another window the task that asked for it" src="docs/images/your-browser-light.png"></picture></td>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: a task needs you, with one approval waiting" src="docs/images/home-light.png"></picture></td>
   </tr>
   <tr>
-    <td>Your own Chrome or Edge, on the sites you allow. A border and a cursor show what a task does there.</td>
+    <td>A task can work in your own Chrome or Edge, on the sites you allow. A border and a cursor show what it does there.</td>
     <td>Home lists what is waiting for you and what scheduled runs found.</td>
   </tr>
   <tr>
@@ -31,12 +31,12 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 ## Other things it does
 
 - A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
-- An app a task starts gets its own address, which opens only in a browser signed in to Cortex.
-- [Your own browser](docs/operations.md#your-own-browser) is connected with an extension. A task you set to it uses the sites you are signed in to, once you allow each one.
+- An app's address opens only in a browser signed in to Cortex.
+- [Your own browser](docs/operations.md#your-own-browser) connects with an extension. You choose which tasks use it and allow each site.
 - A mail connection reads only the folders and addresses you choose.
 - Notion and other MCP servers add their tools to your tasks.
 - Model keys and connection tokens stay in the core container and never reach the one that runs commands.
-- Approvals are stored in the database, so they are still waiting after a restart or a night with the laptop closed. A command that was cut off halfway is marked as possibly run and is not run again unless it is safe to repeat.
+- Approvals still wait for you after a restart or a night with the laptop closed. A command that was cut off is marked as possibly run, and runs again only if that is safe.
 - Models come from Ollama, Ollama Cloud or any OpenAI-compatible server. The system prompt is short and stays the same through a task, which helps small local models on modest hardware.
 
 ## Quick start
@@ -54,7 +54,7 @@ Open `http://localhost:8791`, sign in with that password, and add a model. Auto 
 ## Docs
 
 - [Install](docs/install.md) for laptops, home servers, reverse proxies, Tailscale and updates
-- [Operations](docs/operations.md) for backups, restore and the secrets key
+- [Operations](docs/operations.md) for your own browser, connections, backups and lost passwords
 - [Security](docs/security.md) for the trust boundaries and what each mode asks about
 - [Architecture](docs/architecture.md), [reference](docs/reference.md) and [development](docs/development.md)
 

@@ -23,7 +23,7 @@ export type ContinuedChild = { ok: true; task: Task } | { ok: false; output: str
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
-  schedules: Pick<Schedules, "create" | "check" | "clock">;
+  schedules: Pick<Schedules, "list" | "get" | "create" | "update" | "remove" | "check" | "clock">;
   skills: Pick<SkillSuggestions, "suggest">;
   search: Search;
   /** Sends text to another task as a notice from `from`; the output says whether it went. */
@@ -62,7 +62,7 @@ export type ToolResult = { ok: boolean; output: string; filesChanged?: string[];
 export type GateInfo = GateInput;
 
 /** What a tool may look at to say so. */
-export type GateAt = { task: Pick<Task, "id">; browser: Browser };
+export type GateAt = { task: Pick<Task, "id">; browser: Browser; schedule?: Schedules["get"] };
 
 export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   name: string;

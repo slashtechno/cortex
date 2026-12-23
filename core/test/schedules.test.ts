@@ -9,7 +9,7 @@ import { mcp } from "../src/adapters/mcp/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
-import { rig, settled, signIn, texts } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, texts, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
@@ -340,6 +340,33 @@ test("a one-off follow-up in this chat starts without asking, even in Strict and
   await settled(r.store, u.id);
   expect(r.store.stagedActions(u.id)).toEqual([]);
   expect(agentSet().filter((w) => scheduleState(w) === "suggested")).toHaveLength(1);
+  r.close();
+});
+
+test("a task changes or deletes a schedule only by its real title; one the user started asks even in Auto, its own follow-up does not, and a new time never starts a suggestion", async () => {
+  let calls: Record<string, unknown>[] = [];
+  const r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
+  const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
+  const live = r.schedules.create({ title: "Digest", ...daily }, { createdBy: "user" });
+  const idea = r.schedules.create({ title: "Idea", ...daily }, { createdBy: "agent" });
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  const later = r.schedules.create({ title: "Check", instruction: "Check it.", timing: { kind: "once", at: Date.now() + HOUR }, targetTaskId: t.id }, { createdBy: "agent", originTaskId: t.id });
+  calls = [
+    { action: "delete", id: live.id, title: "Old test schedule" },
+    { action: "delete", id: later.id, title: "Check" },
+    { action: "change", id: idea.id, title: "Idea", every_minutes: 60 },
+  ];
+  r.send(t.id, "tidy up");
+  await settled(r.store, t.id);
+  expect(r.schedules.get(live.id)).not.toBeNull();
+  expect(r.schedules.get(later.id)).toBeNull();
+  expect(r.schedules.get(idea.id)).toMatchObject({ timing: { kind: "every", minutes: 60 }, instruction: daily.instruction, enabled: false });
+
+  calls = [{ action: "delete", id: live.id, title: "Digest" }];
+  r.send(t.id, "delete the digest");
+  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+  await settled(r.store, t.id);
+  expect(r.schedules.get(live.id)).toBeNull();
   r.close();
 });
 

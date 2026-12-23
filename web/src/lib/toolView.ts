@@ -53,6 +53,17 @@ const TOOLS: Record<string, Spec> = {
 
 /** A one-off follow-up in its own task starts at once; every other schedule waits for the user. */
 const FOLLOW_UP: Spec = { icon: CalendarClock, verb: ["Schedule", "Scheduled"], noun: "follow-up" };
+const SCHEDULE_EDIT: Record<string, [string, string]> = { list: ["List", "Listed"], change: ["Change", "Changed"], delete: ["Delete", "Deleted"] };
+const scheduleEditSpec = (action: unknown): Spec => {
+  const [now, done] = SCHEDULE_EDIT[String(action)] ?? SCHEDULE_EDIT.list!;
+  const all = done === "Listed";
+  return {
+    icon: CalendarClock,
+    verb: all ? ["List schedules", "Listed schedules"] : [`${now} schedule`, `${done} schedule`],
+    noun: `${now} schedule`,
+    sum: (n) => (all ? "listed schedules" : `${done.toLowerCase()} ${count(n, "schedule")}`),
+  };
+};
 const MAIL: Spec = { icon: Mail, verb: ["Send", "Sent"], noun: "message" };
 
 /** A connection's tool reads as its connection and action, "notion · update page". */
@@ -62,7 +73,10 @@ function connectionSpec(tool: string): Spec {
   return { icon: Plug, verb: [words, words], noun: "connection call", sum: (n) => count(n, "connection call") };
 }
 
-const spec = (t: Pick<ToolItem, "tool" | "args">): Spec => (t.tool === "schedule" && continuesHere(t.args) ? FOLLOW_UP : undefined) ?? TOOLS[t.tool] ?? (mailCall(t) ? MAIL : connectionSpec(t.tool));
+const spec = (t: Pick<ToolItem, "tool" | "args">): Spec =>
+  (t.tool === "schedule" && continuesHere(t.args) ? FOLLOW_UP : t.tool === "schedule_edit" ? scheduleEditSpec(t.args.action) : undefined) ??
+  TOOLS[t.tool] ??
+  (mailCall(t) ? MAIL : connectionSpec(t.tool));
 
 /** Lines added and removed by an edit, by line diff. */
 function editStat(a: Record<string, unknown>): Stat | undefined {

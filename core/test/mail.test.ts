@@ -296,7 +296,7 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
 
   const made = await (await call("POST", "/connections", { name: "mail", url, token: "app-pw", mailboxes: ["Cortex"] })).json();
   expect(made).toMatchObject({ kind: "mail", status: "ready", mailboxes: ["Cortex"] });
-  expect(made.tools.map((t: { toolName: string; gate: string }) => [t.toolName, t.gate])).toContainEqual(["mcp__mail__draft", "review"]);
+  expect(made.tools.map((t: { toolName: string; gate: string }) => [t.toolName, t.gate])).toContainEqual(["mcp__mail__draft", "run"]);
   expect(made.tools.find((t: { name: string }) => t.name === "search").description).toContain("Folders: Cortex.");
 
   const inPrivate = await a.put("Private", "bank@example.com", "Statement", "y");

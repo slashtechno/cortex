@@ -119,6 +119,15 @@ export function createSchedules(o: {
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
+  /** A schedule with a change applied and checked. */
+  function changed(id: string, i: Partial<ScheduleInput>) {
+    const w = store.schedule(id);
+    if (!w) throw new Invalid("No such schedule.");
+    const merged = { ...w, ...i };
+    const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
+    return { w, merged, target, clean: validate(merged, target?.projectId ?? w.projectId) };
+  }
+
   /** Records the outcome of a fire, with the task it started if it started one. */
   const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string, taskId: string | null = null) => store.setScheduleResult(w.id, status, text, taskId);
 
@@ -262,10 +271,11 @@ export function createSchedules(o: {
       return w ? summary(w) : null;
     },
 
-    /** Why this schedule cannot be set, or null; create checks the same. */
-    check(i: ScheduleInput): string | null {
+    /** Why this schedule cannot be set, or changed when `id` is given, or null; create and update check the same. */
+    check(i: ScheduleInput | Partial<ScheduleInput>, id?: string): string | null {
       try {
-        validate(i, projectOf(i));
+        if (id) changed(id, i);
+        else validate(i as ScheduleInput, projectOf(i as ScheduleInput));
         return null;
       } catch (e) {
         if (e instanceof Invalid) return e.message;
@@ -295,12 +305,9 @@ export function createSchedules(o: {
       return summary(w);
     },
 
-    update(id: string, i: Partial<ScheduleInput>): ScheduleSummary {
-      const w = store.schedule(id);
-      if (!w) throw new Invalid("No such schedule.");
-      const merged = { ...w, ...i };
-      const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
-      const clean = validate(merged, target?.projectId ?? w.projectId);
+    /** A new time starts the schedule unless `start` is false. */
+    update(id: string, i: Partial<ScheduleInput>, start = true): ScheduleSummary {
+      const { w, merged, target, clean } = changed(id, i);
       const timingChanged = JSON.stringify(merged.timing) !== JSON.stringify(w.timing);
       store.updateSchedule(id, {
         ...clean,
@@ -311,7 +318,7 @@ export function createSchedules(o: {
         mode: merged.mode,
         browser: merged.browser,
         ...(target ? { projectId: target.projectId } : {}),
-        ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), enabled: true } : {}),
+        ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), ...(start ? { enabled: true } : {}) } : {}),
       });
       return summary(store.schedule(id)!);
     },

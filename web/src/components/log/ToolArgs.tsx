@@ -34,6 +34,7 @@ export function ToolArgs({ item }: { item: ToolItem }) {
       </CodeBlock>
     );
   if (item.tool === "schedule") return <ScheduleArgs a={a} />;
+  if (item.tool === "schedule_edit") return <ScheduleEditArgs a={a} />;
   if (item.tool === "edit")
     return (
       <CodeBlock label={`change · ${String(a.path ?? "")}`} copy={String(a.new_text ?? "")}>
@@ -56,7 +57,7 @@ export function RawArgs({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const shown = SHOWN[item.tool];
-  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : item.tool !== "schedule" && !mailCall(item)) return null;
+  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : !item.tool.startsWith("schedule") && !mailCall(item)) return null;
   return (
     <div className="mt-2">
       {/* The box around it has no margin for the chevron to hang in. */}
@@ -117,4 +118,19 @@ function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
       {[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}
     </Block>
   );
+}
+
+/** A change to a schedule: only what will differ; the schedule's title is the card's own. */
+function ScheduleEditArgs({ a }: { a: Record<string, unknown> }) {
+  const zone = useZone();
+  const timed = [a.every_minutes, a.cron, a.in_minutes, a.at].some((v) => v != null);
+  const changes = [
+    ["New title", a.new_title],
+    ["When", timed ? scheduleWhen(a, zone) : undefined],
+    ["Instruction", a.instruction],
+    ["Filter", a.filter],
+    ["Source", a.source && JSON.stringify(a.source)],
+  ].filter(([, v]) => v !== undefined);
+  if (a.action !== "change" || !changes.length) return null;
+  return <Block label="changes to">{changes.map(([k, v]) => `${k}: ${v || "(none)"}`).join("\n\n")}</Block>;
 }

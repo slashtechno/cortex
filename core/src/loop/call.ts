@@ -157,7 +157,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return (finish(false, notRun(c.call, "no approval was given")), "done");
   }
 
-  const info = spec.gate(args, { task, browser: deps.browser });
+  const info = spec.gate(args, { task, browser: deps.browser, schedule: deps.services.schedules.get });
   const target = info && "target" in info && info.target ? { target: info.target } : {};
   // The mode may have changed since the run started; the gate reads it now.
   const mode = store.task(task.id)?.mode ?? task.mode;

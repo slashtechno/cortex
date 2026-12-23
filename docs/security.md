@@ -20,40 +20,94 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 ## Sign-in
 
-- The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
-- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. The address is the socket peer's, or, from the peers `CORTEX_PROXY` names, the last `X-Forwarded-For` entry, the one the proxy added; earlier entries are the client's own claim and are ignored. Without `CORTEX_PROXY`, every client behind a proxy shares its address and its lockout.
-- `CORTEX_PROXY_USER` signs in a browser that the sign-in proxy sends with that user in `Remote-User`: a device session opens without the password. The header is believed only from a `CORTEX_SIGN_IN_PROXY` peer on core's main listener, never from a `CORTEX_PROXY` peer (a tunnel passes on whatever a client sends) or the Tailscale sidecar, so Funnel traffic cannot claim it. A session from that proxy is refused while it names another user. The proxy must drop a client's own copy of the header: Caddy's `forward_auth` does so for each header in `copy_headers` (checked in 2.11.7); a site that does not ask the sign-in must not reach core with that header. A sign-in proxy's cookie set for a parent domain reaches the app names too, where any server in the box reads it and could replay it to every name behind that sign-in; Cortex strips only its own cookies, so the proxy's apps site must strip that one. Flows that need the password (adding a passkey, two-factor) still need it, and the generated password stays printable until it is used.
-- Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it. `cortex two-factor off` on the server turns it off and drops Funnel to Serve.
-- A passkey signs in alone, in place of the password and the code. A sign-in proves the browser holds a passkey added in Settings, Account and that the person unlocked it (user verification is required). Adding one needs the password, and a code when two-factor is on; removing one needs the password. Failed passkey sign-ins count toward the same lockout, and a signature counter that goes backwards is refused. Funnel still requires two-factor.
-- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check, over `CORTEX_URL`'s protocol under its name and HTTPS on the Tailscale listener. One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
-- Apps and open ports open only in a browser signed in to Cortex; a proxy's user header never opens one, as app names are wildcards a sign-in proxy rarely guards. Each is a hostname of its own, on another site than Cortex wherever Cortex is opened by `localhost`, an address or its tailnet name. A page load without the app's cookie goes to Cortex (`/api/auth/app`), which checks the session and that the name is one of its own apps, then returns with a ticket: bound to the app's name and the device, valid 30 seconds and once. The app's name turns it into its own HttpOnly cookie (`__Host-cortex_app` over HTTPS), keyed from the vault key and checked against the device on every request, so signing a device out closes its apps. Any other request without it (a fetch, a WebSocket, a webhook) gets a 401.
-- A web page on another site can still send a signed-in browser to an app with a link or a form that navigates, which carries the app's `SameSite=Lax` cookie on a GET. An app that changes something on a GET needs its own check.
-- No other site can read what they answer. Core serves a port only under a name that cannot be pointed elsewhere and back: `localhost`, an sslip.io name (it resolves to the address written in it), or a site's apps template (`p<port>` under a `CORTEX_URL` name, or `CORTEX_APPS_URL`). A foreign name resolved to Cortex's address (DNS rebinding) gets a 404.
-- Core sends any port number but the box daemon's to the box; it does not check that a task opened it.
-- Core sends such a hostname only to the box, never to its API, and takes Cortex's session and app cookies off the request, WebSocket upgrades included, so app code never holds either. The API refuses a request that names one, and refuses a state-changing request whose `Origin` is not Cortex's own.
-- Under `CORTEX_URL`, pages served from the box are same-site with Cortex: their requests to it carry the session cookie. The `Origin` check still refuses the ones that change anything, and they cannot read answers.
-- On Tailscale, ports are on sslip.io names for the sidecar's tailnet address, port 8791, a plain HTTP port forwarded to core's main listener, which also serves Cortex at the bare tailnet address over plain HTTP inside the tailnet's tunnel. It stays on the tailnet when Funnel is on.
-- Over HTTPS the session cookie is `__Host-cortex_session`, which a browser accepts only from Cortex's own host, so a page served from the box cannot set or shadow it. Over plain HTTP it is `cortex_session`.
+**Password.** Generated on first start and stored as a hash. Its plaintext stays in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
+
+**Lockout.** Attempts are checked one at a time, after a delay that grows, and an address is locked out after several failures. Failed passkeys count too. The address is the socket peer's or, from a peer `CORTEX_PROXY` names, the last `X-Forwarded-For` entry, since earlier ones are the client's own claim. Without `CORTEX_PROXY`, every client behind a proxy shares one lockout.
+
+**Two-factor.** TOTP with single-use recovery codes. Funnel requires it, and turning it off drops Funnel to Serve.
+
+**Passkeys.** A passkey signs in alone, in place of the password and the code.
+
+- Each sign-in needs the person to unlock it, and a signature counter that goes backwards is refused.
+- Adding one needs the password, and a code when two-factor is on. Removing one needs the password.
+- It works only at the address it was made on, over HTTPS or on `localhost`, and never on a bare IP address.
+- Changing the password keeps passkeys; `cortex passkeys clear` removes them all.
+
+**A sign-in proxy.** `CORTEX_PROXY_USER` signs in the user that proxy names in `Remote-User`, without the password.
+
+- The header is believed only from a `CORTEX_SIGN_IN_PROXY` peer. A tunnel or the Tailscale sidecar passes on whatever a client sends, so it is never believed from those.
+- The proxy must drop a client's own copy of the header, and a site that does not ask for the sign-in must not reach core with it.
+- The proxy's cookie, if set for a parent domain, also reaches the app names, where a server in the box could read and replay it. Cortex strips only its own cookies, so the proxy must strip that one ([install](install.md#sign-in-through-the-proxy)).
+- Adding a passkey and changing two-factor still need the password.
+
+**The session cookie.** Over HTTPS it carries the `__Host-` prefix, so a page served from the box cannot set or shadow it.
+
+## Apps and open ports
+
+A port in the box opens only in a browser signed in to Cortex, under a hostname of its own. Core does not check that a task opened the port.
+
+- **The ticket.** A page load without the app's cookie goes to Cortex, which checks the session and returns with a ticket that is bound to that app and device, short-lived and single-use. The app's name turns it into its own cookie, checked against the device on every request, so signing a device out closes its apps. Any other request without the cookie gets a 401.
+- **Never by proxy header.** App names are wildcards, which a sign-in proxy rarely guards.
+- **Kept apart.** An app's name leads only to the box, never to the API, and Cortex's cookies are removed on the way, WebSockets included. The API refuses a change whose `Origin` is not Cortex's own.
+- **DNS rebinding.** Ports are served only under names that cannot be pointed elsewhere and back: `localhost`, sslip.io, and the site's own apps template. Any other name gets a 404.
+
+What it does not stop:
+
+- A page elsewhere can send a signed-in browser to an app with a link. An app that changes something on a GET needs its own check.
+- Under `CORTEX_URL`, app pages are same-site with Cortex, so their requests to it carry the session cookie. They can change nothing and cannot read the answers.
 
 ## Approvals
 
-Each task is in Strict or Auto mode, set per task with a per-project default.
+Each task is in Strict or Auto mode, with a default per project.
 
-**Strict** asks before every command, file change, connection write, message to another task, change to an app and browser step that may change a site: a click, typed text, a choice in a list, a checkbox, a key press, an answer to a dialog, a script, an upload or a download. Reads through a connection run, and so do browser steps that only look: opening or reading a page, scrolling, hovering, waiting for text, listing or switching tabs, going back and a screenshot. This is a guarantee: nothing in those groups runs without a tap.
+| What a task does | Strict | Auto |
+|---|---|---|
+| Reads files, notes and other tasks; searches or fetches from the web; looks at a page | runs | runs |
+| Uses a connection tool marked read-only | runs | runs |
+| Suggests a note, skill or schedule; sets or changes its own one-off follow-up | runs | runs |
+| Writes or edits a file | asks | runs |
+| Messages another task; starts, stops or deletes an app | asks | runs |
+| Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
+| In your own browser, on an allowed site: types, chooses or follows a link | asks | runs |
+| Runs a command | asks | runs if it only reads, else reviewer |
+| Takes any other browser step that may change a site | asks | reviewer |
+| Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
+| Uses any other connection tool | asks | asks |
+| Uses a site in your own browser for the first time | asks | asks |
+| Sends mail; forgets a note; changes or deletes a schedule you started | asks | asks |
 
-**Auto** decides in layers, and anything that fails asks:
+**Strict is a guarantee:** nothing it asks about runs without a tap. **Auto is a filter** that saves taps on routine work. Use Strict where a wrong call would matter.
 
-1. User rules: deny, then ask, then allow. Deny rules and a connection tool's deny setting also hold in Strict. A command pattern is taken only on a rule for `bash`, the one tool whose calls carry a command. It matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent. Tools with no gate (`read`, `web_search`, `search_tasks`, `read_task`, `memory_search`, `agent`) run before any rule is read.
-2. The command reader: a command runs without review only when every part is on a short list of read-only commands and options. It gives up on expansion, substitution and redirection, and sends `git`, `find`, `sed` and similar to review, since a config file in the workspace can make them run programs. A command given secrets always goes to review.
-3. Connection tools: a tool that declares it only reads runs; one its server marks as destructive or as reaching outside its own service, or does not mark at all, asks without review. The marks are the server's own claims. Always allow on the card sets that tool to Allow in Settings, Connections, for every task the connection is offered to; Strict still asks.
-4. In the user's own browser, on a site they allowed, a step that types, chooses or follows a link runs ([below](#your-own-browser)).
-5. The reviewer: the model chosen in Settings, Models answers five yes/no questions about the call: destructive outside the working folder, downloads and runs code, sends private data, spends money, hard-to-undo change elsewhere. It must be a model an Ollama server, local or Ollama Cloud, lists as a decision model (`tev1`, `clef`): it answers through Ollama's decision endpoint with a probability per question, and a question over 50% asks. A chosen model listed without the decision capability, or on an OpenAI-compatible server, is never asked and every call asks; a chat model's bare yes or no missed a third of dangerous calls on small local models. It sees the tool, the command or arguments, secret names, the folder and the user's last 3 messages in the task, each cut at 300 characters (a child task reads its parent's). Each piece sits between delimiter lines that are new for every call. It never sees tool output, assistant text or secret values. One question asks whether the call sends mail, files, notes or credentials to a recipient, site or shared place the user's messages did not name. No reviewer chosen, an error, or no answer in `reviewerSeconds` (Settings, Limits; 20 recommended) asks. A call is never clipped to fit: Ollama's decision endpoint refuses input past the model's window, and a refusal asks.
+### Your rules and settings
 
-Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. It judges the command it is shown, not what a script holds: Auto writes files without review, so `bash run.sh` is judged by that line alone. Use Strict where a wrong call would matter.
+- **Rules** (Settings, Rules) are read before Auto decides: deny, then ask, then allow. Deny also holds in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
+- **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task the connection is offered to. Deny also holds in Strict.
+- Neither can allow the last two rows of the table. Reads in the first row run before any rule is read.
 
-Notes, skills and schedules the agent writes are suggestions, in both modes and in unattended runs: a note is saved but no task loads it or finds it with `memory_search`, a skill is a row outside the box, which no task lists or reads, and a schedule is created paused, until the user keeps or starts it under Settings, Memory, Settings, Skills or Scheduled (Home's Needs you counts them). Any content a task read can steer what it suggests, so nothing it suggests acts before that tap; a rule that denies or asks for the tool still holds. The exception is a one-off follow-up in the agent's own task, also one set by a run a follow-up woke: it starts at once, since everything the woken run does goes through that task's gate, and it shows under Scheduled with Cancel. A schedule's runs work in its own approval mode, the creating task's unless the user changes it. Starting, stopping or deleting an app by name (`job` with `app`) may reach any task's app: Strict asks and Auto runs it, since deleting keeps the files and the command can run again; a task stops its own jobs by id without asking. Forgetting a note and sending mail always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The user's own changes in Settings need no approval. Unattended runs (a schedule's runs) hold what would ask: the run goes on without it, and its task lists the held calls as one checklist that Home's Needs you links to. Approve runs the ticked calls the user saw, oldest first, each claimed in turn, and denies the rest; a call held after the list was shown is not part of it. A message from the user in that task expires its held calls, so the next answer starts from a fresh set.
+### What Auto goes by
 
-A task can send another of the user's tasks a message with `message_task`. Strict asks before each one; Auto sends it, and deny and ask rules on `message_task` hold. It arrives as a notice that names the sending task, never as the user's words, so the receiver's reviewer does not count it among the user's messages. The receiver runs on it in its own mode, with its own rules. In Auto, text injected into one task (a page, a mail) can therefore lead another task to make changes nobody reviewed beyond what the receiver's rules and reviewer allow. A sender reaches each task once per user message, and runs started by messages, jobs and child tasks count toward `jobRunsInARow` (Settings, Limits). A child task hears only from its parent: `agent` starts it or, given its id, sends it its next instructions, ungated like a start since the child works in the same folder and mode; it never counts as the user's words, so the child's reviewer reads the parent's user messages. A parent and child that keep answering each other stop at `jobRunsInARow`.
+- **Commands.** One runs without review only when every part is on a short list of read-only commands. Expansion, substitution and redirection go to the reviewer, and so do tools such as `git` and `find`, which a config file in the workspace can make run programs. So does any command given a secret.
+- **Connection tools.** The marks (read-only, destructive, reaching outside its service) are the server's own claims. A tool with none counts as risky.
+- **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks.
+  - It must be a model Ollama lists as a decision model, such as `tev1` or `clef`. A chat model's bare yes or no missed too many dangerous calls.
+  - It sees the call, the folder, the names of secrets and your last few messages. It never sees tool output, replies or secret values, so those cannot talk it round.
+  - With no reviewer, an error or a late answer, Auto asks.
+
+The reviewer can be wrong in both directions. It judges the command it is shown, not what a script holds: Auto writes files without review, so `bash run.sh` is judged by that line alone.
+
+### Suggestions
+
+What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested note or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
+
+### When nobody is watching
+
+A schedule's run works in the schedule's own mode. What would ask is held, and the run goes on without it. The task lists the held calls as one checklist, linked from Home. Approve runs the ones you ticked, oldest first, and denies the rest. A message from you in that task drops its held calls. A hand-over or a site you have not allowed cannot be held, so it is refused and the run is told.
+
+### Between tasks
+
+- `message_task` sends to another of your tasks, which runs on it in its own mode and under its own rules. The message names the sending task and never counts as your words. In Auto, text injected into one task can therefore reach another.
+- A child task works in its parent's folder and mode, and hears only from its parent. Its reviewer reads the parent's messages from you.
+- Tasks that keep answering each other stop at `jobRunsInARow` (Settings, Limits).
 
 ## Untrusted text
 
@@ -86,6 +140,8 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 - `upload` copies a file from the task's folder through the box into a temporary folder in core, hands it to the file input and deletes it. `download` saves into a temporary folder in core, then into the task's folder under the server's name, never over an existing file, and deletes the temporary copy. Either refuses a file over `uploadMb` (Settings, Limits).
 - Each task has its own session. It closes `browserIdleMinutes` (Settings, Limits) after the last step once nobody watches it, holds control or has a browser step waiting on the user. Nothing from it is kept after it closes.
 
+### The live view
+
 The live view (Browser in a task's menu or header) shows that session's page as it is drawn. Only a signed-in viewer reaches it, and only from Cortex's own origin, since a browser sends cookies with a WebSocket handshake from any page. A viewer watches until it takes control; then its clicks, keys and typed text reach the page with no approval, and the agent's next browser step waits until control is handed back, taken from another device, or the run is stopped. Closing the panel keeps control, so a reload or a trip to another app comes back holding it. After that, the agent must read the page again before it acts on an element. A `handover` step asks the user to take over (a captcha, a sign-in, a one-time code) and waits like an approval; a run nobody is watching is refused one.
 
 What it does not stop:
@@ -109,6 +165,8 @@ The `user_browser` tool works in the browser the user is signed in to, through a
 
 Either covers every task set to that browser, since the extension knows tasks only by what core says. A run nobody is watching is refused any site not allowed yet. A site is one exact host over HTTPS: `mail.example.com` does not include `drive.example.com`.
 
+### Tabs and sites
+
 - Adding a tab gives its whole site, not one page: in that tab a task can go anywhere on the site as the user.
 - Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
 - Taking a tab out of the group takes it from Cortex. Cortex sees no other tab of the user's.
@@ -122,9 +180,11 @@ Either covers every task set to that browser, since the extension knows tasks on
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
 - Chrome shows a bar while it is attached. Cancel on that bar, or Stop in the extension, turns Cortex off there, until the user presses Turn on in the extension: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
-On an allowed site, Auto runs reading, typing, choosing and following links without review; other clicks and keys, such as Enter, go to the reviewer. Strict asks before each change. A card and the reviewer get the element's name from the page and its site, not the model's description of them.
+A card and the reviewer get the element's name from the page and its site, not the model's description of them.
 
-**Connection.** The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, over HTTPS or on this computer. It may read every page, so it can see Cortex's connect page and ask by itself, but its script runs only in that Cortex's tabs. Any site can imitate that page, so nothing connects without the user's press in the popup, which names the address the browser shows.
+### The connection
+
+The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, over HTTPS or on this computer. It may read every page, so it can see Cortex's connect page and ask by itself, but its script runs only in that Cortex's tabs. Any site can imitate that page, so nothing connects without the user's press in the popup, which names the address the browser shows.
 
 What it does not stop:
 
@@ -156,7 +216,7 @@ An MCP connection sends the headers the user added, if any, with every request t
 
 ## Mail and calendar
 
-A mail connection signs in over IMAP, and sends over SMTP, with one app password, sealed in the vault like any connection token. `send` sends a message, a reply (with `In-Reply-To` and `References`, so it stays in its thread) or a forward (the original text quoted, without attachments), and always asks: the slip shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original through the same allowlist check as `read`. `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
+A mail connection signs in over IMAP, and sends over SMTP, with one app password, sealed in the vault like any connection token. `send` sends a message, a reply (with `In-Reply-To` and `References`, so it stays in its thread) or a forward (the original text quoted, without attachments), and always asks: the card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original through the same allowlist check as `read`. `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
 
 **The allowlist is the boundary.** Each mail connection has a list of folders and a list of addresses, chosen in Settings, Connections. A message is visible when it is in a listed folder, or when it was addressed to a listed address. The mail adapter in core checks this on every call:
 
@@ -170,9 +230,8 @@ Addresses are patterns where `*` matches any run of characters, such as `you+cor
 
 - A message is admitted when its `Delivered-To`, `X-Original-To`, `To` or `Cc` names an allowed address; `From` is never matched. A sender can write any of these, but that only admits their own message, which they could send to the address anyway; the rules decide which of your mail Cortex reads, not who can reach it.
 - In a folder that is not listed, `search` asks the server to narrow by recipient, then checks every result again before listing it. `read`, `move` and `flag` check the message again by its id.
-- Anyone can send mail to an allowed address, so this decides which mail Cortex reads, not who can reach it.
 
-The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so in Auto the writes above other than `send` go to the reviewer and in Strict they ask.
+The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so a message can steer the task that reads it.
 
 The IMAP and SMTP servers are reached at addresses that passed the address check, with their certificates checked against their names. The SMTP server is `?smtp=host:port` on the connection's address, or the IMAP host with `smtp.` for `imap.`; port 465 uses TLS from the start, any other port must offer STARTTLS. `imap://` without TLS, and SMTP without TLS, are accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
 

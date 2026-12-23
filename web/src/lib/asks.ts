@@ -33,6 +33,7 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
     const op = c.tool.replace(/[_-]+/g, " ");
     return { title: `${op[0]!.toUpperCase()}${op.slice(1)} in ${c.connection}`, verb: "Approve" };
   }
+  if (t.tool === "schedule_edit") return t.args.action === "delete" ? { title: "Delete this schedule", verb: "Delete" } : { title: "Change this schedule", verb: "Change" };
   return ASKS[t.tool] ?? { title: `Use ${t.tool}`, verb: "Approve" };
 }
 

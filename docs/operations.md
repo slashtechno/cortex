@@ -112,36 +112,52 @@ Turned on per device in Settings, Notifications, over HTTPS or localhost. iPhone
 
 ## Your own browser
 
-Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chromium browser, version 125 or later. Open Cortex in that browser over HTTPS or on `localhost`.
+Tasks can use sites you are signed in to, in Chrome, Edge, Brave or another Chromium browser. [Security](security.md#your-own-browser) says what a task can do on a site you allow.
+
+### Connect it
+
+Open Cortex in that browser, over HTTPS or on `localhost`.
 
 1. In Settings, Connections, press Add connection, then Your browser. Name the browser and download the extension.
 2. Unzip it where it can stay. In `chrome://extensions`, turn on Developer mode, press Load unpacked and choose the folder.
-3. The extension asks to connect to your Cortex: press Connect. If it does not ask, open that page again and click the Cortex icon in the toolbar.
+3. Press Connect when the extension asks. If it does not ask, open that page again and click the Cortex icon in the toolbar.
 
-Keep Cortex open in a tab of that browser while tasks use it; a tab in the background is enough.
+Keep Cortex open in a tab there while tasks use the browser. A background tab is enough.
 
-Then choose the browser by name in a task's message box. Cortex can use the sites you allow, in the tabs of its tab group. The first time a task needs a site, it waits until you press **Allow** in the extension. That opens by itself when Cortex is the tab in front there; otherwise click the Cortex icon. The site stays allowed until the tabs that use it have left the group. **Always** beside it keeps it allowed until you remove it. [Security](security.md#your-own-browser) says what a task can do on an allowed site.
+### Use it
 
-- **Choose it for a task:** every task starts in Cortex's isolated browser. Once yours is connected, the browser menu in the message box lists it by name; the task then works only in that one. Child tasks follow, and so do schedules the task makes. A schedule's form has the same menu.
-- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added. Its site is allowed while it stays in the group.
-- **See what it does:** a tab a task works in has a border, and Cortex's cursor shows where it clicks.
-- **Take a tab back:** drag it out of the group. When a task is done with a tab, the tab leaves the group and stays open.
-- **Allow a site ahead,** as for a schedule: open the site, click the Cortex icon, press Share this tab, then Always beside the site. Only `https` sites can be allowed.
-- **Remove a site:** click the Cortex icon and press Remove, which also takes its tabs back. The connection's row in Settings lists the sites.
-- **Choose per project:** "Offered in" on the connection's row.
-- **Turn it off:** while a task works there, click the Cortex icon and press Stop, or press Cancel on Chrome's bar. Tasks wait until you press Turn on.
-- **Offline:** a task that was using the browser waits until Cortex is open and signed in, in a tab there. One that had not started with it is told, and goes on without it.
-- **Extension out of date:** download it again from the row, replace the folder's contents and press Reload in `chrome://extensions`. The connection and the sites you always allow stay.
-- **Extension reinstalled:** in that browser, open the connection's row and press Connect again, then press Connect when the extension asks. Tasks and schedules stay as they are, but you allow the sites again.
-- **Disconnect:** remove the row. That also forgets the browser's sites. If that Cortex is gone, remove the extension.
+Choose the browser by name in a task's message box, or in a schedule's form. The task then works only there, and so do its child tasks.
+
+- **Allow a site:** the first time a task needs one, it waits until you press Allow in the extension. That lasts until the tabs using it leave the Cortex group. **Always** keeps it until you remove it.
+- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added.
+- **Allow a site ahead,** as for a schedule: share a tab on it, then press Always.
+- **Watch:** a tab a task works in has a border, and Cortex's cursor shows where it clicks.
+- **Stop:** click the Cortex icon and press Stop. Tasks wait until you press Turn on.
+- **Take a tab back:** drag it out of the group. **Remove**, beside a site, takes all its tabs back.
+
+### Fix it
+
+| Problem | Do this |
+|---|---|
+| A task waits for your browser | Open Cortex in a tab there, signed in, and check that the extension is on. |
+| The extension is out of date | Download it again from the connection's row, replace the folder's contents and press Reload in `chrome://extensions`. Sites you always allow stay. |
+| You reinstalled the extension | On the connection's row, press Connect again. Tasks and schedules stay; allow the sites again. |
+| You want it gone | Remove the connection's row, then the extension. |
+
+## Connections
+
+Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. "Offered in" on a row sets which projects can use it.
+
+- **MCP server:** enter its address, and any headers it needs. If it asks for a sign-in, press Connect.
+- **Which calls ask:** each tool on the row can be set to Allow, Ask or Deny. **Always allow** on an approval card sets that tool to Allow; change it back here. [Security](security.md#approvals) lists the defaults.
 
 ## Web search
 
-Settings, Connections, Web search sets what a task's `web_search` goes through:
+Settings, Connections, Web search sets what `web_search` goes through:
 
 - **Exa**, on its free tier or with your own key.
 - **An Ollama Cloud provider**, with the key it already has. Tasks on any model can use it.
-- **None:** tasks have no `web_search`. Choose it to search with a connection instead, such as an MCP server.
+- **None**, to search with a connection instead, such as an MCP server.
 
 ## Shell in the box
 

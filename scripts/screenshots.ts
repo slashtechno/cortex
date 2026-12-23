@@ -11,10 +11,11 @@ const OLLAMA = process.env.SHOTS_OLLAMA_URL ?? "http://localhost:11434";
 const CORE = "http://localhost:8792";
 const OUT = join(import.meta.dir, "..", "docs", "images");
 // The site the task is signed in to, invented and served by this script.
-const LIBRARY = "library.example.com";
+const CLINIC = "clinic.example.com";
 const PASSWORD = "screenshots-only-password";
 // A model reply or an approval can take this long on a slow model.
 const STEP_MS = 180_000;
+const SCHEMES = ["light", "dark"] as const;
 
 if (!MODEL) throw new Error("Set SHOTS_MODEL to an Ollama model name, such as gemma4:31b-cloud.");
 if (
@@ -34,7 +35,7 @@ const dev: ChildProcess = spawn("bun", ["run", "dev"], {
 });
 const ROOT = join(import.meta.dir, "..");
 await Bun.$`bun run --cwd extension build`.cwd(ROOT).quiet();
-const library = await librarySite();
+const clinic = await clinicSite();
 const extension = join(ROOT, "extension", "dist");
 const browser = await chromium.launchPersistentContext(join(data, "chromium"), {
   channel: "chromium",
@@ -44,7 +45,7 @@ const browser = await chromium.launchPersistentContext(join(data, "chromium"), {
     "--use-mock-keychain",
     "--password-store=basic",
     "--ignore-certificate-errors",
-    `--host-resolver-rules=MAP ${LIBRARY} 127.0.0.1:${library.port}`,
+    `--host-resolver-rules=MAP ${CLINIC} 127.0.0.1:${clinic.port}`,
     `--load-extension=${extension}`,
     `--disable-extensions-except=${extension}`,
   ],
@@ -99,11 +100,13 @@ try {
   await page.goto(CORE);
   await page.getByRole("combobox", { name: "Browser" }).click();
   await page.getByRole("option", { name: "my-browser" }).click();
-  const renew = await send(page, `Look at my loans on https://${LIBRARY}/ and renew the book that is due first.`);
-  await renew.done();
-  const theirs = browser.pages().find((p) => p.url().includes(LIBRARY));
-  if (!theirs) throw new Error("The library page is gone.");
-  await shoot(theirs, "your-browser");
+  await (await send(page, `Move my check-up on https://${CLINIC}/ to the first free time on Wednesday.`)).done();
+  const theirs = browser.pages().find((p) => p.url().includes(CLINIC));
+  if (!theirs) throw new Error("The clinic's page is gone.");
+  const site = await capture(theirs);
+  await page.setViewportSize({ width: 500, height: 560 });
+  await page.locator("button[aria-expanded=false]", { hasText: "in your browser" }).last().click();
+  await together(site, await capture(page), "your-browser");
 } catch (e) {
   const at = join(tmpdir(), "cortex-shots-failure.png");
   await page?.screenshot({ path: at, fullPage: true });
@@ -113,7 +116,7 @@ try {
   // The development box runs commands as host processes that outlive it.
   if (page) await stopEverything(page).catch((e) => console.error("Stopping jobs failed; check port 8000:", e));
   await browser.close();
-  library.stop(true);
+  clinic.stop(true);
   const exited = new Promise((done) => dev.once("exit", done));
   if (dev.pid) process.kill(-dev.pid);
   await exited;
@@ -125,28 +128,38 @@ async function until(check: () => Promise<boolean>, what: string, ms = STEP_MS) 
   throw new Error(`Timed out waiting for ${what}.`);
 }
 
-/** A library account page over https, which is all the extension lets a task open. */
-async function librarySite() {
+/** A clinic's booking page over https, which is all the extension lets a task open: a week of times, where pressing a free one moves the check-up there. */
+async function clinicSite() {
   const [key, cert] = [join(data, "key.pem"), join(data, "cert.pem")];
-  await Bun.$`openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${LIBRARY} -keyout ${key} -out ${cert}`.quiet();
-  const loans = [
-    ["The Left Hand of Darkness", "Ursula K. Le Guin", "Friday"],
-    ["A Pattern Language", "Christopher Alexander", "in 2 weeks"],
-    ["Braiding Sweetgrass", "Robin Wall Kimmerer", "in 3 weeks"],
-  ];
-  const rows = loans.map(
-    ([title, author, due]) =>
-      `<li><div><h2>${title}</h2><p>${author}</p></div><p>Due <b>${due}</b></p><button aria-label="Renew ${title}" onclick="this.parentElement.querySelector('b').textContent = 'in 4 weeks'; this.textContent = 'Renewed'">Renew</button></li>`,
-  );
-  const css = `:root{color-scheme:light dark} body{margin:0;font:18px/1.5 Georgia,serif;background:light-dark(#fff,#16191d);color:light-dark(#1d2733,#e6e9ed)}
-    header{display:flex;justify-content:space-between;padding:22px 72px;background:#1f4d57;color:#fff} main{padding:40px 72px} h1{font-size:36px;margin:0 0 16px} h2{font-size:22px;margin:0} p{margin:0}
-    ul{padding:0;margin:0} li{display:grid;grid-template-columns:1fr 200px 130px;align-items:center;padding:26px 0;border-top:1px solid light-dark(#d5dbe1,#39414a)} div p{opacity:.7}
-    button{font:inherit;padding:8px 0;border:1px solid #2d7180;border-radius:6px;background:none;color:inherit}`;
-  const html = `<!doctype html><title>My loans</title><style>${css}</style><header><b>Riverside Library</b><span>Signed in as Priya</span></header><main><h1>My loans</h1><ul>${rows.join("")}</ul></main>`;
-  return Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { key: Bun.file(key), cert: Bun.file(cert) }, fetch: () => new Response(html, { headers: { "content-type": "text/html" } }) });
+  await Bun.$`openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${CLINIC} -keyout ${key} -out ${cert}`.quiet();
+  const days = ["Monday 9", "Tuesday 10", "Wednesday 11", "Thursday 12", "Friday 13"];
+  const times = ["08:30", "09:15", "10:00", "10:45", "11:30", "13:00", "13:45", "14:30", "15:15"];
+  const taken = new Set([0, 1, 3, 6, 7, 10, 11, 13, 15, 18, 20, 22, 24, 27, 29, 31, 33, 36, 38, 40, 42]);
+  const MINE = 26;
+  const slot = (day: string, time: string, n: number) =>
+    n === MINE
+      ? `<button class="mine" disabled>${time}<b>Your check-up</b></button>`
+      : taken.has(n)
+        ? `<button disabled>${time}</button>`
+        : `<button aria-label="${day} March, ${time}, free" onclick="move(this, '${day} March', '${time}')">${time}</button>`;
+  const grid = times.flatMap((time, t) => days.map((day, d) => slot(day, time, t * days.length + d))).join("");
+  const css = `:root{color-scheme:light dark;--line:light-dark(#dde3ea,#333b45);--soft:light-dark(#f4f7fa,#1d2228);--blue:light-dark(#1f5fbf,#7fb0ff)} *{box-sizing:border-box}
+    body{margin:0;zoom:1.3;font:15px/1.45 system-ui;background:light-dark(#fff,#14181c);color:light-dark(#1c2733,#e4e8ed)} p{margin:0;opacity:.75} h1{font-size:25px;margin:0} h2{font-size:16px;margin:0 0 6px}
+    header{display:flex;align-items:center;gap:26px;height:60px;padding:0 28px;border-bottom:1px solid var(--line)} header b{font-size:18px;color:var(--blue);margin-right:12px} header span:last-child{margin-left:auto}
+    main{display:grid;grid-template-columns:230px 1fr;gap:28px;padding:26px 28px} aside{display:grid;gap:14px;align-content:start} aside div{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+    #date{font-weight:600;opacity:1;color:var(--blue)} nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    section>div{display:grid;grid-template-columns:repeat(5,1fr);gap:9px} .day{font-weight:600;text-align:center;padding:6px 0}
+    button{font:inherit;height:46px;border:1px solid var(--blue);border-radius:8px;background:none;color:var(--blue)} button:disabled{border-color:transparent;background:var(--soft);color:light-dark(#9aa5b1,#5d6772);text-decoration:line-through}
+    button.mine{background:light-dark(#1f5fbf,#2d6fd2);color:#fff;text-decoration:none;line-height:1.25} .mine b{display:block;font-size:12.5px}`;
+  const script = `function move(to, day, time) { const from = document.querySelector(".mine"); from.className = ""; from.disabled = false; from.querySelector("b").remove();
+    to.className = "mine"; to.disabled = true; to.innerHTML = time + "<b>Your check-up</b>"; date.textContent = day + ", " + time; said.textContent = "Moved. We sent you a confirmation."; }`;
+  const html = `<!doctype html><title>Appointments</title><style>${css}</style><header><b>Harbour Street Clinic</b><span>Appointments</span><span>Prescriptions</span><span>Messages</span><span>Priya</span></header>
+    <main><aside><div><h2>Your check-up</h2><p id="date">Tuesday 10 March, 13:00</p><p>30 minutes with Dr. Okafor</p><p id="said" role="status"></p></div><div><h2>To move it</h2><p>Choose any free time. Struck-out times are taken.</p></div><div><h2>Getting here</h2><p>14 Harbour Street, second floor</p></div></aside>
+    <section><nav><h1>9 to 13 March</h1><p>Dr. Okafor</p></nav><div>${days.map((d) => `<span class="day">${d}</span>`).join("")}${grid}</div></section></main><script>${script}</script>`;
+  return Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { key: Bun.file(key), cert: Bun.file(cert) }, fetch: () => new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } }) });
 }
 
-/** Connects this browser and allows the library, as the user does in the extension's popup. */
+/** Connects this browser and allows the clinic, as the user does in the extension's popup. */
 async function connectBrowser(page: Page) {
   const worker = browser.serviceWorkers()[0] ?? (await browser.waitForEvent("serviceworker"));
   const popup = await browser.newPage();
@@ -154,7 +167,7 @@ async function connectBrowser(page: Page) {
   const press = (m: object) => popup.evaluate((m) => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<unknown> } } }).chrome.runtime.sendMessage(m), m);
   await press({ ask: "connect", cortex: { url: CORE, name: "my-browser" } });
   await until(async () => ((await (await page.request.get(`${CORE}/api/connections`)).json()) as { link?: { online: boolean } }[]).some((c) => c.link?.online), "the browser to connect");
-  await press({ ask: "allow", site: LIBRARY, length: "always" });
+  await press({ ask: "allow", site: CLINIC, length: "always" });
   await popup.close();
 }
 
@@ -191,12 +204,40 @@ async function stopEverything(page: Page) {
   await until(async () => (await running()).length === 0, "jobs to stop", 30_000);
 }
 
-async function shoot(page: Page, name: string) {
+type Shots = Record<(typeof SCHEMES)[number], Buffer>;
+
+async function capture(page: Page): Promise<Shots> {
   await page.waitForTimeout(1500); // a page fetches its rows after it loads
-  for (const scheme of ["light", "dark"] as const) {
+  const shots = {} as Shots;
+  for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(500);
-    await page.screenshot({ path: join(OUT, `${name}-${scheme}.png`) });
+    shots[scheme] = await page.screenshot();
   }
   await page.emulateMedia({ colorScheme: "light" });
+  return shots;
+}
+
+async function shoot(page: Page, name: string) {
+  const shots = await capture(page);
+  for (const scheme of SCHEMES) await Bun.write(join(OUT, `${name}-${scheme}.png`), shots[scheme]);
+}
+
+/** The site, and in a window of its own the task that works in it, both as captured. The windows are drawn, since a page's capture has none. */
+async function together(site: Shots, task: Shots, name: string) {
+  const canvas = await browser.newPage();
+  const img = (shot: Buffer) => `<img src="data:image/png;base64,${shot.toString("base64")}">`;
+  const css = `body{margin:0;height:900px;font:14px system-ui;background:light-dark(#dcd8cf,#2b2823);color:light-dark(#333,#ddd)}
+    figure{position:absolute;margin:0;border-radius:12px;overflow:hidden;background:light-dark(#fff,#3a3732);box-shadow:0 0 0 1px light-dark(#0002,#fff2),0 16px 44px #0005} img{display:block;width:100%}
+    .tabs,.bar{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px} .tabs{background:light-dark(#e9e6df,#24221e)} i{width:12px;height:12px;border-radius:50%;background:light-dark(#c9c4b9,#55514a)}
+    .group{margin-left:12px;padding:3px 10px;border-radius:7px;background:#e8930c;color:#1c1300;font-weight:600} .tab{align-self:end;padding:8px 18px;border-radius:9px 9px 0 0;background:light-dark(#fff,#3a3732)}
+    .group + .tab{border-top:2px solid #e8930c} .url{flex:1;padding:6px 14px;border-radius:99px;background:light-dark(#f1efe9,#292622)}`;
+  for (const scheme of SCHEMES) {
+    await canvas.setContent(`<style>:root{color-scheme:${scheme}}${css}</style>
+      <figure style="left:28px;top:24px;width:1180px"><div class="tabs"><i></i><i></i><i></i><span class="group">Cortex</span><span class="tab">Appointments</span></div><div class="bar"><span class="url">${CLINIC}</span></div>${img(site[scheme])}</figure>
+      <figure style="right:28px;bottom:24px;width:470px"><div class="tabs"><i></i><i></i><i></i><span class="tab">Cortex</span></div>${img(task[scheme])}</figure>`);
+    await canvas.waitForTimeout(300);
+    await canvas.screenshot({ path: join(OUT, `${name}-${scheme}.png`) });
+  }
+  await canvas.close();
 }

@@ -9,9 +9,9 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
-  /** Forgetting a note: asks in both modes; allow rules and the reviewer never let it run. */
+  /** Forgetting a note, changing or deleting a schedule the user started: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
-  /** A note, skill or schedule saved as a suggestion that does nothing until the user keeps it: runs unless a rule denies or asks. */
+  /** A note, skill or schedule saved as a suggestion that does nothing until the user keeps it, or a task's own follow-up: runs unless a rule denies or asks. */
   | { kind: "suggest"; summary: string }
   /** A message to another task, which runs on it under its own gate: Strict asks, Auto sends. */
   | { kind: "message"; summary: string }
@@ -35,6 +35,8 @@ export type GateInput =
       openWorld: boolean;
       policy: "allow" | "ask" | "deny" | null;
       always?: boolean;
+      /** Stays in the user's own account, so Auto runs it. */
+      own?: boolean;
       args: Record<string, unknown>;
     }
   | null;
@@ -81,8 +83,11 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
-  if (input.kind === "suggest") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A suggestion does nothing until the user keeps it.");
-  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note and sending mail always ask.");
+  if (input.kind === "suggest")
+    return restricting
+      ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`)
+      : v("run", "mode", "A suggestion does nothing until the user keeps it, and a follow-up only continues its task.");
+  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note, changing a schedule you started and sending mail always ask.");
 
   if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
 
@@ -116,6 +121,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
+    if (input.own) return v("run", "connection", "It stays in the user's own mail account.");
     // MCP's defaults: a tool that is not read-only may destroy data and reach outside its service unless it says otherwise.
     if (input.destructive || input.openWorld) return v("ask", "connection", "Its server does not mark this tool as safe to run without asking.");
   }

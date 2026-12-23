@@ -34,7 +34,7 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
   needs_auth: { word: "Not connected", className: "text-signal-ink" },
   error: { word: "Error", className: "text-fail" },
 };
-const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (not marked safe)", review: "reviewer decides", always: "always asks" };
+const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs", ask: "asks (not marked safe)", review: "reviewer decides", always: "always asks" };
 
 const POLICY_OPTIONS = [
   { value: "default", label: "Default" },

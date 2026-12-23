@@ -40,7 +40,7 @@ export function Steps({ items }: { items: Step[] }) {
   const ends = calls.flatMap((i) => (i.finishedAt ? [i.finishedAt] : []));
   const span = starts.length && ends.length ? Math.max(...ends) - Math.min(...starts) : 0;
   return (
-    <Entry state={failed ? "failed" : "done"} gap="xs">
+    <Entry state="done" gap="xs">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className={cn(foldRow, "press text-left")}>
         <Chevron open={open} size={12} className="-mr-1.5 text-ink-3" />
         {/* The counts keep their room when a narrow screen cuts the words. */}

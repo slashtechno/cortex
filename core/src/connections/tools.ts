@@ -2,13 +2,13 @@
 import { z } from "zod";
 import { clip, toolNameOf, type ConnectionToolSummary } from "@cortex/shared";
 import type { ConnectionTool, Store } from "../store/index.ts";
-import { NeedsAuth, alwaysAsks, type Connections as Port } from "../ports/connections.ts";
+import { NeedsAuth, alwaysAsks, runsInAuto, type Connections as Port } from "../ports/connections.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
 import type { Access } from "./access.ts";
 
 /** What Auto does with a call when the tool has no policy of its own; `always` asks whatever the policy. */
-export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">, always = false): ConnectionToolSummary["gate"] =>
-  always ? "always" : t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review";
+export const autoGate = (url: string, t: Pick<ConnectionTool, "name" | "readOnly" | "destructive" | "openWorld">): ConnectionToolSummary["gate"] =>
+  alwaysAsks(url, t.name) ? "always" : t.readOnly || runsInAuto(url, t.name) ? "run" : t.destructive || t.openWorld ? "ask" : "review";
 
 const DESCRIPTION_MAX = 1000;
 
@@ -37,6 +37,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
           openWorld: t?.openWorld ?? true,
           policy: t?.policy ?? null,
           ...(c && alwaysAsks(c.url, tool) ? { always: true } : {}),
+          ...(c && runsInAuto(c.url, tool) ? { own: true } : {}),
           args,
         };
       },

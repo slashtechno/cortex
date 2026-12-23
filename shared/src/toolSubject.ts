@@ -44,6 +44,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args" | "target">): stri
   if (t.tool === "remember") return str(t.args.text);
   if (t.tool === "forget") return str(t.args.text ?? t.args.id);
   if (t.tool === "schedule") return str(t.args.title);
+  if (t.tool === "schedule_edit") return str(t.args.title ?? "");
   if (t.tool === "message_task") return str(t.args.text);
   if (t.tool === "search_tasks") return str(t.args.query);
   if (t.tool === "read_task") return str(t.args.task);

@@ -64,6 +64,11 @@ export const kindOf = (url: string): ConnectionKind => (/^browser:/i.test(url) ?
 /** A tool that asks before every call in both modes, like notes and skills: a mail connection's send. */
 export const alwaysAsks = (url: string, tool: string) => kindOf(url) === "mail" && tool === "send";
 
+// Nothing leaves the user's account or is lost. `move` is left to the reviewer, since it can put mail in Trash.
+const OWN_MAIL = new Set(["draft", "deliver_to_self", "flag"]);
+/** A change Auto makes without review: a draft, a message to the user's own Inbox, and read or star marks. */
+export const runsInAuto = (url: string, tool: string) => kindOf(url) === "mail" && OWN_MAIL.has(tool);
+
 /** One port over an adapter per kind. */
 export function byKind(adapters: Record<Exclude<ConnectionKind, "browser">, Connections>): Connections {
   const of = (t: ConnectionTarget) => {
