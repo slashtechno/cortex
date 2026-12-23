@@ -2,18 +2,17 @@
 import { expect, test } from "bun:test";
 import { mail } from "../../src/adapters/mail/index.ts";
 
-// imaps://user@host:port, or imap:// for a local server without TLS; IMAP_PASS is its password.
+// imaps://user@host:port, or imap:// for a server without TLS at a local network address (loopback is refused); IMAP_PASS is its password.
 const url = process.env.CORTEX_LIVE_IMAP ?? "";
 const none = new AbortController().signal;
 
 test.skipIf(!url)(
   "signs in, lists folders, and searches, reads, flags and moves within the allowlist only",
   async () => {
-    const host = new URL(url).host;
     const port = mail();
-    const t = { url, secret: process.env.IMAP_PASS ?? "", allowHost: host, mailboxes: ["INBOX"] };
+    const t = { url, secret: process.env.IMAP_PASS ?? "", mailboxes: ["INBOX"] };
     expect((await port.mailboxes!(t)).map((m) => m.path)).toContain("INBOX");
-    expect((await port.listTools(t)).map((x) => x.name)).toEqual(["search", "read", "draft", "deliver_to_self", "move", "flag"]);
+    expect((await port.listTools(t)).map((x) => x.name)).toEqual(["search", "read", "draft", "send", "deliver_to_self", "move", "flag"]);
 
     const subject = `Live ${Date.now()}`;
     expect(await port.call(t, "deliver_to_self", { subject, body: "The body." }, none)).toMatchObject({ ok: true });

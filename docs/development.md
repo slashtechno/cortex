@@ -30,7 +30,7 @@ These need something real, so `bun test` skips them until a variable is set.
 | Tests | Command |
 |---|---|
 | The reviewer (`REVIEW_URL` and `REVIEW_MODEL` choose the model) | `CORTEX_LIVE_REVIEW=1 bun test core/test/live` |
-| Mail, against an IMAP server | `CORTEX_LIVE_IMAP=imap://user@127.0.0.1:3143 IMAP_PASS=... bun test ./core/test/live/mail.test.ts` |
+| Mail, against an IMAP server at a network address, not `localhost` | `CORTEX_LIVE_IMAP=imap://user@192.0.2.10:3143 IMAP_PASS=... bun test ./core/test/live/mail.test.ts` |
 | The extension, in Chromium or Chrome for Testing | `CORTEX_LIVE_CHROMIUM=<path> bun test ./core/test/live/userBrowser.test.ts` |
 
 ## README screenshots
