@@ -22,6 +22,7 @@ afterAll(async () => {
 
 function Harness({ ids }: { ids: string[] }) {
   const s = useSelection(ids);
+  React.useEffect(() => s.setOn(true), []);
   return React.createElement(
     "div",
     null,

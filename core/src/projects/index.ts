@@ -1,5 +1,6 @@
 // Projects: create, rename and delete, and moving a task between them. Folders follow rows, under the lifecycle lock.
 import slugify from "@sindresorhus/slugify";
+import type { BulkResult } from "@cortex/shared";
 import type { Store, Project } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { NotAllowed, type Lifecycle } from "../lifecycle/index.ts";
@@ -20,7 +21,7 @@ function cleanName(name: string): string {
 export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle }) {
   const { store, box, lifecycle } = o;
 
-  return {
+  const projects = {
     /** The row first, then its folder and `shared/`. */
     async create(name: string): Promise<Project> {
       const n = cleanName(name);
@@ -39,8 +40,6 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
       store.renameProject(id, cleanName(name));
       return store.project(id)!;
     },
-
-    delete: (id: string) => lifecycle.deleteProject(id),
 
     /** Moves a task (with its children) to another project: a rename of its folder, refused while it runs. */
     async moveTask(taskId: string, projectId: string): Promise<void> {
@@ -75,5 +74,17 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
         store.changed("file", dest);
       });
     },
+
+    /** Each goes on alone, so a running task leaves the rest moved. */
+    async moveTasks(ids: string[], projectId: string): Promise<BulkResult> {
+      const failed: BulkResult["failed"] = [];
+      for (const id of ids)
+        await projects.moveTask(id, projectId).catch((e) => {
+          if (!(e instanceof NotAllowed || e instanceof Invalid)) throw e;
+          failed.push({ name: store.task(id)?.title || "Untitled", error: e.message });
+        });
+      return { count: ids.length - failed.length, failed };
+    },
   };
+  return projects;
 }

@@ -118,7 +118,7 @@ function RailLink({ to, label, icon: Icon }: Destination) {
   );
 }
 
-/** The destinations at the bottom of a narrow screen, above the home indicator. */
+/** The destinations at the bottom of a narrow screen, above the home indicator; the keyboard takes their place. */
 function BottomBar() {
   const shown = [...DESTINATIONS, SETTINGS];
   const cell = "press relative flex h-14 flex-col items-center justify-center gap-0.5 text-1";
@@ -126,7 +126,7 @@ function BottomBar() {
     <nav
       aria-label="Main"
       style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
-      className="fixed inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="grid shrink-0 border-t border-rule bg-paper-sunk pb-[var(--safe-bottom)] md:hidden in-data-keyboard:hidden"
     >
       {shown.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn(cell, isActive ? "text-ink" : "text-ink-3")}>
@@ -166,8 +166,8 @@ export function Shell() {
     <LiveContext value={live}>
       <ZoneContext value={zone.data?.zone ?? null}>
         <SearchHost taskId={taskId}>
-          <div className="flex min-h-dvh">
-            <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
+          <div className="flex h-[var(--screen)]">
+            <aside className="hidden w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
               <div className="flex h-14 items-center px-4">
                 <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">
                   cortex
@@ -188,7 +188,7 @@ export function Shell() {
                 <SignOut />
               </div>
             </aside>
-            <main className={cn("flex min-w-0 flex-1 flex-col", taskId ? "h-dvh overflow-clip" : "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
+            <main className="flex min-w-0 flex-1 flex-col overflow-clip">
               {/* Over the page header, so losing the connection moves nothing and covers no content. */}
               {live.dropped && (
                 <div role="status" className="pointer-events-none sticky top-3 z-40 flex h-0 shrink-0 justify-center">
@@ -198,8 +198,8 @@ export function Shell() {
                 </div>
               )}
               <Outlet />
+              {!taskId && <BottomBar />}
             </main>
-            {!taskId && <BottomBar />}
           </div>
         </SearchHost>
       </ZoneContext>

@@ -113,7 +113,7 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
   rtl.fireEvent.change(input, { target: { value: "gard" } });
   await rtl.waitFor(() => expect(view.getAllByRole("option")[0]!.textContent).toBe("GardenProject"));
   rtl.fireEvent.keyDown(input, { key: "Enter" });
-  expect(view.getByLabelText("Where").textContent).toBe("/tasks?by=project&project=p_garden");
+  expect(view.getByLabelText("Where").textContent).toBe("/tasks?project=p_garden");
   view.unmount();
 });
 

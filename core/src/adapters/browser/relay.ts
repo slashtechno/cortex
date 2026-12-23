@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { LINK_MAX_BYTES, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
 
 type Command = { id: number; method: string; params?: Record<string, unknown>; sessionId?: string };
-type Socket = ServerWebSocket<{ task: string }>;
+/** `moves`: pointer moves the browser has not confirmed yet. */
+type Socket = ServerWebSocket<{ task: string; moves: Set<Promise<unknown>> }>;
 
 const target = (tab: number) => `tab-${tab}`;
 const tabOf = (id: string) => (/^tab-\d+$/.test(id) ? Number(id.slice(4)) : null);
@@ -46,25 +47,34 @@ export function startRelay(ask: <T>(task: string, r: UserBrowserRequest) => Prom
 
   async function answer(ws: Socket, m: Command) {
     const back = (body: object) => ws.send(JSON.stringify({ id: m.id, ...(m.sessionId ? { sessionId: m.sessionId } : {}), ...body }));
-    const { task } = ws.data;
+    const { task, moves } = ws.data;
     try {
       // The user's tab in front stays in front.
       if (!m.sessionId || m.method === "Page.bringToFront") return back({ result: m.sessionId ? {} : await whole(task, m) });
       const root = tabOf(m.sessionId);
       const tab = root ?? frames.get(m.sessionId);
       if (tab === undefined) throw new Error("Session with given id not found.");
-      back({ result: (await ask(task, { op: "command", task, tab, ...(root === null ? { session: m.sessionId } : {}), method: m.method, params: m.params ?? {} })) ?? {} });
+      const send = () => ask(task, { op: "command", task, tab, ...(root === null ? { session: m.sessionId } : {}), method: m.method, params: m.params ?? {} });
+      // A natural pointer path is some sixty moves, each a round trip to the user's browser, so a move is not waited for; the press after them is.
+      if (m.method === "Input.dispatchMouseEvent" && m.params?.type === "mouseMoved") {
+        const move = send().catch(() => {});
+        moves.add(move);
+        void move.then(() => moves.delete(move));
+        return back({ result: {} });
+      }
+      if (m.method.startsWith("Input.")) await Promise.all(moves);
+      back({ result: (await send()) ?? {} });
     } catch (e) {
       back({ error: { code: -32000, message: e instanceof Error ? e.message : String(e) } });
     }
   }
 
-  const server = Bun.serve<{ task: string }>({
+  const server = Bun.serve<Socket["data"]>({
     hostname: "127.0.0.1",
     port: 0,
     fetch(req, srv) {
       const [, key, task] = new URL(req.url).pathname.split("/");
-      if (key === secret && task && srv.upgrade(req, { data: { task } })) return undefined;
+      if (key === secret && task && srv.upgrade(req, { data: { task, moves: new Set() } })) return undefined;
       return new Response(null, { status: 404 });
     },
     websocket: {

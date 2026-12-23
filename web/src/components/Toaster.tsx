@@ -4,11 +4,13 @@ import { Toast } from "@base-ui/react/toast";
 import { useMemo } from "react";
 import { CircleX, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { floatClass } from "../lib/control.ts";
+import { errorText } from "../lib/format.ts";
 
-/** Adds a toast. The library's own object is new with every toast, so an effect that adds one and depends on it would never end. */
+/** `add` shows a toast; `failed(title)` handles an error with one. The library's own object is new with every toast, so an effect that adds one and depends on it would never end. */
 export function useToast() {
   const { add } = Toast.useToastManager();
-  return useMemo(() => ({ add }), [add]);
+  return useMemo(() => ({ add, failed: (title: string) => (e: unknown) => void add({ title, description: errorText(e), type: "error" }) }), [add]);
 }
 
 function List() {
@@ -18,7 +20,8 @@ function List() {
       key={t.id}
       toast={t}
       className={cn(
-        "flex items-start gap-2 rounded-2 border border-rule-strong bg-raised px-3 py-2.5 text-3 shadow-float",
+        floatClass,
+        "flex items-start gap-2 px-3 py-2.5 text-3",
         "transition-[opacity,translate] duration-[var(--dur-toast)] ease-[var(--ease-out)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0",
       )}
     >
@@ -38,7 +41,7 @@ function List() {
 export function Toaster() {
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed right-4 bottom-[calc(7rem+env(safe-area-inset-bottom))] left-4 z-50 flex flex-col-reverse gap-2 sm:left-auto sm:w-[22rem]">
+      <Toast.Viewport className="fixed right-4 bottom-[calc(7rem+var(--keyboard)+var(--safe-bottom))] left-4 z-50 flex flex-col-reverse gap-2 sm:left-auto sm:w-[22rem]">
         <List />
       </Toast.Viewport>
     </Toast.Portal>

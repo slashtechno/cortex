@@ -1,6 +1,6 @@
 // The ownership path, cortex / project / task, shown in mono wherever something owned is named or deleted.
 import { useQuery } from "@tanstack/react-query";
-import { RECOMMENDED_LIMITS, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 import { settingsQuery } from "./queries.ts";
 
@@ -38,6 +38,15 @@ export function useProjects() {
 
 /** Whether a task shows in the task lists: a scheduled run shows on Home until the user writes in it. */
 export const listed = (t: TaskSummary) => t.kind !== "scheduled" || t.userWrote;
+
+/** The tasks with a call waiting for the user. */
+export function useWaiting(): ReadonlySet<string> {
+  const needs = useNeeds();
+  return new Set((needs.data?.tasks ?? []).map((w) => w.taskId));
+}
+
+/** Whether a child task shows in the lists without unfolding: while it runs or waits for the user. */
+export const childActive = (t: TaskSummary, waiting: ReadonlySet<string>) => ["running", "waiting"].includes(runState(t.status)) || waiting.has(t.id);
 
 /** The top task above a task, so a child's ports, jobs, waiting calls and runs count on its parent. */
 export function rootOf(tasks: readonly TaskSummary[]): (id: string | null) => string | null {

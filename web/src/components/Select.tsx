@@ -4,7 +4,7 @@ import { Select as Base } from "@base-ui/react/select";
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { backdrop, control } from "../lib/control.ts";
+import { backdrop, control, popupClass, quietChipClass } from "../lib/control.ts";
 import { SEARCH_FROM, filterGroups, textOf, usefulTags } from "../lib/pick.ts";
 
 /** `tags`: short mono words right of the label, also what filter chips match. `text`: what search matches when the label is not a string. */
@@ -25,7 +25,7 @@ type Props = {
   filters?: string[];
   /** A search field however short the list, for lists that grow (projects, models). */
   search?: boolean;
-  /** A frameless trigger with an icon and no tags, for a bar that has its own frame, such as the composer's. */
+  /** A frameless chip without tags or chevrons, led by an icon if one is given, for a bar that has its own frame, such as the composer's. */
   quiet?: ReactNode;
 };
 
@@ -33,11 +33,8 @@ type Props = {
 const Tags = ({ tags, className }: { tags: string[]; className?: string }) => <span className={cn("min-w-0 shrink-[99] truncate font-mono text-1 text-ink-3", className)}>{tags.join(" · ")}</span>;
 
 const trigger = "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50";
-const quietTrigger =
-  "press inline-flex h-8 min-w-0 max-w-full shrink items-center gap-1.5 rounded-1 px-2 text-left text-2 text-ink-2 outline-none hover:bg-ink-wash focus-visible:bg-ink-wash data-[popup-open]:bg-ink-wash data-[disabled]:opacity-50";
 /** The closed control's look: a field, or `quiet`'s frameless chip led by its icon. */
-const triggerClass = (p: Pick<Props, "mono" | "quiet" | "className">) => (p.quiet ? cn(quietTrigger, p.className) : cn(control, trigger, p.mono && "font-mono text-2", p.className));
-const popup = "rounded-2 border border-rule-strong bg-raised shadow-float outline-none transition-opacity duration-[var(--dur-fast)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0";
+const triggerClass = (p: Pick<Props, "mono" | "quiet" | "className">) => (p.quiet ? cn(quietChipClass, p.className) : cn(control, trigger, p.mono && "font-mono text-2", p.className));
 const group = "[&+&]:mt-1 [&+&]:border-t [&+&]:border-rule [&+&]:pt-1";
 const groupLabel = "px-2.5 py-1 text-1 font-medium text-ink-3";
 const row = "grid min-h-[var(--row)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-1 px-2.5 py-1.5 text-3 text-ink outline-none select-none data-[highlighted]:bg-ink-wash";
@@ -73,13 +70,15 @@ function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled,
         {quiet}
         <Base.Value className="mr-auto min-w-0 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
         {!quiet && chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
-        <Base.Icon className="shrink-0 text-ink-3">
-          <Chevrons />
-        </Base.Icon>
+        {!quiet && (
+          <Base.Icon className="shrink-0 text-ink-3">
+            <Chevrons />
+          </Base.Icon>
+        )}
       </Base.Trigger>
       <Base.Portal>
         <Base.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50 outline-none">
-          <Base.Popup className={cn(popup, "max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto p-1")}>
+          <Base.Popup className={cn(popupClass, "max-h-[min(24rem,var(--available-height))] max-w-[min(22rem,var(--available-width))] min-w-[var(--anchor-width)] overflow-y-auto p-1")}>
             {groups.map((g) => (
               <Base.Group key={g.label} className={group}>
                 {g.label ? <Base.GroupLabel className={groupLabel}>{g.label}</Base.GroupLabel> : null}
@@ -135,14 +134,16 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
         {quiet}
         <span className={cn("mr-auto min-w-0 truncate", !chosen && "text-ink-3")}>{chosen ? chosen.label : (placeholder ?? "Choose")}</span>
         {!quiet && chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
-        <Combobox.Icon className="shrink-0 text-ink-3">
-          <Chevrons />
-        </Combobox.Icon>
+        {!quiet && (
+          <Combobox.Icon className="shrink-0 text-ink-3">
+            <Chevrons />
+          </Combobox.Icon>
+        )}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Backdrop className={cn(backdrop, "duration-[var(--dur-fast)] data-[ending-style]:duration-[var(--dur-fast)] sm:hidden")} />
         <Combobox.Positioner align="start" sideOffset={4} className={cn("z-50 outline-none", sheet)}>
-          <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popup, "flex w-[max(var(--anchor-width),18rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
+          <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popupClass, "flex w-[max(var(--anchor-width),18rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-rule px-3 text-ink-3 sm:h-10">
               <Search size={14} strokeWidth={1.75} aria-hidden />
               <Combobox.Input placeholder="Search" aria-label="Search" className="h-full min-w-0 flex-1 bg-transparent text-3 text-ink outline-none placeholder:text-ink-3" />

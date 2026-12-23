@@ -1,8 +1,7 @@
-// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and delete.
+// Tasks, messages, approvals, stop, edit-and-retry, compaction and move.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { Busy } from "../runner/index.ts";
-import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
 import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
@@ -40,7 +39,7 @@ const Patch = z.object({
 });
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
-const Move = z.object({ projectId: z.string().min(1) });
+const Move = z.object({ ids: Ids, projectId: z.string().min(1) });
 
 export function taskRoutes(o: ApiDeps) {
   const { store, tasks, runner } = o;
@@ -81,12 +80,6 @@ export function taskRoutes(o: ApiDeps) {
     return c.json(store.tasks().find((t) => t.id === id) ?? null);
   });
 
-  app.delete("/tasks/:id", async (c) => {
-    if (!known(c)) return missing(c);
-    await o.lifecycle.deleteTask(c.req.param("id"), { deleteNotes: c.req.query("deleteNotes") === "1" });
-    return c.body(null, 204);
-  });
-
   // "Load earlier": items before the first one a windowed snapshot held.
   app.get("/tasks/:id/items", (c) => {
     const task = store.task(c.req.param("id"));
@@ -98,19 +91,9 @@ export function taskRoutes(o: ApiDeps) {
     return c.json(itemsBefore(replay(store.events(task.id), emptyView(task.epoch)), before, SNAPSHOT_ITEMS) satisfies ItemsPage);
   });
 
-  app.get("/tasks/:id/impact", async (c) => (known(c) ? c.json(await o.lifecycle.taskImpact(c.req.param("id"))) : missing(c)));
-
-  app.post("/tasks/:id/move", async (c) => {
-    if (!known(c)) return missing(c);
+  app.post("/tasks/move", async (c) => {
     const b = await body(c, Move);
-    if (b instanceof Response) return b;
-    try {
-      await o.projects.moveTask(c.req.param("id"), b.projectId);
-    } catch (e) {
-      if (e instanceof Invalid) return c.json({ error: e.message }, 404);
-      throw e;
-    }
-    return c.body(null, 204);
+    return b instanceof Response ? b : c.json(await o.projects.moveTasks(b.ids, b.projectId));
   });
 
   app.post("/tasks/:id/messages", async (c) => {

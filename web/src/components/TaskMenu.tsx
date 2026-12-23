@@ -1,26 +1,22 @@
 // The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Move to another project, and Delete.
-import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
-import type { ProjectSummary } from "@cortex/shared";
-import { Dialog, FormActions, FormError } from "./Form.tsx";
+import { Dialog } from "./Form.tsx";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { NAME_CHARS } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
-import { useToast } from "./Toaster.tsx";
+import { MoveDialog } from "./MoveDialog.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
-import { ProjectPicker } from "./ProjectPicker.tsx";
-import { projectLabel } from "../lib/ownership.ts";
 
 export function TaskMenu(o: {
   taskId: string;
   path: string;
   live: boolean;
-  /** Omitted for a child task, which moves with its parent. */
-  move?: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void> };
-  onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
+  /** The project it can move from; omitted for a child task, which moves with its parent, and with nowhere to go. */
+  moveFrom?: string;
+  onDeleted: () => void;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
@@ -67,7 +63,7 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} onClick={o.onLoaded}>
           <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
         </MenuItem>
-        {o.move && o.move.projects.length > 1 && (
+        {o.moveFrom && (
           <MenuItem className={menuItem} onClick={() => setMoving(true)}>
             <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
           </MenuItem>
@@ -80,42 +76,11 @@ export function TaskMenu(o: {
       {renaming && o.rename && (
         <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={NAME_CHARS} onSave={o.rename.onRename} />
       )}
-      <Dialog open={moving} onOpenChange={setMoving} title="Move task">
-        {moving && o.move && <MoveForm {...o.move} onDone={() => setMoving(false)} />}
-      </Dialog>
+      {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={moving} onOpenChange={setMoving} />}
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
         {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
       </Dialog>
-      <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} />
+      <DeleteConfirm what={{ tasks: [o.taskId] }} path={o.path} open={confirm} onOpenChange={setConfirm} onDeleted={o.onDeleted} />
     </>
-  );
-}
-
-/** The project to move the task to, from a searchable list. */
-function MoveForm({ projects, current, onMove, onDone }: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void>; onDone: () => void }) {
-  const [to, setTo] = useState("");
-  const toast = useToast();
-  const others = projects.filter((p) => p.id !== current);
-  const move = useMutation({
-    mutationFn: async () => {
-      const p = others.find((x) => x.id === to);
-      if (!p) throw new Error("Choose a project.");
-      await onMove(p.id);
-      toast.add({ title: `Moved to ${projectLabel(p)}` });
-      onDone();
-    },
-  });
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    move.mutate();
-  }
-
-  return (
-    <form onSubmit={submit} className="grid gap-4">
-      <ProjectPicker label="Project" value={to} onChange={setTo} projects={others} />
-      <FormError error={move.error} />
-      <FormActions submit="Move" busy="Moving" pending={move.isPending} disabled={!to} onCancel={onDone} />
-    </form>
   );
 }

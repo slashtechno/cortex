@@ -73,17 +73,26 @@ const stamped = (at: number, text: string) => (text ? `[${instant(at)}]\n${text}
 /** The images an event brings: a user message's attachments or an image a tool read. */
 export const imagesOf = (e: TaskEvent) => (e.type === "message.user" ? (e.data.attachments ?? []).filter(isImageName) : e.type === "tool.finished" && e.data.image ? [e.data.image] : []);
 
+// Up to KEPT_IMAGES stay attached and older ones leave DROPPED_TOGETHER at a time, so a model server's prompt cache is not broken at every new image.
+const KEPT_IMAGES = 6;
+const DROPPED_TOGETHER = 3;
+
 /**
- * Whether an event's images are attached: the user's latest message keeps its images for the whole turn, and every other image
- * reaches only the steps until one has looked at it, so a task that views many screenshots never resends them all.
- * A step that only thought did not look; after a server's 413 (an `oversize` notice) everything before it is named instead.
+ * Whether an event's images are attached: the latest few, those no step has looked at yet, and the user's latest message's for its whole turn.
+ * The rest are named, so a task that views many screenshots never resends them all. A step that only thought did not look;
+ * after a server's 413 (an `oversize` notice) everything before it is named instead.
  */
 function imageRule(events: TaskEvent[]): (e: TaskEvent) => boolean {
   const looked = events.findLast((e) => e.type === "message.assistant" && (!!e.data.text.trim() || e.data.toolCalls.length > 0));
+  const seen = looked?.type === "message.assistant" ? (looked.data.readSeq ?? looked.seq - 1) : -1;
   const oversize = events.findLast((e) => e.type === "notice" && !!e.data.oversize)?.seq ?? -1;
-  const seen = Math.max(looked?.type === "message.assistant" ? (looked.data.readSeq ?? looked.seq - 1) : -1, oversize);
   const turn = events.findLast((e) => e.type === "message.user")?.seq;
-  return (e) => e.seq > seen || (e.seq === turn && e.seq > oversize);
+  // A file read again shows only at the latest read: an earlier place would show the new contents as the old.
+  const last = new Map(events.flatMap((e) => imagesOf(e).map((path) => [path, e.seq] as const)));
+  const current = events.flatMap((e) => imagesOf(e).flatMap((path) => (last.get(path) === e.seq ? [e.seq] : [])));
+  const dropped = Math.ceil(Math.max(0, current.length - KEPT_IMAGES) / DROPPED_TOGETHER) * DROPPED_TOGETHER;
+  const kept = (seq: number) => current.indexOf(seq) >= dropped;
+  return (e) => e.seq > oversize && (e.seq > seen || e.seq === turn || kept(e.seq));
 }
 
 /** How many images the next request attaches. */

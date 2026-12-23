@@ -47,6 +47,8 @@ import type {
   AboutState,
   AccessState,
   AppSummary,
+  BulkResult,
+  Owned,
   BackupSummary,
   MarkApp,
   PasskeyChallenge,
@@ -93,6 +95,9 @@ function proxySignedOut(): never {
   }
   throw new ApiError(PROXY_SIGN_IN);
 }
+
+/** An empty list is left out: the server takes a list of at least one. */
+const named = ({ projects, tasks }: Owned): Owned => ({ projects: projects?.length ? projects : undefined, tasks: tasks?.length ? tasks : undefined });
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -172,16 +177,15 @@ export const api = {
   createProject: (name: string) => call<ProjectSummary>("POST", "/projects", { name }),
   renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${id}`, { name }),
   setProjectMode: (id: string, mode: Mode) => call<ProjectSummary>("PATCH", `/projects/${id}`, { mode }),
-  deleteProject: (id: string) => call<void>("DELETE", `/projects/${id}`),
-  projectImpact: (id: string) => call<Impact>("GET", `/projects/${id}/impact`),
+  /** Projects and tasks in one go. */
+  delete: (what: Owned, deleteNotes = false) => call<void>("POST", "/delete", { ...named(what), deleteNotes }),
+  impact: (what: Owned) => call<Impact>("POST", "/delete/impact", named(what)),
   createTask: ({ model, ...o }: { model?: ModelRef; projectId?: string; browser?: string | null }) => call<TaskSummary>("POST", "/tasks", { ...model, ...o }),
   renameTask: (id: string, title: string) => call<TaskSummary>("PATCH", `/tasks/${id}`, { title }),
   setTaskMode: (id: string, mode: Mode) => call<TaskSummary>("PATCH", `/tasks/${id}`, { mode }),
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
-  deleteTask: (id: string, deleteNotes = false) => call<void>("DELETE", `/tasks/${id}${deleteNotes ? "?deleteNotes=1" : ""}`),
-  taskImpact: (id: string) => call<Impact>("GET", `/tasks/${id}/impact`),
-  moveTask: (id: string, projectId: string) => call<void>("POST", `/tasks/${id}/move`, { projectId }),
+  moveTasks: (ids: string[], projectId: string) => call<BulkResult>("POST", "/tasks/move", { ids, projectId }),
   activity: () => call<Activity>("GET", "/activity"),
   jobLog: (id: string, from = -16_384) => call<JobLog>("GET", `/jobs/${id}/log?from=${from}`),
   stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),
@@ -240,7 +244,7 @@ export const api = {
   markApp: (jobId: string, m: MarkApp) => call<AppSummary[]>("POST", `/jobs/${jobId}/app`, m),
   startApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/start`),
   stopApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/stop`),
-  bulkApps: (action: "stop" | "start" | "delete", ids: string[]) => call<{ count: number; failed: { name: string; error: string }[] }>("POST", "/apps/bulk", { action, ids }),
+  bulkApps: (action: "stop" | "start" | "delete", ids: string[]) => call<BulkResult>("POST", "/apps/bulk", { action, ids }),
   deleteApp: (id: string) => call<void>("DELETE", `/apps/${id}`),
   access: () => call<AccessState>("GET", "/access"),
   setTailscale: (mode: TailscaleMode) => call<AccessState>("PUT", "/access/tailscale", { mode }),

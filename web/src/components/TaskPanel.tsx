@@ -61,7 +61,7 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
         if (covering && e.key === "Escape" && !e.defaultPrevented && panel.kind !== "browser" && e.currentTarget.contains(e.target as Node)) onClose();
       }}
       aria-label={panel.kind === "file" ? "File" : panel.kind === "browser" ? "Browser" : "Files"}
-      className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[env(safe-area-inset-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
+      className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[var(--safe-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
       {panel.kind === "browser" ? (
         <BrowserPanel key={tasks.data?.find((t) => t.id === taskId)?.browser} taskId={taskId} items={items} onClose={onClose} />

@@ -107,7 +107,7 @@ One search (`core/src/search/`) serves the palette, the composer's @ picker and 
 
 - Files sent with a message go to the task's folder, and the log holds only their names. The loop reads the images through the box before each request and scales large ones (`core/src/tools/image.ts`).
 - Only a model whose server lists the `vision` capability gets images. Any other gets a line in place of each.
-- An image is sent until a step has looked at it, then named by path, so a task that reads many screenshots does not resend them all. The user's latest message keeps its images for the whole turn.
+- The latest few images stay attached and older ones are named by path, so a task that reads many screenshots does not resend them all. The user's latest message keeps its images for the whole turn.
 
 ## One live connection
 

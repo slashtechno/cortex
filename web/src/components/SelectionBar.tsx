@@ -1,4 +1,4 @@
-// The bar over a list in select mode: a select-all box, the count, quick picks by group, and the actions for what is picked.
+// Select mode's parts: the button that turns it on, the bar over the list (a select-all box, the count, quick picks and the actions), and a row's checkbox.
 import type { ReactNode } from "react";
 import { ListChecks } from "lucide-react";
 import { count } from "../lib/format.ts";
@@ -11,11 +11,12 @@ export type QuickPick = { label: string; ids: string[] };
 
 export function SelectionBar({ all, selection, picks = [], noun, children }: { all: string[]; selection: Selection; picks?: QuickPick[]; noun: string; children: ReactNode }) {
   const n = selection.ids.size;
-  const every = n > 0 && n === all.length;
+  if (!selection.on) return null;
+  const every = n > 0 && all.every(selection.has);
   const same = (ids: string[]) => ids.length === n && ids.every((id) => selection.has(id));
   return (
-    <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper py-2">
-      <Checkbox label={every ? "Select none" : "Select all"} checked={every} mixed={n > 0 && !every} onChange={() => (every ? selection.clear() : selection.set(all))} />
+    <div className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper px-2 py-2">
+      <Checkbox label={every ? "Select none" : "Select all"} checked={every} mixed={n > 0 && !every} onChange={() => selection.set(every ? [] : all)} />
       <span className="min-w-20 text-3 text-ink tabular-nums" aria-live="polite">
         {n ? `${count(n, noun)} selected` : `Select ${noun}s`}
       </span>
@@ -36,7 +37,12 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
             ))}
         </fieldset>
       )}
-      <div className="ml-auto flex flex-wrap gap-1.5">{children}</div>
+      <div className="ml-auto flex flex-wrap gap-1.5">
+        {children}
+        <Button size="sm" variant="quiet" onClick={() => selection.setOn(false)}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -44,17 +50,29 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
 /** A selected row: a wash that reaches past the text on both sides. */
 export const selectedRow = "-mx-2 bg-ink-wash px-2";
 
-/** The button that turns select mode on, and reads Cancel while it is on. */
-export function SelectToggle({ selecting, onChange }: { selecting: boolean; onChange: (on: boolean) => void }) {
+/** A row's checkbox, only in select mode. `implied`: picked with the project it is in. */
+export function SelectBox({ selection, id, name, implied = false }: { selection: Selection; id: string; name: string; implied?: boolean }) {
+  if (!selection.on) return null;
+  return <Checkbox label={`Select ${name}`} checked={implied || selection.has(id)} disabled={implied} onChange={() => selection.toggle(id)} />;
+}
+
+/** In select mode, a row that opens something picks it instead, wherever it is tapped. */
+export function SelectRow({ className, children, ...box }: Parameters<typeof SelectBox>[0] & { className?: string; children: ReactNode }) {
   return (
-    <Button size="sm" variant={selecting ? "outline" : "quiet"} aria-pressed={selecting} onClick={() => onChange(!selecting)}>
-      {selecting ? (
-        "Cancel"
-      ) : (
-        <>
-          <ListChecks size={14} strokeWidth={1.75} aria-hidden /> Select
-        </>
-      )}
+    // biome-ignore lint/a11y/noLabelWithoutControl: SelectBox renders its control inside the label
+    <label className={cn(className, !box.implied && "cursor-pointer")}>
+      <SelectBox {...box} />
+      {children}
+    </label>
+  );
+}
+
+/** The button that turns select mode on; the bar's Cancel turns it off. */
+export function SelectToggle({ selection, label = "Select" }: { selection: Selection; label?: string }) {
+  if (selection.on) return null;
+  return (
+    <Button size="sm" variant="quiet" onClick={() => selection.setOn(true)}>
+      <ListChecks size={14} strokeWidth={1.75} aria-hidden /> {label}
     </Button>
   );
 }

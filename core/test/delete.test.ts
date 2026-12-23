@@ -12,7 +12,7 @@ test("a 100,000-event task deletes in one fast cascade", async () => {
   r.store.createAction({ taskId: t.id, runId: run.id, callId: "c", tool: "bash", args: {}, seq: 1, reason: "test" });
   expect(r.store.db.query<{ n: number }, []>("SELECT count(*) AS n FROM events").get()!.n).toBe(100_000);
   const t0 = performance.now();
-  await r.lifecycle.deleteTask(t.id);
+  await r.lifecycle.delete({ tasks: [t.id] });
   const ms = performance.now() - t0;
   for (const table of ["tasks", "runs", "events", "actions", "request_ids"])
     expect([table, r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'home'" : ""}`).get()!.n]).toEqual([table, 0]);

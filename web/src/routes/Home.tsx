@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, loadError } from "../lib/api.ts";
 import { SearchButton } from "../components/Shell.tsx";
-import { PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
+import { PageBody, PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PushOff } from "../components/PushOff.tsx";
@@ -66,7 +66,7 @@ export function Home() {
       <PageHeader title="Home">
         <SearchButton />
       </PageHeader>
-      <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">
+      <PageBody className="max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))]">
         <div className="mb-8 md:pl-[var(--margin)]">
           <StartTask fill={fill} />
         </div>
@@ -75,7 +75,7 @@ export function Home() {
         <Working />
         <SectionTitle>Updates</SectionTitle>
         <Updates />
-      </div>
+      </PageBody>
     </>
   );
 }

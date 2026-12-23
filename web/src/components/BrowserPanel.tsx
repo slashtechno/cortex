@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X
 import { isBrowserTool, type LiveStep, type TaskItem, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
+import { floatClass } from "../lib/control.ts";
 import { addressOf } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
 import { usePageInput } from "../lib/pageInput.ts";
@@ -239,7 +240,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
 
         {hint && !mine && !theirs && open && (
           <div className="absolute inset-x-0 bottom-4 flex justify-center px-4">
-            <p className="flex items-center gap-3 rounded-2 border border-rule-strong bg-raised px-3 py-2 text-2 shadow-float">
+            <p className={cn(floatClass, "flex items-center gap-3 px-3 py-2 text-2")}>
               Take control to use the page
               <Button variant="primary" size="sm" onClick={() => (setHint(false), take())}>
                 Take control

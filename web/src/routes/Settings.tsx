@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { cn } from "../lib/cn.ts";
 import { useMedia } from "../lib/hooks.ts";
-import { Page, PageBody, PageHeader } from "../components/Page.tsx";
+import { PageBody, PageHeader } from "../components/Page.tsx";
 import { SignOut } from "../components/Shell.tsx";
 
 export const GROUPS = [
@@ -73,7 +73,7 @@ export function Settings() {
   // A wide screen always has a section open; a narrow one starts at the list.
   if (!section && wide) return <Navigate to={`/settings/${SECTIONS[0]!.path}`} replace />;
   return (
-    <Page>
+    <>
       {wide || !title ? (
         <PageHeader title="Settings" tab={title} />
       ) : (
@@ -94,6 +94,6 @@ export function Settings() {
           )}
         </div>
       </div>
-    </Page>
+    </>
   );
 }

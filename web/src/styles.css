@@ -27,9 +27,14 @@
   --ok: oklch(0.52 0.11 150);
   --float: 0 8px 24px -6px oklch(0 0 0 / 0.16), 0 0 0 1px var(--rule);
   --row: 44px;
-  --margin: 1.25rem;
+  /* Phones have no margin beside the log: its rail stands on the gutter. */
+  --margin: 0px;
   --gutter: 1rem;
   --measure: 72ch;
+  /* The height above the on-screen keyboard, the keyboard's own, and the home indicator's, which it covers (lib/viewport.ts). */
+  --screen: 100dvh;
+  --keyboard: 0px;
+  --safe-bottom: env(safe-area-inset-bottom);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -39,6 +44,9 @@
   --dur-base: 200ms;
   --dur-sheet: 300ms;
   --dur-toast: 400ms;
+}
+[data-keyboard] {
+  --safe-bottom: 0px;
 }
 @media (pointer: fine) {
   :root {
@@ -123,10 +131,22 @@
     font-family: var(--font-sans);
     font-size: 16px;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
     margin: 0;
-    min-height: 100dvh;
+    min-height: var(--screen);
+    /* No rubber-banding or pinch zoom of the whole page; not on html, where the first breaks swiping back. */
+    overscroll-behavior-y: none;
+    touch-action: pan-x pan-y;
+  }
+  /* A grid with no columns named is as wide as its box, not as its longest line. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  button {
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   :focus-visible {
     outline: 2px solid var(--ink);

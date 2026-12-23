@@ -41,7 +41,7 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   expect(r.store.events(parent.id).filter((e) => e.type === "notice")).toHaveLength(1);
 
   // Deleting the parent deletes the child.
-  await r.lifecycle.deleteTask(parent.id);
+  await r.lifecycle.delete({ tasks: [parent.id] });
   expect(r.store.task(child.id)).toBeNull();
   r.close();
 });

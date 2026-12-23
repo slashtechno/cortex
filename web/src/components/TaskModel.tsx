@@ -1,11 +1,10 @@
 // The task's model in the composer bar (its name; the provider in the title), changeable while it is not running.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu } from "lucide-react";
 import type { ModelRef, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { cn } from "../lib/cn.ts";
-import { Dialog, FormError, quietChipClass } from "./Form.tsx";
+import { quietChipClass } from "../lib/control.ts";
+import { Dialog, FormError } from "./Form.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 
 export function TaskModel({ task, running }: { task: TaskSummary; running: boolean }) {
@@ -29,9 +28,8 @@ export function TaskModel({ task, running }: { task: TaskSummary; running: boole
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} title={label} aria-label={`Model: ${label}`} className={cn(quietChipClass, "shrink")}>
-        <Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        <span className="max-w-44 truncate">{task.providerId ? task.model : label}</span>
+      <button type="button" onClick={() => setOpen(true)} title={label} aria-label={`Model: ${label}`} className={quietChipClass}>
+        <span className="truncate">{task.providerId ? task.model : label}</span>
       </button>
       <Dialog open={open} onOpenChange={setOpen} title="Model">
         <div className="grid gap-3">

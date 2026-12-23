@@ -1,4 +1,4 @@
-// A state is always shown four ways: rail, glyph, word and color.
+// A state is always shown by rail, glyph and color, with its word for screen readers.
 import { CircleCheck, CirclePause, CircleX, LoaderCircle, Circle, type LucideIcon } from "lucide-react";
 import { STATE_WORD, type State } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
@@ -16,13 +16,13 @@ const STATES: Record<State, { icon: LucideIcon; color: string; mark?: string }> 
 /** The colour of the 2px mark over the rail; a settled state has none. */
 export const markClass = (s: State) => STATES[s].mark;
 
-export function StatusGlyph({ state, withWord = false, className }: { state: State; withWord?: boolean; className?: string }) {
+export function StatusGlyph({ state, className }: { state: State; className?: string }) {
   const { icon: Icon, color } = STATES[state];
   const word = STATE_WORD[state];
   return (
-    <span className={cn("relative inline-flex items-center gap-1.5", color, className)}>
+    <span className={cn("relative inline-flex", color, className)}>
       <Icon size={16} strokeWidth={1.75} aria-hidden className={state === "running" ? "motion-safe:animate-spin [animation-duration:1.6s]" : undefined} />
-      {withWord ? <span className="text-2">{word}</span> : <span className="sr-only">{word}</span>}
+      <span className="sr-only">{word}</span>
     </span>
   );
 }

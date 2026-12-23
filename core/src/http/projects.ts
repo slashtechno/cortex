@@ -1,8 +1,8 @@
-// Projects: list, create, rename, delete, and what a delete would remove.
+// Projects: list, create and rename; and one delete for any projects and tasks together, with what it would remove.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, Ids } from "./body.ts";
 
 const Name = z.object({ name: z.string().max(200) });
 const Patch = z.object({
@@ -14,6 +14,8 @@ const Patch = z.object({
     .nullable()
     .optional(),
 });
+
+const Named = z.object({ projects: Ids.optional(), tasks: Ids.optional() });
 
 export function projectRoutes(o: ApiDeps) {
   const app = new Hono();
@@ -38,10 +40,16 @@ export function projectRoutes(o: ApiDeps) {
     return c.json(o.store.project(id));
   });
 
-  app.get("/projects/:id/impact", async (c) => (o.store.project(c.req.param("id")) ? c.json(await o.lifecycle.projectImpact(c.req.param("id"))) : c.json({ error: "No such project" }, 404)));
+  app.post("/delete/impact", async (c) => {
+    const b = await body(c, Named);
+    return b instanceof Response ? b : c.json(await o.lifecycle.impact(b));
+  });
 
-  app.delete("/projects/:id", async (c) => {
-    return (await o.projects.delete(c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "No such project" }, 404);
+  app.post("/delete", async (c) => {
+    const b = await body(c, Named.extend({ deleteNotes: z.boolean().optional() }));
+    if (b instanceof Response) return b;
+    await o.lifecycle.delete(b, b);
+    return c.body(null, 204);
   });
 
   return app;

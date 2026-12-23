@@ -28,6 +28,7 @@ import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
 import { NewBuild } from "./components/NewBuild.tsx";
 import { reloadForMissingChunk } from "./lib/build.ts";
+import { fitScreen } from "./lib/viewport.ts";
 import { Toast } from "@base-ui/react/toast";
 
 // The theme follows the system; there is no transition when it changes.
@@ -35,6 +36,7 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches);
 applyTheme();
 dark.addEventListener("change", applyTheme);
+fitScreen();
 
 const router = createBrowserRouter([
   { path: "/login", element: <Login />, errorElement: <RouteError full /> },

@@ -11,7 +11,7 @@ import { useProjects } from "../lib/ownership.ts";
 import { MODE_WORD } from "./ModeSwitch.tsx";
 import { BrowserPicker } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
-import { Cpu, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
 import { FormError } from "./Form.tsx";
 
 export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
@@ -63,7 +63,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         focusKey={(location.state as { compose?: boolean } | null)?.compose ? location.key : undefined}
         controls={
           <>
-            <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet={<Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />} />
+            <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet />
             <BrowserPicker projectId={project?.id} value={browser} onChange={setBrowser} quiet />
             {(projects.data?.length ?? 0) > 1 && (
               <ProjectPicker

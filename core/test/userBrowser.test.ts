@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import { LINK_VERSION, siteOf, type LinkFromCore, type LinkFromProgram, type ToolItem } from "@cortex/shared";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
 import type { FakeReply } from "../src/adapters/fake/model.ts";
+import { startRelay } from "../src/adapters/browser/relay.ts";
+import type { UserBrowserRequest } from "@cortex/shared";
 import { createLink } from "../src/link/index.ts";
 import { rig, signIn, view } from "./helpers.ts";
 
@@ -190,4 +192,27 @@ test("a task is told that the user chose their own browser for it, also when the
   r.store.setTaskBrowser(t.id, connection);
   expect(await told()).toBe(1);
   await r.close();
+});
+
+test("a pointer path is not a round trip for each move, and the press still comes after all of it", async () => {
+  const arrived: string[] = [];
+  const relay = startRelay(async <T>(_task: string, r: UserBrowserRequest) => {
+    const { type } = (r as unknown as { params: { type: string } }).params;
+    if (type === "mouseMoved") await Bun.sleep(40);
+    arrived.push(type);
+    return {} as T;
+  });
+  const ws = new WebSocket(relay.endpoint("t1"));
+  await new Promise((ok) => (ws.onopen = ok));
+  const step = (id: number, type: string) =>
+    new Promise((ok) => {
+      ws.onmessage = ok;
+      ws.send(JSON.stringify({ id, sessionId: "tab-1", method: "Input.dispatchMouseEvent", params: { type } }));
+    });
+  await step(1, "mouseMoved");
+  await step(2, "mouseMoved");
+  expect(arrived).toEqual([]);
+  await step(3, "mousePressed");
+  expect(arrived).toEqual(["mouseMoved", "mouseMoved", "mousePressed"]);
+  ws.close();
 });

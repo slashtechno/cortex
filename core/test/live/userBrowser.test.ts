@@ -308,7 +308,7 @@ test.skipIf(!executablePath)(
     const theirs = context.pages().find((p) => p.url().includes("mail.example.com"))!;
     await theirs.goto("https://login.example.net/");
     expect(reached).toContain("login.example.net");
-    await r.lifecycle.deleteTask(task.id);
+    await r.lifecycle.delete({ tasks: [task.id] });
     await r.link.request(id, { op: "release", task: "forced" });
     const tabs = async () => ((await tell({ ask: "state" })) as { tabs: number }).tabs;
     for (let i = 0; i < 100 && (await tabs()); i++) await Bun.sleep(50);

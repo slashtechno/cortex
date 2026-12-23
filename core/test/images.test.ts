@@ -86,17 +86,14 @@ test("an image that is gone or not an image becomes a line, and a binary file st
   r.close();
 });
 
-test("an earlier turn's image is named, not resent; compaction lists it in the summary", async () => {
+test("an image stays attached into the next turn, and compaction names it in the summary", async () => {
   const { r, task, folder } = setup([{ text: "seen" }, { text: "- looked at a shot" }, { text: "next" }], true);
   r.box.blobs.set(`${folder}/shot.png`, await png(10, 10));
   r.tasks.submit(task.id, { text: "Look", requestId: crypto.randomUUID(), attachments: ["shot.png"] });
   await settled(r.store, task.id);
   r.send(task.id, "And now?");
   await settled(r.store, task.id);
-  // Sent once, so a task that views many screenshots never resends them all in one request.
-  expect(r.model.requests[0]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(true);
-  expect(r.model.requests[1]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(false);
-  expect(r.model.requests[1]!.messages.some((m) => m.text.includes(shownImage("shot.png")))).toBe(true);
+  expect(r.model.requests[1]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(true);
   const summaryRequest =
     (await compact(
       { store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now", backgroundWindow: (t) => r.models.backgroundWindow(t), limits: () => r.settings.get() },
@@ -134,21 +131,30 @@ test("the OpenAI-compatible adapter sends image_url data URLs and Ollama sends i
   ]);
 });
 
-test("an image sent while a step streamed is still shown, and the latest message keeps its images for the turn", () => {
-  const ev = (seq: number, type: string, data: object) => ({ seq, at: 0, type, data }) as unknown as TaskEvent;
-  const events = [
-    ev(1, "message.user", { text: "go", attachments: ["old.png"] }),
-    ev(2, "message.assistant", { text: "", toolCalls: [{ callId: "c", tool: "read", args: {} }], readSeq: 1 }),
-    ev(3, "tool.finished", { callId: "c", ok: true, output: "", image: "shot.png" }),
-    ev(4, "message.user", { text: "this is broken", attachments: ["bug.png"] }),
-    ev(5, "message.assistant", { text: "looking", toolCalls: [{ callId: "d", tool: "bash", args: {} }], readSeq: 3 }),
-    ev(6, "tool.finished", { callId: "d", ok: true, output: "" }),
-  ];
-  // bug.png arrived after step 5 read the log, so it is attached; shot.png was seen by step 5; old.png is from an earlier turn.
-  expect(attachedImages(events)).toBe(1);
-  expect(toMessages(events).flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : []))).toEqual(["bug.png"]);
-  // Once a step has looked, the turn's own message still keeps its image.
-  expect(attachedImages([...events, ev(7, "message.assistant", { text: "fixed", toolCalls: [], readSeq: 6 })])).toBe(1);
+const ev = (seq: number, type: string, data: object) => ({ seq, at: 0, type, data }) as unknown as TaskEvent;
+/** Steps that each read one image, from seq 2 on. */
+const reads = (paths: string[]) =>
+  paths.flatMap((image, i) => [
+    ev(2 + i * 2, "message.assistant", { text: "", toolCalls: [{ callId: `c${i}`, tool: "read", args: {} }], readSeq: 1 + i * 2 }),
+    ev(3 + i * 2, "tool.finished", { callId: `c${i}`, ok: true, output: "", image }),
+  ]);
+const shownIn = (events: TaskEvent[]) => toMessages(events).flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : []));
+
+test("pages read one step at a time are all still attached when the reply is written", () => {
+  expect(shownIn([ev(1, "message.user", { text: "go" }), ...reads(["1.png", "2.png", "3.png"])])).toEqual(["1.png", "2.png", "3.png"]);
+});
+
+test("a task that reads many images sends the latest few, with the user's own for the turn", () => {
+  const events = [ev(1, "message.user", { text: "go", attachments: ["bug.png"] }), ...reads(Array.from({ length: 20 }, (_, i) => `${i}.png`))];
+  const shown = shownIn(events);
+  expect(shown[0]).toBe("bug.png");
+  expect(shown.at(-1)).toBe("19.png");
+  expect(shown.length).toBeLessThan(10);
+  expect(attachedImages(events)).toBe(shown.length);
+});
+
+test("a file read again after it changed is attached once, at the latest read", () => {
+  expect(shownIn([ev(1, "message.user", { text: "go" }), ...reads(["page.png", "other.png", "page.png"])])).toEqual(["other.png", "page.png"]);
 });
 
 test("a server's 413 sends the step once more with its images named, and says so in the task", async () => {

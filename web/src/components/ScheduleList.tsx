@@ -6,11 +6,12 @@ import { Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import { scheduleState, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-import { ago, count } from "../lib/format.ts";
-import { useSelection, type Selection } from "../lib/selection.ts";
+import { ago } from "../lib/format.ts";
+import type { Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
-import { Button, Checkbox, errorText, FormError } from "./Form.tsx";
-import { selectedRow, SelectionBar } from "./SelectionBar.tsx";
+import { Button, errorText, FormError } from "./Form.tsx";
+import { SelectBox, selectedRow, SelectionBar } from "./SelectionBar.tsx";
+import { BulkAction, BulkDelete, useBulk } from "./BulkActions.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
@@ -27,9 +28,10 @@ function source(w: ScheduleSummary): string | null {
 }
 
 /** Needs you counts suggested and failing schedules, so it is read again with the list. */
+const REFRESH = ["schedules", "needs"];
 function useRefresh() {
   const qc = useQueryClient();
-  return () => Promise.all(["schedules", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all(REFRESH.map((key) => qc.invalidateQueries({ queryKey: [key] })));
 }
 
 /** The task the last run's result is in: its own, or the task a one-off continued. */
@@ -45,7 +47,7 @@ const Fact = ({ label, children, className }: { label: string; children: ReactNo
   </>
 );
 
-function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
+function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection }) {
   const toast = useToast();
   const refresh = useRefresh();
   const [confirm, setConfirm] = useState(false);
@@ -75,8 +77,8 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
     if (linked) row.current?.scrollIntoView({ block: "center" });
   }, [linked]);
   return (
-    <li ref={row} id={w.id} className={cn("flex items-start gap-2 border-b border-rule py-3", (linked || selection?.has(w.id)) && selectedRow)}>
-      {selection && <Checkbox label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
+    <li ref={row} id={w.id} className={cn("flex items-start gap-2 border-b border-rule py-3", (linked || selection.has(w.id)) && selectedRow)}>
+      <SelectBox selection={selection} id={w.id} name={w.title} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-3 font-medium text-ink">{w.title}</p>
         <p className="text-2 text-ink-2 tabular-nums">{meta}</p>
@@ -117,7 +119,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
           )}
         </dl>
       </div>
-      {!selection && (
+      {!selection.on && (
         // Taller than the title's line, which they sit on without pushing it down.
         <div className="-my-1.5 flex items-center gap-1">
           {suggested && (
@@ -167,110 +169,57 @@ const SECTIONS: { state: ScheduleState; title: string }[] = [
   { state: "paused", title: "Paused" },
 ];
 
-/** One action on several schedules, with a toast of how many it changed. */
-function useBulk() {
-  const refresh = useRefresh();
-  const toast = useToast();
-  return useMutation({
-    mutationFn: async ({ action, rows }: { action: ScheduleBulkAction; rows: ScheduleSummary[]; done: string }) => {
-      const r = await api.bulkSchedules(
-        action,
-        rows.map((w) => w.id),
-      );
-      await refresh();
-      return r;
-    },
-    onSuccess: (r, { done }) => void toast.add({ title: `${done} ${count(r.count, "schedule")}` }),
-    // Confirm shows a failed delete itself.
-    onError: (e, { action }) => action !== "delete" && toast.add({ title: "Could not change them", description: errorText(e), type: "error" }),
-  });
-}
+const isActive = (w: ScheduleSummary) => scheduleState(w) === "active";
+const idsOf = (list: ScheduleSummary[]) => list.map((w) => w.id);
+const bulkRun = (action: ScheduleBulkAction) => (ids: string[]) => api.bulkSchedules(action, ids);
 
-/** Pauses every active schedule at once; each resumes on its own. */
-function PauseAll({ active }: { active: ScheduleSummary[] }) {
-  const bulk = useBulk();
-  return (
-    <Button variant="quiet" size="sm" className="-mr-2.5" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "pause", rows: active, done: "Paused" })}>
-      <Pause size={14} strokeWidth={1.75} aria-hidden /> Pause all
-    </Button>
-  );
-}
-
-/** Pause, Resume and Delete for the selected rows; Delete confirms with the count. */
-function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: () => void }) {
-  const bulk = useBulk();
-  const [confirm, setConfirm] = useState(false);
+export function ScheduleList({ onEdit, selection }: { onEdit: (w: ScheduleSummary) => void; selection: Selection }) {
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
+  const bulk = useBulk({ noun: "schedule", keys: REFRESH, selection });
+  const list = schedules.data ?? [];
+  const picked = list.filter((w) => selection.has(w.id));
   // Pause acts on active rows and Resume on paused or suggested ones, so a finished one-off is never started again.
-  const active = picked.filter((w) => scheduleState(w) === "active");
   const waiting = picked.filter((w) => ["paused", "suggested"].includes(scheduleState(w)));
   const fresh = waiting.every((w) => scheduleState(w) === "suggested");
-  return (
-    <>
-      {active.length > 0 && (
-        <Button variant="quiet" size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "pause", rows: active, done: "Paused" }, { onSuccess: onDone })}>
-          <Pause size={14} strokeWidth={1.75} aria-hidden /> Pause
-        </Button>
-      )}
-      {waiting.length > 0 && (
-        <Button variant="quiet" size="sm" disabled={bulk.isPending} onClick={() => bulk.mutate({ action: "resume", rows: waiting, done: fresh ? "Started" : "Resumed" }, { onSuccess: onDone })}>
-          <Play size={14} strokeWidth={1.75} aria-hidden /> {fresh ? "Start" : "Resume"}
-        </Button>
-      )}
-      <Button variant="danger" size="sm" disabled={!picked.length || bulk.isPending} onClick={() => setConfirm(true)}>
-        <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
-      </Button>
-      <Confirm
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={`Delete ${count(picked.length, "schedule")}`}
-        path={picked.map((w) => w.title).join(", ")}
-        detail="Stops them for good. Their tasks stay."
-        action="Delete"
-        onConfirm={async () => {
-          await bulk.mutateAsync({ action: "delete", rows: picked, done: "Deleted" });
-          onDone();
-        }}
-      />
-    </>
-  );
-}
-
-export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (w: ScheduleSummary) => void; selecting: boolean; onSelectingDone: () => void }) {
-  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
-  const list = schedules.data ?? [];
-  const ids = list.map((w) => w.id);
-  const selection = useSelection(ids);
   const of = (state: ScheduleState) => list.filter((w) => scheduleState(w) === state);
   return (
     <>
       <FormError error={schedules.error} />
       {schedules.isPending && <Loading />}
       {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Add one here, or ask for one in any task." />}
-      {selecting && !!list.length && (
-        <SelectionBar
-          all={ids}
-          selection={selection}
-          noun="schedule"
-          picks={[
-            { label: "Suggested", ids: of("suggested").map((w) => w.id) },
-            { label: "Done", ids: of("done").map((w) => w.id) },
-            { label: "Paused", ids: of("paused").map((w) => w.id) },
-            { label: "Set by the agent", ids: list.filter((w) => w.createdBy === "agent").map((w) => w.id) },
-          ]}
-        >
-          <BulkActions picked={list.filter((w) => selection.has(w.id))} onDone={() => (selection.clear(), onSelectingDone())} />
-        </SelectionBar>
-      )}
+      <SelectionBar
+        all={idsOf(list)}
+        selection={selection}
+        noun="schedule"
+        picks={[
+          { label: "Suggested", ids: idsOf(of("suggested")) },
+          { label: "Done", ids: idsOf(of("done")) },
+          { label: "Paused", ids: idsOf(of("paused")) },
+          { label: "Set by the agent", ids: idsOf(list.filter((w) => w.createdBy === "agent")) },
+        ]}
+      >
+        <BulkAction bulk={bulk} icon={Pause} label="Pause" done="Paused" ids={idsOf(picked.filter(isActive))} run={bulkRun("pause")} />
+        <BulkAction bulk={bulk} icon={Play} label={fresh ? "Start" : "Resume"} done={fresh ? "Started" : "Resumed"} ids={idsOf(waiting)} run={bulkRun("resume")} />
+        <BulkDelete bulk={bulk} picked={picked.map((w) => ({ id: w.id, name: w.title }))} run={bulkRun("delete")} detail="Stops them for good. Their tasks stay." />
+      </SelectionBar>
       {SECTIONS.map(({ state, title }) => {
         const rows = of(state);
         if (!rows.length) return null;
         return (
           <section key={state}>
-            <SectionTitle aside={state === "active" && !selecting && rows.length > 1 ? <PauseAll active={rows} /> : undefined}>{title}</SectionTitle>
+            <SectionTitle
+              aside={
+                state === "active" &&
+                !selection.on &&
+                rows.length > 1 && <BulkAction bulk={bulk} icon={Pause} label="Pause all" done="Paused" ids={idsOf(rows)} run={bulkRun("pause")} className="-mr-2.5" />
+              }
+            >
+              {title}
+            </SectionTitle>
             {state === "suggested" && <p className="mb-2 text-2 text-ink-3">A schedule a task suggests runs once you start it.</p>}
             <ul aria-label={title}>
               {rows.map((w) => (
-                <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} selection={selecting ? selection : null} />
+                <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} selection={selection} />
               ))}
             </ul>
           </section>

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { fileIcon } from "../lib/fileKind.ts";
 import { Entry } from "./Entry.tsx";
 import { FileLink } from "./FileLink.tsx";
-import { chipClass } from "./Form.tsx";
+import { chipClass } from "../lib/control.ts";
 import { shortNames } from "../lib/files.ts";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 

@@ -177,7 +177,7 @@ export function Login() {
     return null;
   }
   return (
-    <main className="flex min-h-dvh items-center justify-center px-6 py-10">
+    <main className="flex min-h-[var(--screen)] items-center justify-center px-6 py-10">
       <TabTitle title="Sign in" />
       {auth.error ? (
         <p role="alert" className="text-3 text-fail">

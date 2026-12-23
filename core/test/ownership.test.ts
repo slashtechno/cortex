@@ -55,9 +55,9 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   await box.fs({ op: "write", cwd, path: "notes.md", content: "# notes" });
   const pid = (await box.jobs()).find((j) => j.id === "j_owned001")!.pid;
   expect(alive(pid)).toBe(true);
-  expect(await r.lifecycle.projectImpact(p.id)).toMatchObject({ tasks: 1, runningJobs: 1, files: 1, bytes: 7 });
+  expect(await r.lifecycle.impact({ projects: [p.id] })).toMatchObject({ tasks: 1, runningJobs: 1, files: 1, bytes: 7 });
 
-  await r.projects.delete(p.id);
+  await r.lifecycle.delete({ projects: [p.id] });
 
   for (const table of ["tasks", "runs", "events", "jobs", "request_ids"]) expect([table, count(r, table)]).toEqual([table, 0]);
   expect(r.store.projects().map((x) => x.slug)).toEqual(["home"]);
@@ -87,7 +87,7 @@ test("projects list Home first, then by their latest task, so the one in use is 
 
 test("the Home project cannot be deleted", async () => {
   const r = rig([]);
-  await expect(r.projects.delete("p_home")).rejects.toThrow("cannot be deleted");
+  await expect(r.lifecycle.delete({ projects: ["p_home"] })).rejects.toThrow("cannot be deleted");
   r.close();
 });
 
@@ -121,7 +121,7 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   r.box.files.set(`projects/home/${t.id}/report.md`, "# r");
   r.box.files.set(`projects/home/${other.id}/keep.md`, "# k");
   await r.jobs.start(t, { id: "j_del00001", command: "serve", cwd: `projects/home/${t.id}` });
-  await r.lifecycle.deleteTask(t.id);
+  await r.lifecycle.delete({ tasks: [t.id] });
   expect(r.box.killed).toContain(t.id);
   expect(r.box.boxJobs.get("j_del00001")?.running).toBe(false);
   expect(r.store.job("j_del00001")).toBeNull();
@@ -169,4 +169,19 @@ test("a renamed project keeps its folder", async () => {
   await expect(r.projects.create("  ")).rejects.toThrow("Give the project a name");
   expect((await r.projects.create("Taxes")).slug).toBe("taxes-2");
   r.close();
+});
+
+test("a delete of projects and tasks together counts a task in a named project once, and Home in the list stops all of it", async () => {
+  const r = rig([]);
+  const p = await r.projects.create("Garden");
+  const make = (projectId: string) => r.store.createTask({ projectId, model: "fake" });
+  const [inside, outside, kept] = [make(p.id), make("p_home"), make("p_home")];
+  const what = { projects: [p.id], tasks: [inside.id, outside.id, "t_gone"] };
+  expect(await r.lifecycle.impact(what)).toMatchObject({ tasks: 2 });
+  await expect(r.lifecycle.delete({ ...what, projects: [p.id, "p_home"] })).rejects.toThrow("cannot be deleted");
+  expect(r.store.tasks()).toHaveLength(3);
+  await r.lifecycle.delete(what);
+  expect(r.store.tasks().map((t) => t.id)).toEqual([kept.id]);
+  expect(r.store.project(p.id)).toBeNull();
+  await r.close();
 });

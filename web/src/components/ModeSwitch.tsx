@@ -1,8 +1,7 @@
-// Strict or Auto for one task (or a project's default): a small segmented control. A change applies to the next call.
+// Strict or Auto for one task, in the composer's bar. A change applies to the next call.
 import { useMutation } from "@tanstack/react-query";
-import { Segmented, type Segment } from "./Segmented.tsx";
 import type { Mode } from "@cortex/shared";
-import { FormError } from "./Form.tsx";
+import { Select } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
 
 const WHAT: Record<Mode, string> = {
@@ -12,17 +11,10 @@ const WHAT: Record<Mode, string> = {
 
 export const MODE_WORD: Record<Mode, string> = { strict: "Strict", auto: "Auto" };
 
-export const MODES: Segment<Mode>[] = (["strict", "auto"] as const).map((value) => ({ value, label: MODE_WORD[value], title: `${MODE_WORD[value]}: ${WHAT[value]}` }));
+export const MODES = (["strict", "auto"] as const).map((value) => ({ value, label: MODE_WORD[value], title: WHAT[value], detail: WHAT[value] }));
 
 export function ModeSwitch({ value, onChange }: { value: Mode; onChange: (m: Mode) => Promise<unknown> }) {
   const toast = useToast();
-  // A tooltip never shows on touch, so a change says what the mode does.
-  const change = useMutation({ mutationFn: onChange, onSuccess: (_, m) => void toast.add({ title: MODE_WORD[m], description: WHAT[m] }) });
-  const shown = change.isPending ? change.variables : value;
-  return (
-    <div className="flex flex-col items-end">
-      <Segmented label="Approval mode" value={shown} options={MODES} onChange={(m) => change.mutate(m)} />
-      <FormError error={change.error} className="mt-1 text-1" />
-    </div>
-  );
+  const change = useMutation({ mutationFn: onChange, onError: toast.failed("Could not change the mode") });
+  return <Select label="Approval mode" value={change.isPending ? change.variables : value} onChange={(m) => change.mutate(m as Mode)} options={MODES} quiet className="shrink-0" />;
 }

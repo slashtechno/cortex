@@ -13,7 +13,6 @@ let messageNames: typeof import("../src/lib/waiting.ts").messageNames;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let ToolArgs: typeof import("../src/components/log/ToolArgs.tsx").ToolArgs;
 let Log: typeof import("../src/components/log/Log.tsx").Log;
-let ModeSwitch: typeof import("../src/components/ModeSwitch.tsx").ModeSwitch;
 let Toast: typeof import("@base-ui/react/toast").Toast;
 
 beforeAll(async () => {
@@ -27,7 +26,6 @@ beforeAll(async () => {
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
   ({ ToolArgs } = await import("../src/components/log/ToolArgs.tsx"));
   ({ Log } = await import("../src/components/log/Log.tsx"));
-  ({ ModeSwitch } = await import("../src/components/ModeSwitch.tsx"));
   ({ Toast } = await import("@base-ui/react/toast"));
 });
 afterAll(async () => {
@@ -168,12 +166,4 @@ test("a failed run the user's message started offers Retry; one a notice started
   const woken = log([user, { kind: "assistant", seq: 2, at: 2, text: "Green." }, { kind: "notice", seq: 3, at: 3, source: "schedule", text: "Follow-up: check again" }, error]);
   expect(woken.queryByText("Retry")).toBeNull();
   woken.unmount();
-});
-
-test("the mode switch shows the pending choice and an error that keeps the old mode", async () => {
-  const r = wrap(React.createElement(ModeSwitch, { value: "strict", onChange: () => Promise.reject(new Error("No such task")) }));
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Auto")));
-  expect(r.getByRole("alert").textContent).toBe("No such task");
-  expect(r.getByText("Strict").getAttribute("aria-checked")).toBe("true");
-  r.unmount();
 });

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { MAX_MESSAGE, type TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
+import { floatClass } from "../lib/control.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
@@ -57,7 +58,7 @@ function MentionPicker({
   onPick: (h: TaskHit) => void;
 }) {
   return (
-    <div className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain rounded-2 border border-rule-strong bg-raised p-1.5 shadow-float">
+    <div className={cn(floatClass, "absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain p-1.5")}>
       {hits.length ? (
         <TaskHits id={id} hits={hits} active={active} onActive={onActive} onPick={onPick} />
       ) : (
@@ -249,7 +250,7 @@ export function Composer(o: {
             />
           </>
         )}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{o.controls}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-1 max-sm:gap-0">{o.controls}</div>
         <div className="flex shrink-0 gap-1">
           {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
           {o.running && o.onStop && !text.trim() && !files.length ? (

@@ -26,7 +26,7 @@ export function RouteError({ full = false }: { full?: boolean }) {
   if (isRouteErrorResponse(e) && e.status === 404) return <NotFound />;
   const message = isRouteErrorResponse(e) ? `${e.status} ${e.statusText}` : e instanceof Error ? e.message : String(e);
   return (
-    <div className={cn("flex flex-1 flex-col", full && "min-h-dvh")}>
+    <div className={cn("flex flex-1 flex-col", full && "min-h-[var(--screen)]")}>
       <TabTitle title="Error" />
       <Empty
         title="This screen failed to load."

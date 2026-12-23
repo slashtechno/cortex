@@ -10,12 +10,12 @@ import { duration, count } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Chevron, Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Checkbox, LinkButton, Warning, errorText } from "./Form.tsx";
+import { LinkButton, Warning, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 import { RowText } from "./RowLink.tsx";
-import { selectedRow } from "./SelectionBar.tsx";
+import { SelectBox, selectedRow } from "./SelectionBar.tsx";
 import { useToast } from "./Toaster.tsx";
 
 const STATE = {
@@ -35,7 +35,7 @@ export function AppAddress({ url, className }: { url: string | null; className?:
 }
 
 /** `path`: the project and task the app belongs to. */
-export function AppRow({ app, path, initiallyOpen = false, selection = null }: { app: AppSummary; path: string; initiallyOpen?: boolean; selection?: Selection | null }) {
+export function AppRow({ app, path, initiallyOpen = false, selection }: { app: AppSummary; path: string; initiallyOpen?: boolean; selection: Selection }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
@@ -53,9 +53,9 @@ export function AppRow({ app, path, initiallyOpen = false, selection = null }: {
   const owned = `${path} / ${app.name}`;
 
   return (
-    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection?.has(app.id) && selectedRow)}>
+    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection.has(app.id) && selectedRow)}>
       <div className="flex items-center gap-2">
-        {selection && <Checkbox label={`Select ${app.name}`} checked={selection.has(app.id)} onChange={() => selection.toggle(app.id)} />}
+        <SelectBox selection={selection} id={app.id} name={app.name} />
         <button
           type="button"
           aria-expanded={open}
@@ -74,12 +74,12 @@ export function AppRow({ app, path, initiallyOpen = false, selection = null }: {
           />
           <Chevron open={open} className="text-ink-3" />
         </button>
-        {!selection && live && app.url && (
+        {!selection.on && live && app.url && (
           <LinkButton size="sm" href={app.url}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
           </LinkButton>
         )}
-        {!selection && (
+        {!selection.on && (
           <MenuButton label={`${app.name} menu`}>
             <MenuItem className={menuItem} disabled={toggle.isPending} onClick={() => toggle.mutate(live)}>
               {live ? <CircleStop size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {live ? "Stop" : "Start"}

@@ -184,7 +184,7 @@ test("memory_search finds notes by word, and search_tasks finds earlier messages
   expect(tools[1]!.kind === "tool" && tools[1]!.output).toMatch(/n_[\w-]+ \(fact\): The dentist is Dr\. Silva/);
   expect(r.store.searchNotes('dent" OR *', ["p_home"], 5)).toEqual([]);
   // Deleting the task removes it from the index.
-  await r.lifecycle.deleteTask(a.id);
+  await r.lifecycle.delete({ tasks: [a.id] });
   expect((await r.search.search("acme", {}, 5)).hits).toEqual([]);
   r.close();
 });
@@ -208,7 +208,7 @@ test("Memory over HTTP: suggestions and Keep, the meter, delete in one step, Und
   expect(m.loaded).toMatchObject({ notes: 2, more: 0, budget: 1500 });
   expect(m.loaded.tokens).toBeGreaterThan(0);
 
-  expect(await (await call("GET", `/tasks/${t.id}/impact`)).json()).toMatchObject({ notes: 1 });
+  expect(await (await call("POST", "/delete/impact", { tasks: [t.id] })).json()).toMatchObject({ notes: 1 });
   const tea = m.notes[1];
   m = await (await call("DELETE", `/notes/${tea.id}`)).json();
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
@@ -220,7 +220,7 @@ test("Memory over HTTP: suggestions and Keep, the meter, delete in one step, Und
   expect(tea.sourceSeq).toBeGreaterThan(0);
   expect(r.notes.search("tea", "p_home").map((n) => n.text)).toEqual(["Likes tea."]);
 
-  expect((await call("DELETE", `/tasks/${t.id}?deleteNotes=1`)).status).toBe(204);
+  expect((await call("POST", "/delete", { tasks: [t.id], deleteNotes: true })).status).toBe(204);
   m = await (await call("GET", "/memory")).json();
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
   // Undo after the source task is gone keeps the note, unlinked.

@@ -19,11 +19,11 @@ test("projects can be created, renamed, shown with their impact and deleted; Hom
   const t = await (await call("POST", "/tasks", { model: "fake", projectId: p.id })).json();
   expect((await call("POST", "/tasks", { model: "fake", projectId: "p_nope" })).status).toBe(404);
   r.box.files.set(`projects/garden-plan/${t.id}/beds.md`, "12345");
-  expect(await (await call("GET", `/projects/${p.id}/impact`)).json()).toEqual({ tasks: 1, jobs: 0, runningJobs: 0, files: 1, bytes: 5 });
-  expect((await call("POST", `/tasks/${t.id}/move`, { projectId: "p_home" })).status).toBe(204);
+  expect(await (await call("POST", "/delete/impact", { projects: [p.id] })).json()).toEqual({ tasks: 1, jobs: 0, runningJobs: 0, files: 1, bytes: 5, notes: 0 });
+  expect(await (await call("POST", "/tasks/move", { ids: [t.id, "t_gone"], projectId: "p_home" })).json()).toMatchObject({ count: 1, failed: [{ error: "No such task or project." }] });
   expect(r.box.files.has(`projects/home/${t.id}/beds.md`)).toBe(true);
-  expect((await call("DELETE", `/projects/${p.id}`)).status).toBe(204);
-  expect((await call("DELETE", "/projects/p_home")).status).toBe(409);
+  expect((await call("POST", "/delete", { projects: [p.id] })).status).toBe(204);
+  expect((await call("POST", "/delete", { projects: ["p_home"] })).status).toBe(409);
   expect((await (await call("GET", "/projects")).json()).map((x: { slug: string }) => x.slug)).toEqual(["home"]);
   r.close();
 });

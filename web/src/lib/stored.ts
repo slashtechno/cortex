@@ -25,6 +25,8 @@ export const STORED = {
   hideSteps: key("hide-steps", "local", false, bool),
   /** Projects folded in the sidebar. */
   foldedProjects: key("folded-projects", "session", [] as string[], strings),
+  /** How the Tasks page groups its tasks. */
+  tasksBy: key("tasks-by", "local", "state" as "state" | "project", oneOf("state", "project")),
   /** The message being written in a task, or in a new task ("new"). */
   draft: (taskId: string) => key(`draft:${taskId}`, "session", "", str),
   /** This tab's id for a task's live browser, so a reload keeps its control. */

@@ -36,6 +36,7 @@
     "react-dom": "19.3.1",
     "react-pdf": "11.1.0",
     "react-router": "8.5.3",
+    "react-zoom-pan-pinch": "4.4.0",
     "read-excel-file": "9.3.26",
     "rehype-katex": "7.0.1",
     "remark-math-extended": "6.1.1",

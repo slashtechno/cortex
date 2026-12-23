@@ -68,7 +68,7 @@ export function Setup() {
   }
 
   return (
-    <div className="min-h-dvh bg-paper">
+    <div className="min-h-[var(--screen)] bg-paper">
       <TabTitle title="Set up" />
       <div className="mx-auto flex w-full max-w-xl flex-col px-[var(--gutter)] pt-10 pb-16 md:pt-20">
         <p className="font-mono text-2 font-medium text-ink">cortex</p>

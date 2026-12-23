@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Globe } from "lucide-react";
 import type { ConnectionSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { errorText } from "../lib/format.ts";
 import { browserStatus } from "../lib/browserStatus.ts";
 import { Select } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -22,7 +21,7 @@ export function BrowserPicker(p: { id?: string; projectId: string | undefined; v
   const browsers = useBrowsers(p.projectId);
   const change = useMutation({
     mutationFn: async (v: string | null) => p.onChange(v),
-    onError: (e) => void toast.add({ title: "Could not change the browser", description: errorText(e), type: "error" }),
+    onError: toast.failed("Could not change the browser"),
   });
   if (!browsers.length) return null;
   const value = change.isPending ? change.variables : p.value;
@@ -35,6 +34,7 @@ export function BrowserPicker(p: { id?: string; projectId: string | undefined; v
       value={chosen}
       onChange={(v) => change.mutate(v === ISOLATED ? null : v)}
       quiet={p.quiet && <Globe size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />}
+      className={p.quiet ? "shrink-0 max-sm:max-w-32" : undefined}
       groups={[
         {
           label: "Browser",

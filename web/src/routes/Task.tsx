@@ -1,4 +1,6 @@
 // The task page: its header, the log, the composer pinned below, and the side panel.
+import { cn } from "../lib/cn.ts";
+import { floatClass } from "../lib/control.ts";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -121,12 +123,12 @@ function TaskPage({ taskId }: { taskId: string }) {
             <button
               type="button"
               onClick={() => scrollToBottom({ animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
-              className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float"
+              className={cn(floatClass, "press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 px-3 py-1.5 text-2")}
             >
               <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
             </button>
           )}
-          <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+          <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,var(--safe-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
             <div className="max-md:hidden" />
             <Composer
               placeholder={view?.run ? "Add to this run" : "Reply"}

@@ -118,12 +118,6 @@ type ButtonLook = { variant?: keyof typeof BUTTON; size?: keyof typeof BUTTON_SI
 export const buttonClass = (variant: keyof typeof BUTTON = "outline", size: keyof typeof BUTTON_SIZE = "md") =>
   cn("inline-flex shrink-0 items-center justify-center gap-1.5 rounded-1 disabled:opacity-40", BUTTON[variant], BUTTON_SIZE[size], variant === "primary" && size === "md" && "px-4");
 
-/** A labelled control in a task's header: its icon, a word and a value. */
-export const chipClass =
-  "press inline-flex h-8 max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-1 border border-rule px-2 text-2 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink data-[popup-open]:bg-ink-wash";
-/** A chip without a frame, for a bar that has its own, such as the composer's. */
-export const quietChipClass = cn(chipClass, "border-transparent hover:bg-ink-wash");
-
 export function Button({ variant, size, className, ...p }: ComponentProps<"button"> & ButtonLook) {
   return <button type="button" className={cn(buttonClass(variant, size), className)} {...p} />;
 }
@@ -158,7 +152,7 @@ export function Dialog({ open, onOpenChange, title, children }: { open: boolean;
           ref={popup}
           // The first control, except on touch, where a focused field would raise the keyboard over the form.
           initialFocus={() => (matchMedia("(pointer: coarse)").matches ? popup.current : true)}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-rule-strong bg-raised p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float transition-[opacity,translate] duration-[var(--dur-sheet)] ease-[var(--ease-drawer)] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2 sm:data-[ending-style]:translate-y-[-48%] sm:data-[starting-style]:translate-y-[-48%]"
+          className="fixed inset-x-0 bottom-[var(--keyboard)] z-50 max-h-[calc(var(--screen)*0.9)] overflow-y-auto rounded-t-sheet border border-rule-strong bg-raised p-5 pb-[max(1.25rem,var(--safe-bottom))] shadow-float transition-[opacity,translate] duration-[var(--dur-sheet)] ease-[var(--ease-drawer)] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2 sm:data-[ending-style]:translate-y-[-48%] sm:data-[starting-style]:translate-y-[-48%]"
         >
           <BaseDialog.Title className="mb-4 pr-8 text-4 font-semibold wrap-anywhere">{title}</BaseDialog.Title>
           {children}

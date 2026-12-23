@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { ReactElement, ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
-import { backdrop } from "../lib/control.ts";
+import { backdrop, floatClass } from "../lib/control.ts";
 import { buttonClass, FormError } from "./Form.tsx";
 
 export function Confirm(o: {
@@ -31,9 +31,14 @@ export function Confirm(o: {
       {o.trigger && <AlertDialog.Trigger render={o.trigger} />}
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdrop} />
-        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-1/2 rounded-2 border border-rule-strong bg-raised p-5 shadow-float transition-[opacity,scale] duration-[var(--dur-sheet)] ease-[var(--ease-out)] data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:scale-96 data-[starting-style]:opacity-0">
+        <AlertDialog.Popup
+          className={cn(
+            floatClass,
+            "fixed top-1/2 left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-1/2 p-5 transition-[opacity,scale] duration-[var(--dur-sheet)] ease-[var(--ease-out)] data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:scale-96 data-[starting-style]:opacity-0",
+          )}
+        >
           <AlertDialog.Title className="text-4 font-semibold">{o.title}</AlertDialog.Title>
-          <p className="mt-2 font-mono text-1 wrap-anywhere text-ink-3">{o.path}</p>
+          <p className="mt-2 max-h-32 overflow-y-auto font-mono text-1 wrap-anywhere text-ink-3">{o.path}</p>
           <AlertDialog.Description className="mt-2 text-3 text-ink-2">{o.detail}</AlertDialog.Description>
           {o.children}
           <FormError error={confirm.error} className="mt-3" />

@@ -12,7 +12,7 @@ export const TabTitle = ({ title }: { title: string }) => <title>{`${title} · C
 /** `back`: the page above this one, as an arrow before the title. `tab`: the browser tab's title, when it says more. */
 export function PageHeader({ title, tab = title, back, children }: { title: string; tab?: string; back?: { to: string; label: string }; children?: ReactNode }) {
   return (
-    <header className={cn("flex h-14 shrink-0 items-center border-b border-rule px-[var(--gutter)]", back ? "gap-1" : "gap-3")}>
+    <header className={cn("sticky top-0 z-10 flex h-14 shrink-0 items-center border-b bg-paper border-rule px-[var(--gutter)]", back ? "gap-1" : "gap-3")}>
       <TabTitle title={tab} />
       {back && (
         <Link to={back.to} aria-label={back.label} title={back.label} className={cn(iconClass("lg"), "-ml-2")}>
@@ -66,16 +66,11 @@ export function Empty({ title, detail, className }: { title: string; detail?: Re
   );
 }
 
-/** A page exactly as tall as the screen, above the bottom bar on phones; its body scrolls. */
-export function Page({ children }: { children: ReactNode }) {
-  return <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">{children}</div>;
-}
-
-/** A scrolling page body at reading width. */
-export function PageBody({ children }: { children: ReactNode }) {
+/** A scrolling page body, at reading width unless `className` sets another. */
+export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[56rem] px-[var(--gutter)] py-6">{children}</div>
+      <div className={cn("mx-auto w-full max-w-[56rem] px-[var(--gutter)] py-6", className)}>{children}</div>
     </div>
   );
 }

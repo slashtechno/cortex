@@ -83,7 +83,7 @@ test("deleting a task during a run removes every row it owned", async () => {
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   await asked(r.model, 1);
-  await r.lifecycle.deleteTask(t.id);
+  await r.lifecycle.delete({ tasks: [t.id] });
   for (const table of ["tasks", "runs", "events", "request_ids", "actions"])
     expect(r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'home'" : ""}`).get()!.n).toBe(0);
   expect(view(r.store, t.id).items).toEqual([]);

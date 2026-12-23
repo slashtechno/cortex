@@ -6,7 +6,7 @@ import type { ChatMessage, ImagePart } from "../ports/model.ts";
 export const isImageName = (name: string) => /\.(png|jpe?g|webp|gif)$/i.test(name);
 
 /** An image no longer attached: the history names it, and reading it shows it again. */
-export const shownImage = (path: string) => `[image: ${path}; read it to view it]`;
+export const shownImage = (path: string) => `[image: ${path}, no longer attached. Read it to view it again.]`;
 
 /** A rough token figure per image, for the context estimate. */
 export const IMAGE_TOKENS = 1600;
@@ -23,8 +23,7 @@ const LABELS: Record<string, string> = { png: "PNG", jpeg: "JPEG", webp: "WebP",
 class NotImage extends Error {}
 
 /** A viewable image's bytes and size; `path` is relative to the workspace. */
-async function readImage(box: Box, path: string) {
-  const s = await box.fs({ op: "stat", cwd: ".", path });
+async function readImage(box: Box, path: string, s: { size: number }) {
   if (s.size > MAX_SOURCE_BYTES) throw new Error(`it is larger than ${MAX_SOURCE_BYTES / 1024 ** 2} MB`);
   const bytes = await (await box.raw(path)).bytes();
   const meta = await new Bun.Image(bytes, { maxPixels: MAX_PIXELS }).metadata().catch((e) => {
@@ -37,7 +36,7 @@ async function readImage(box: Box, path: string) {
 /** "An image (PNG, 1200×800).", or null when the file is not an image a model can be shown. */
 export async function describeImage(box: Box, path: string): Promise<string | null> {
   try {
-    const { meta } = await readImage(box, path);
+    const { meta } = await readImage(box, path, await box.fs({ op: "stat", cwd: ".", path }));
     return `An image (${LABELS[meta.format]}, ${meta.width}×${meta.height}).`;
   } catch (e) {
     if (e instanceof NotImage) return null;
@@ -45,17 +44,41 @@ export async function describeImage(box: Box, path: string): Promise<string | nu
   }
 }
 
+type Sent = { mime: string; data: Uint8Array };
+
+// An attached image goes with every step, and scaling a photo takes seconds, so the latest scaled ones are kept.
+const SCALED_KEPT = 12;
+const scaledBy = new WeakMap<Box, Map<string, Sent>>();
+
 /** The bytes to send: PNG and JPEG as they are when they fit, anything else scaled and re-encoded (GIF has no encoder; WebP is not read everywhere). */
-export async function imageData(box: Box, path: string): Promise<{ mime: string; data: Uint8Array }> {
-  const { bytes, meta } = await readImage(box, path);
+export async function imageData(box: Box, path: string): Promise<Sent> {
+  const s = await box.fs({ op: "stat", cwd: ".", path });
+  const cache = scaledBy.get(box) ?? new Map<string, Sent>();
+  scaledBy.set(box, cache);
+  const key = `${s.path}:${s.size}:${s.mtime}`;
+  const hit = cache.get(key);
+  if (hit) {
+    // Back to the end, so the one unused longest leaves first.
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  const { bytes, meta } = await readImage(box, path, s);
   const small = Math.max(meta.width, meta.height) <= LONGEST && bytes.length <= MAX_SENT_BYTES;
   if (small && (meta.format === "png" || meta.format === "jpeg")) return { mime: `image/${meta.format}`, data: bytes };
-  const scaled = () => new Bun.Image(bytes, { maxPixels: MAX_PIXELS }).resize(LONGEST, LONGEST, { fit: "inside", withoutEnlargement: true });
-  if (meta.format !== "jpeg") {
-    const png = await scaled().png().bytes();
+  const sent = await scaled(bytes, meta.format);
+  cache.set(key, sent);
+  if (cache.size > SCALED_KEPT) cache.delete(cache.keys().next().value!);
+  return sent;
+}
+
+async function scaled(bytes: Uint8Array, format: string): Promise<Sent> {
+  const fit = () => new Bun.Image(bytes, { maxPixels: MAX_PIXELS }).resize(LONGEST, LONGEST, { fit: "inside", withoutEnlargement: true });
+  if (format !== "jpeg") {
+    const png = await fit().png().bytes();
     if (png.length <= MAX_SENT_BYTES) return { mime: "image/png", data: png };
   }
-  return { mime: "image/jpeg", data: await scaled().jpeg({ quality: 85 }).bytes() };
+  return { mime: "image/jpeg", data: await fit().jpeg({ quality: 85 }).bytes() };
 }
 
 const unviewable = (name: string) => `[image: ${name}. Not shown: this model cannot view images. Say so, and that choosing a vision model for the task lets it be looked at.]`;

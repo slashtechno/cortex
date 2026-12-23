@@ -9,7 +9,7 @@ import type { ProjectSummary, TaskHit } from "@cortex/shared";
 import { hitHref, useTaskSearch } from "../lib/search.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
-import { backdrop } from "../lib/control.ts";
+import { backdrop, floatClass } from "../lib/control.ts";
 import { FormError, iconClass } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
@@ -34,7 +34,7 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
   };
   const jump = (p: ProjectSummary) => {
     onOpenChange(false);
-    navigate(`/tasks?by=project&project=${p.id}`);
+    navigate(`/tasks?project=${p.id}`);
   };
   const nav = useListNav(projects.length + hits.length, (i) => (i < projects.length ? jump(projects[i]!) : pick(hits[i - projects.length]!)), `${words}|${search.q}|${here}|${search.dataUpdatedAt}`);
   const rows = projects.length + hits.length;
@@ -46,7 +46,10 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
         <BaseDialog.Popup
           initialFocus={input}
           aria-label="Search"
-          className="fixed inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex max-h-[min(36rem,calc(100dvh-1rem))] flex-col overflow-hidden rounded-2 border border-rule-strong bg-raised shadow-float transition-[opacity,translate] duration-[var(--dur-base)] ease-[var(--ease-out)] data-[ending-style]:-translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-[12dvh] sm:left-1/2 sm:max-h-[70dvh] sm:w-[min(40rem,calc(100vw-2rem))] sm:-translate-x-1/2"
+          className={cn(
+            floatClass,
+            "fixed inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex max-h-[min(36rem,calc(var(--screen)-1rem))] flex-col overflow-hidden transition-[opacity,translate] duration-[var(--dur-base)] ease-[var(--ease-out)] data-[ending-style]:-translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-[12dvh] sm:left-1/2 sm:max-h-[70dvh] sm:w-[min(40rem,calc(100vw-2rem))] sm:-translate-x-1/2",
+          )}
         >
           <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-rule px-3.5 text-ink-3">
             <Search size={16} strokeWidth={1.75} aria-hidden />

@@ -3,8 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import type { CompactResult, TaskView } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
-import { Button, errorText, quietChipClass } from "./Form.tsx";
-import { popup } from "./Menu.tsx";
+import { popupClass, quietChipClass } from "../lib/control.ts";
+import { Button, errorText } from "./Form.tsx";
 import { useLimit } from "../lib/ownership.ts";
 
 type Tone = "ok" | "warn" | "full";
@@ -56,7 +56,7 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
 
   return (
     <Popover.Root onOpenChange={(open) => open && compact.reset()}>
-      <Popover.Trigger aria-label={label} title={label} className={quietChipClass}>
+      <Popover.Trigger aria-label={label} title={label} className={cn(quietChipClass, "shrink-0")}>
         <span className={TONE[tone]}>
           <Ring percent={percent} />
         </span>
@@ -65,7 +65,7 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="end" collisionPadding={8} className="z-40 outline-none">
-          <Popover.Popup className={cn(popup, "grid w-72 max-w-[calc(100vw-1rem)] gap-3 p-3 text-2")}>
+          <Popover.Popup className={cn(popupClass, "grid w-72 max-w-[calc(100vw-1rem)] gap-3 p-3 text-2")}>
             <div className="flex items-baseline justify-between gap-3">
               <Popover.Title className="text-3 font-medium text-ink">Context</Popover.Title>
               <span className="font-mono text-1 text-ink-3 tabular-nums">

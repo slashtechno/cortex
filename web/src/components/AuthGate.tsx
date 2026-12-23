@@ -18,7 +18,7 @@ export function AuthGate() {
   if (error) return <FormError error={error} className="p-6 text-3" />;
   if (auth.data && !signedIn) return <Navigate to="/login" replace />;
   // Fades in late, so a fast start shows nothing in between.
-  if (!auth.data || !setup.data) return <Loading className="flex min-h-dvh items-center justify-center transition-opacity delay-500 starting:opacity-0" />;
+  if (!auth.data || !setup.data) return <Loading className="flex min-h-[var(--screen)] items-center justify-center transition-opacity delay-500 starting:opacity-0" />;
   if (!setup.data.done && pathname !== "/setup" && !pathname.startsWith("/settings")) return <Navigate to="/setup" replace />;
   return <Outlet />;
 }

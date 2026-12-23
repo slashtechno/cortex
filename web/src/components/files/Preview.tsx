@@ -13,6 +13,7 @@ import { FormError } from "../Form.tsx";
 import { Segmented } from "../Segmented.tsx";
 import { Code } from "../code/Code.tsx";
 import { Table } from "./previews/Table.tsx";
+import { Zoom } from "./previews/Zoom.tsx";
 
 const Pdf = lazy(() => import("./previews/Pdf.tsx"));
 const Docx = lazy(() => import("./previews/Docx.tsx"));
@@ -90,7 +91,12 @@ function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
   const name = baseName(path);
   const src = api.rawUrl(path);
   if (failed) return <NoPreview />;
-  if (kind === "image") return <img src={src} alt={name} onError={fail} className="max-w-full rounded-1 border border-rule" />;
+  if (kind === "image")
+    return (
+      <Zoom>
+        <img src={src} alt={name} onError={fail} className="max-w-full rounded-1 border border-rule" />
+      </Zoom>
+    );
   // biome-ignore lint/a11y/useMediaCaption: workspace media has no caption track
   if (kind === "video") return <video src={src} onError={fail} controls playsInline preload="metadata" className="max-h-[70dvh] w-full rounded-1 bg-black" />;
   // biome-ignore lint/a11y/useMediaCaption: as above
@@ -98,7 +104,9 @@ function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
   if (kind === "pdf")
     return (
       <Suspense fallback={<Loading />}>
-        <Pdf url={src} />
+        <Zoom>
+          <Pdf url={src} />
+        </Zoom>
       </Suspense>
     );
   if (raw.error) return <FormError error={raw.error} />;

@@ -1,5 +1,5 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
-import { createTurns, DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
+import { createTurns, DAY_MS, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { numbered, type Box } from "../ports/box.ts";
 import { confine, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
@@ -80,7 +80,7 @@ export function createLifecycle(o: {
     return { killed, trashed, forgot };
   }
 
-  async function impactOf(taskIds: string[], folders: string[]): Promise<Impact> {
+  async function impactOf(taskIds: string[], folders: string[]): Promise<Omit<Impact, "notes">> {
     const ids = new Set(taskIds);
     const jobs = store.jobs().filter((j) => j.taskId && ids.has(j.taskId));
     let files = 0;
@@ -91,6 +91,14 @@ export function createLifecycle(o: {
       bytes += u.bytes;
     }
     return { tasks: taskIds.length, jobs: jobs.length, runningJobs: jobs.filter((j) => j.state === "running").length, files, bytes };
+  }
+
+  /** The rows a delete names; one already gone is left out, and a task in a named project goes with it. */
+  function named(what: Owned) {
+    const projects = (what.projects ?? []).flatMap((id) => store.project(id) ?? []);
+    const tasks = (what.tasks ?? []).flatMap((id) => store.task(id) ?? []).filter((t) => !projects.some((p) => p.id === t.projectId));
+    const families = [...new Set(tasks.flatMap((t) => store.family(t.id)))];
+    return { projects, tasks, families, ids: [...families, ...projects.flatMap((p) => store.taskIdsIn(p.id))] };
   }
 
   // Where a restored item may go: back where it was if a row still owns that place, otherwise into a shared folder.
@@ -112,40 +120,26 @@ export function createLifecycle(o: {
 
     reconcile: () => exclusive(converge),
 
-    /** `deleteNotes`: the notes its calls saved are deleted too; otherwise they stay, unlinked. */
-    async deleteTask(taskId: string, opts: { deleteNotes?: boolean } = {}) {
-      const ids = store.family(taskId);
+    /** All of it or nothing. `deleteNotes`: the notes the named tasks' calls saved are deleted too; otherwise they stay, unlinked. */
+    async delete(what: Owned, opts: { deleteNotes?: boolean } = {}) {
+      const { projects, tasks, families, ids } = named(what);
+      if (projects.some((p) => p.isHome)) throw new NotAllowed("The Home project cannot be deleted.");
+      if (!projects.length && !tasks.length) return;
       await o.halt(ids);
       await exclusive(async () => {
         store.tx(() => {
-          if (opts.deleteNotes) for (const n of store.notesFrom(ids)) store.deleteNote(n.id);
-          store.deleteTask(taskId);
+          if (opts.deleteNotes) for (const n of store.notesFrom(families)) store.deleteNote(n.id);
+          for (const t of tasks) store.deleteTask(t.id);
+          for (const p of projects) store.deleteProject(p.id);
         });
         await converge();
       });
     },
 
-    async deleteProject(projectId: string) {
-      const p = store.project(projectId);
-      if (!p) return false;
-      if (p.isHome) throw new NotAllowed("The Home project cannot be deleted.");
-      await o.halt(store.taskIdsIn(projectId));
-      await exclusive(async () => {
-        store.tx(() => store.deleteProject(projectId));
-        await converge();
-      });
-      return true;
-    },
-
-    async taskImpact(taskId: string): Promise<Impact> {
-      const t = store.task(taskId);
-      const ids = store.family(taskId);
-      return { ...(await impactOf(ids, t && !t.parentId ? [`${PROJECTS}/${t.projectSlug}/${t.id}`] : [])), notes: store.notesFrom(ids).length };
-    },
-
-    async projectImpact(projectId: string): Promise<Impact> {
-      const p = store.project(projectId);
-      return impactOf(store.taskIdsIn(projectId), p ? [`${PROJECTS}/${p.slug}`] : []);
+    async impact(what: Owned): Promise<Impact> {
+      const { projects, tasks, families, ids } = named(what);
+      const folders = [...projects.map((p) => `${PROJECTS}/${p.slug}`), ...tasks.filter((t) => !t.parentId).map((t) => `${PROJECTS}/${t.projectSlug}/${t.id}`)];
+      return { ...(await impactOf(ids, folders)), notes: store.notesFrom(families).length };
     },
 
     /** Moves a file or folder under projects/ to Trash. A task or project folder cannot be trashed while its row exists. */
@@ -191,7 +185,7 @@ export function createLifecycle(o: {
     async retention() {
       store.sweepDevices();
       // Notes a run saved stay, unlinked, as when the user deletes a task and keeps its notes.
-      for (const id of store.staleRuns(now() - o.runDays() * DAY_MS)) await life.deleteTask(id);
+      await life.delete({ tasks: store.staleRuns(now() - o.runDays() * DAY_MS) });
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
       return { trash: trash.removed };

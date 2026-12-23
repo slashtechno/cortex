@@ -2,12 +2,13 @@
 import type { ReactNode } from "react";
 import { Menu as Base } from "@base-ui/react/menu";
 import { Ellipsis } from "lucide-react";
+import { cn } from "../lib/cn.ts";
+import { popupClass } from "../lib/control.ts";
 
 const base = "flex h-[var(--row)] cursor-default items-center gap-2.5 rounded-1 px-2.5 text-3 outline-none select-none data-[highlighted]:bg-ink-wash data-[disabled]:text-ink-3";
 export const menuItem = `${base} text-ink`;
 export const menuDanger = `${base} text-fail`;
-export const popup =
-  "max-h-[var(--available-height)] min-w-48 overflow-y-auto origin-[var(--transform-origin)] rounded-2 border border-rule-strong bg-raised p-1 shadow-float outline-none transition-[opacity,scale] duration-[var(--dur-fast)] ease-[var(--ease-out)] data-[ending-style]:scale-96 data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-instant)] data-[starting-style]:scale-96 data-[starting-style]:opacity-0";
+const popup = cn(popupClass, "max-h-[var(--available-height)] min-w-48 overflow-y-auto p-1");
 
 export function MenuButton({ label, size = "md", children }: { label: string; size?: "sm" | "md"; children: ReactNode }) {
   return (

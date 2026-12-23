@@ -1,7 +1,7 @@
 // Apps: jobs kept running under a name and a port until stopped or deleted, by the user or any task.
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import type { Listener } from "@cortex/shared";
+import type { BulkResult, Listener } from "@cortex/shared";
 import type { Tracker } from "./track.ts";
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */
@@ -98,9 +98,9 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     },
 
     /** Stop, Start or Delete on several apps for the user; each goes on alone, so one failure leaves the rest done. */
-    async bulkApps(action: "stop" | "start" | "delete", ids: string[]): Promise<{ count: number; failed: { name: string; error: string }[] }> {
+    async bulkApps(action: "stop" | "start" | "delete", ids: string[]): Promise<BulkResult> {
       let count = 0;
-      const failed: { name: string; error: string }[] = [];
+      const failed: BulkResult["failed"] = [];
       for (const id of ids) {
         const j = store.job(id);
         if (!j?.keep) continue;

@@ -88,7 +88,9 @@ export function ollama(config: OllamaConfig): ModelProvider {
             );
             // The trained window is reported per architecture, as "<arch>.context_length".
             const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
-            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}) };
+            // The list names them too, so one failed lookup never hides that a model can view images.
+            const capabilities = shown?.capabilities ?? (m as { capabilities?: string[] }).capabilities;
+            return { id: m.name, ...(capabilities ? { capabilities } : {}), ...(length ? { contextLength: length } : {}) };
           }),
         );
       } catch (e) {

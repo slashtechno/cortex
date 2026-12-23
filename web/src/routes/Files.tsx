@@ -11,7 +11,7 @@ import { useProjects, useTasks } from "../lib/ownership.ts";
 import { useUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
 import { SearchButton } from "../components/Shell.tsx";
-import { Page, PageHeader, Tabs, Empty } from "../components/Page.tsx";
+import { PageHeader, Tabs, Empty } from "../components/Page.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
 import { NameDialog } from "../components/NameDialog.tsx";
@@ -58,7 +58,7 @@ export function Files() {
   };
 
   return (
-    <Page>
+    <>
       <PageHeader title="Files">
         <SearchButton />
         <Tabs
@@ -134,6 +134,6 @@ export function Files() {
           })}
         />
       )}
-    </Page>
+    </>
   );
 }

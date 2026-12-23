@@ -10,29 +10,54 @@ import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
 import { runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api, loadError } from "../lib/api.ts";
-import { listed, ownershipPath, projectLabel, taskTitle, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
+import { childActive, listed, ownershipPath, projectLabel, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
+import type { Selection } from "../lib/selection.ts";
+import { SelectRow } from "./SelectionBar.tsx";
 import { StatusGlyph } from "./Status.tsx";
+import { ChildTasks } from "./ChildTasks.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
-import { errorText, FormError, IconButton, iconClass } from "./Form.tsx";
+import { Checkbox, FormError, IconButton, iconClass } from "./Form.tsx";
 import { MODES } from "./ModeSwitch.tsx";
 
-function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
-  return (
-    <NavLink
-      to={`/t/${t.id}`}
-      className={({ isActive }) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", child && "pl-8", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
-    >
+/** In select mode the row is picked instead of opened; `implied`: its project is picked, and it goes with it. */
+function TaskRow({ task: t, child = false, selection, implied }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean; selection?: Selection; implied?: boolean }) {
+  const look = (on: boolean) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", child && "pl-8", on ? "bg-ink-wash text-ink" : "text-ink-2");
+  const shown = (
+    <>
       <StatusGlyph state={runState(t.status)} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate">{taskTitle(t)}</span>
+    </>
+  );
+  if (selection?.on)
+    return (
+      <SelectRow selection={selection} id={t.id} name={taskTitle(t)} implied={implied} className={look(implied || selection.has(t.id))}>
+        {shown}
+      </SelectRow>
+    );
+  return (
+    <NavLink to={`/t/${t.id}`} className={({ isActive }) => look(isActive)}>
+      {shown}
     </NavLink>
   );
 }
 
 /** `focused`: the project opened from search, unfolded and scrolled into view. */
-function ProjectSection({ project: p, tasks, projects, focused = false }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[]; focused?: boolean }) {
+function ProjectSection({
+  project: p,
+  tasks,
+  projects,
+  focused = false,
+  selection,
+}: {
+  project: ProjectSummary;
+  tasks: TaskSummary[];
+  projects: ProjectSummary[];
+  focused?: boolean;
+  selection?: Selection;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const list = useId();
@@ -41,7 +66,7 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
       await api.setProjectMode(p.id, m);
       await qc.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (e) => toast.add({ title: "Could not change the default mode", description: errorText(e), type: "error" }),
+    onError: toast.failed("Could not change the default mode"),
   });
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -50,12 +75,10 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
   const open = !folded.includes(p.id);
   const mine = tasks.filter((t) => t.projectId === p.id && listed(t));
   const top = mine.filter((t) => !t.parentId);
-  const needs = useNeeds();
   const openTask = useMatch("/t/:taskId")?.params.taskId;
-  const waiting = new Set((needs.data?.tasks ?? []).map((w) => w.taskId));
-  // A child shows while it runs or waits for the user, and all of a family's children show while the parent or one of them is open.
-  const openFamily = tasks.find((t) => t.id === openTask)?.parentId ?? openTask;
-  const shown = (c: TaskSummary) => ["running", "waiting"].includes(runState(c.status)) || waiting.has(c.id) || c.parentId === openFamily;
+  const waiting = useWaiting();
+  const picking = !!selection?.on;
+  const picked = !!selection?.has(p.id);
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!focused) return;
@@ -76,6 +99,14 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
         />
       ) : (
         <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
+          {picking && !p.isHome && (
+            <Checkbox
+              label={`Select ${projectLabel(p)} and its tasks`}
+              checked={picked}
+              // Its tasks go with it, so none is counted twice.
+              onChange={() => (picked ? selection.toggle(p.id) : selection.set([...[...selection.ids].filter((id) => !top.some((t) => t.id === id)), p.id]))}
+            />
+          )}
           <h2 className="min-w-0 flex-1">
             <button
               type="button"
@@ -89,70 +120,64 @@ function ProjectSection({ project: p, tasks, projects, focused = false }: { proj
               {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
             </button>
           </h2>
-          <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={iconClass("sm")}>
-            <Plus size={14} strokeWidth={1.75} aria-hidden />
-          </Link>
-          <MenuButton label={`${projectLabel(p)} menu`} size="sm">
-            <MenuGroupLabel>New tasks start in</MenuGroupLabel>
-            {MODES.map((m) => (
-              <MenuItem key={m.value} className={menuItem} disabled={setMode.isPending} onClick={() => setMode.mutate(m.value)}>
-                <span className="inline-flex size-4 items-center justify-center">{p.mode === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
-                {m.label}
-              </MenuItem>
-            ))}
-            <MenuSeparator />
-            <MenuItem className={menuItem} onClick={() => setModel(true)}>
-              <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
-            </MenuItem>
-            {!p.isHome && (
-              <>
+          {!picking && (
+            <>
+              <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={iconClass("sm")}>
+                <Plus size={14} strokeWidth={1.75} aria-hidden />
+              </Link>
+              <MenuButton label={`${projectLabel(p)} menu`} size="sm">
+                <MenuGroupLabel>New tasks start in</MenuGroupLabel>
+                {MODES.map((m) => (
+                  <MenuItem key={m.value} className={menuItem} disabled={setMode.isPending} onClick={() => setMode.mutate(m.value)}>
+                    <span className="inline-flex size-4 items-center justify-center">{p.mode === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                    {m.label}
+                  </MenuItem>
+                ))}
                 <MenuSeparator />
-                <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
-                  <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+                <MenuItem className={menuItem} onClick={() => setModel(true)}>
+                  <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
                 </MenuItem>
-                <MenuSeparator />
-                <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
-                  <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
-                </MenuItem>
-              </>
-            )}
-          </MenuButton>
+                {!p.isHome && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+                      <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+                      <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+                    </MenuItem>
+                  </>
+                )}
+              </MenuButton>
+            </>
+          )}
         </div>
       )}
       <div id={list} hidden={!open}>
         {top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}
         {top.map((t) => (
           <div key={t.id}>
-            <TaskRow task={t} />
-            {mine
-              .filter((c) => c.parentId === t.id && shown(c))
-              .map((c) => (
-                <TaskRow key={c.id} task={c} child />
-              ))}
+            <TaskRow task={t} selection={selection} implied={picked} />
+            {!picking && (
+              <ChildTasks
+                tasks={mine.filter((c) => c.parentId === t.id)}
+                active={(c) => childActive(c, waiting) || c.id === openTask}
+                row={(c) => <TaskRow key={c.id} task={c} child />}
+                className="pl-11"
+              />
+            )}
           </div>
         ))}
       </div>
       <ProjectModel project={p} open={model} onOpenChange={setModel} />
-      {!p.isHome && (
-        <DeleteConfirm
-          kind="project"
-          id={p.id}
-          path={ownershipPath(projects, tasks, { projectId: p.id })}
-          open={deleting}
-          onOpenChange={setDeleting}
-          onConfirm={async () => {
-            await api.deleteProject(p.id);
-            await qc.invalidateQueries({ queryKey: ["projects"] });
-            await qc.invalidateQueries({ queryKey: ["tasks"] });
-          }}
-        />
-      )}
+      {!p.isHome && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={deleting} onOpenChange={setDeleting} />}
     </section>
   );
 }
 
 /** `focus`: a project to unfold and scroll to. */
-export function ProjectTree({ className, focus }: { className?: string; focus?: string | null }) {
+export function ProjectTree({ className, focus, selection }: { className?: string; focus?: string | null; selection?: Selection }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const tasks = useTasks();
@@ -177,7 +202,7 @@ export function ProjectTree({ className, focus }: { className?: string; focus?: 
       )}
       <FormError error={error} className="px-3 py-2" />
       {projects.data?.map((p) => (
-        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} focused={p.id === focus} />
+        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} focused={p.id === focus} selection={selection} />
       ))}
     </nav>
   );

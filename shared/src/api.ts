@@ -36,8 +36,14 @@ export type CompactResult = { compacted: true } | { compacted: false; reason: st
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
 export type AuthState = { signedIn: boolean; firstLogin: boolean };
 
-/** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
-export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
+/** Projects and tasks named by id, for one action on all of them. */
+export type Owned = { projects?: string[]; tasks?: string[] };
+
+/** What a delete removes, for the confirmation. `notes`: active notes the named tasks' calls saved. */
+export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes: number };
+
+/** How an action on several things went: each goes on alone, so one failure leaves the rest done. */
+export type BulkResult = { count: number; failed: { name: string; error: string }[] };
 
 export type JobSummary = {
   id: string;
