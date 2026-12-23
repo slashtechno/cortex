@@ -296,6 +296,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     working: () => attached.size > 0,
     count: () => Object.values(tasks).flat().length,
     share,
+    letGo,
     has: (tab: number) => ownerOf(tab) !== undefined,
     /** Leaves the user every tab on a site they removed. */
     async leave(site: string) {

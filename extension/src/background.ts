@@ -153,6 +153,8 @@ async function act(r: PopupRequest) {
     case "share":
       if (!(await tabs.share(r.tab, r.site))) throw new Error("The tab moved to another site. Open this popup again.");
       return;
+    case "unshare":
+      return tabs.letGo(r.tab);
     case "allow":
       await sites.allow(r.site, r.length);
       setTimeout(() => void sites.unused(r.site).then(sitesChanged), UNUSED_MS);

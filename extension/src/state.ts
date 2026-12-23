@@ -32,7 +32,7 @@ export const session = {
 /** Every page of a Cortex. */
 export const pagesOf = (url: string) => [`${url}/*`];
 
-/** What the popup shows. `asks`: sites a task waits for. `share`: the site of the tab in front, when it could be shared and is not. `shared`: it already is. */
+/** What the popup shows. `asks`: sites a task waits for. `share`: the site of the tab in front, when it could be shared and is not. `shared`: it is in Cortex's group. */
 export type PopupState = {
   url: string | null;
   connection: string | null;
@@ -53,5 +53,6 @@ export type PopupRequest =
   | { ask: "switch"; off: boolean }
   | { ask: "allow"; site: string; length: "now" | "always" }
   | { ask: "remove"; site: string }
-  | { ask: "share"; tab: number; site: string };
+  | { ask: "share"; tab: number; site: string }
+  | { ask: "unshare"; tab: number };
 export type PopupReply = PopupState | { error: string };

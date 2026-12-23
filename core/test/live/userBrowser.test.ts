@@ -208,6 +208,11 @@ test.skipIf(!executablePath)(
     await Bun.sleep(1000);
     page = await open();
     expect(page.output).not.toContain("new tab,");
+    // Taking a tab back in the popup leaves an always allowed site allowed.
+    const [given] = await worker.evaluate(async () => (await (globalThis as unknown as Tabs).chrome.tabs.query({})).filter((t) => t.url.includes("mail.example.com") && t.groupId !== -1));
+    await tell({ ask: "unshare", tab: given!.id });
+    expect(await tell({ ask: "state", tab: given!.id })).toMatchObject({ shared: false, share: "mail.example.com", always: ["mail.example.com"] });
+    page = await open();
     expect((await step({ action: "click", target: ref(page, "Leave") })).output).toContain("tried to go to https://other.example.org/");
     expect((await step({ action: "open", url: "https://mail.example.com/away" })).output).toContain("tried to go to https://other.example.org/redirected");
     expect(reached).not.toContain("other.example.org");
