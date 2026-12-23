@@ -343,13 +343,14 @@ test("a one-off follow-up in this chat starts without asking, even in Strict and
   r.close();
 });
 
-test("a task changes or deletes a schedule only by its real title; one the user started asks even in Auto, its own follow-up does not, and a new time never starts a suggestion", async () => {
+test("a task changes or deletes a schedule only by its real title; one it did not set asks even in Auto, its own follow-up or suggestion does not, and a new time never starts a suggestion", async () => {
   let calls: Record<string, unknown>[] = [];
   const r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
   const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
   const live = r.schedules.create({ title: "Digest", ...daily }, { createdBy: "user" });
-  const idea = r.schedules.create({ title: "Idea", ...daily }, { createdBy: "agent" });
   const t = r.store.createTask({ model: "fake", mode: "auto" });
+  const idea = r.schedules.create({ title: "Idea", ...daily }, { createdBy: "agent", originTaskId: t.id });
+  const theirs = r.schedules.create({ title: "Theirs", ...daily }, { createdBy: "agent", originTaskId: r.store.createTask({ model: "fake" }).id });
   const later = r.schedules.create({ title: "Check", instruction: "Check it.", timing: { kind: "once", at: Date.now() + HOUR }, targetTaskId: t.id }, { createdBy: "agent", originTaskId: t.id });
   calls = [
     { action: "delete", id: live.id, title: "Old test schedule" },
@@ -362,11 +363,13 @@ test("a task changes or deletes a schedule only by its real title; one the user 
   expect(r.schedules.get(later.id)).toBeNull();
   expect(r.schedules.get(idea.id)).toMatchObject({ timing: { kind: "every", minutes: 60 }, instruction: daily.instruction, enabled: false });
 
-  calls = [{ action: "delete", id: live.id, title: "Digest" }];
-  r.send(t.id, "delete the digest");
-  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
-  await settled(r.store, t.id);
-  expect(r.schedules.get(live.id)).toBeNull();
+  for (const w of [live, theirs]) {
+    calls = [{ action: "delete", id: w.id, title: w.title }];
+    r.send(t.id, "delete it");
+    r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+    await settled(r.store, t.id);
+    expect(r.schedules.get(w.id)).toBeNull();
+  }
   r.close();
 });
 

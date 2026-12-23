@@ -64,7 +64,7 @@ Each task is in Strict or Auto mode, with a default per project.
 |---|---|---|
 | Reads files, notes and other tasks; searches or fetches from the web; looks at a page | runs | runs |
 | Uses a connection tool marked read-only | runs | runs |
-| Suggests a note, skill or schedule; sets or changes its own one-off follow-up | runs | runs |
+| Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes either of its own | runs | runs |
 | Writes or edits a file | asks | runs |
 | Messages another task; starts, stops or deletes an app | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
@@ -74,7 +74,7 @@ Each task is in Strict or Auto mode, with a default per project.
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
 | Uses any other connection tool | asks | asks |
 | Uses a site in your own browser for the first time | asks | asks |
-| Sends mail; forgets a note; changes or deletes a schedule you started | asks | asks |
+| Sends mail; forgets a note; changes or deletes any other schedule | asks | asks |
 
 **Strict is a guarantee:** nothing it asks about runs without a tap. **Auto is a filter** that saves taps on routine work. Use Strict where a wrong call would matter.
 

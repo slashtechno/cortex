@@ -9,7 +9,7 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
-  /** Forgetting a note, changing or deleting a schedule the user started: asks in both modes; allow rules and the reviewer never let it run. */
+  /** Forgetting a note, changing or deleting a schedule that is not the task's own: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
   /** A note, skill or schedule saved as a suggestion that does nothing until the user keeps it, or a task's own follow-up: runs unless a rule denies or asks. */
   | { kind: "suggest"; summary: string }
@@ -87,7 +87,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
     return restricting
       ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`)
       : v("run", "mode", "A suggestion does nothing until the user keeps it, and a follow-up only continues its task.");
-  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note, changing a schedule you started and sending mail always ask.");
+  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note, changing a schedule the task did not set and sending mail always ask.");
 
   if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
 

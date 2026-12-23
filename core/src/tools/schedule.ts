@@ -122,11 +122,11 @@ export const scheduleEdit = defineTool({
   description: "List every schedule, or change or delete one by id. A change keeps what is left out.",
   schema: Edit,
   kinds: ["chat"],
-  // As when it was set: this task's own follow-up and a suggestion need no approval. Any other is work the user started, which runs unattended.
+  // As when it was set: this task's own follow-up or suggestion needs no approval. Another task's would still carry that task's name.
   gate(a, at) {
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
-    const own = w?.createdBy === "agent" && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
+    const own = w?.createdBy === "agent" && w.originTaskId === at.task.id && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
     return { kind: own ? "suggest" : "always", summary: `${a.action} schedule: ${a.title ?? a.id}` };
   },
   check(a, ctx) {
