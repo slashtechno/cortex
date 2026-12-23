@@ -41,7 +41,7 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 
 ## Quick start
 
-Needs Docker with Compose v2, about 2 GB of disk and 1 GB of memory.
+Needs Docker with Compose v2, about 2.5 GB of disk and 1 GB of memory.
 
 ```sh
 git clone https://github.com/slashtechno/cortex && cd cortex

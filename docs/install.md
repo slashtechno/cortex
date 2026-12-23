@@ -1,6 +1,6 @@
 # Install, access and update
 
-Cortex runs from a checkout with Docker Compose: `core` (the web app, the API, the store and the loop) and `box` (the workspace and every command), built from one `Dockerfile`. Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server. It needs about 2 GB of disk for the image and 1 GB of memory.
+Cortex runs from a checkout with Docker Compose: `core` (the web app, the API, the store and the loop) and `box` (the workspace and every command), built from one `Dockerfile`. Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server. It needs about 2.5 GB of disk for the image and 1 GB of memory.
 
 ```sh
 git clone https://github.com/slashtechno/cortex && cd cortex

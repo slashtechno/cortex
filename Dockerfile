@@ -30,6 +30,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --filter ./core --filter ./box
 
 # The box: everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image. tini as PID 1 reaps orphaned processes.
+# LibreOffice opens and renders Office files; Carlito and Caladea have the widths of Calibri and Cambria, so a render shows the real line breaks.
 # What chromium needs is here too, since it changes far less often than chromium: the weekly build then replaces a small layer, not all of it.
 FROM oven/bun:1.4.3 AS tools
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
@@ -37,6 +38,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       fonts-liberation tini \
       git curl wget ca-certificates gnupg openssh-client build-essential procps \
       ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 python-is-python3 \
+      libreoffice-impress-nogui libreoffice-writer-nogui libreoffice-calc-nogui fonts-crosextra-carlito fonts-crosextra-caladea \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 
@@ -49,7 +51,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c080034
 # There is no pip; a pip command says what to run instead, so the agent learns it where it fails.
 RUN printf '#!/bin/sh\necho "pip is not installed. Use uv: uv run --with <package> python script.py for a script, or uv init then uv add <package> for a project." >&2\nexit 127\n' > /usr/local/bin/pip \
  && chmod +x /usr/local/bin/pip && ln -s pip /usr/local/bin/pip3
-RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 python ps chromium tini; do \
+RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext soffice make gcc python3 python ps chromium tini; do \
       command -v "$t" >/dev/null || { echo "tool missing: $t" >&2; exit 1; }; done
 RUN git config --system user.name "Cortex" && git config --system user.email "cortex@localhost" \
  && git config --system init.defaultBranch main && git config --system --add safe.directory '*'
