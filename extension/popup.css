@@ -4,6 +4,8 @@
   --ink: light-dark(oklch(0.22 0.008 85), oklch(0.94 0.005 85));
   --ink-2: light-dark(oklch(0.45 0.01 85), oklch(0.74 0.008 85));
   --rule: light-dark(oklch(0.8 0.008 85), oklch(1 0 0 / 0.2));
+  --ok: light-dark(oklch(0.52 0.11 150), oklch(0.75 0.13 150));
+  --signal: light-dark(oklch(0.72 0.16 65), oklch(0.8 0.14 70));
   --fail: light-dark(oklch(0.55 0.19 27), oklch(0.7 0.17 25));
 }
 body {
@@ -105,4 +107,44 @@ small {
   display: block;
   color: var(--ink-2);
   font-size: 12px;
+}
+header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+header img {
+  margin-top: 2px;
+}
+header p {
+  margin-top: 1px;
+}
+#detail[data-state]::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  content: "";
+}
+#detail[data-state="online"]::before {
+  background: var(--ok);
+}
+#detail[data-state="working"]::before {
+  background: var(--signal);
+}
+section h2 {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+button:hover:enabled {
+  background: color-mix(in oklch, var(--ink) 7%, transparent);
+}
+button.primary:hover:enabled {
+  background: color-mix(in oklch, var(--ink) 88%, var(--paper));
+}
+#question h2 {
+  color: inherit;
+  font-size: 15px;
 }

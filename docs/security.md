@@ -113,13 +113,14 @@ Either covers every task set to that browser, since the extension knows tasks on
 - Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
 - Taking a tab out of the group takes it from Cortex. Cortex sees no other tab of the user's.
 - Chrome's own site permissions limit nothing here: the extension has access to every site, and its `debugger` permission would reach them regardless. The extension's check is the limit.
+- The border, label and cursor drawn in a tab are only a display: the page can hide or imitate them. They have nothing to press, since a button there could be pressed by the task's own click or by the page.
 - The extension checks the page's site before each command, so a page that moved is not acted on.
 - The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
 - Frames from other sites load, since pages break without them. A task's steps leave out their text, but a screenshot shows them as the user would see them.
 - Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
 - The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
 - While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
-- Chrome shows a bar while it is attached. Cancel on that bar turns Cortex off there, until the user presses Turn on in the extension: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
+- Chrome shows a bar while it is attached. Cancel on that bar, or Stop in the extension, turns Cortex off there, until the user presses Turn on in the extension: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
 On an allowed site, Auto runs reading, typing, choosing and following links without review; other clicks and keys, such as Enter, go to the reviewer. Strict asks before each change. A card and the reviewer get the element's name from the page and its site, not the model's description of them.
 

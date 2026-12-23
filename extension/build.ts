@@ -11,7 +11,7 @@ await mkdir(dist, { recursive: true });
 // A script Chrome puts in a page cannot be a module.
 for (const [format, names] of [
   ["esm", ["background", "popup"]],
-  ["iife", ["page"]],
+  ["iife", ["page", "marksPage"]],
 ] as const) {
   const built = await Bun.build({ entrypoints: names.map((n) => join(here, `src/${n}.ts`)), outdir: dist, target: "browser", format });
   if (!built.success) throw new AggregateError(built.logs, "The extension did not build.");

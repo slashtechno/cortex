@@ -136,6 +136,7 @@ async function state(tab?: number): Promise<PopupState> {
     status: link.status(),
     off,
     tabs: tabs.count(),
+    working: tabs.working(),
     always: sites.always(),
     now: sites.now(),
     asks: waiting(),

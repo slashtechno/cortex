@@ -1,6 +1,7 @@
 // The tabs Cortex may use are those in its tab group: the ones it opens and the ones the user adds. Taking one out of the group takes it from Cortex. Each command is checked against the sites the user allows, and a page may not leave for another.
 import { ADDED, type UserBrowserEvent, type UserBrowserRequest, type UserTab } from "@cortex/shared";
 import { createTurns } from "./inTurn.ts";
+import { createMarks } from "./marks.ts";
 import { commandPolicy, eventPassed, setsUp } from "./policy.ts";
 import type { Sites } from "./sites.ts";
 import { session, type Tasks } from "./state.ts";
@@ -29,6 +30,8 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   // Before the sites are read, a tab that closes could not end what it was allowed.
   const loaded = Promise.all([session.get().then((s) => ((tasks = s.tasks ?? {}), (group = s.group))), o.ready]);
   const attached = new Map<number, Attached>();
+  const marks = createMarks();
+  const showMarks = (tab: number) => void marks.show(tab, () => attached.has(tab));
   const setup = new Map<number, Map<string, Record<string, unknown>>>();
   let idle: ReturnType<typeof setTimeout> | undefined;
 
@@ -38,7 +41,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   /** Where a tab is on a site not allowed, as when the user signs in, is not told. */
   const shown = (t: chrome.tabs.Tab): UserTab => (allowed(t.url) ? { tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" } : { tab: t.id!, url: "about:blank", title: "" });
 
-  const detach = (tab: number) => (attached.delete(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
+  const detach = (tab: number) => (attached.delete(tab), marks.hide(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
 
   /** The tab is no longer Cortex's: it leaves the group and stays open for the user. */
   async function letGo(tab: number) {
@@ -155,7 +158,10 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       for (const [method, params] of setup.get(tab) ?? []) await chrome.debugger.sendCommand(target, method, params);
     })();
     attached.set(tab, { ready, frames: new Set(), nested });
-    ready.catch(() => attached.delete(tab));
+    ready.then(
+      () => showMarks(tab),
+      () => attached.delete(tab),
+    );
     return ready;
   }
 
@@ -191,7 +197,16 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       throw new Error("That frame is on a site that is not allowed.");
     clearTimeout(idle);
     idle = setTimeout(rest, IDLE_MS);
-    return chrome.debugger.sendCommand(target, r.method, r.params);
+    const send = () => chrome.debugger.sendCommand(target, r.method, r.params);
+    if (r.method === "Page.captureScreenshot") {
+      await marks.mark(r.tab, { mark: "hidden", hidden: true });
+      return send().finally(() => marks.mark(r.tab, { mark: "hidden", hidden: false }));
+    }
+    // A frame's own session counts from the frame's corner, so its clicks are not drawn.
+    const { type, x, y } = r.params;
+    if (r.method === "Input.dispatchMouseEvent" && !r.session && (type === "mouseMoved" || type === "mousePressed"))
+      await marks.mark(r.tab, { mark: type === "mousePressed" ? "press" : "move", x: Number(x), y: Number(y) });
+    return send();
   }
 
   const rest = () => void [...attached.keys()].map(detach);
@@ -211,6 +226,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     const task = tab === undefined ? undefined : ownerOf(tab);
     if (tab === undefined || !a || !task) return;
     if (method === "Fetch.requestPaused") return void paused(source, params as Parameters<typeof paused>[1]).catch(() => {});
+    if (method === "Page.domContentEventFired" && !source.sessionId) showMarks(tab);
     if (method === "Page.frameAttached") a.nested.add((params as { frameId: string }).frameId);
     if (method === "Target.attachedToTarget") {
       const p = params as { sessionId: string; targetInfo: { type: string; url: string } };
@@ -231,6 +247,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) return;
     attached.delete(source.tabId);
+    marks.hide(source.tabId);
     if (reason === "canceled_by_user") o.off();
   });
   chrome.tabs.onRemoved.addListener((tab) => void loaded.then(() => letGo(tab)));
@@ -266,6 +283,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
     releaseAll: async () => {
       for (const task of Object.keys(tasks)) await release(task);
     },
+    working: () => attached.size > 0,
     count: () => Object.values(tasks).flat().length,
     share,
     has: (tab: number) => ownerOf(tab) !== undefined,

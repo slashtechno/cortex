@@ -35,7 +35,7 @@ test.skipIf(!executablePath)(
         reached.push(host);
         if (pathname === "/away") return Response.redirect("https://other.example.org/redirected");
         const html = `<title>${host}</title><input aria-label="Name"><button onclick="document.title = 'Clicked ' + event.isTrusted">Save</button>
-          <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
+          <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a><button style="position:fixed;bottom:0;left:0;width:100%;height:80px" onclick="document.title = 'Under the label'">Covered</button><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
         return new Response(html, { headers: { "content-type": "text/html" } });
       },
     });
@@ -165,6 +165,18 @@ test.skipIf(!executablePath)(
     expect(page).toMatchObject({ state: "ok" });
     expect(page.output).not.toContain("drive.example.com");
     expect((await step({ action: "click", target: ref(page, "Save") })).output).toContain("Clicked true");
+    // What is drawn on the page is there for the user and changes nothing for the task: what it covers can be clicked, it is not read, and a screenshot leaves it out.
+    const drawn = context.pages().find((p) => p.url().includes("mail.example.com"))!;
+    const marks = drawn.locator("html > div[aria-hidden]");
+    expect(await marks.count()).toBe(1);
+    const shown = () => popup.reload().then(() => popup.getByRole("button", { name: "Stop" }).waitFor({ timeout: 3000 }));
+    await shown();
+    const covered = await step({ action: "click", target: ref(page, "Covered") });
+    expect(covered.output).toContain("Under the label");
+    expect(covered.output).not.toContain("Cortex is using");
+    await marks.evaluate((e) => new MutationObserver(() => (e.ownerDocument.title = `hidden ${(e as HTMLElement).hidden || e.ownerDocument.title}`)).observe(e, { attributeFilter: ["hidden"] }));
+    expect(await step({ action: "screenshot" })).toMatchObject({ state: "ok" });
+    expect(await drawn.title()).toBe("hidden hidden true");
     expect((await step({ action: "click", target: ref(page, "Leave") })).output).toContain("tried to go to https://other.example.org/");
     expect((await step({ action: "open", url: "https://mail.example.com/away" })).output).toContain("tried to go to https://other.example.org/redirected");
     page = await open();
@@ -229,8 +241,16 @@ test.skipIf(!executablePath)(
     await mine.close();
 
     // Switched off, the browser is offline to Cortex and a step waits.
-    await tell({ ask: "switch", off: true });
+    await shown();
+    await popup.getByRole("button", { name: "Stop" }).click();
     for (let i = 0; i < 100 && r.connections.get(id).link?.online; i++) await Bun.sleep(50);
+    expect(
+      await context
+        .pages()
+        .find((p) => p.url().includes("mail.example.com"))!
+        .locator("html > div[aria-hidden]")
+        .count(),
+    ).toBe(0);
     const later = open();
     await Bun.sleep(500);
     expect(last().state).toBe("running");

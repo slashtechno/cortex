@@ -93,7 +93,7 @@ function show(s: PopupState) {
   const host = s.url && new URL(s.url).host;
   const actions = $("actions");
   $("error").textContent = "";
-  $("title").hidden = !host && !!offered;
+  document.querySelector("header")!.hidden = !host && !!offered;
   $("sites").hidden = !host;
   if (!offered && (!host || !asked)) $("question").replaceChildren();
   if (offered) {
@@ -109,6 +109,7 @@ function show(s: PopupState) {
       button("Allow", "primary", () => act({ ask: "allow", site: asked, length: "now" })),
     ]);
   if (!host) {
+    delete $("detail").dataset.state;
     $("title").textContent = found?.mismatch ? `${new URL(found.url).host} needs another version` : "Not connected";
     $("detail").textContent = found?.mismatch
       ? "If this is your Cortex, download the extension from it again, replace its folder, then press Reload in chrome://extensions."
@@ -118,9 +119,18 @@ function show(s: PopupState) {
     return actions.replaceChildren();
   }
   $("title").textContent = host;
-  $("detail").textContent = s.off ? "Off. Tasks wait until you turn it on." : s.status === "online" && s.tabs ? `${s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`} in the Cortex group.` : STATUS[s.status];
+  const inTabs = s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`;
+  $("detail").textContent = s.off
+    ? "Off. Tasks wait until you turn it on."
+    : s.working
+      ? `Working in ${inTabs}`
+      : s.status === "online" && s.tabs
+        ? `Connected, ${inTabs} in the Cortex group`
+        : STATUS[s.status];
+  $("detail").dataset.state = s.off ? "off" : s.working ? "working" : s.status;
   const tab = front?.id;
   if (s.off) actions.replaceChildren(button("Turn on", "primary", () => act({ ask: "switch", off: false })));
+  else if (s.working) actions.replaceChildren(button("Stop", "plain", () => act({ ask: "switch", off: true })));
   else if (s.status === "offline") actions.replaceChildren(button("Open Cortex", "primary", async () => (await chrome.tabs.create({ url: s.url! }), window.close())));
   else if (s.share && tab !== undefined) actions.replaceChildren(button("Share this tab", "plain", () => act({ ask: "share", tab, site: s.share! })));
   else actions.replaceChildren();

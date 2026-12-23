@@ -100,9 +100,10 @@ try {
   await page.getByRole("combobox", { name: "Browser" }).click();
   await page.getByRole("option", { name: "my-browser" }).click();
   const renew = await send(page, `Look at my loans on https://${LIBRARY}/ and renew the book that is due first.`);
-  await renew.asked();
-  await shoot(page, "your-browser");
   await renew.done();
+  const theirs = browser.pages().find((p) => p.url().includes(LIBRARY));
+  if (!theirs) throw new Error("The library page is gone.");
+  await shoot(theirs, "your-browser");
 } catch (e) {
   const at = join(tmpdir(), "cortex-shots-failure.png");
   await page?.screenshot({ path: at, fullPage: true });
@@ -129,14 +130,19 @@ async function librarySite() {
   const [key, cert] = [join(data, "key.pem"), join(data, "cert.pem")];
   await Bun.$`openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=${LIBRARY} -keyout ${key} -out ${cert}`.quiet();
   const loans = [
-    ["The Left Hand of Darkness", "Friday"],
-    ["A Pattern Language", "in 2 weeks"],
-    ["Braiding Sweetgrass", "in 3 weeks"],
+    ["The Left Hand of Darkness", "Ursula K. Le Guin", "Friday"],
+    ["A Pattern Language", "Christopher Alexander", "in 2 weeks"],
+    ["Braiding Sweetgrass", "Robin Wall Kimmerer", "in 3 weeks"],
   ];
   const rows = loans.map(
-    ([title, due]) => `<li>${title}, due <b>${due}</b> <button aria-label="Renew ${title}" onclick="this.previousElementSibling.textContent = 'in 4 weeks'; this.remove()">Renew</button></li>`,
+    ([title, author, due]) =>
+      `<li><div><h2>${title}</h2><p>${author}</p></div><p>Due <b>${due}</b></p><button aria-label="Renew ${title}" onclick="this.parentElement.querySelector('b').textContent = 'in 4 weeks'; this.textContent = 'Renewed'">Renew</button></li>`,
   );
-  const html = `<!doctype html><title>My loans</title><h1>My loans</h1><p>Signed in as Priya</p><ul>${rows.join("")}</ul>`;
+  const css = `:root{color-scheme:light dark} body{margin:0;font:18px/1.5 Georgia,serif;background:light-dark(#fff,#16191d);color:light-dark(#1d2733,#e6e9ed)}
+    header{display:flex;justify-content:space-between;padding:22px 72px;background:#1f4d57;color:#fff} main{padding:40px 72px} h1{font-size:36px;margin:0 0 16px} h2{font-size:22px;margin:0} p{margin:0}
+    ul{padding:0;margin:0} li{display:grid;grid-template-columns:1fr 200px 130px;align-items:center;padding:26px 0;border-top:1px solid light-dark(#d5dbe1,#39414a)} div p{opacity:.7}
+    button{font:inherit;padding:8px 0;border:1px solid #2d7180;border-radius:6px;background:none;color:inherit}`;
+  const html = `<!doctype html><title>My loans</title><style>${css}</style><header><b>Riverside Library</b><span>Signed in as Priya</span></header><main><h1>My loans</h1><ul>${rows.join("")}</ul></main>`;
   return Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { key: Bun.file(key), cert: Bun.file(cert) }, fetch: () => new Response(html, { headers: { "content-type": "text/html" } }) });
 }
 

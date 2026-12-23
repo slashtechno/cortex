@@ -11,36 +11,28 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: a task needs you, with one approval waiting" src="docs/images/home-light.png"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png"><img alt="Tasks: an app a task started, running on its own address" src="docs/images/tasks-light.png"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png"><img alt="Scheduled: a schedule a task suggested, waiting for Start" src="docs/images/scheduled-light.png"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/your-browser-dark.png"><img alt="A library's page in the user's own browser, with Cortex's cursor on the loan it has just renewed" src="docs/images/your-browser-light.png"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: a task needs you, with one approval waiting" src="docs/images/home-light.png"></picture></td>
   </tr>
   <tr>
+    <td>Your own Chrome or Edge, on the sites you allow. A border and a cursor show what a task does there.</td>
     <td>Home lists what is waiting for you and what scheduled runs found.</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png"><img alt="Tasks: an app a task started, running on its own address" src="docs/images/tasks-light.png"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-dark.png"><img alt="Scheduled: a schedule a task suggested, waiting for Start" src="docs/images/scheduled-light.png"></picture></td>
+  </tr>
+  <tr>
     <td>An app keeps running on its own address until you stop it.</td>
     <td>A schedule a task suggests does not run until you press Start.</td>
   </tr>
 </table>
 
-## In your own browser
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/your-browser-dark.png">
-  <img alt="A task in the user's own browser, asking before it presses Renew on their library's site" src="docs/images/your-browser-light.png">
-</picture>
-
-A task can work in your own Chrome, Edge or other Chromium browser, where you are already signed in. You connect it with an extension and pick it for a task by name.
-
-- You allow one site at a time, in the extension. The list is kept in your browser, and Cortex cannot add to it.
-- Tasks work only in the tabs of the Cortex tab group. Drag a tab in to share it, or out to take it back.
-- Tasks without it use Cortex's own browser, which has none of your sign-ins.
-
-[Your own browser](docs/operations.md#your-own-browser) has the setup, and [Security](docs/security.md#your-own-browser) says what a task can do on a site you allow.
-
 ## Other things it does
 
 - A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
 - An app a task starts gets its own address, which opens only in a browser signed in to Cortex.
+- [Your own browser](docs/operations.md#your-own-browser) is connected with an extension. A task you set to it uses the sites you are signed in to, once you allow each one.
 - A mail connection reads only the folders and addresses you choose.
 - Notion and other MCP servers add their tools to your tasks.
 - Model keys and connection tokens stay in the core container and never reach the one that runs commands.

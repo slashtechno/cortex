@@ -12,6 +12,10 @@ export const LINK_PORT = "link";
 export type FromPage = LinkFromCore | { type: "open" };
 export type ToPage = LinkFromProgram | { type: "stop" };
 
+/** What is drawn in a tab Cortex works in, for as long as the port of this name is open. Places are in the page's own pixels. */
+export const MARKS_PORT = "marks";
+export type Mark = { mark: "move" | "press"; x: number; y: number } | { mark: "hidden"; hidden: boolean };
+
 type Local = { cortex?: Cortex; sites?: string[]; off?: boolean };
 type Session = { tasks?: Tasks; group?: number; now?: Record<string, number[]> };
 
@@ -35,6 +39,8 @@ export type PopupState = {
   status: LinkStatus;
   off: boolean;
   tabs: number;
+  /** A task works in one of them now. */
+  working: boolean;
   always: string[];
   now: string[];
   asks: string[];
