@@ -61,9 +61,10 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
 
   for (const table of ["tasks", "runs", "events", "jobs", "request_ids"]) expect([table, count(r, table)]).toEqual([table, 0]);
   expect(r.store.projects().map((x) => x.slug)).toEqual(["home"]);
-  expect((await box.procs()).filter((x) => x.owner.taskId === t.id)).toEqual([]);
+  // It is told to stop, and killed after a grace period.
   for (let i = 0; i < 60 && alive(pid); i++) await Bun.sleep(50);
   expect(alive(pid)).toBe(false);
+  expect((await box.procs()).filter((x) => x.owner.taskId === t.id)).toEqual([]);
   expect(existsSync(join(root, "projects/taxes-2026"))).toBe(false);
   const trash = await box.fs({ op: "trashList" });
   expect(trash.entries.map((e) => e.path)).toContain("projects/taxes-2026");
