@@ -401,14 +401,10 @@ test("a child waiting on the user shows its approval under its line in the paren
   globalThis.fetch = realFetch;
 });
 
-test("a long run still working folds its earlier steps and shows only the latest, so the page stays short", async () => {
+test("a run still working folds what is finished and shows what runs or waits, with the queue as one line", async () => {
   const { rows } = await import("../src/components/log/rows.tsx");
   const step = (n: number, state = "ok") => ({ kind: "tool", seq: n, callId: `c${n}`, tool: "bash", args: { command: `echo ${n}` }, state });
-  const keys = (items: unknown[], run: object | null = { model: "fake" }) => rows({ items, run, live: null } as unknown as TaskView, {}).map((r) => r.key);
-  const steps = Array.from({ length: 8 }, (_, n) => step(n + 1));
-  expect(keys(steps)).toEqual(["steps:c1", "c6", "c7", "c8"]);
-  expect(keys(steps.slice(0, 4))).toEqual(["c1", "c2", "c3", "c4"]);
-  // A call that waits on the user is never folded away.
-  expect(keys([step(1), step(2), step(3, "waiting"), ...steps.slice(3)])).toEqual(["steps:c1", "c3", "c4", "c5", "c6", "c7", "c8"]);
-  expect(keys(steps, null)).toEqual(["steps:c1"]);
+  const keys = (...states: string[]) => rows({ items: states.map((s, n) => step(n + 1, s)), run: { model: "fake" }, live: null } as unknown as TaskView, {}).map((r) => r.key);
+  expect(keys("ok", "ok", "running", "queued", "queued")).toEqual(["steps:c1", "c3", "queued"]);
+  expect(keys("ok", "ok", "waiting", "queued", "ok", "ok")).toEqual(["steps:c1", "c3", "steps:c5", "queued"]);
 });

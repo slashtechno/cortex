@@ -251,3 +251,20 @@ test("a linked entry older than the window loads pages on its own; a failure say
   rtl.fireEvent.click(view.getByText("Load earlier"));
   await rtl.waitFor(() => expect(loads).toBe(2));
 });
+
+test("Always allow on a connection's card sets the tool by its own name, not the one the model calls", async () => {
+  const real = globalThis.fetch;
+  const sent: string[] = [];
+  const row = { id: "c_1", name: "places", tools: [{ name: "suggest.change" }] };
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") sent.push(`${url} ${init.body}`);
+    return Response.json([row]);
+  }) as unknown as typeof fetch;
+  const waiting = item({ tool: "mcp__places__suggest_change", args: {}, state: "waiting", actionId: "a_1", gate: { verdict: "ask", by: "connection", reason: "" } });
+  try {
+    rtl.fireEvent.click(wrap(React.createElement(ApprovalItem, { item: waiting, onDecide: async () => (sent.push("approve"), "approved" as const) })).getByText("Always allow"));
+    await rtl.waitFor(() => expect(sent).toEqual(['/api/connections/c_1/tools/suggest.change {"policy":"allow"}', "approve"]));
+  } finally {
+    globalThis.fetch = real;
+  }
+});

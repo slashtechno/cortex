@@ -117,7 +117,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
     // MCP's defaults: a tool that is not read-only may destroy data and reach outside its service unless it says otherwise.
-    if (input.destructive || input.openWorld) return v("ask", "connection", "Connection tools that send, publish or delete always ask.");
+    if (input.destructive || input.openWorld) return v("ask", "connection", "Its server does not mark this tool as safe to run without asking.");
   }
 
   const reviewer = ctx.reviewer();

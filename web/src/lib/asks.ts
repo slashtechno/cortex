@@ -39,6 +39,9 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
 // Words a rule pattern keeps as typed: no quotes, globs, expansions or operators, so the pattern equals the parsed command.
 const PLAIN = /^[\w@%+=:,./-]+( +[\w@%+=:,./-]+)*$/;
 
+/** Whether an approval may offer to set the connection's tool to Allow: only where that setting would have let the call run. */
+export const toolOffer = (t: Pick<ToolItem, "tool" | "gate">): boolean => !!connectionTool(t.tool) && (t.gate?.by === "connection" || t.gate?.by === "reviewer");
+
 /** The exact-command allow rule an approval may offer: only for one plain command the reviewer held, never one with secrets. */
 export function ruleOffer(t: Pick<ToolItem, "tool" | "args" | "gate">): string | null {
   if (t.tool !== "bash" || t.gate?.by !== "reviewer") return null;

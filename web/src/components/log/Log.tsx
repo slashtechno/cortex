@@ -9,7 +9,7 @@ import { rows, turns, type RowOptions } from "./rows.tsx";
 export function Log({ view, ...o }: { view: TaskView } & RowOptions) {
   const zone = useZone();
   const now = Date.now();
-  const toolRunning = !o.zen && view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
+  const toolRunning = !o.zen && view.items.some((i) => i.kind === "tool" && i.state === "running");
   const list = rows(view, o);
   if (view.run && view.status === "running" && !toolRunning)
     list.push({

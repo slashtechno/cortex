@@ -1,16 +1,17 @@
 // The approval slip: the only boxed element in the log. Resolving cross-fades the buttons to the decision, holds, then drains into a plain line.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import type { ToolItem } from "@cortex/shared";
+import { connectionTool, toolNameOf, type ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
-import { askOf, ruleOffer } from "../lib/asks.ts";
+import { askOf, ruleOffer, toolOffer } from "../lib/asks.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
 import { RawArgs, ToolArgs } from "./log/ToolArgs.tsx";
+import { useToast } from "./Toaster.tsx";
 import { ToolLine } from "./ToolLine.tsx";
 import { Button, buttonClass, FormError } from "./Form.tsx";
 
@@ -39,9 +40,20 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
   const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
-  // Always allow approves once its rule is saved, so the other buttons wait for it.
+  const rule = ruleOffer(item);
+  const qc = useQueryClient();
+  const toast = useToast();
+  // Always allow approves once it is saved, so the other buttons wait for it.
   const allow = useMutation({
-    mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
+    mutationFn: async () => {
+      if (rule) return void (await api.addRule({ tool: "bash", pattern: rule, verdict: "allow" }));
+      const c = (await api.connections()).find((c) => c.name === connectionTool(item.tool)?.connection);
+      const tool = c?.tools.find((t) => toolNameOf(c.name, t.name) === item.tool);
+      if (!c || !tool) throw new Error("This connection no longer has that tool.");
+      await api.setToolPolicy(c.id, tool.name, "allow");
+      void qc.invalidateQueries({ queryKey: ["connections"] });
+      toast.add({ title: `${tool.name} set to Allow`, description: `Change it in Settings, Connections, under ${c.name}.` });
+    },
     onSuccess: () => item.actionId && decision.mutate("approve"),
   });
   const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
@@ -53,7 +65,6 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const ask = askOf(item);
   const grant = !!item.target?.grant;
   const theirs = item.tool === "user_browser";
-  const rule = ruleOffer(item);
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
   useEffect(() => {
@@ -110,8 +121,13 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           <FormError error={decision.error ?? allow.error} className="mt-2" />
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex flex-wrap justify-end gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
-              {rule && (
-                <Button variant="quiet" onClick={() => allow.mutate(rule)} disabled={!!busy} title={`Adds the rule allow bash "${rule}" in Settings, Rules`}>
+              {(rule || toolOffer(item)) && (
+                <Button
+                  variant="quiet"
+                  onClick={() => allow.mutate()}
+                  disabled={!!busy}
+                  title={rule ? `Adds the rule allow bash "${rule}" in Settings, Rules` : "Sets this tool to Allow in Settings, Connections"}
+                >
                   Always allow
                 </Button>
               )}

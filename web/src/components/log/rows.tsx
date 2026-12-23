@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { startsTurn, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { messageNames } from "../../lib/waiting.ts";
+import { Entry } from "../Entry.tsx";
 import { ChildGroup } from "../ChildGroup.tsx";
 import { ApprovalItem } from "../Slip.tsx";
 import { Steps, type Step } from "../Steps.tsx";
@@ -28,10 +29,7 @@ export type RowOptions = {
   onLoaded?: () => void;
 };
 
-/** The latest steps of a live run, which stay in view while the earlier ones fold. */
-const LIVE_STEPS = 3;
-
-/** Consecutive finished calls fold into one line, except the latest of a live run. */
+/** Finished calls fold into one line; what runs or waits on the user shows, and queued calls are counted in one line. */
 export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOptions): Row[] {
   const out: Row[] = [];
   const items = view.items;
@@ -45,7 +43,6 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
       while (j < items.length && isStep(items[j]!)) j++;
       // A run that ended on reasoning alone keeps it visible, with Retry.
       if (j === items.length && !view.run && items[j - 1]!.kind === "assistant") j--;
-      if (j === items.length && view.run) j = Math.max(i, j - LIVE_STEPS);
       // Up to a call that is not settled, such as one waiting for approval, which stays in view.
       const open = items.slice(i, j).findIndex((x) => x.kind === "tool" && !settledTool(x));
       const run = items.slice(i, open < 0 ? j : i + open) as Step[];
@@ -95,10 +92,11 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
       });
       continue;
     }
-    let j = i;
-    while (j < items.length && items[j]!.kind === "tool") j++;
+    // Up to the next finished call, which may start a fold; children stay together.
+    let j = i + 1;
+    for (let next = items[j]; next?.kind === "tool" && (next.child || !settledTool(next)); next = items[j]) j++;
     const all = items.slice(i, j) as ToolItem[];
-    const group = zen ? all.filter((t) => t.state === "waiting") : all;
+    const group = all.filter((t) => (zen ? t.state === "waiting" : t.state !== "queued" || !view.run));
     for (let k = 0; k < group.length; ) {
       const t = group[k]!;
       // Child tasks started together read as one block while they work.
@@ -115,6 +113,16 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
     }
     i = j;
   }
+  const queued = view.run && !zen ? items.filter((t) => t.kind === "tool" && t.state === "queued").length : 0;
+  if (queued)
+    out.push({
+      key: "queued",
+      node: (
+        <Entry state="done" gap="xs">
+          <p className="text-2 text-ink-3">{queued} more queued</p>
+        </Entry>
+      ),
+    });
   // Every call still held is from since the user last wrote, as a message expires the rest, so they make one list.
   const held = view.items.filter((t): t is ToolItem => t.kind === "tool" && t.state === "staged" && !t.decision && !!t.actionId);
   if (held.length) out.push({ key: `held:${held[0]!.callId}`, node: <WaitingList items={held} names={messageNames(view.items)} /> });
