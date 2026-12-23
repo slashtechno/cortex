@@ -184,14 +184,15 @@ export function createConnections(o: {
       const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
       const renamed = (tool: string) => renamedTool(tool, from, name, names);
       if (store.allPending().some((a) => renamed(a.tool))) throw new Invalid(`A task waits for your answer about ${c.name}. Answer it, then rename.`, "name");
-      // By the gate's own matching, over every connection: a pattern can cover part of a name, a shortened one, or several connections.
+      // By the gate's own matching, over every connection: a pattern can cover part of a name, a shortened one, or several connections. "any" stands for tools not listed yet.
+      const calls = store
+        .connections()
+        .flatMap((x) => ["any", ...store.connectionTools(x.id).map((t) => t.name)].map((t) => [toolNameOf(x.name, t), toolNameOf(x.id === id ? name : x.name, t)] as const));
       for (const rule of store.rules()) {
         const was = rule.tool.trim();
         const now = renamed(was) ?? was;
-        const lost = store
-          .connections()
-          .some((x) => store.connectionTools(x.id).some((t) => globMatches(was, toolNameOf(x.name, t.name)) && !globMatches(now, toolNameOf(x.id === id ? name : x.name, t.name))));
-        if (lost) throw new Invalid(`The rule ${rule.verdict} ${rule.tool} would stop matching some tools. Delete it in Settings, Permissions, rename, then add it for the new name.`, "name");
+        if (calls.some(([before, after]) => globMatches(was, before) !== globMatches(now, after)))
+          throw new Invalid(`The rule ${rule.verdict} ${rule.tool} would match different tools. Delete it in Settings, Permissions, rename, then add it for the new name.`, "name");
       }
       store.tx(() => {
         store.setConnection(id, { name });

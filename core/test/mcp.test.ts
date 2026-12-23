@@ -161,9 +161,15 @@ test("renaming a connection takes its rules and watches along, so a deny still h
   ).toEqual(["mcp__notes__old__search", "mcp__wiki__s*", "mcp__wiki__update_page"]);
   expect(r.schedules.get(w.id)?.source?.tool).toBe("mcp__wiki__search");
   expect((await call("PUT", `/connections/${c.id}/name`, { name: "notes__old" })).status).toBe(400);
-  // A pattern over part of the name cannot follow, so the rename is refused rather than the deny lost.
-  r.store.createRule({ tool: "mcp__wi*", pattern: null, verdict: "deny" });
-  expect((await call("PUT", `/connections/${c.id}/name`, { name: "pages" })).status).toBe(400);
+  // A pattern over part of a name cannot follow, so the rename is refused rather than a deny lost or an allow gained.
+  for (const [tool, verdict] of [
+    ["mcp__wi*", "deny"],
+    ["mcp__pa*", "allow"],
+  ] as const) {
+    const rule = r.store.createRule({ tool, pattern: null, verdict });
+    expect((await call("PUT", `/connections/${c.id}/name`, { name: "pages" })).status).toBe(400);
+    r.store.deleteRule(rule.id);
+  }
   expect(r.connections.get(c.id).name).toBe("wiki");
   r.close();
 });
