@@ -45,7 +45,7 @@ const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
   const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, supportsStructuredOutputs: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
-  // DeepSeek requires a step's reasoning back; a server that refuses the field gets none for the rest of the run.
+  // DeepSeek requires a step's reasoning back and Groq refuses the field, so a server that names it in a refusal gets none for the rest of the run.
   let withoutReasoning = false;
   async function* once(r: StreamRequest): AsyncGenerator<ModelChunk> {
     const result = streamText({

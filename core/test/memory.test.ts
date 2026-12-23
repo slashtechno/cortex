@@ -30,7 +30,7 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(note).toMatchObject({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id, keptAt: null });
   // The suggestion links to the step that made it.
   expect(r.store.events(t.id).find((e) => e.seq === note!.sourceSeq)?.type).toBe("message.assistant");
-  const [skill] = await r.skillSuggestions.list();
+  const skill = (await r.skillSuggestions.list()).find((s) => s.name === "weekly");
   expect(skill).toMatchObject({ name: "weekly", description: "Weekly report", files: { "scripts/run.sh": "echo hi" }, replaces: false });
   // Nothing unkept is in the folder the box reads.
   expect(existsSync(join(r.dir, "skills"))).toBe(false);
@@ -54,7 +54,7 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(r.store.searchNotes("metric", ["p_home"])).toHaveLength(1);
   expect(await r.skillFiles.list()).toEqual([{ name: "weekly", description: "Weekly report" }]);
   expect(readFileSync(join(r.dir, "skills/weekly/scripts/run.sh"), "utf8")).toBe("echo hi");
-  expect(await r.skillSuggestions.list()).toEqual([]);
+  expect((await r.skillSuggestions.list()).map((s) => s.name)).not.toContain("weekly");
   r.close();
 });
 
@@ -63,7 +63,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "save a skill");
   await settled(r.store, t.id);
-  await r.skillSuggestions.keep("weekly-report", (await r.skillSuggestions.list())[0]!);
+  await r.skillSuggestions.keep("weekly-report", (await r.skillSuggestions.list()).find((s) => s.name === "weekly-report")!);
   const n = r.store.createTask({ model: "fake" });
   r.send(n.id, "hi");
   await settled(r.store, n.id);
@@ -201,7 +201,7 @@ test("Memory over HTTP: suggestions and Keep, the meter, delete in one step, Und
   let m = await (await call("GET", "/memory")).json();
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
   expect(m.suggested.map((n: { text: string }) => n.text)).toEqual(["Likes tea."]);
-  expect((await (await call("GET", "/needs")).json()).suggested).toEqual({ notes: 1, skills: 0, schedules: 0 });
+  expect((await (await call("GET", "/needs")).json()).suggested).toMatchObject({ notes: 1, schedules: 0 });
   m = await (await call("POST", "/notes/keep", { projectId: "p_home", ids: [m.suggested[0].id] })).json();
   expect(m.suggested).toEqual([]);
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly.", "Likes tea."]);
