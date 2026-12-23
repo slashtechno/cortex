@@ -98,8 +98,8 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       changed("connection", id);
     },
 
-    setConnection(id: string, patch: Partial<Pick<Connection, "credentials" | "status" | "error" | "listedAt" | "url" | "allowHost">>) {
-      const cols: Record<string, string> = { credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", allowHost: "allow_host" };
+    setConnection(id: string, patch: Partial<Pick<Connection, "name" | "credentials" | "status" | "error" | "listedAt" | "url" | "allowHost">>) {
+      const cols: Record<string, string> = { name: "name", credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", allowHost: "allow_host" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE connections SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);

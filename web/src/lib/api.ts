@@ -157,6 +157,7 @@ export const api = {
   connectionMailboxes: (id: string) => call<{ mailboxes: MailboxInfo[] }>("GET", `/connections/${id}/mailboxes`),
   setConnectionMailboxes: (id: string, mailboxes: string[], addresses: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/mailboxes`, { mailboxes, addresses }),
   editConnection: (id: string, e: ConnectionEdit) => call<ConnectionSummary>("PATCH", `/connections/${id}`, e),
+  renameConnection: (id: string, name: string) => call<ConnectionSummary>("PUT", `/connections/${id}/name`, { name }),
   deleteConnection: (id: string) => call<void>("DELETE", `/connections/${id}`),
   refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
   setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),

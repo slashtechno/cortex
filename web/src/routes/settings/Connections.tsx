@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Globe, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Globe, Mail, Pencil, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 import { browserStatus } from "../../lib/browserStatus.ts";
 import { count, errorText } from "../../lib/format.ts";
@@ -23,6 +23,7 @@ import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
 import { SignIn } from "../../components/connections/SignIn.tsx";
+import { NameDialog } from "../../components/NameDialog.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -88,6 +89,7 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
   const [open, setOpen] = useState(c.status !== "ready");
   const action = useMutation({ mutationFn: ({ fn }: { what: string; fn: () => Promise<void> }) => fn() });
   const busy = action.isPending ? action.variables.what : null;
+  const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [token, setToken] = useState("");
   const put = (next: ConnectionSummary) => void qc.setQueryData<ConnectionSummary[]>(["connections"], (all) => all?.map((x) => (x.id === next.id ? next : x)));
@@ -121,6 +123,7 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
                 onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}
               />
             )}
+            <IconButton icon={Pencil} label={`Rename ${c.name}`} disabled={!!busy} onClick={() => setRenaming(true)} />
             <IconButton icon={Trash2} label={`Remove ${c.name}`} className="text-fail" onClick={() => setRemoving(true)} />
           </>
         }
@@ -210,6 +213,17 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
           )}
         </div>
       </Disclosure>
+      {renaming && (
+        <NameDialog
+          onOpenChange={setRenaming}
+          title="Rename connection"
+          label="Name"
+          initial={c.name}
+          action="Rename"
+          maxLength={24}
+          onSave={async (name) => put(await api.renameConnection(c.id, name))}
+        />
+      )}
       <Confirm
         open={removing}
         onOpenChange={setRemoving}

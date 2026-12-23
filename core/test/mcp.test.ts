@@ -145,6 +145,25 @@ test("a connection's headers change in place: a saved value stays unless replace
   r.close();
 });
 
+test("renaming a connection takes its rules and watches along, so a deny still holds, and leaves another's alone", async () => {
+  const r = rig([], { connections: fakeServer().port });
+  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
+  await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
+  for (const tool of ["mcp__notes__*", "mcp__notes__update_page", "mcp__notes__old__search"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
+  const w = r.schedules.create({ title: "New pages", instruction: "", timing: { kind: "every", minutes: 60 }, source: { tool: "mcp__notes__search", args: { q: "x" } } }, { createdBy: "user" });
+  const call = await signIn(r);
+  expect((await call("PUT", `/connections/${c.id}/name`, { name: "Wiki" })).status).toBe(200);
+  expect(
+    r.store
+      .rules()
+      .map((x) => x.tool)
+      .sort(),
+  ).toEqual(["mcp__notes__old__search", "mcp__wiki__*", "mcp__wiki__update_page"]);
+  expect(r.schedules.get(w.id)?.source?.tool).toBe("mcp__wiki__search");
+  expect((await call("PUT", `/connections/${c.id}/name`, { name: "notes__old" })).status).toBe(400);
+  r.close();
+});
+
 test("removing a connection with tools succeeds; the cascade's rows are not mistaken for a missing one", async () => {
   const r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });

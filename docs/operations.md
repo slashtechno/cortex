@@ -131,7 +131,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 - **Allow a site:** the first time a task needs one, it waits until you press Allow in the extension. That lasts until the tabs using it leave the Cortex group. **Always** keeps it until you remove it.
 - **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added.
 - **Allow a site ahead,** as for a schedule: share a tab on it, then press Always.
-- **Watch:** a tab a task works in has a border, and Cortex's cursor shows where it clicks.
+- **Watch:** a tab a task works in has a border, and Cortex's cursor moves to what it clicks.
 - **Stop:** click the Cortex icon and press Stop. Tasks wait until you press Turn on.
 - **Take a tab back:** drag it out of the group. **Remove**, beside a site, takes all its tabs back.
 
@@ -149,6 +149,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. "Offered in" on a row sets which projects can use it.
 
 - **MCP server:** enter its address, and any headers it needs. If it asks for a sign-in, press Connect.
+- **Rename:** press the pencil on the row. Its rules and watches follow.
 - **Which calls ask:** each tool on the row can be set to Allow, Ask or Deny. **Always allow** on an approval card sets that tool to Allow; change it back here. [Security](security.md#approvals) lists the defaults.
 
 ## Web search

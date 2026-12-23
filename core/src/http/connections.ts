@@ -20,6 +20,7 @@ const Edit = z.object({
 });
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), addresses: z.array(z.string().max(320)).max(100) });
+const Name = z.object({ name: z.string().max(40) });
 const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
@@ -54,6 +55,11 @@ export function connectionRoutes(o: ApiDeps) {
     const b = await body(c, Edit);
     if (b instanceof Response) return b;
     return c.json(await connections.edit(c.req.param("id"), b));
+  });
+  app.put("/connections/:id/name", async (c) => {
+    const b = await body(c, Name);
+    if (b instanceof Response) return b;
+    return c.json(connections.rename(c.req.param("id"), b.name));
   });
   app.delete("/connections/:id", (c) => (connections.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such connection" }, 404)));
   app.post("/connections/:id/refresh", async (c) => (known(c.req.param("id")) ? c.json(await connections.refresh(c.req.param("id"))) : c.json({ error: "No such connection" }, 404)));

@@ -304,7 +304,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
       // The loop caps the result and saves the rest to a file.
       return { page, text };
     },
-    click: (session, target, signal) => act(session, [["click", target]], signal),
+    click: (session, target, signal) => act(session, [["click", target, ...(attach ? ["--human"] : [])]], signal),
     fill: (session, target, text, signal) => act(session, [["fill", target, "--", text]], signal),
     press: (session, key, signal) => act(session, [["press", key]], signal),
     back: (session, signal) => act(session, [["back"]], signal),

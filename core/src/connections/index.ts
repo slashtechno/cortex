@@ -4,6 +4,7 @@ import {
   CONNECTION_NAME,
   noAnswer,
   oauthCallback,
+  renamedTool,
   timedOut,
   type ConnectionEdit,
   type ConnectionInput,
@@ -170,6 +171,29 @@ export function createConnections(o: {
       const { client, clientStatic, redirectUrl } = oauthStore(id).load();
       oauthStore(id).save({ client, clientStatic, redirectUrl });
       return api.refresh(id);
+    },
+
+    /** Rules and watches name a connection's tools, so they are renamed with it: a deny must keep holding. */
+    rename(id: string, raw: string): ConnectionSummary {
+      const c = need(id);
+      if (raw.trim().toLowerCase() === c.name) return api.get(id);
+      const name = freeName(raw);
+      const names = store.connections().map((x) => x.name);
+      const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
+      const renamed = (tool: string) => renamedTool(tool, from, name, names);
+      if (store.allPending().some((a) => renamed(a.tool))) throw new Invalid(`A task waits for your answer about ${c.name}. Answer it, then rename.`, "name");
+      store.tx(() => {
+        store.setConnection(id, { name });
+        for (const rule of store.rules()) {
+          const tool = renamed(rule.tool.trim());
+          if (tool) store.setRuleTool(rule.id, tool);
+        }
+        for (const w of store.schedules()) {
+          const tool = w.source && renamed(w.source.tool);
+          if (tool) store.updateSchedule(w.id, { source: { ...w.source!, tool } });
+        }
+      });
+      return api.get(id);
     },
 
     remove: (id: string) => store.deleteConnection(id),

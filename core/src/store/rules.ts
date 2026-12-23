@@ -19,6 +19,11 @@ export function createRuleRows(db: Database, now: () => number, changed: (resour
       return toRule(db.query<Row, [string]>("SELECT * FROM rules WHERE id = ?").get(id)!);
     },
 
+    setRuleTool(id: string, tool: string) {
+      db.run("UPDATE rules SET tool = ? WHERE id = ?", [tool, id]);
+      changed("rule", id);
+    },
+
     deleteRule(id: string): boolean {
       const ok = db.run("DELETE FROM rules WHERE id = ?", [id]).changes > 0;
       if (ok) changed("rule", id);

@@ -127,7 +127,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
                   variant="quiet"
                   onClick={() => allow.mutate()}
                   disabled={!!busy}
-                  title={rule ? `Adds the rule allow bash "${rule}" in Settings, Rules` : "Sets this tool to Allow in Settings, Connections"}
+                  title={rule ? `Adds the rule allow bash "${rule}" in Settings, Permissions` : "Sets this tool to Allow in Settings, Connections"}
                 >
                   Always allow
                 </Button>

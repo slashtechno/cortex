@@ -80,7 +80,7 @@ Each task is in Strict or Auto mode, with a default per project.
 
 ### Your rules and settings
 
-- **Rules** (Settings, Rules) are read before Auto decides: deny, then ask, then allow. Deny also holds in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
+- **Rules** (Settings, Permissions) are read before Auto decides: deny, then ask, then allow. Deny also holds in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
 - **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task the connection is offered to. Deny also holds in Strict.
 - Neither can allow the last two rows of the table. Reads in the first row run before any rule is read.
 

@@ -202,10 +202,10 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       await marks.mark(r.tab, { mark: "hidden", hidden: true });
       return send().finally(() => marks.mark(r.tab, { mark: "hidden", hidden: false }));
     }
-    // A frame's own session counts from the frame's corner, so its clicks are not drawn.
+    // A frame's own session counts from the frame's corner, so its clicks are not drawn. Not waited for: a move sends many.
     const { type, x, y } = r.params;
     if (r.method === "Input.dispatchMouseEvent" && !r.session && (type === "mouseMoved" || type === "mousePressed"))
-      await marks.mark(r.tab, { mark: type === "mousePressed" ? "press" : "move", x: Number(x), y: Number(y) });
+      void marks.mark(r.tab, { mark: type === "mousePressed" ? "press" : "move", x: Number(x), y: Number(y) });
     return send();
   }
 

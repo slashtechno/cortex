@@ -1,7 +1,6 @@
 // Runs in a tab Cortex works in, and draws a border, a label and its cursor. Nothing here takes a click or is part of what a task reads.
 import { MARKS_PORT, type Mark } from "./state.ts";
 
-const MOVE_MS = 180;
 const STYLE = `
   :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; }
   :host([hidden]) { display: none; }
@@ -9,9 +8,8 @@ const STYLE = `
   .label { position: absolute; bottom: 16px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 99px;
     background: oklch(0.17 0.005 85); color: oklch(0.94 0.005 85); font: 500 13px/1.4 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 12px oklch(0 0 0 / 0.3); }
   .label::before { width: 8px; height: 8px; border-radius: 50%; background: oklch(0.8 0.14 70); content: ""; }
-  .cursor { position: absolute; top: -3px; left: -3px; width: 26px; height: 26px; filter: drop-shadow(0 1px 3px oklch(0 0 0 / 0.4)); transition: translate ${MOVE_MS}ms ease-out; }
+  .cursor { position: absolute; top: -3px; left: -3px; width: 26px; height: 26px; filter: drop-shadow(0 1px 3px oklch(0 0 0 / 0.4)); }
   .press { position: absolute; top: -18px; left: -18px; width: 36px; height: 36px; border-radius: 50%; background: oklch(0.72 0.16 65 / 0.5); opacity: 0; }
-  @media (prefers-reduced-motion: reduce) { .cursor { transition: none; } }
 `;
 // lucide's mouse-pointer-2.
 const CURSOR = "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z";
@@ -48,17 +46,14 @@ function draw() {
 
 let drawn: ReturnType<typeof draw> | null = null;
 
-/** Returns how long it takes to see. */
-function show(m: Mark): number {
-  if (!drawn) return 0;
+function show(m: Mark) {
+  if (!drawn) return;
   const { host, cursor, press } = drawn;
   if (m.mark === "hidden") {
     host.hidden = m.hidden;
-    return 0;
+    return;
   }
   const at = `${m.x}px ${m.y}px`;
-  const first = cursor.style.display === "none";
-  const moved = !first && cursor.style.translate !== at;
   cursor.style.display = "";
   cursor.style.translate = press.style.translate = at;
   if (m.mark === "press")
@@ -69,7 +64,6 @@ function show(m: Mark): number {
       ],
       { duration: 450, easing: "ease-out" },
     );
-  return moved && document.visibilityState === "visible" ? MOVE_MS : 0;
 }
 
 const once = globalThis as { cortexMarks?: true };
@@ -87,7 +81,7 @@ if (!once.cortexMarks) {
   });
   chrome.runtime.onMessage.addListener((m: Mark, _sender, reply) => {
     if (!m.mark) return;
-    setTimeout(reply, show(m));
-    return true;
+    show(m);
+    reply();
   });
 }

@@ -1,8 +1,8 @@
-// Settings, Rules: what Auto mode does with a tool or command before anything else. Deny also holds in Strict.
+// Settings, Permissions: what Auto mode does with a tool or command before anything else. Deny also holds in Strict.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { ruleTakesPattern, type Rule, type RuleVerdict } from "@cortex/shared";
+import { ruleTakesPattern, toolNameOf, type Rule, type RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Words } from "../../components/CopyButton.tsx";
@@ -17,9 +17,10 @@ const VERDICT_CLASS: Record<RuleVerdict, string> = { allow: "text-ok", ask: "tex
 function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const qc = useQueryClient();
   const [verdict, setVerdict] = useState<RuleVerdict>("allow");
-  const [tool, setTool] = useState("bash");
+  const [tool, setTool] = useState("");
   const [pattern, setPattern] = useState("");
   const takesPattern = ruleTakesPattern(tool);
+  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
   const add = useMutation({
     mutationFn: async () => {
       await api.addRule({ tool: tool.trim(), pattern: (takesPattern && pattern.trim()) || null, verdict });
@@ -46,8 +47,21 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
           />
         )}
       </Field>
-      <Field label="Tool" error={errors.tool} hint="File and web reads, searches and agent always run.">
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.tool} value={tool} onChange={(e) => setTool(e.target.value)} mono placeholder="bash or mcp__notes__*" />}
+      <Field label="Tool" error={errors.tool} hint="* matches anything. File and web reads and searches always run.">
+        {(id, d) => (
+          <>
+            <TextInput id={id} aria-describedby={d} invalid={!!errors.tool} value={tool} onChange={(e) => setTool(e.target.value)} mono placeholder="Choose or type a name" list={`${id}-tools`} />
+            <datalist id={`${id}-tools`}>
+              <option value="bash" label="Commands" />
+              {connections.data
+                ?.filter((c) => c.tools.length)
+                .flatMap((c) => [
+                  <option key={c.id} value={`${toolNameOf(c.name, "")}*`} label={`Every tool of ${c.name}`} />,
+                  ...c.tools.map((t) => <option key={`${c.id} ${t.name}`} value={t.toolName} label={`${t.name} in ${c.name}`} />),
+                ])}
+            </datalist>
+          </>
+        )}
       </Field>
       {takesPattern && (
         <Field label="Command pattern" error={errors.pattern} hint={verdict === "allow" ? "* matches anything. Empty: any call." : "Matches the command's text; a script can get around it."}>
