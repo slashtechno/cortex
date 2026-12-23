@@ -2,6 +2,14 @@
 
 Cortex runs commands a model chose, on content a model read. This page says what each boundary holds and where it stops.
 
+| Question | Short answer | More |
+|---|---|---|
+| What runs without asking? | Strict asks before every command and change. Auto asks about what looks risky, and can be wrong. | [Approvals](#approvals) |
+| What can a command reach? | The workspace, the internet, your local network and its project's environment variables. | [Containers](#containers-and-networks) |
+| Can the agent read my keys? | Not model keys or connection tokens. Environment variables, yes. | [Vault and secrets](#vault-and-secrets) |
+| Can a web page or a mail steer the agent? | Yes. Approvals limit what it can then do. | [Untrusted text](#untrusted-text) |
+| What can it do in my own browser? | Act as you on the sites you allow, and only there. | [Your own browser](#your-own-browser) |
+
 ## Containers and networks
 
 | Container | Trusted | Holds | Networks |
@@ -13,7 +21,7 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 - No container has the Docker socket.
 - Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
-- The box holds the workspace and one token. It has open internet access through `egress`; what limits a hijacked command is that the box holds nothing else.
+- The box holds the workspace and the token core reaches it with, and commands get their project's [environment variables](#vault-and-secrets). Its network is open through `egress`, so what limits a hijacked command is how little there is to take.
 - `back` is internal. Core listens only on its `front` address, so the box cannot connect to it over `back`, and core refuses the box's address on every port.
 - Core is published on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
 - The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in.
@@ -66,10 +74,10 @@ Each task is in Strict or Auto mode, with a default per project.
 | Uses a connection tool marked read-only | runs | runs |
 | Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes either of its own | runs | runs |
 | Writes or edits a file | asks | runs |
-| Messages another task; starts, stops or deletes an app | asks | runs |
+| Messages another task; restarts, stops or deletes an app it already made | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
 | In your own browser, on an allowed site: types, chooses or follows a link | asks | runs |
-| Runs a command | asks | runs if it only reads, else reviewer |
+| Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
 | Uses any other connection tool | asks | asks |
@@ -80,8 +88,8 @@ Each task is in Strict or Auto mode, with a default per project.
 
 ### Your rules and settings
 
-- **Rules** (Settings, Permissions) are read before Auto decides: deny, then ask, then allow. Deny also holds in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
-- **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task it is available to. Deny also holds in Strict.
+- **Rules** (Settings, Permissions) are read before Auto decides: deny, then ask, then allow. Ask and Deny also hold in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
+- **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task it is available to. Ask and Deny also hold in Strict.
 - Neither can allow the last two rows of the table. Reads in the first row run before any rule is read.
 
 ### What Auto goes by
@@ -111,24 +119,38 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 ## Untrusted text
 
-- Core serves the web app with a Content-Security-Policy: scripts, styles, images, fonts and fetches come only from Cortex's own address (images also from `data:` and `blob:`, fonts from `data:`), and no other page may frame it.
-- In replies and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
-- Workspace files are served as `text/plain` except images, video, audio and HTML asked for as a preview, each with `CSP: sandbox` and `nosniff`, so a file the agent wrote cannot run script on Cortex's origin. An HTML preview is an iframe with an empty `sandbox` attribute, which is why the app's policy has `frame-src 'self'`: its scripts, forms and top navigation stay blocked, and it may load only images and media from Cortex.
-- Office files, PDFs and spreadsheets are read in the page by mammoth, pdf.js and read-excel-file; a Word document's HTML is passed through DOMPurify before it is shown.
-- A page read by `web_fetch` and a mail read from its HTML are read as text without styles, so text the page hides from people reaches the model.
-- Unicode tag characters, bidi controls and zero-width characters are removed from everything a model reads except the user's own messages.
-- `search_tasks` and `read_task` only read, so they never ask, in either mode, and reach every project's tasks. What they return is a tool result like any other: an earlier task may quote a page or a mail, so it is untrusted text, and its invisible characters are removed. With `steps`, a read also returns the task's tool calls with their arguments and output as logged, including anything a command printed.
-- With a search model set, every user message and final reply is sent to that model's provider to be embedded, and each search query too. A hosted provider receives the text of every task.
-- Nothing is redacted, and any text a task reads can steer it.
+Any text a task reads can steer it, and nothing is redacted.
+
+**What the model reads**
+
+- `web_fetch` and HTML mail are read as text without styles, so text hidden from people reaches the model.
+- Unicode tag characters, bidi controls and zero-width characters are removed from everything except the user's own messages.
+- `search_tasks` and `read_task` never ask and reach every project's tasks. An earlier task may quote a page or a mail, so what they return is untrusted too. With `steps`, it includes the output of commands.
+- With a search model set, every user message, final reply and search query is sent to that model's provider.
+
+**What the web app shows**
+
+- Its Content-Security-Policy takes scripts, styles, images, fonts and fetches only from Cortex's own address (images also from `data:` and `blob:`, fonts from `data:`), and no other page may frame it.
+- An image from another host is shown as a link with its full address, so showing a reply sends nothing to that host.
+- Workspace files are served as `text/plain`, except images, video, audio and HTML previews, each with `CSP: sandbox` and `nosniff`. A file the agent wrote cannot run script on Cortex's origin.
+- An HTML preview is an iframe with an empty `sandbox`: no scripts, forms or top navigation, and images and media only from Cortex.
+- Office files, PDFs and spreadsheets are read in the page by libraries, and a Word document's HTML goes through DOMPurify.
 
 ## Vault and secrets
 
-- Provider keys, connection credentials, environment variables, the two-factor secret, the push key and the search key are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from the secrets key: `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both (`core/src/vault/index.ts`, `resolveKey`). Every sealed column is listed in `core/src/store/sealed.ts`, so a key change rewrites all of them in one transaction. Core refuses to start when no key it has opens the data, and writes no key then, so a wrong file never travels in backups. The app gate's key is derived from the same key.
-- Provider keys and connection tokens stay in core and never reach the box.
-- An environment variable (Settings, Permissions) is given to every command in the projects it is available in, and the agent is told its name. Assume the agent can read it: store only what it may know, with the least access that works.
-- **Available in** keeps a variable out of other projects' commands. It is not a wall: all commands run as one user in one container, so any task can read the environment of a command or app while it runs, and whatever it wrote to a file.
-- Nothing scrubs values from command output. A command that prints one puts it in the task's log and the model's context.
-- Backups are not encrypted. They hold `secrets-key` when the key is in the data volume, which opens the sealed values too; with `CORTEX_SECRETS_KEY`, they hold no key. The variable sits on the same disk as the data, so a stolen disk is covered only by disk encryption.
+**Keys and tokens** stay in core and never reach the box. Provider keys, connection credentials, environment variables, the two-factor secret, the push key and the search key are sealed in the database.
+
+- They are sealed with AES-256-GCM, under a key derived from the secrets key (`core/src/vault/`). The app gate's key comes from it too.
+- The secrets key is `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both ([operations](operations.md#secrets-key)).
+- `core/src/store/sealed.ts` lists every sealed column, so a key change rewrites all of them in one transaction.
+- When no key opens the data, core refuses to start and writes no new one, so a wrong key never travels in backups.
+- Backups are not encrypted, and hold `secrets-key` when it is in the data volume. `CORTEX_SECRETS_KEY` sits on the same disk as the data, so only disk encryption covers a stolen disk.
+
+**Environment variables** go to commands, so assume the agent can read them. Store only what it may know, with the least access that works.
+
+- Every command in the projects a variable is **Available in** gets it, and the agent is told its name.
+- Other projects' commands do not get it. This is not a wall: all commands run as one user in one container, so any task can read the environment of a command or app while it runs, and whatever it wrote to a file.
+- A command that prints a value puts it in the task's log and the model's context.
 
 ## The browser
 
@@ -143,16 +165,20 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 
 ### The live view
 
-The live view (Browser in a task's menu or header) shows that session's page as it is drawn. Only a signed-in viewer reaches it, and only from Cortex's own origin, since a browser sends cookies with a WebSocket handshake from any page. A viewer watches until it takes control; then its clicks, keys and typed text reach the page with no approval, and the agent's next browser step waits until control is handed back, taken from another device, or the run is stopped. Closing the panel keeps control, so a reload or a trip to another app comes back holding it. After that, the agent must read the page again before it acts on an element. A `handover` step asks the user to take over (a captcha, a sign-in, a one-time code) and waits like an approval; a run nobody is watching is refused one.
+**Browser** in a task's menu or header shows the page as it is drawn, to a signed-in viewer on Cortex's own origin.
 
-What it does not stop:
+- **Taking control:** the viewer's clicks, keys and text then reach the page with no approval, and the agent's next browser step waits. Closing the panel keeps control, so a reload comes back to it.
+- **Giving it back:** control ends when it is handed back or taken from another device. Stopping a run ends it only if a step was waiting and the panel is closed. The agent must then read the page again before it acts.
+- **A `handover` step** asks the user to take over, for a captcha, a sign-in or a one-time code. It waits like an approval, and is refused in a run nobody is watching.
 
-- The local network is open: a task can open a router's or a NAS's page without asking, and a script on any page it opens can send requests there, as in a browser without local network protection. That holds in Strict too, where a command to the same address asks first. Put a password on what matters, or run Cortex on a network of its own.
-- A public site can see the requests the browser makes, including anything the model typed into it.
-- A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
-- A page's text and screenshots reach the model, which can be steered by them like by any fetched page. Clicks, typed text, choices, key presses, dialog answers, scripts, uploads and downloads go through the approval gate.
-- Scrolling, hovering and switching tabs run without asking, so a page's own script can react to them as it can to being opened.
-- Chromium itself is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the secrets key.
+### What the browser does not stop
+
+- **The local network is open.** A task can open a router's page without asking, in Strict too, where a command to the same address asks first. A script on any page it opens can send requests there.
+- **So is the computer Cortex runs on,** at `host.docker.internal`. On Docker Desktop that includes programs that listen only on `localhost`. Put a password on what matters, or run Cortex on a network of its own.
+- A site sees the requests the browser makes, including anything the model typed into it.
+- A sign-in made in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through approvals; what it reads does not.
+- Scrolling, hovering and switching tabs never ask, and a page's script can react to them.
+- Chromium is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the secrets key.
 
 ## Your own browser
 
@@ -169,28 +195,39 @@ Either covers every task set to that browser, since the extension knows tasks on
 
 ### Tabs and sites
 
-- Adding a tab gives its whole site, not one page: in that tab a task can go anywhere on the site as the user.
-- Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
-- A task can open tabs and close those it opened. One the user added is only given back.
-- Taking a tab out of the group takes it from Cortex. Cortex sees no other tab of the user's.
-- Chrome's own site permissions limit nothing here: the extension has access to every site, and its `debugger` permission would reach them regardless. The extension's check is the limit.
-- The border, label and cursor drawn in a tab are only a display: the page can hide or imitate them. They have nothing to press, since a button there could be pressed by the task's own click or by the page.
-- The extension checks the page's site before each command, so a page that moved is not acted on.
-- The extension holds a page that tries to leave for a site that is not allowed, by a link, a redirect or a script, before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
-- Frames from other sites load, since pages break without them. A task's steps leave out their text, but a screenshot shows them as the user would see them.
-- Cortex's own address and apps, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests.
-- The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
-- The pane in Cortex shows the page to anyone signed in to Cortex, and sends its pictures through core while it is open. It cannot click or type there, and pictures of a site that is not allowed are not sent.
-- While a hand-over waits for the user, nothing is attached or held, so they can go to any site to sign in; the task still acts only on allowed ones.
-- Chrome shows a bar while it is attached. Cancel on that bar, or Stop in the extension, turns Cortex off there, until the user presses Turn on in the extension: the extension ends the connection, and tasks wait as they do for a browser that is away. Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
+What a task can reach:
 
-A card and the reviewer get the element's name from the page and its site, not the model's description of them.
+- Adding a tab gives its whole site, not one page: in that tab a task can go anywhere on the site as the user.
+- Taking a tab out of the group takes it from Cortex, which sees no other tab.
+- A task can open tabs and close those it opened. One the user added is only given back.
+- Chrome puts a tab that a page opens in its opener's group. Only a tab that was elsewhere before counts as added by the user, so a page cannot share a site by opening it.
+- Frames from other sites load, since pages break without them. A task's steps leave out their text, but a screenshot shows them.
+
+What the extension refuses:
+
+- It checks the page's site before each command, so a page that moved is not acted on. Chrome's own site permissions limit nothing here: `debugger` reaches every site regardless.
+- It holds a page that tries to leave for a site that is not allowed before the request is sent. A new tab on such a site is closed at once, but its first request may already have left.
+- The Cortex address it is connected to, `localhost` and IP addresses never open there: signed in to Cortex, a task could approve its own requests. Core refuses Cortex's other addresses and its apps, so a core that was taken over could open those.
+- The tool has no `eval`, `upload` or `download`. The extension takes a short list of DevTools commands, which limits mistakes, not core: on an allowed site its scripts can read what the page's own can, sign-in tokens in local storage included.
+
+What the user sees:
+
+- The border, label and cursor are only a display, which the page can hide or imitate. They have nothing to press, since the task's own click or the page could press a button there.
+- An approval card and the reviewer get an element's name from the page. Where the page has no name for it, the card shows the model's own target.
+- The pane in Cortex only watches. Its pictures go through core while it is open, and stop while the tab is on a site that is not allowed. Frames from other sites do show.
+- While a hand-over waits, nothing is attached or held, so the user can go to any site to sign in.
+- Stop in the extension, or Cancel on Chrome's bar, ends the connection until the user presses Turn on. A task with a page there waits; another is told the browser is offline.
+- Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
 
 ### The connection
 
-The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in, so a sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal. Core ends it within half a minute of that device signing out, and it ends when the last Cortex tab closes. The extension works for the one address the user pressed Connect on, over HTTPS or on this computer. It may read every page, so it can see Cortex's connect page and ask by itself, but its script runs only in that Cortex's tabs. Any site can imitate that page, so nothing connects without the user's press in the popup, which names the address the browser shows.
+The extension's script in an open Cortex tab opens `/api/link` with the user's own sign-in. A sign-in proxy and core's session and origin checks apply as to any request, and there is no other key to steal.
 
-What it does not stop:
+- **It ends** within half a minute of that device signing out, and when the last Cortex tab closes.
+- **One address:** the extension works for the one the user pressed Connect on, over HTTPS or on this computer, and its script runs only in that Cortex's tabs.
+- **Connecting takes a press.** The extension can read every page, so it notices Cortex's connect page and asks by itself. Any site can imitate that page, so the popup names the address the browser shows and nothing connects without the user.
+
+### What your own browser does not stop
 
 - A core that was taken over can click inside any frame an allowed page holds, and read a frame from a sibling host (`drive.example.com` inside `mail.example.com`), which shares the page's process. Sites that refuse to be framed are out of its reach.
 - The extension comes from core, so a core that was taken over could offer a changed one. It does nothing until the user installs it.
@@ -220,26 +257,26 @@ An MCP connection sends the headers the user added, if any, with every request t
 
 ## Mail and calendar
 
-A mail connection signs in over IMAP, and sends over SMTP, with one app password, sealed in the vault like any connection token. `send` sends a message, a reply (with `In-Reply-To` and `References`, so it stays in its thread) or a forward (the original text quoted, without attachments), and always asks: the card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original through the same allowlist check as `read`. `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
+A mail connection reads over IMAP and sends over SMTP with one app password, sealed like any connection token.
 
-**The allowlist is the boundary.** Each mail connection has a list of folders and a list of addresses, chosen in Settings, Connections. A message is visible when it is in a listed folder, or when it was addressed to a listed address. The mail adapter in core checks this on every call:
+**The allowlist is the boundary.** Each connection has a list of folders and a list of addresses. A message is visible when it is in a listed folder or was addressed to a listed address. The mail adapter in core checks this on every call, and nothing a model sends can widen it. With both lists empty, nothing is read.
 
-- `search` and `read` reach listed folders without asking the server about any other. A message id names its folder, so an id from another folder is refused unless the message itself was addressed to a listed address.
-- `move` works only on visible messages and only into listed folders, and `flag` only on visible messages.
-- `draft` and `deliver_to_self` only add a message. They do not make Drafts or the Inbox readable.
-- Gmail labels are folders over IMAP. `[Gmail]/All Mail` and the like are outside the list unless chosen; **All mail** admits every message in the account and shows a warning.
-- With both lists empty, nothing is read.
+| Tool | Limits |
+|---|---|
+| `search`, `read` | Visible messages only. An id names its folder, so an id from another folder is checked again. |
+| `move`, `flag` | Visible messages only, and `move` only into listed folders. |
+| `draft`, `deliver_to_self` | Add a message to Drafts or the user's own Inbox. Neither makes that folder readable. |
+| `send` | Always asks. The card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original as `read` does. |
 
-Addresses are patterns where `*` matches any run of characters, such as `you+cortex@gmail.com`, `*@duck.com` or one forwarding alias. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that would match nearly every address is refused; All mail is the explicit choice for that.
+- **Folders:** Gmail labels are folders over IMAP. `[Gmail]/All Mail` is outside the list unless chosen. **All mail** admits every message and shows a warning.
+- **Addresses:** `*` matches any run of characters, as in `*@example.com`. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that matches nearly every address is refused.
+- **Which headers count:** `Delivered-To`, `X-Original-To`, `To` and `Cc`, never `From`. A sender can write any of these, but that only admits their own message.
+- **Servers** are reached at checked addresses, with their certificates checked against their names. TLS is required except for an `imap://` server on the local network. The sending server is the IMAP host with `smtp.` for `imap.`, or `?smtp=host:port` on the connection's address. Port 465 uses TLS from the start; any other must offer STARTTLS.
+- Some providers refuse app passwords. The form shows the server's own answer.
 
-- A message is admitted when its `Delivered-To`, `X-Original-To`, `To` or `Cc` names an allowed address; `From` is never matched. A sender can write any of these, but that only admits their own message, which they could send to the address anyway; the rules decide which of your mail Cortex reads, not who can reach it.
-- In a folder that is not listed, `search` asks the server to narrow by recipient, then checks every result again before listing it. `read`, `move` and `flag` check the message again by its id.
+Inside the list, a model reads every message, and a message can steer the task that reads it.
 
-The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so a message can steer the task that reads it.
-
-The IMAP and SMTP servers are reached at addresses that passed the address check (without TLS, only on the local network), with their certificates checked against their names. The SMTP server is `?smtp=host:port` on the connection's address, or the IMAP host with `smtp.` for `imap.`; port 465 uses TLS from the start, any other port must offer STARTTLS. `imap://` without TLS, and SMTP without TLS, are accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
-
-A calendar connection is a private `.ics` link. The link is a credential: it is sealed, and the row keeps only its host. It has one tool, `events`, which reads; nothing writes to a calendar.
+A calendar connection is a private `.ics` link with one tool, `events`, which only reads. The link is a credential, so it is sealed and the row shows only its host.
 
 ## What Cortex does not defend against
 

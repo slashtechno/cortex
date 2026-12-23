@@ -27,6 +27,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
 | `link/` | The connection a program on another device keeps to core: its first message, reconnects, requests. Knows nothing of what is asked. |
 | `userBrowser/` | The user's own browser: which one a task uses, the sites that wait for the user, its tool. |
+| `browser/` | The live view of a task's browser: who holds control, and the pictures a viewer gets. |
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/` | Background jobs and their notices; schedules and the tick that fires them. |
@@ -34,7 +35,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `sources/` | What a watch reads: whether a tool call may be a source, and its read through the gate. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
-| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (one port; the address picks the adapter: MCP, mail or calendar; a connected browser is a row with no adapter); Web Push; version and About. |
+| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Sealed keys and environment variables; sign-in and two-factor; typed settings; providers; connections (one port; the address picks the adapter: MCP, mail or calendar; a connected browser is a row with no adapter); Web Push; version and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
 | `main.ts` | The composition root: the only file that imports adapters. |
@@ -133,7 +134,7 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. One imag
 - **A program on another device** (the user's browser now; a desktop or phone later): it dials `/api/link` with the user's sign-in, keeps what the user allows on that device, and gets a driver behind a port and a tool of its own, as `adapters/browser/user.ts` and `userBrowser/` do. `link/` does not change.
 - **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
 - **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
-- **An environment variable**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.
+- **A variable core or the box reads at start**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.
 
 ## Design decisions
 

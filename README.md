@@ -34,7 +34,7 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 - An app's address opens only in a browser signed in to Cortex.
 - [Your own browser](docs/operations.md#your-own-browser) connects with an extension. You choose which tasks use it and allow each site.
 - A mail connection reads only the folders and addresses you choose.
-- Notion and other MCP servers add their tools to your tasks.
+- Notion and other MCP servers add their tools to your tasks. Connections and environment variables can be limited to some projects.
 - Model keys and connection tokens stay in the core container and never reach the one that runs commands.
 - Approvals still wait for you after a restart or a night with the laptop closed. A command that was cut off is marked as possibly run, and runs again only if that is safe.
 - Models come from Ollama, Ollama Cloud or any OpenAI-compatible server. The system prompt is short and stays the same through a task, which helps small local models on modest hardware.
@@ -54,9 +54,10 @@ Open `http://localhost:8791`, sign in with that password, and add a model. Auto 
 ## Docs
 
 - [Install](docs/install.md) for laptops, home servers, reverse proxies, Tailscale and updates
-- [Operations](docs/operations.md) for your own browser, connections, backups and lost passwords
+- [Operations](docs/operations.md) for your own browser, connections, environment variables, backups and lost passwords
 - [Security](docs/security.md) for the trust boundaries and what each mode asks about
-- [Architecture](docs/architecture.md), [reference](docs/reference.md) and [development](docs/development.md)
+- [Reference](docs/reference.md) for every setting in `.env`, command, limit and tool
+- [Development](docs/development.md), [architecture](docs/architecture.md), [gotchas](docs/gotchas.md) and the [roadmap](ROADMAP.md) for working on Cortex
 
 ## License
 
