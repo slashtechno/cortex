@@ -179,15 +179,16 @@ test("removing a connection takes the rules for its tools alone, so one added la
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   expect(c.tools.length).toBeGreaterThan(0);
   await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
-  for (const tool of ["mcp__notes__update_page", "mcp__notes__s*", "mcp__notes__*", "mcp__notes__old__search", "mcp__*", "bash"]) r.store.createRule({ tool, pattern: null, verdict: "allow" });
+  for (const tool of ["mcp__notes__update_page", "mcp__notes__*", "mcp__notes__old__search", "mcp__*", "bash"]) r.store.createRule({ tool, pattern: null, verdict: "allow" });
+  for (const tool of ["mcp__notes__s*", "mcp__notes__*"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
   const call = await signIn(r);
   expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(204);
   expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(404);
   expect(
     r.store
       .rules()
-      .map((x) => x.tool)
+      .map((x) => `${x.verdict} ${x.tool}`)
       .sort(),
-  ).toEqual(["bash", "mcp__*", "mcp__notes__*", "mcp__notes__old__search"]);
+  ).toEqual(["allow bash", "allow mcp__*", "allow mcp__notes__old__search", "deny mcp__notes__*"]);
   r.close();
 });

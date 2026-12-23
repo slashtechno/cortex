@@ -208,7 +208,7 @@ export function createConnections(o: {
       return api.get(id);
     },
 
-    /** Its rules go too, or one added later under its name would start with them; a rule that also covers another connection stays. */
+    /** Its rules go too, or one added later under its name would start with them; a deny or ask that also covers another connection stays. */
     remove(id: string): boolean {
       const c = store.connection(id);
       if (!c) return false;
@@ -222,7 +222,7 @@ export function createConnections(o: {
       return store.tx(() => {
         for (const rule of store.rules()) {
           const tool = rule.tool.trim();
-          if (renamedTool(tool, from, c.name, names) !== null && !others.some((t) => globMatches(tool, t))) store.deleteRule(rule.id);
+          if (renamedTool(tool, from, c.name, names) !== null && (rule.verdict === "allow" || !others.some((t) => globMatches(tool, t)))) store.deleteRule(rule.id);
         }
         return store.deleteConnection(id);
       });
