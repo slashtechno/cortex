@@ -1,6 +1,7 @@
-// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Download log, Move to another project, and Delete.
 import { useState } from "react";
-import { BookMarked, CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import { api } from "../lib/api.ts";
 import { Dialog } from "./Form.tsx";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
@@ -62,6 +63,9 @@ export function TaskMenu(o: {
         </MenuItem>
         <MenuItem className={menuItem} onClick={o.onLoaded}>
           <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
+        </MenuItem>
+        <MenuItem className={menuItem} render={<a href={api.taskLogUrl(o.taskId)} download />}>
+          <Download size={16} strokeWidth={1.75} aria-hidden /> Download log
         </MenuItem>
         {o.moveFrom && (
           <MenuItem className={menuItem} onClick={() => setMoving(true)}>

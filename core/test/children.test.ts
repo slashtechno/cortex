@@ -1,7 +1,7 @@
 // Child tasks: the agent tool starts one in the same project and folder, and its result reaches the parent as a notice, once.
 import { expect, test } from "bun:test";
 import type { StreamRequest } from "../src/ports/model.ts";
-import { rig, settled, texts, until, users, recentRuns } from "./helpers.ts";
+import { rig, settled, signIn, texts, until, users, recentRuns } from "./helpers.ts";
 
 const isChild = (r: StreamRequest) => texts(r).includes("Count the files.");
 
@@ -34,6 +34,14 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   // The child cannot start children of its own, and works in its parent's folder.
   const childCtx = r.store.events(child.id).find((e) => e.type === "context.set");
   expect(childCtx?.type === "context.set" && childCtx.data.tools.map((t) => t.name)).not.toContain("agent");
+
+  // The downloaded log holds the child's events too: a parent that waits on a stuck child shows nothing wrong by itself.
+  const log = await (await signIn(r))("GET", `/tasks/${parent.id}/log`);
+  const lines = (await log.text())
+    .trimEnd()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { task: string; type?: string });
+  for (const id of [parent.id, child.id]) expect(lines.filter((l) => l.task === id && l.type)).toHaveLength(r.store.events(id).length);
 
   // Reporting again (the tick, a restart) tells the parent nothing new.
   r.tasks.reportChildren();

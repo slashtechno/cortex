@@ -193,6 +193,7 @@ When nothing it has opens the data, core does not start and says which key it ne
 - `GET /api/health/ready`: the database and the box answer (503 otherwise).
 - `cortex health` is the image's health check: core answers on its admin socket, or in a box container the box daemon answers. `docker compose up -d --wait` returns only once both containers are healthy, and `docker compose ps` shows each one's health.
 - `docker compose logs core` (or `box`) shows what went wrong.
+- **Download log**, in a task's menu, saves everything that happened in it and its subagents: messages, reasoning, tool calls with their results, approvals and token counts, one JSON object per line. It holds whatever the task read, so look through it before sharing.
 - Settings, General shows versions, reachability of the box, models and the sidecar, sizes and the last backup. Copy diagnostics copies names and statuses only, never secret values; read it before sharing.
 
 ## Shell in the box

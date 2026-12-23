@@ -184,6 +184,7 @@ export const api = {
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   moveTasks: (ids: string[], projectId: string) => call<BulkResult>("POST", "/tasks/move", { ids, projectId }),
+  taskLogUrl: (id: string) => `/api/tasks/${id}/log`,
   jobs: () => call<JobSummary[]>("GET", "/jobs"),
   jobLog: (id: string, from = -16_384) => call<JobLog>("GET", `/jobs/${id}/log?from=${from}`),
   stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),

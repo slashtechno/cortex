@@ -1,5 +1,6 @@
-// Tasks, messages, approvals, stop, edit-and-retry, compaction and move.
+// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and the log download.
 import { Hono, type Context } from "hono";
+import { create as contentDisposition } from "content-disposition";
 import { z } from "zod";
 import { Busy } from "../runner/index.ts";
 import type { ApiDeps } from "./deps.ts";
@@ -89,6 +90,21 @@ export function taskRoutes(o: ApiDeps) {
     const before = raw === undefined ? Number.POSITIVE_INFINITY : Number(raw);
     if (raw !== undefined && (!Number.isInteger(before) || before < 1)) return c.json({ error: "before must be an event number" }, 400);
     return c.json(itemsBefore(replay(store.events(task.id), emptyView(task.epoch)), before, SNAPSHOT_ITEMS) satisfies ItemsPage);
+  });
+
+  // JSON Lines: each task, the subagents' after its own, as one line about it and then its events as stored.
+  app.get("/tasks/:id/log", (c) => {
+    const task = store.task(c.req.param("id"));
+    if (!task) return missing(c);
+    const lines = [task.id, ...store.children(task.id).map((t) => t.id)].flatMap((id) => {
+      const { title, kind, parentId, model, mode } = store.task(id)!;
+      return [{ task: id, title, kind, parentId, model, mode }, ...store.events(id).map((e) => ({ task: id, ...e, at: new Date(e.at).toISOString() }))];
+    });
+    return c.body(lines.map((l) => `${JSON.stringify(l)}\n`).join(""), 200, {
+      "content-type": "application/x-ndjson",
+      "content-disposition": contentDisposition(`${task.title.replace(/[\\/]/g, "-") || "task"}.jsonl`),
+      "cache-control": "no-store",
+    });
   });
 
   app.post("/tasks/move", async (c) => {
