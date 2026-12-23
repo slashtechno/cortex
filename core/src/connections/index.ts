@@ -208,14 +208,22 @@ export function createConnections(o: {
       return api.get(id);
     },
 
-    /** Its rules go too, or one added later under its name would start with them. */
+    /** Its rules go too, or one added later under its name would start with them; a rule that also covers another connection stays. */
     remove(id: string): boolean {
       const c = store.connection(id);
       if (!c) return false;
       const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
       const names = store.connections().map((x) => x.name);
+      // "any" stands for tools not listed yet.
+      const others = store
+        .connections()
+        .filter((x) => x.id !== id)
+        .flatMap((x) => ["any", ...store.connectionTools(x.id).map((t) => t.name)].map((t) => toolNameOf(x.name, t)));
       return store.tx(() => {
-        for (const rule of store.rules()) if (renamedTool(rule.tool.trim(), from, c.name, names) !== null) store.deleteRule(rule.id);
+        for (const rule of store.rules()) {
+          const tool = rule.tool.trim();
+          if (renamedTool(tool, from, c.name, names) !== null && !others.some((t) => globMatches(tool, t))) store.deleteRule(rule.id);
+        }
         return store.deleteConnection(id);
       });
     },
