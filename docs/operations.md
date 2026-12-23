@@ -29,7 +29,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 - **Allow a site ahead,** as for a schedule: share a tab on it, then press Always.
 - **Watch:** a tab a task works in has a border, and Cortex's cursor moves to what it clicks. From any device, press Browser in the task to see the page live.
 - **Stop:** while a task is working there, click the Cortex icon and press Stop. Nothing more happens there until you press Turn on.
-- **Take a tab back:** drag it out of the group, or press Stop sharing this tab. **Remove**, beside a site, takes all its tabs back and ends its permission.
+- **Take a tab back:** drag it out of the group, or press Take this tab back. **Remove**, beside a site, takes all its tabs back and ends its permission.
 
 ### Fix it
 

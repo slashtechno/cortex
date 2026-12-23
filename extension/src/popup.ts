@@ -74,7 +74,7 @@ function question(title: string, detail: string, answers: () => HTMLButtonElemen
 /** Always there while connected, so it says when a tab cannot be shared instead of going away. */
 function shareButton({ share, shared }: PopupState) {
   const tab = front?.id;
-  if (tab !== undefined && shared) return button("Stop sharing this tab", "plain", () => act({ ask: "unshare", tab }));
+  if (tab !== undefined && shared) return button("Take this tab back", "plain", () => act({ ask: "unshare", tab }));
   if (tab !== undefined && share) return button("Share this tab", "plain", () => act({ ask: "share", tab, site: share }));
   const b = button("This page can't be shared", "plain", async () => {});
   b.disabled = true;
