@@ -32,12 +32,13 @@ function button(text: string, look: "primary" | "quiet" | "plain", act: () => Pr
   b.textContent = text;
   b.className = look;
   b.onclick = async () => {
-    for (const x of document.querySelectorAll("button")) x.disabled = true;
+    const live = document.querySelectorAll<HTMLButtonElement>("button:enabled");
+    for (const x of live) x.disabled = true;
     try {
       await act();
     } catch (e) {
       $("error").textContent = e instanceof Error ? e.message : String(e);
-      for (const x of document.querySelectorAll("button")) x.disabled = false;
+      for (const x of live) x.disabled = false;
     }
   };
   return b;
@@ -68,6 +69,13 @@ function question(title: string, detail: string, answers: () => HTMLButtonElemen
     for (const b of row.querySelectorAll("button")) b.disabled = false;
   }, SETTLE_MS);
   $("question").replaceChildren(h, p, row);
+}
+
+/** Always there while connected, so it says why a tab cannot be shared instead of going away. */
+function shareButton({ share, shared }: PopupState) {
+  const b = button(shared ? "This tab is shared" : share ? "Share this tab" : "This page can't be shared", "plain", () => act({ ask: "share", tab: front!.id!, site: share! }));
+  b.disabled = !share;
+  return b;
 }
 
 function row(site: string, length: "now" | "always") {
@@ -128,12 +136,10 @@ function show(s: PopupState) {
         ? `Connected, ${inTabs} in the Cortex group`
         : STATUS[s.status];
   $("detail").dataset.state = s.off ? "off" : s.working ? "working" : s.status;
-  const tab = front?.id;
   if (s.off) actions.replaceChildren(button("Turn on", "primary", () => act({ ask: "switch", off: false })));
-  else if (s.working) actions.replaceChildren(button("Stop", "plain", () => act({ ask: "switch", off: true })));
   else if (s.status === "offline") actions.replaceChildren(button("Open Cortex", "primary", async () => (await chrome.tabs.create({ url: s.url! }), window.close())));
-  else if (s.share && tab !== undefined) actions.replaceChildren(button("Share this tab", "plain", () => act({ ask: "share", tab, site: s.share! })));
-  else actions.replaceChildren();
+  else if (s.status === "outdated") actions.replaceChildren();
+  else actions.replaceChildren(shareButton(s), ...(s.working ? [button("Stop", "plain", () => act({ ask: "switch", off: true }))] : []));
   $("none").hidden = s.now.length + s.always.length > 0;
   $("list").replaceChildren(...s.now.map((x) => row(x, "now")), ...s.always.map((x) => row(x, "always")));
 }

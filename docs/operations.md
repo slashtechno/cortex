@@ -24,8 +24,8 @@ Keep Cortex open in a tab there while tasks use the browser. A background tab is
 
 Choose the browser by name in a task's message box, or in a schedule's form. The task then works only there, and so do its child tasks.
 
-- **Allow a site:** the first time a task needs one, it waits until you press Allow in the extension. That lasts until the tabs using it leave the Cortex group. **Always** keeps it until you remove it.
-- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab. Then ask a task to use the tab you added.
+- **Allow a site:** the first time a task needs one, it waits until you press Allow in the extension. That lasts until the tabs using it leave the Cortex group. **Always** keeps it until you remove it. Each subdomain is a site of its own: `example.com` does not include `mail.example.com`.
+- **Share a tab:** drag it into the Cortex group, or click the Cortex icon on it and press Share this tab, which also works while a task is running. Then ask a task to use the tab you added.
 - **Allow a site ahead,** as for a schedule: share a tab on it, then press Always.
 - **Watch:** a tab a task works in has a border, and Cortex's cursor moves to what it clicks. From any device, press Browser in the task to see the page live.
 - **Stop:** while a task is working there, click the Cortex icon and press Stop. Nothing more happens there until you press Turn on.

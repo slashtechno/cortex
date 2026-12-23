@@ -140,6 +140,7 @@ async function state(tab?: number): Promise<PopupState> {
     now: sites.now(),
     asks: waiting(),
     share: tab !== undefined && site && !tabs.has(tab) ? site : null,
+    shared: tab !== undefined && tabs.has(tab),
   };
 }
 
