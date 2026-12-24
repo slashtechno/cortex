@@ -17,7 +17,7 @@ Cortex runs commands a model chose, on content a model read. This page says what
 | core | yes | the database, the vault, model and connection credentials, the browser, the built web app | `front`, `back` |
 | box | no | the workspace; runs every command and job | `back`, `egress` |
 
-Both run the same image, as `cortex core` and `cortex box`. The `tailscale` profile adds the sidecar, on `front` only.
+The `tailscale` profile adds the sidecar, on `front` only.
 
 - No container has the Docker socket.
 - Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
@@ -113,9 +113,9 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 ### Between tasks
 
-- `message_task` sends to another of your tasks, which runs on it in its own mode and under its own rules. The message names the sending task and never counts as your words. In Auto, text injected into one task can therefore reach another.
+- `message_task` sends to another of your tasks, once until you write in the sending task again. The other task runs on it in its own mode and under its own rules. The message names its sender and never counts as your words. In Auto, text injected into one task can therefore reach another.
 - A child task works in its parent's folder and mode, and hears only from its parent. Its reviewer reads the parent's messages from you.
-- Tasks that keep answering each other stop at `jobRunsInARow` (Settings, Limits).
+- Tasks that keep answering each other stop after the runs in a row set in Settings, Limits.
 
 ## Untrusted text
 
@@ -141,7 +141,7 @@ Any text a task reads can steer it, and nothing is redacted.
 **Keys and tokens** stay in core and never reach the box. Provider keys, connection credentials, environment variables, the two-factor secret, the push key and the search key are sealed in the database.
 
 - They are sealed with AES-256-GCM, under a key derived from the secrets key (`core/src/vault/`). The app gate's key comes from it too.
-- The secrets key is `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume, never both ([operations](operations.md#secrets-key)).
+- The secrets key is `CORTEX_SECRETS_KEY`, or `secrets-key` in the data volume ([operations](operations.md#secrets-key)).
 - `core/src/store/sealed.ts` lists every sealed column, so a key change rewrites all of them in one transaction.
 - When no key opens the data, core refuses to start and writes no new one, so a wrong key never travels in backups.
 - Backups are not encrypted, and hold `secrets-key` when it is in the data volume. `CORTEX_SECRETS_KEY` sits on the same disk as the data, so only disk encryption covers a stolen disk.
@@ -160,8 +160,8 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 - The proxy resolves each host itself, refuses loopback, link-local, reserved and cloud metadata addresses and the networks core's container is on (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
 - That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, downloads, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
 - Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
-- `upload` copies a file from the task's folder through the box into a temporary folder in core, hands it to the file input and deletes it. `download` saves into a temporary folder in core, then into the task's folder under the server's name, never over an existing file, and deletes the temporary copy. Either refuses a file over `uploadMb` (Settings, Limits).
-- Each task has its own session. It closes `browserIdleMinutes` (Settings, Limits) after the last step once nobody watches it, holds control or has a browser step waiting on the user. Nothing from it is kept after it closes.
+- `upload` copies a file from the task's folder through the box into a temporary folder in core, hands it to the file input and deletes it. `download` saves into a temporary folder in core, then into the task's folder under the server's name, never over an existing file, and deletes the temporary copy. Either refuses a file over the size in Settings, Limits.
+- Each task has its own session. It closes after the idle time in Settings, Limits (Keep an unused browser open), unless someone watches it, holds control or has a browser step waiting on the user. Nothing from it is kept after it closes.
 
 ### The live view
 
@@ -217,7 +217,7 @@ What the user sees:
 - The pane in Cortex only watches. Its pictures go through core while it is open, and stop while the tab is on a site that is not allowed. Frames from other sites do show.
 - While a hand-over waits, nothing is attached or held, so the user can go to any site to sign in.
 - Stop in the extension, or Cancel on Chrome's bar, ends the connection until the user presses Turn on. A task with a page there waits; another is told the browser is offline.
-- Tabs leave the group and stay open `browserIdleMinutes` after the last step, or at once when the task is deleted or set to another browser.
+- Tabs leave the group and stay open after the same idle time, or at once when the task is deleted or set to another browser.
 
 ### The connection
 

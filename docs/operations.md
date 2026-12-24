@@ -143,7 +143,7 @@ Settings, Storage shows the workspace's size, each project's size, the use of th
 
 ## Backups
 
-Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest nightly backups are kept (`backupsKept` in Settings, Limits; 7 recommended). Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
+Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest are kept (Settings, Limits, Nightly backups kept). Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
 
 - `cortex.db`, copied with `VACUUM INTO`;
 - `secrets-key`, when the secrets key is in the data volume;

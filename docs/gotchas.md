@@ -9,7 +9,6 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 - Every table needs a `NOT NULL ... ON DELETE CASCADE` chain to `home` or `SET NULL` for optional links; `core/test/schema.test.ts` fails otherwise. Rows are created before the folders or processes they own, or the reconciler removes them. dbmate runs migrations with foreign keys off and SQLite ignores the pragma inside a transaction, so a migration whose `DELETE` must cascade is `transaction:false` and turns them on before its own `BEGIN` and off after `COMMIT` (`20261228100000_home_is_derived.sql`).
 - FTS5 keeps a deleted row's words until a merge, so `tidySearch` runs `optimize` before the nightly backup. Do not turn on its `secure-delete`: deleting a chat of 1,500 long messages took a minute instead of 0.4 s, with core blocked.
 - `bun:sqlite`'s `changes` also counts rows changed by cascades and triggers, so test `changes > 0`, never `=== 1`.
-- The version in the root `package.json` keys the snapshot before migrating and the refusal to downgrade. Bump it with any change that adds a migration; a test build with an old version against newer data refuses to start.
 
 ## Log and loop
 
@@ -64,10 +63,11 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 
 ## Docker and dependencies
 
-- The Dockerfile pins `oven/bun:1.4.3`; Bun 1.3 buffered large transfers in memory instead of applying backpressure. Never loosen the pin to `oven/bun:1`.
+- Bun is pinned exactly, in `package.json` and the Dockerfile: 1.3 buffered large transfers in memory instead of applying backpressure.
 - `compose.yml` has no top-level `name:`; volumes are named by the project (`cortex_data`), and so is the image tag (`cortex:cortex`), so a test stack's build never replaces the live image. Test stacks use `-p <name>` and a folder without the real `.env`, which Compose reads automatically.
-- Pinned exactly, each published at least 7 days before it is added.
+- `bunfig.toml` makes `bun add` pin exactly and refuse a release under 7 days old. Hold image and GitHub action pins to the same by hand.
 
 ## Tests
 
 - `bun test` from the root runs everything offline. Core tests build modules with `rig()` (`core/test/helpers.ts`) and fake ports; nothing is preloaded, so each test passes its own data folder. Live-model tests are skipped unless their variable is set.
+- Open a rig with `await using _ = r`, so its timers and database close even when the test fails. A test server binds `127.0.0.1`: `localhost` may resolve to IPv6 first.

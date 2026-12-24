@@ -25,7 +25,7 @@ Push notifications and installing Cortex as an app need HTTPS.
 
 Install Docker Desktop or OrbStack, and Ollama if models run locally (`ollama pull gemma4:e2b`). Run the commands above, open `http://localhost:8791` and sign in; setup offers the Ollama it finds at `host.docker.internal:11434`.
 
-Core is published on `127.0.0.1` only; `CORTEX_PORT` changes the port. Sleep needs nothing: the containers pause with the machine. A run whose model call broke off while asleep ends as Failed; edit its last message and choose Retry.
+Core is published on `127.0.0.1` only; `CORTEX_PORT` changes the port. Sleep needs nothing: the containers pause with the machine. A run whose model call broke off while asleep ends as Failed, with a Retry button.
 
 ## LAN or home server
 
@@ -168,21 +168,21 @@ git pull && docker compose up --build -d --wait --remove-orphans
 
 With `CORTEX_IMAGE` set to a published image, run `docker compose pull && docker compose up -d --wait` instead: nothing is built. Images exist for amd64 and arm64: `ghcr.io/slashtechno/cortex:latest` follows `main`, `:sha-<commit>` pins one commit of it, and `:<version>` a release.
 
-`.env` is kept. On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume and keeps the last five.
+`.env` is kept. Before an update changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume and keeps the last five.
 
 ## Roll back
 
-A version refuses to start on a database a newer version has opened, and its log says so. To go back from, say, 0.8.0 to 0.7.0:
+A version refuses to start on a database a newer version has changed, and its log says so. To go back, restore the last snapshot made before that change:
 
 ```sh
 docker compose down
 git checkout <tag-or-commit>
 docker compose run --rm --no-deps --entrypoint ls core /data/backups/snapshots
-docker compose run --rm --no-deps --entrypoint cp core /data/backups/snapshots/pre-0.8.0-<time>.db /data/cortex.db
+docker compose run --rm --no-deps --entrypoint cp core /data/backups/snapshots/pre-<version>-<time>.db /data/cortex.db
 docker compose up --build -d --wait
 ```
 
-Anything done in 0.8.0 after that snapshot is lost from the database; workspace files are not touched. A full backup restores the workspace too: see [operations.md](operations.md#restore).
+Anything done after that snapshot is lost from the database; workspace files are not touched. A full backup restores the workspace too: see [operations.md](operations.md#restore).
 
 ## Uninstall
 

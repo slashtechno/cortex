@@ -61,31 +61,32 @@ Run inside the core container: `docker compose exec core <command>`, or `docker 
 
 ## Limits
 
-Settings, Limits, except `sessionDays`, which the page does not edit. Each value applies as set, within its range; the page warns past the recommended one. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.
+Settings, Limits. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.
 
-| Setting | Recommended | Range | What it limits |
-|---|---|---|---|
-| `sessionDays` | - | 1 to 365 | Days a sign-in lasts on one device (default 30) |
-| `maxSteps` | 0 | 0 to 10000 | Model steps one run takes before it stops with an error; 0 is no limit |
-| `commandSeconds` | 120 | 5 to 3600 | Seconds a bash command runs before it continues as a background job |
-| `reviewerSeconds` | 20 | 5 to 600 | Seconds the Auto reviewer has to decide before the call asks |
-| `compactAt` | 80 | 50 to 95 | Percent of the model's window past which a run compacts its context |
-| `resultShare` | 25 | 5 to 50 | Percent of the model's window one tool result may take |
-| `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed when the provider does not report one |
-| `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a task, at most |
-| `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job, child and other-task notices in a row before the task waits for a reply |
-| `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
-| `runDays` | 30 | 1 to 36500 | Days a scheduled run the user never wrote in is kept |
-| `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
-| `volumeWarnPct` | 80 | 1 to 100 | Percent of the disk used past which Storage warns |
-| `uploadMb` | 2048 | 10 to 10240 | Megabytes one uploaded or downloaded file may take |
-| `connectionMinutes` | 5 | 1 to 240 | Minutes one call to a connection's tool may take |
-| `attachments` | 50 | 1 to 200 | Files one message may carry |
-| `everyMinutes` | 5 | 1 to 60 | Minutes between a repeating schedule's runs, at least |
-| `calendarMb` | 20 | 1 to 50 | Megabytes a calendar link's .ics file may take |
-| `browserIdleMinutes` | 30 | 5 to 240 | Minutes a task keeps an unused browser: the built-in one then closes and signs out, the user's own gets its tabs back |
-| `noticeSeconds` | 120 | 10 to 600 | Seconds the background model has to judge one new item for a watch |
-| `compactMinutes` | 20 | 2 to 60 | Minutes the background model has to compact a task's context |
+| Limit | Key | Recommended | Range | Notes |
+|---|---|---|---|---|
+| Model steps per run | `maxSteps` | 0 | 0 to 10000 steps | 0 is no limit. A run repeating itself still stops. |
+| Foreground command time | `commandSeconds` | 120 | 5 to 3600 s | Then it keeps running as a background job. |
+| Reviewer time | `reviewerSeconds` | 20 | 5 to 600 s | Past it, Auto asks. |
+| Compact the context past | `compactAt` | 80 | 50 to 95 % | Of the model's window. |
+| One tool result, at most | `resultShare` | 25 | 5 to 50 % | Of the window. The rest is saved to a file. |
+| Window when unknown | `hostedWindow` | 128000 | 4000 to 10000000 tokens | Used when the provider does not report a model's window. |
+| Compaction time | `compactMinutes` | 20 | 2 to 60 min | For the background model. A laptop CPU needs about 10. |
+| Notes loaded into a new task | `memoryTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
+| Runs from jobs and other tasks, in a row | `jobRunsInARow` | 5 | 1 to 10000 runs | Then the task waits for your reply. |
+| Shortest repeat | `everyMinutes` | 5 | 1 to 60 min | Cron schedules too. |
+| Judging one new item | `noticeSeconds` | 120 | 10 to 600 s | For a schedule with Only when. Past it, the run fails. |
+| Calendar file size | `calendarMb` | 20 | 1 to 50 MB | Of a calendar link's .ics file. |
+| Keep unanswered runs for | `runDays` | 30 | 1 to 36500 days | A run you never wrote in is then deleted. |
+| One file, at most | `uploadMb` | 2048 | 10 to 10240 MB | Uploads, and files the browser moves. |
+| One connection tool call | `connectionMinutes` | 5 | 1 to 240 min | Past it, the call fails. |
+| Files per message | `attachments` | 50 | 1 to 200 files |  |
+| Keep an unused browser open | `browserIdleMinutes` | 30 | 5 to 240 min | Then the built-in one signs out, and yours gets its tabs back. |
+| Keep Trash for | `trashDays` | 30 | 1 to 36500 days | Older items are removed for good. |
+| Nightly backups kept | `backupsKept` | 7 | 1 to 365 backups |  |
+| Warn when the disk is past | `volumeWarnPct` | 80 | 1 to 100 % full |  |
+
+`sessionDays` is not on the page. Days a sign-in lasts on one device (default 30).
 
 ## Built-in tools
 
@@ -109,6 +110,6 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
 | `search_tasks` | yes | Search other tasks' messages and replies. Returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
-| `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. |
+| `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. Each task takes one message from this one until the user writes here again. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work, which tasks list by name and description once the user keeps it. |
 | `user_browser` | no | The user's own browser, with their sign-ins. Use it when you need to act on their behalf. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. tab lists the open tabs and the allowed sites. handover asks the user to do a step themselves (a password, a code, a payment). |

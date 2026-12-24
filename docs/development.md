@@ -1,6 +1,6 @@
 # Development
 
-Needs Bun 1.4 and, for the browser tool, a local Chrome or Chromium.
+Needs the Bun version in `package.json` and, for the browser tool, a local Chrome or Chromium.
 
 ```sh
 bun install
@@ -35,4 +35,4 @@ These need something real, so `bun test` skips them until a variable is set.
 
 ## README screenshots
 
-With `bun run dev` stopped, `SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts` runs real tasks on a temporary data folder and writes `docs/images/`. A model never replies the same way twice, so look at the images before committing them.
+Needs openssl, Ollama with the model, and `bunx playwright-core install chromium` (Chrome loads no extension for a script). With `bun run dev` stopped, `SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts` runs real tasks on a temporary data folder and writes `docs/images/`. A model never replies the same way twice, so look at the images before committing them.
