@@ -58,7 +58,8 @@ export function ollama(config: OllamaConfig): ModelProvider {
       fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, signal ? { ...init, signal } : init)) as typeof fetch,
     });
 
-  const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive } : {}) };
+  // Ollama reads text as a duration with a unit, so -1 only works as a number.
+  const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive === "-1" ? -1 : config.keepAlive } : {}) };
 
   // A structured prompt past the window is refused, not cut (Ollama since October 2025; ollama-js does not type it yet).
   const whole = { truncate: false };

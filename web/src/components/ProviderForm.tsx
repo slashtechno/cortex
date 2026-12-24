@@ -103,7 +103,7 @@ export function ProviderForm({
           <Field label="Context window" error={errors.numCtx} hint="Tokens per request. Empty uses the server's.">
             {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.numCtx} type="number" min={1} step={1} value={numCtx} onChange={(e) => setNumCtx(e.target.value)} mono />}
           </Field>
-          <Field label="Keep loaded" error={errors.keepAlive} hint="Such as 15m or 2h.">
+          <Field label="Keep loaded" error={errors.keepAlive} hint="Such as 15m or 2h. 0 unloads at once, -1 never.">
             {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.keepAlive} value={keepAlive} onChange={(e) => setKeepAlive(e.target.value)} mono />}
           </Field>
         </div>

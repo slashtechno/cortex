@@ -43,7 +43,8 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   const numCtx = i.kind === "ollama" ? i.options?.numCtx : undefined;
   const options: Provider["options"] = i.kind === "ollama" ? { ...(numCtx === undefined ? {} : { numCtx }), keepAlive: i.options?.keepAlive?.trim() || KEEP_ALIVE } : {};
   if (numCtx !== undefined && !(Number.isInteger(numCtx) && numCtx > 0)) throw new Invalid("The context window must be a positive whole number of tokens.", "numCtx");
-  if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive)) throw new Invalid("Keep loaded takes a duration such as 15m, 2h or -1 for always.", "keepAlive");
+  if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive))
+    throw new Invalid("Keep loaded takes a duration such as 15m or 2h, 0 to unload at once, or -1 to never unload.", "keepAlive");
   return { name, url, options };
 }
 
