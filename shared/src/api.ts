@@ -58,6 +58,8 @@ export const DAY_MS = 86_400_000;
 /** Each limit's recommended value, also its default. A key here is a limit everywhere: a `home` column in snake_case, a field in Settings, Limits. */
 export const RECOMMENDED_LIMITS = {
   maxSteps: 0,
+  // Room for ten answers each way; every message is a whole run.
+  taskMessages: 20,
   commandSeconds: 120,
   reviewerSeconds: 20,
   compactAt: 80,
@@ -82,9 +84,10 @@ export const RECOMMENDED_LIMITS = {
 } satisfies Record<string, number>;
 export type Settings = Record<keyof typeof RECOMMENDED_LIMITS, number>;
 
-/** How Settings, Limits and docs/reference.md show each limit, in the page's order. */
+/** How Settings, Limits and docs/reference.md show each limit, in the page's order. One whose lowest value is 0 is off at 0. */
 export const LIMITS: Record<keyof Settings, { group: string; label: string; unit: string; detail?: string }> = {
-  maxSteps: { group: "Runs", label: "Model steps per run", unit: "steps", detail: "0 is no limit. A run repeating itself still stops." },
+  maxSteps: { group: "Runs", label: "Model steps per run", unit: "steps", detail: "A run repeating itself still stops." },
+  taskMessages: { group: "Runs", label: "Messages between tasks, each answering the last", unit: "messages", detail: "Then they wait for you to write in one." },
   commandSeconds: { group: "Runs", label: "Foreground command time", unit: "s", detail: "Then it keeps running as a background job." },
   reviewerSeconds: { group: "Runs", label: "Reviewer time", unit: "s", detail: "Past it, Auto asks." },
   compactAt: { group: "Context", label: "Compact the context past", unit: "%", detail: "Of the model's window." },

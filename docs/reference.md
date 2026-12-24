@@ -65,7 +65,8 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 
 | Limit | Key | Recommended | Range | Notes |
 |---|---|---|---|---|
-| Model steps per run | `maxSteps` | 0 | 0 to 10000 steps | 0 is no limit. A run repeating itself still stops. |
+| Model steps per run | `maxSteps` | 0 | 0 to 10000 steps | A run repeating itself still stops. 0 is no limit. |
+| Messages between tasks, each answering the last | `taskMessages` | 20 | 0 to 10000 messages | Then they wait for you to write in one. 0 is no limit. |
 | Foreground command time | `commandSeconds` | 120 | 5 to 3600 s | Then it keeps running as a background job. |
 | Reviewer time | `reviewerSeconds` | 20 | 5 to 600 s | Past it, Auto asks. |
 | Compact the context past | `compactAt` | 80 | 50 to 95 % | Of the model's window. |

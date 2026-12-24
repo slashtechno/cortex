@@ -85,6 +85,42 @@ test("message_task through the loop: Strict waits for approval, Auto sends at on
   await settled(r.store, ids.b);
 });
 
+test("two tasks answering each other stop at the limit", async () => {
+  const ids = { a: "", b: "" };
+  await using r = rig((req) => {
+    if (lastSent(req).role === "tool") return { text: "ok" };
+    return { text: "", calls: [send(texts(req).some((t) => t.startsWith("go")) ? ids.b : ids.a, "ping")] };
+  });
+  r.settings.update({ taskMessages: 3 });
+  const task = (title: string) => r.store.createTask({ model: "fake", title, mode: "auto" });
+  ids.a = task("Alpha").id;
+  ids.b = task("Beta").id;
+  const refused = (id: string) => view(r.store, id).items.filter((i) => i.kind === "tool" && i.output?.startsWith("NOT SENT: tasks have answered each other 3 times"));
+  r.send(ids.a, "go");
+  await until(r.store, ids.b, () => refused(ids.b).length === 1);
+  await settled(r.store, ids.b);
+  await settled(r.store, ids.a);
+  expect([ids.a, ids.b].map((id) => view(r.store, id).items.filter((i) => i.kind === "notice").length)).toEqual([1, 2]);
+});
+
+test("a job's end does not start the count of messages over, the user's words do, and reports that answer nothing never reach the limit", async () => {
+  await using r = rig(() => ({ text: "ok" }));
+  r.settings.update({ taskMessages: 3 });
+  const a = r.store.createTask({ model: "fake", title: "Alpha", mode: "auto" });
+  const hub = r.store.createTask({ model: "fake", title: "Hub", mode: "auto" });
+  const answered = (hops: number) => r.store.append(a.id, "notice", { source: "task", ref: hub.id, text: "ping", hops });
+  answered(3);
+  r.store.append(a.id, "notice", { source: "job", text: "Job ended" });
+  expect(r.tasks.message(a, hub.id, "x", "c1").ok).toBe(false);
+  r.store.append(a.id, "message.user", { text: "carry on", requestId: "carry-on-1" });
+  for (let i = 0; i < 5; i++) expect(r.tasks.message(a, hub.id, "report", `r${i}`).ok).toBe(true);
+
+  r.settings.update({ taskMessages: 0 });
+  answered(500);
+  expect(r.tasks.message(a, hub.id, "x", "c2").ok).toBe(true);
+  await settled(r.store, hub.id);
+});
+
 test("a relayed message keeps its own sender: only the first line names one", () => {
   const inner = taskMessage("Gamma", "t_g", "hi");
   expect(parseTaskMessage(taskMessage("Alpha", "t_a", `Passing this on:\n${inner}`))).toEqual({ title: "Alpha", taskId: "t_a", text: `Passing this on:\n${inner}` });

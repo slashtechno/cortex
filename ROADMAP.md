@@ -32,6 +32,13 @@ Nothing.
 - **Touches:** `core/src/adapters/mcp/`, a static site. The page must show where it sends the user and ask first, or an attacker could have a sign-in forwarded to them; the shared callback needs a check of which server answered (`iss`), which the callback per connection gives today.
 - **When:** a server people use offers CIMD and not DCR. Order then: the user's client ID, CIMD, DCR, ask.
 
+### Extension safety test in CI
+
+- **What:** the test that loads the extension in Chromium, and checks that a task stays on allowed sites, runs on its own.
+- **Why:** it is run by hand today, so a change could break the site boundary unnoticed.
+- **Touches:** `core/test/live/userBrowser.test.ts`, `.github/workflows/`.
+- **When:** the extension starts changing often, or before it goes on the Chrome Web Store.
+
 ## Not doing
 
 - Removing DCR: most large MCP servers still depend on it.

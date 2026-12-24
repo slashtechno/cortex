@@ -141,7 +141,7 @@ export function wireCore(o: WireOptions) {
   const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
   const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
-  const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
+  const tasks = createTasks({ store, onQueued: (run) => runner.start(run), maxHops: () => settings.get().taskMessages });
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv: variables.env, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
   const modelFor = (projectId: string) => {

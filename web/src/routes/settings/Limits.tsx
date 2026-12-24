@@ -14,7 +14,8 @@ const GROUPS = Object.entries(Object.groupBy(Object.keys(LIMITS) as Key[], (k) =
 function NumberField({ k, value, recommended, min = 1, max, onChange }: { k: Key; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
   const f = LIMITS[k];
   const id = `setting-${k}`;
-  const advised = `Recommended ${recommended.toLocaleString("en")}${f.unit.startsWith("%") ? "" : " "}${f.unit}`;
+  const canTurnOff = min === 0;
+  const advised = canTurnOff && !recommended ? "Recommended: no limit" : `Recommended ${recommended.toLocaleString("en")}${f.unit.startsWith("%") ? "" : " "}${f.unit}`;
   return (
     <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
@@ -23,6 +24,7 @@ function NumberField({ k, value, recommended, min = 1, max, onChange }: { k: Key
         </label>
         <p id={`${id}-rec`} className="text-2 text-ink-3 tabular-nums">
           {f.detail && `${f.detail} `}
+          {canTurnOff && "0 is no limit. "}
           {Number(value) === recommended && value ? (
             `${advised}.`
           ) : (
@@ -46,7 +48,7 @@ function NumberField({ k, value, recommended, min = 1, max, onChange }: { k: Key
           aria-describedby={`${id}-rec`}
           className="h-8 w-24 px-2 text-right tabular-nums"
         />
-        <span className="w-14 text-2 text-ink-3">{f.unit}</span>
+        <span className="w-16 text-2 text-ink-3">{f.unit}</span>
       </div>
     </div>
   );

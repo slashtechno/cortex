@@ -118,7 +118,7 @@ function render(): string {
   const range = (k: keyof typeof Settings.shape) => `${Settings.shape[k].minValue} to ${Settings.shape[k].maxValue}`;
   out.push("| Limit | Key | Recommended | Range | Notes |", "|---|---|---|---|---|");
   for (const [k, l] of Object.entries(LIMITS) as [keyof Limits, (typeof LIMITS)[keyof Limits]][])
-    out.push(`| ${l.label} | \`${k}\` | ${RECOMMENDED_LIMITS[k]} | ${range(k)} ${l.unit} | ${cell(l.detail ?? "")} |`);
+    out.push(`| ${l.label} | \`${k}\` | ${RECOMMENDED_LIMITS[k]} | ${range(k)} ${l.unit} | ${cell([l.detail, Settings.shape[k].minValue === 0 && "0 is no limit."].filter(Boolean).join(" "))} |`);
   out.push("", `\`sessionDays\` is not on the page. ${Settings.shape.sessionDays.description}.`);
 
   out.push("", "## Built-in tools", "", "Connection tools are added per project as `mcp__<connection>__<tool>`, and `user_browser` replaces `browser` in a task set to the user's own browser.", "");

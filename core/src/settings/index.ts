@@ -8,6 +8,7 @@ const n = (min: number, max: number) => z.number().int().min(min).max(max);
 export const Settings = z.object({
   sessionDays: n(1, 365).describe("Days a sign-in lasts on one device (default 30)"),
   maxSteps: n(0, 10_000),
+  taskMessages: n(0, 10_000),
   commandSeconds: n(5, 3600),
   reviewerSeconds: n(5, 600),
   // At least 50 so a compaction, which keeps up to 30% of the window, always frees room; at most 95 so a request still fits.

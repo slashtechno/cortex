@@ -50,8 +50,11 @@ export type EventData = {
   "context.updated": { system: string; text: string; notes: LoadedNote[]; notesMore: number; skills: SkillInfo[] };
   /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
   "message.user": { text: string; requestId: string; attachments?: string[] };
-  /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
-  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; oversize?: boolean; schedule?: ScheduleRef };
+  /**
+   * `job` or `child` carries the end of what the notice reports, so the line that started it can show it.
+   * `hops`: on a message from another task, how many in a row led to it, each sent on reading the one before.
+   */
+  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; oversize?: boolean; schedule?: ScheduleRef; hops?: number };
   /** `contextWindow`: the model's window in tokens, as core knows it when the run starts. */
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean; contextWindow?: number };
   /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */

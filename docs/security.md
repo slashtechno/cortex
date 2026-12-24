@@ -115,7 +115,7 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 - `message_task` sends to another of your tasks. That task runs on it in its own mode and under its own rules. The message names its sender and never counts as your words. In Auto, text injected into one task can therefore reach another.
 - A child task works in its parent's folder and mode, and hears only from its parent. Its reviewer reads the parent's messages from you.
-- Nothing stops two tasks in Auto that keep answering each other: press Stop in both.
+- Tasks that keep answering each other stop at the number of messages set in Settings, Limits, until you write in one of them.
 
 ## Untrusted text
 

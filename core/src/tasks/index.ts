@@ -1,11 +1,11 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import { MAX_TITLE, clip, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
+import { MAX_TITLE, clip, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen, settle } from "../gate/index.ts";
 
 export type Tasks = ReturnType<typeof createTasks>;
 
-export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; schedule?: ScheduleRef };
+export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; schedule?: ScheduleRef; hops?: number };
 
 const RESULT_CHARS = 4000;
 /** The title a task takes from its first message. */
@@ -24,7 +24,7 @@ function childResult(taskId: string, events: TaskEvent[], status: string): strin
   return text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS)}\n[Cut at ${RESULT_CHARS} characters; read_task /t/${taskId} has the rest.]` : text;
 }
 
-export function createTasks(o: { store: Store; onQueued: (run: Run) => void }) {
+export function createTasks(o: { store: Store; onQueued: (run: Run) => void; maxHops: () => number }) {
   const { store } = o;
 
   const tasks = {
@@ -72,14 +72,20 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void }) {
 
     /**
      * Sends text from one task to another as a notice, never as the user's words; `callId` makes a rerun call send once.
+     * Two tasks answering each other would never end, so a message counts the ones that led to it since the user wrote; reports
+     * that answer nothing always count one, however many arrive.
      */
     message(from: Task, toId: string, text: string, callId: string): { ok: boolean; output: string } {
       const to = store.task(toId);
       if (!to) return { ok: false, output: `NOT SENT: there is no task ${toId}.` };
       if (to.id === from.id) return { ok: false, output: "NOT SENT: this is the task itself." };
       if (to.kind === "child") return { ok: false, output: "NOT SENT: a child task hears only from its parent, through agent with its task id." };
+      const read = store.events(from.id).findLast((e) => e.type === "message.user" || (e.type === "notice" && e.data.source === "task"));
+      const hops = ((read?.type === "notice" && read.data.hops) || 0) + 1;
+      const max = o.maxHops();
+      if (max > 0 && hops > max) return { ok: false, output: `NOT SENT: tasks have answered each other ${count(max, "time")} without the user (Settings, Limits). It can go on once they write here.` };
       const sender = store.task(from.id) ?? from;
-      tasks.notify(to.id, { source: "task", ref: from.id, requestId: `task:${from.id}:${callId}`, text: taskMessage(sender.title, from.id, text) }, "task");
+      tasks.notify(to.id, { source: "task", ref: from.id, requestId: `task:${from.id}:${callId}`, text: taskMessage(sender.title, from.id, text), hops }, "task");
       return { ok: true, output: `Sent to "${to.title || "Untitled"}" (/t/${to.id}).` };
     },
 
