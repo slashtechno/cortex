@@ -25,6 +25,7 @@
     "ipaddr.js": "2.5.0",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",
+    "mdast-util-to-markdown": "2.2.5",
     "mdast-util-to-string": "4.0.0",
     "micromark-extension-frontmatter": "2.0.0",
     "node-ical": "0.27.7",
@@ -40,6 +41,7 @@
     "dev": "CORTEX_WEB_DEV=http://127.0.0.1:5173 bun --watch src/main.ts"
   },
   "devDependencies": {
+    "@types/mdast": "4.0.4",
     "@types/write-file-atomic": "4.0.3"
   }
 }

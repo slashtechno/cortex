@@ -1,13 +1,13 @@
-// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Download log, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Export, Move to another project, and Delete.
 import { useState } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
 import { MAX_TITLE } from "@cortex/shared";
-import { api } from "../lib/api.ts";
 import { Dialog } from "./Form.tsx";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { MoveDialog } from "./MoveDialog.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 
@@ -31,6 +31,7 @@ export function TaskMenu(o: {
   const [followUp, setFollowUp] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const stop = useStop({ ids: [o.taskId] });
 
   return (
@@ -64,8 +65,8 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} onClick={o.onLoaded}>
           <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
         </MenuItem>
-        <MenuItem className={menuItem} render={<a href={api.taskLogUrl(o.taskId)} download />}>
-          <Download size={16} strokeWidth={1.75} aria-hidden /> Download log
+        <MenuItem className={menuItem} onClick={() => setExporting(true)}>
+          <Download size={16} strokeWidth={1.75} aria-hidden /> Export
         </MenuItem>
         {o.moveFrom && (
           <MenuItem className={menuItem} onClick={() => setMoving(true)}>
@@ -81,6 +82,7 @@ export function TaskMenu(o: {
         <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={MAX_TITLE} onSave={o.rename.onRename} />
       )}
       {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={moving} onOpenChange={setMoving} />}
+      <ExportDialog taskId={o.taskId} open={exporting} onOpenChange={setExporting} />
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
         {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
       </Dialog>

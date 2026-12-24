@@ -132,6 +132,8 @@ function upload(path: string, file: Blob, o: { overwrite?: boolean; onProgress?:
   });
 }
 
+export type ExportFormat = "md" | "json";
+
 export const api = {
   auth: () => call<AuthState>("GET", "/auth"),
   login: (password: string, code?: string) => call<void>("POST", "/auth/login", code ? { password, code } : { password }),
@@ -185,7 +187,8 @@ export const api = {
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   moveTasks: (ids: string[], projectId: string) => call<BulkResult>("POST", "/tasks/move", { ids, projectId }),
-  taskLogUrl: (id: string) => `/api/tasks/${id}/log`,
+  exportUrl: (id: string, format: ExportFormat, include: { reasoning: boolean; tools: boolean }) =>
+    `/api/tasks/${id}/export?${new URLSearchParams({ format, ...(format === "md" && include.reasoning ? { reasoning: "1" } : {}), ...(format === "md" && include.tools ? { tools: "1" } : {}) })}`,
   jobs: () => call<JobSummary[]>("GET", "/jobs"),
   jobLog: (id: string, from = -16_384) => call<JobLog>("GET", `/jobs/${id}/log?from=${from}`),
   stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),

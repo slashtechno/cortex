@@ -1,4 +1,4 @@
-// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and the log download.
+// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and export.
 import { Hono, type Context } from "hono";
 import { create as contentDisposition } from "content-disposition";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { body, Ids } from "./body.ts";
 import { MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 import { HOME_PROJECT } from "../store/index.ts";
+import { exportMarkdown } from "../tasks/export.ts";
 
 // An attachment is named within the task's folder, where the web uploaded it.
 const FileName = z
@@ -40,6 +41,7 @@ const Patch = z.object({
 });
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
+const Export = z.object({ format: z.enum(["md", "json"]), reasoning: z.literal("1").optional(), tools: z.literal("1").optional() });
 const Move = z.object({ ids: Ids, projectId: z.string().min(1) });
 
 export function taskRoutes(o: ApiDeps) {
@@ -92,17 +94,29 @@ export function taskRoutes(o: ApiDeps) {
     return c.json(itemsBefore(replay(store.events(task.id), emptyView(task.epoch)), before, SNAPSHOT_ITEMS) satisfies ItemsPage);
   });
 
-  // JSON Lines: each task, the subagents' after its own, as one line about it and then its events as stored.
-  app.get("/tasks/:id/log", (c) => {
+  // Markdown to read, with the parts asked for; or JSON with the task and its children, every event as stored.
+  app.get("/tasks/:id/export", (c) => {
     const task = store.task(c.req.param("id"));
     if (!task) return missing(c);
-    const lines = [task.id, ...store.children(task.id).map((t) => t.id)].flatMap((id) => {
-      const { title, kind, parentId, model, mode } = store.task(id)!;
-      return [{ task: id, title, kind, parentId, model, mode }, ...store.events(id).map((e) => ({ task: id, ...e, at: new Date(e.at).toISOString() }))];
+    const q = Export.safeParse(c.req.query());
+    if (!q.success) return c.json({ error: "format must be md or json" }, 400);
+    const { format, reasoning, tools } = q.data;
+    const recorded = ({ id, title, kind, parentId, model, mode }: typeof task) => ({
+      id,
+      title,
+      kind,
+      parentId,
+      model,
+      mode,
+      events: store.events(id).map((e) => ({ ...e, at: new Date(e.at).toISOString() })),
     });
-    return c.body(lines.map((l) => `${JSON.stringify(l)}\n`).join(""), 200, {
-      "content-type": "application/x-ndjson",
-      "content-disposition": contentDisposition(`${task.title.replace(/[\\/]/g, "-") || "task"}.jsonl`),
+    const text =
+      format === "json"
+        ? JSON.stringify([task, ...store.children(task.id).map((t) => store.task(t.id)!)].map(recorded), null, 2)
+        : exportMarkdown(task.title, replay(store.events(task.id)).items, { reasoning: !!reasoning, tools: !!tools }, o.settings.timeZone());
+    return c.body(text, 200, {
+      "content-type": format === "json" ? "application/json" : "text/markdown; charset=utf-8",
+      "content-disposition": contentDisposition(`${task.title.replace(/[\\/]/g, "-") || "task"}.${format}`),
       "cache-control": "no-store",
     });
   });
