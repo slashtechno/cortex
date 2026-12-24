@@ -2,7 +2,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
-import { settingsQuery } from "./queries.ts";
 
 /** A project's shown name; the default project is General whatever its row says. */
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
@@ -75,7 +74,7 @@ export function useTasks() {
 
 /** Settings, Limits, shared by every screen that reads one. */
 export function useSettings() {
-  return useQuery(settingsQuery);
+  return useQuery({ queryKey: ["settings"], queryFn: api.settings });
 }
 
 /** One limit as set, or its recommended value until the settings load. */

@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { useProjects, useLimit } from "../lib/ownership.ts";
+import { useProjects } from "../lib/ownership.ts";
 import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
-import { firstRepeat, initialWhen, toTiming } from "../lib/timing.ts";
+import { initialWhen, toTiming } from "../lib/timing.ts";
 import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { MODES } from "./ModeSwitch.tsx";
@@ -56,11 +56,10 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
     .filter((g) => g.options.length);
   // The source it was saved with keeps its arguments, which this form does not show.
   const args = tool === schedule?.source?.tool ? schedule.source.args : (sources.flatMap((g) => g.options).find((t) => t.value === tool)?.args ?? {});
-  const every = useLimit("everyMinutes");
-  // A source is re-read on a repeat, so choosing one turns a one-off into the first repeat Limits allows.
+  // A source is re-read on a repeat, so choosing one turns a one-off into a repeat.
   const chooseTool = (next: string) => {
     setTool(next);
-    if (next !== NONE && w.when === "once") setW({ ...w, when: firstRepeat(every) });
+    if (next !== NONE && w.when === "once") setW({ ...w, when: "15" });
   };
 
   const save = useMutation({

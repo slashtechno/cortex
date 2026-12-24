@@ -88,7 +88,7 @@ const settings = createSettings(store);
 const connections = byKind({
   mcp: mcp(),
   mail: mail(),
-  calendar: calendar({ maxBytes: () => settings.get().calendarMb * 1024 ** 2, timeZone: () => settings.timeZone() }),
+  calendar: calendar({ timeZone: () => settings.timeZone() }),
 });
 let searchEngine = (): SearchEngine => ({ engine: "exa", key: null });
 const webPort = web({ connections, engine: () => searchEngine() });

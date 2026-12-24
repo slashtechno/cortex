@@ -11,6 +11,8 @@ export interface SkillFiles {
   list(): Promise<SkillInfo[]>;
   /** Writes a whole skill folder, SKILL.md and `files` by relative path, replacing any folder of that name in one step. */
   install(name: string, text: string, files: Record<string, string>): Promise<void>;
+  /** Replaces the built-in skills' folder with these, each SKILL.md by its name. The other calls never see them. */
+  ship(texts: Record<string, string>): Promise<void>;
   /** Every skill with its file count, size and last change, for Settings. */
   summaries(): Promise<SkillSummary[]>;
   /** One skill's SKILL.md and other files; null when there is none. */
@@ -22,6 +24,9 @@ export interface SkillFiles {
   /** Deletes the skill's folder and everything in it. */
   remove(name: string): Promise<void>;
 }
+
+/** The built-in skills' folder in the skills folder; a dot name is never a skill's. */
+export const BUILTIN_DIR = ".cortex";
 
 /** A request the skills folder refuses; `status` is the HTTP answer. */
 export class SkillRefused extends Error {

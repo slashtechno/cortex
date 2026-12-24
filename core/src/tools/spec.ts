@@ -26,7 +26,7 @@ export type ToolServices = {
   skills: Pick<SkillSuggestions, "suggest">;
   search: Search;
   /** Sends text to another task as a notice from `from`; the output says whether it went. */
-  tasks: { message: (from: Task, toId: string, text: string) => { ok: boolean; output: string } };
+  tasks: { message: (from: Task, toId: string, text: string, callId: string) => { ok: boolean; output: string } };
 };
 
 export type ToolContext = {

@@ -64,7 +64,6 @@ export const RECOMMENDED_LIMITS = {
   resultShare: 25,
   hostedWindow: 128_000,
   memoryTokens: 1500,
-  jobRunsInARow: 5,
   trashDays: 30,
   // A month of a daily schedule's unanswered runs, like Trash.
   runDays: 30,
@@ -74,12 +73,6 @@ export const RECOMMENDED_LIMITS = {
   uploadMb: 2048,
   // Codex allows a tool 5 minutes; a dead server otherwise holds the task.
   connectionMinutes: 5,
-  // Claude takes 20 files a message, Gemini 10; images, not files, are what fill a window.
-  attachments: 50,
-  // The floor of GitHub Actions and IFTTT Pro; faster keeps a local model busy for little gain.
-  everyMinutes: 5,
-  // Busy subscribed calendars reach 13 MB.
-  calendarMb: 20,
   // Closing a browser drops its sign-ins; AWS AgentCore keeps one 15 minutes, Playwright MCP an hour.
   browserIdleMinutes: 30,
   // An item of about 800 tokens on a laptop CPU, plus waiting behind a running task.
@@ -99,14 +92,10 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   hostedWindow: { group: "Context", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
   compactMinutes: { group: "Context", label: "Compaction time", unit: "min", detail: "For the background model. A laptop CPU needs about 10." },
   memoryTokens: { group: "Memory", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
-  jobRunsInARow: { group: "Background work", label: "Runs from jobs and other tasks, in a row", unit: "runs", detail: "Then the task waits for your reply." },
-  everyMinutes: { group: "Schedules", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
   noticeSeconds: { group: "Schedules", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
-  calendarMb: { group: "Schedules", label: "Calendar file size", unit: "MB", detail: "Of a calendar link's .ics file." },
   runDays: { group: "Schedules", label: "Keep unanswered runs for", unit: "days", detail: "A run you never wrote in is then deleted." },
   uploadMb: { group: "Files and browser", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
   connectionMinutes: { group: "Files and browser", label: "One connection tool call", unit: "min", detail: "Past it, the call fails." },
-  attachments: { group: "Files and browser", label: "Files per message", unit: "files" },
   browserIdleMinutes: { group: "Files and browser", label: "Keep an unused browser open", unit: "min", detail: "Then the built-in one signs out, and yours gets its tabs back." },
   trashDays: { group: "Storage", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
   backupsKept: { group: "Storage", label: "Nightly backups kept", unit: "backups" },
@@ -389,7 +378,7 @@ export const MAX_PASSKEY_NAME = 100;
 export const MAX_INSTRUCTION = MAX_MESSAGE;
 /** Characters of a watch's filter, as a person would write one. */
 export const MAX_FILTER = 1000;
-/** Minutes between a repeating schedule's runs at most: a year. The shortest is `everyMinutes` in Settings, Limits. */
+/** Minutes between a repeating schedule's runs at most: a year. */
 export const MAX_EVERY = 525_600;
 /** One-time codes two-factor sign-in hands out. */
 export const RECOVERY_CODES = 8;
@@ -530,6 +519,9 @@ export type SkillSummary = { name: string; description: string; files: number; b
 export type SkillFile = { path: string; bytes: number; files?: number };
 
 export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };
+
+/** A skill that comes with Cortex. `replaced`: tasks list the user's own skill of that name instead. */
+export type BuiltinSkill = { name: string; description: string; text: string; enabled: boolean; replaced: boolean };
 
 /** A skill a task suggested: its whole SKILL.md, and whether keeping it replaces a skill of that name. `files`: other files beside SKILL.md, by path inside the skill's folder. */
 export type SkillSuggestion = { name: string; description: string; text: string; files: Record<string, string>; replaces: boolean; updatedAt: number };

@@ -46,7 +46,7 @@ export function createSchedules(o: {
   tasks: Tasks;
   now: () => number;
   timeZone: () => string;
-  limits: () => Pick<Settings, "everyMinutes" | "noticeSeconds">;
+  limits: () => Pick<Settings, "noticeSeconds">;
   /** Reads a stored source as an unattended read through the gate; throws when it cannot run without asking. */
   readSource: (w: Schedule, signal: AbortSignal) => Promise<SourceRead>;
   /** Why a source cannot be stored, or null when it is a read that runs without asking. */
@@ -100,7 +100,7 @@ export function createSchedules(o: {
     if (i.instruction.length > MAX_INSTRUCTION) throw new Invalid(`Keep the instruction to at most ${MAX_INSTRUCTION.toLocaleString("en")} characters.`);
     if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter to at most ${MAX_FILTER.toLocaleString("en")} characters.`);
     if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
-    checkTiming(i.timing, o.timeZone(), o.limits().everyMinutes);
+    checkTiming(i.timing, o.timeZone());
     if (i.source) {
       const why = o.checkSource(projectId, i.source);
       if (why) throw new Invalid(why);
@@ -353,7 +353,7 @@ export function createSchedules(o: {
     clock: (at?: number) => localTime(at ?? now(), o.timeZone()),
 
     preview(s: Timing): { text: string; next: number[] } {
-      checkTiming(s, o.timeZone(), o.limits().everyMinutes);
+      checkTiming(s, o.timeZone());
       return { text: describeTiming(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
     },
 
@@ -373,9 +373,7 @@ export function createSchedules(o: {
       for (const w of store.dueSchedules(at)) {
         if (running.has(w.id)) continue;
         const next = nextAt(w.timing, at, o.timeZone(), w.nextAt);
-        // The shortest repeat in Limits holds for schedules made before it was raised, too.
-        const spaced = next === null ? null : Math.max(next, at + o.limits().everyMinutes * 60_000);
-        if (!store.advanceSchedule(w.id, w.nextAt!, spaced)) continue;
+        if (!store.advanceSchedule(w.id, w.nextAt!, next)) continue;
         started.push(guarded(w, w.nextAt!));
       }
       await Promise.all(started);

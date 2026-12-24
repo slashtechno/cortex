@@ -129,24 +129,6 @@ test("a job the user stops is noted in the task without starting a run", async (
   expect(r.model.requests).toHaveLength(0);
 });
 
-test("past the runs-in-a-row setting, a job's end is noted but starts no run until the user replies", async () => {
-  await using r = rig([{ text: "one" }, { text: "reply" }, { text: "after reply" }]);
-  r.settings.update({ jobRunsInARow: 1 });
-  const t = r.store.createTask({ model: "fake" });
-  for (const id of ["j_row00001", "j_row00002"]) await r.jobs.start(t, { id, command: id, cwd: "x" });
-  r.box.endJob("j_row00001", 0);
-  await r.jobs.sync();
-  await settled(r.store, t.id);
-  r.box.endJob("j_row00002", 0);
-  await r.jobs.sync();
-  const v = await settled(r.store, t.id);
-  expect(r.model.requests).toHaveLength(1);
-  expect(v.items.at(-1)).toMatchObject({ kind: "notice", source: "system", text: expect.stringContaining("Reply to continue") });
-  r.send(t.id, "carry on");
-  await settled(r.store, t.id);
-  expect(r.model.requests).toHaveLength(2);
-});
-
 test("a notice that reaches a parked task waits for the decision, and the model sees it after the call's result", async () => {
   await using r = rig([{ text: "", calls: [bash({ command: "echo hi" })] }, { text: "both seen" }]);
   const t = r.store.createTask({ model: "fake" });

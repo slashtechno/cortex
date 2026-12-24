@@ -1,17 +1,25 @@
-// Skills in Settings: list, read, create, edit and delete, and keep or drop what tasks suggest. The user's own changes need no approval.
+// Skills in Settings: list, read, create, edit and delete, turn built-in ones on or off, and keep or drop what tasks suggest. The user's own changes need no approval.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
 const Text = z.object({ text: z.string() });
+const Enabled = z.object({ enabled: z.boolean() });
 // The suggestion as the user read it.
 const Seen = z.object({ text: z.string(), files: z.record(z.string(), z.string()) });
 
-export function skillRoutes(o: Pick<ApiDeps, "skills" | "skillSuggestions">) {
-  const { skills, skillSuggestions: suggested } = o;
+export function skillRoutes(o: Pick<ApiDeps, "skills" | "skillSuggestions" | "builtinSkills">) {
+  const { skills, skillSuggestions: suggested, builtinSkills: builtin } = o;
   const app = new Hono();
   app.get("/skills", async (c) => c.json(await skills.summaries()));
+  app.get("/builtin-skills", async (c) => c.json(await builtin.list()));
+  app.put("/builtin-skills/:name", async (c) => {
+    const b = await body(c, Enabled);
+    if (b instanceof Response) return b;
+    builtin.set(c.req.param("name"), b.enabled);
+    return c.json(await builtin.list());
+  });
   // Not under /skills/:name, where a skill may be named "suggestions".
   app.get("/skill-suggestions", async (c) => c.json(await suggested.list()));
   app.post("/skill-suggestions/:name/keep", async (c) => {

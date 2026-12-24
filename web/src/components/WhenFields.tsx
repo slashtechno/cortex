@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { MAX_EVERY, type Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
-import { useLimit } from "../lib/ownership.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
 import { Field, Select, TextInput, FormError } from "./Form.tsx";
@@ -29,9 +28,7 @@ function Preview({ timing }: { timing: Timing | null }) {
 
 /** `only`: a source is re-read on a repeat; a schedule that continues a task runs once. */
 export function WhenFields({ value: w, onChange: setW, only }: { value: WhenState; onChange: (w: WhenState) => void; only?: "repeat" | "once" }) {
-  const every = useLimit("everyMinutes");
-  // A preset shorter than Settings, Limits allows would only fail on save.
-  const options = WHEN_OPTIONS.filter((o) => (only === "once" ? o.value === "once" : (only !== "repeat" || o.value !== "once") && (o.value === w.when || !(Number(o.value) < every))));
+  const options = WHEN_OPTIONS.filter((o) => (only === "once" ? o.value === "once" : only !== "repeat" || o.value !== "once"));
   const once = w.when === "once";
   const zone = useZone();
   return (
@@ -46,13 +43,13 @@ export function WhenFields({ value: w, onChange: setW, only }: { value: WhenStat
           <Field label="At">{(id) => <TextInput id={id} type="time" value={w.time} onChange={(e) => setW({ ...w, time: e.target.value })} required />}</Field>
         )}
         {w.when === "minutes" && (
-          <Field label="Minutes" hint={`From ${every} to ${MAX_EVERY.toLocaleString("en")}.`}>
+          <Field label="Minutes" hint={`From 1 to ${MAX_EVERY.toLocaleString("en")}.`}>
             {(id, d) => (
               <TextInput
                 id={id}
                 aria-describedby={d}
                 type="number"
-                min={every}
+                min={1}
                 max={MAX_EVERY}
                 step={1}
                 inputMode="numeric"

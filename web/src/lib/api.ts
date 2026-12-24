@@ -1,5 +1,6 @@
 // The API client. Framework-free, so a UI framework change touches only components.
 import type {
+  BuiltinSkill,
   JobSummary,
   AuthState,
   CompactResult,
@@ -228,6 +229,8 @@ export const api = {
   createSkill: (text: string) => call<SkillDetail>("POST", "/skills", { text }),
   updateSkill: (name: string, text: string) => call<SkillDetail>("PUT", `/skills/${encodeURIComponent(name)}`, { text }),
   deleteSkill: (name: string) => call<void>("DELETE", `/skills/${encodeURIComponent(name)}`),
+  builtinSkills: () => call<BuiltinSkill[]>("GET", "/builtin-skills"),
+  setBuiltinSkill: (name: string, enabled: boolean) => call<BuiltinSkill[]>("PUT", `/builtin-skills/${encodeURIComponent(name)}`, { enabled }),
   skillSuggestions: () => call<SkillSuggestion[]>("GET", "/skill-suggestions"),
   keepSkill: (s: Pick<SkillSuggestion, "name" | "text" | "files">) => call<void>("POST", `/skill-suggestions/${encodeURIComponent(s.name)}/keep`, { text: s.text, files: s.files }),
   discardSkill: (name: string) => call<void>("DELETE", `/skill-suggestions/${encodeURIComponent(name)}`),

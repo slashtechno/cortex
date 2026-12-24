@@ -1,7 +1,6 @@
 // Files sent with a message: uploaded into the task's folder, then named at the end of the text.
 import { ApiError, api } from "./api.ts";
 import { numbered } from "./files.ts";
-import { queries, settingsQuery } from "./queries.ts";
 
 /** The message as the model reads it; names are relative to the task's folder, where its tools run. */
 const ATTACHED = "\n\nAttached in the working folder: ";
@@ -24,9 +23,6 @@ const requests = new Map<string, string>();
 
 /** Uploads the files into the task's folder and sends the message naming them; images among them reach a vision model. */
 export async function sendAttached(taskId: string, folder: string | null, text: string, files: File[]) {
-  // Checked before anything uploads; the server checks again.
-  const max = files.length ? (await queries.fetchQuery(settingsQuery)).values.attachments : 0;
-  if (files.length > max) throw new Error(`A message carries at most ${max} files (Settings, Limits). Remove ${files.length - max}.`);
   const names = folder ? await uploadAttached(folder, files) : [];
   const key = JSON.stringify([taskId, text, names]);
   const requestId = requests.get(key) ?? crypto.randomUUID();

@@ -1,6 +1,7 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
 import { estimateTokens, instant, stripHidden, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
+import { BUILTIN_DIR } from "../ports/skills.ts";
 import { staged } from "../gate/index.ts";
 import { IMAGE_TOKENS, isImageName, shownImage } from "../tools/image.ts";
 
@@ -28,7 +29,7 @@ const skillsText = (skills: SkillInfo[]) =>
   skills.length
     ? [
         "Skills: written instructions for recurring work. Read a skill's file before following it.",
-        ...skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.name}/SKILL.md)`),
+        ...skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.builtin ? `${BUILTIN_DIR}/` : ""}${s.name}/SKILL.md)`),
       ].join("\n")
     : "";
 

@@ -1,5 +1,5 @@
-// Settings, Memory & skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
-import { useState } from "react";
+// Settings, Memory & skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight; the built-in ones, on or off; and a page per skill to edit its SKILL.md.
+import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -10,7 +10,7 @@ import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { STORED, useStored } from "../../lib/stored.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
-import { Button, buttonClass, Field, FormError, IconButton, Row, TextArea } from "../../components/Form.tsx";
+import { Button, buttonClass, Field, FormError, IconButton, Row, Switch, TextArea } from "../../components/Form.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Measure } from "../../components/Entry.tsx";
@@ -69,11 +69,37 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
   );
 }
 
-/** A suggested skill: its name and description, its whole text on demand, Keep and Delete. */
+/** A skill the user reads but does not edit here: its name and description, its files on demand, and `aside`. */
+function ReadRow({ id, name, description, note, files, aside }: { id: string; name: string; description: string; note?: string; files: Record<string, string>; aside: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="border-b border-rule py-3">
+      <Row className="border-b-0 py-0" aside={aside}>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex w-full items-start gap-1.5 rounded-1 px-1 text-left">
+          <Chevron open={open} className="mt-1 text-ink-3" />
+          <span className="min-w-0">
+            <span className="block font-mono text-2 text-ink">{name}</span>
+            <span className="block text-2 text-ink-2">{description || "No description"}</span>
+            {note && <span className="block text-2 text-ink-3">{note}</span>}
+          </span>
+        </button>
+      </Row>
+      <Disclosure open={open} id={id}>
+        {Object.entries(files).map(([path, text]) => (
+          <div key={path} className="mt-2">
+            <p className="mb-1 font-mono text-1 text-ink-3">{path}</p>
+            <pre className="max-h-80 overflow-auto rounded-1 bg-paper-sunk p-3 font-mono text-1 whitespace-pre-wrap break-words text-ink-2">{text}</pre>
+          </div>
+        ))}
+      </Disclosure>
+    </li>
+  );
+}
+
+/** A suggested skill, with Keep and Delete. */
 function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const refresh = () => {
     for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
@@ -89,11 +115,15 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
       toast.failed("Not kept")(e);
     },
   });
-  const id = `suggested-${s.name}`;
+  const others = Object.keys(s.files).length;
   return (
-    <li className="border-b border-rule py-3">
-      <Row
-        className="border-b-0 py-0"
+    <>
+      <ReadRow
+        id={`suggested-${s.name}`}
+        name={s.name}
+        description={s.description}
+        note={[others > 0 && `SKILL.md and ${files(others)}`, s.replaces && "replaces the skill of this name and its files"].filter(Boolean).join(" · ")}
+        files={{ "SKILL.md": s.text, ...s.files }}
         aside={
           <>
             <Button size="sm" disabled={keep.isPending} onClick={() => keep.mutate()}>
@@ -102,20 +132,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
             <IconButton icon={Trash2} label={`Delete ${s.name}`} className="text-fail" onClick={() => setRemoving(true)} />
           </>
         }
-      >
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press -mx-1 flex w-full items-start gap-1.5 rounded-1 px-1 text-left">
-          <Chevron open={open} className="mt-1 text-ink-3" />
-          <span className="min-w-0">
-            <span className="block font-mono text-2 text-ink">{s.name}</span>
-            <span className="block text-2 text-ink-2">{s.description || "No description"}</span>
-            {(Object.keys(s.files).length > 0 || s.replaces) && (
-              <span className="block text-2 text-ink-3">
-                {[Object.keys(s.files).length > 0 && `SKILL.md and ${files(Object.keys(s.files).length)}`, s.replaces && "replaces the skill of this name and its files"].filter(Boolean).join(" · ")}
-              </span>
-            )}
-          </span>
-        </button>
-      </Row>
+      />
       <Confirm
         open={removing}
         onOpenChange={setRemoving}
@@ -128,15 +145,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
           refresh();
         }}
       />
-      <Disclosure open={open} id={id}>
-        {[["SKILL.md", s.text] as const, ...Object.entries(s.files)].map(([path, text]) => (
-          <div key={path} className="mt-2">
-            <p className="mb-1 font-mono text-1 text-ink-3">{path}</p>
-            <pre className="max-h-80 overflow-auto rounded-1 bg-paper-sunk p-3 font-mono text-1 whitespace-pre-wrap break-words text-ink-2">{text}</pre>
-          </div>
-        ))}
-      </Disclosure>
-    </li>
+    </>
   );
 }
 
@@ -150,6 +159,38 @@ function SuggestedSkills() {
       <ul>
         {suggestions.data.map((s) => (
           <SuggestionRow key={s.name} s={s} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The skills that come with Cortex, each turned on or off. */
+function BuiltinSkills() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const builtin = useQuery({ queryKey: ["builtinSkills"], queryFn: api.builtinSkills });
+  const set = useMutation({
+    mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) => api.setBuiltinSkill(name, enabled),
+    onSuccess: (all) => qc.setQueryData(["builtinSkills"], all),
+    onError: toast.failed("Not changed"),
+  });
+  return (
+    <section aria-label="Built-in skills" className="mt-6">
+      <SectionTitle>Built-in skills</SectionTitle>
+      <p className="mb-2 text-2 text-ink-3">These come with Cortex. {APPLY}</p>
+      <LoadState of={builtin} />
+      <ul>
+        {builtin.data?.map((s) => (
+          <ReadRow
+            key={s.name}
+            id={`builtin-${s.name}`}
+            name={s.name}
+            description={s.description}
+            note={s.replaced ? "Tasks use your own skill of this name instead." : undefined}
+            files={{ "SKILL.md": s.text }}
+            aside={<Switch label={`Use ${s.name}`} checked={s.enabled && !s.replaced} disabled={s.replaced || set.isPending} onChange={(enabled) => set.mutate({ name: s.name, enabled })} />}
+          />
         ))}
       </ul>
     </section>
@@ -174,6 +215,7 @@ export function Skills() {
       <LoadState of={skills} />
       {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or keep one a task suggests." />}
       {skills.data && <SkillList skills={skills.data} />}
+      <BuiltinSkills />
     </>
   );
 }

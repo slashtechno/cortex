@@ -34,7 +34,8 @@ export type ScheduleRef = { kind: ScheduleKind; instruction: string };
 /** A note loaded into a task's prefix. */
 export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
 
-export type SkillInfo = { name: string; description: string };
+/** `builtin`: it comes with Cortex, and its file is in the built-in skills' folder. */
+export type SkillInfo = { name: string; description: string; builtin?: boolean };
 
 export type EventData = {
   /**

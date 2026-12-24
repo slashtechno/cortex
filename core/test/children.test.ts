@@ -102,7 +102,7 @@ test("a parent continues its own child by the id its notice names; the child rep
   // Only the parent reaches it, and never another task's child.
   const other = r.store.createTask({ model: "fake" });
   expect(r.tasks.continueChild(other, child.id, "x", "c9")).toEqual({ ok: false, output: `NOT SENT: ${child.id} is not a child task of this one.` });
-  expect(r.tasks.message(parent, child.id, "x").ok).toBe(false);
+  expect(r.tasks.message(parent, child.id, "x", "c1").ok).toBe(false);
 });
 
 test("stopping a task stops its children, and a stopped child's report does not start the parent", async () => {

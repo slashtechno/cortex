@@ -10,6 +10,8 @@ const FETCH_MS = 20_000;
 // Page sizes: a narrower range or the text filter reaches the rest.
 const MAX_EVENTS = 100;
 const MAX_DAYS = 366;
+// The whole file is parsed in memory; busy calendars reach 13 MB.
+const MAX_BYTES = 50 * 1024 ** 2;
 
 const TOOLS: RemoteTool[] = [
   {
@@ -65,8 +67,8 @@ function momentOf(s: string, zone: string, end: boolean): number {
 }
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 
-/** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. `timeZone`: the user's, which dates are read and times written in. */
-export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZone: () => string }): ConnectionAdapter {
+/** `timeZone`: the user's, which dates are read and times written in. */
+export function calendar(o: { pick?: PickAddress; timeZone: () => string }): ConnectionAdapter {
   const guarded = guardedFetch({ pick: o.pick });
 
   /** The link is the credential, so no error repeats it. */
@@ -74,9 +76,8 @@ export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZo
     if (!t.secret) throw new Error("This calendar has no link saved.");
     const res = await guarded(t.secret.replace(/^webcal/i, "http"), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]) : AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) throw new Error(`The calendar's server answered ${res.status}.`);
-    const max = o.maxBytes();
-    const { bytes, cut } = await readCapped(res, max);
-    if (cut) throw new Error(`The calendar is larger than ${max / 1024 ** 2} MB (Settings, Limits).`);
+    const { bytes, cut } = await readCapped(res, MAX_BYTES);
+    if (cut) throw new Error(`The calendar is larger than ${MAX_BYTES / 1024 ** 2} MB.`);
     const text = new TextDecoder().decode(bytes);
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("That link did not return a calendar (.ics).");
     return ical.sync.parseICS(text);

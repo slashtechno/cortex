@@ -113,9 +113,9 @@ A schedule's run works in the schedule's own mode. What would ask is held, and t
 
 ### Between tasks
 
-- `message_task` sends to another of your tasks, once until you write in the sending task again. The other task runs on it in its own mode and under its own rules. The message names its sender and never counts as your words. In Auto, text injected into one task can therefore reach another.
+- `message_task` sends to another of your tasks. That task runs on it in its own mode and under its own rules. The message names its sender and never counts as your words. In Auto, text injected into one task can therefore reach another.
 - A child task works in its parent's folder and mode, and hears only from its parent. Its reviewer reads the parent's messages from you.
-- Tasks that keep answering each other stop after the runs in a row set in Settings, Limits.
+- Nothing stops two tasks in Auto that keep answering each other: press Stop in both.
 
 ## Untrusted text
 

@@ -7,7 +7,6 @@ node_modules/
 web/dist/
 .playwright-mcp/
 .DS_Store
-.test-data/
 .pi-subagents/
 claude-plans/
 extension/dist/

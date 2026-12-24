@@ -11,6 +11,7 @@ import type { Box } from "./ports/box.ts";
 import type { UrlGuard } from "./net/ssrf.ts";
 import type { Notifier } from "./ports/notifier.ts";
 import type { SkillFiles } from "./ports/skills.ts";
+import { createBuiltinSkills } from "./skills/builtin.ts";
 import { createSkillSuggestions } from "./skills/index.ts";
 import type { Tailnet } from "./ports/tailnet.ts";
 import { createApps, type Site } from "./apps/index.ts";
@@ -140,7 +141,7 @@ export function wireCore(o: WireOptions) {
   const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
   const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
-  const tasks = createTasks({ store, onQueued: (run) => runner.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
+  const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv: variables.env, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
   const modelFor = (projectId: string) => {
@@ -154,6 +155,7 @@ export function wireCore(o: WireOptions) {
   const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
   const skillSuggestions = createSkillSuggestions({ store, files: o.skills });
+  const builtinSkills = createBuiltinSkills({ store, files: o.skills });
   const sources = createSources({
     store,
     ports: { box, jobs, web: o.web, browser: o.browser, limits: () => settings.get() },
@@ -225,7 +227,7 @@ export function wireCore(o: WireOptions) {
     clockNow,
     prefix: async (task) => ({
       notes: notes.render(task.projectId),
-      skills: await o.skills.list(),
+      skills: await builtinSkills.forTasks(),
       project: store.project(task.projectId)?.name,
       browser: userBrowser.chosen(task.id),
       variables: variables.names(task.projectId),
@@ -321,10 +323,13 @@ export function wireCore(o: WireOptions) {
     live: { ...live, connect: ((task, send, id?: string) => (userBrowser.chosen(task) ? userBrowser : live).connect(task, send, id)) satisfies typeof live.connect },
     skills: o.skills,
     skillSuggestions,
+    builtinSkills,
     modelFor,
     webSearch,
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
+      // First, since a run taken over may read one.
+      await builtinSkills.ship().catch(logError);
       runner.resume();
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.

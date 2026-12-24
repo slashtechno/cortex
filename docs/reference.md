@@ -73,14 +73,10 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | Window when unknown | `hostedWindow` | 128000 | 4000 to 10000000 tokens | Used when the provider does not report a model's window. |
 | Compaction time | `compactMinutes` | 20 | 2 to 60 min | For the background model. A laptop CPU needs about 10. |
 | Notes loaded into a new task | `memoryTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
-| Runs from jobs and other tasks, in a row | `jobRunsInARow` | 5 | 1 to 10000 runs | Then the task waits for your reply. |
-| Shortest repeat | `everyMinutes` | 5 | 1 to 60 min | Cron schedules too. |
 | Judging one new item | `noticeSeconds` | 120 | 10 to 600 s | For a schedule with Only when. Past it, the run fails. |
-| Calendar file size | `calendarMb` | 20 | 1 to 50 MB | Of a calendar link's .ics file. |
 | Keep unanswered runs for | `runDays` | 30 | 1 to 36500 days | A run you never wrote in is then deleted. |
 | One file, at most | `uploadMb` | 2048 | 10 to 10240 MB | Uploads, and files the browser moves. |
 | One connection tool call | `connectionMinutes` | 5 | 1 to 240 min | Past it, the call fails. |
-| Files per message | `attachments` | 50 | 1 to 200 files |  |
 | Keep an unused browser open | `browserIdleMinutes` | 30 | 5 to 240 min | Then the built-in one signs out, and yours gets its tabs back. |
 | Keep Trash for | `trashDays` | 30 | 1 to 36500 days | Older items are removed for good. |
 | Nightly backups kept | `backupsKept` | 7 | 1 to 365 backups |  |
@@ -110,6 +106,6 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
 | `search_tasks` | yes | Search other tasks' messages and replies. Returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
-| `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. Each task takes one message from this one until the user writes here again. |
+| `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work, which tasks list by name and description once the user keeps it. |
 | `user_browser` | no | The user's own browser, with their sign-ins. Use it when you need to act on their behalf. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. tab lists the open tabs and the allowed sites. handover asks the user to do a step themselves (a password, a code, a payment). |

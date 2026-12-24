@@ -31,7 +31,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/` | Background jobs and their notices; schedules and the tick that fires them. |
-| `notes/`, `skills/`, `search/` | Memory; suggested skills; task search. |
+| `notes/`, `skills/`, `search/` | Memory; suggested and built-in skills; task search. |
 | `sources/` | What a watch reads: whether a tool call may be a source, and its read through the gate. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
@@ -52,7 +52,7 @@ Files are not rows: project and task folders under `/work/projects/<slug>/`, job
 - **A background command** is for the agent to check on, such as a build or a test server. It shows as its command with no address, never restarts, and its end is told to its task.
 - **Nothing outlives its command.** The box stops what a command left running (`server &`) before the job counts as ended, so a server started with `&` never runs on without a row. Only a process that both used setsid and cleared its environment is missed until its task is deleted. `stopLeftovers` in `box/src/jobs.ts` is the one place.
 
-**Skills.** A skill is a folder with a `SKILL.md` and any other text files, in core's skills volume; the box reads them at `/work/skills`. A task lists each skill's name and description and reads the file when it needs it. One the agent suggests is a row outside the box until the user keeps it; `app-design`, how an app should look, comes with Cortex the same way, added once by a migration so a deleted one stays gone. Keep sends what the user read, so a newer suggestion of that name is refused.
+**Skills.** A skill is a folder with a `SKILL.md` and any other text files, in core's skills volume; the box reads them at `/work/skills`. A task lists each skill's name and description and reads the file when it needs it. One the agent suggests is a row outside the box until the user keeps it. Keep sends what the user read, so a newer suggestion of that name is refused. **Built-in skills** (`core/src/skills/builtin/`) are written at start to `skills/.cortex/`, so an update replaces their text; the user only turns them on or off, and the database holds only those choices, so a new default reaches whoever made none. A skill of the user's by the same name is listed instead.
 
 ## The user's own browser
 
@@ -141,7 +141,7 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. One imag
 - One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
 - Models are provider-agnostic: the model port has `list`, `stream` and `object`. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
 - The prompt prefix is byte-stable, so local servers reuse their cache. Its system text is fixed when the task starts, and it holds no time ([gotchas](gotchas.md#log-and-loop)).
-- No text reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`notes.kept_at`, `skill_suggestions`), and `forget` always asks. Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
+- No text a task wrote reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`notes.kept_at`, `skill_suggestions`), and `forget` always asks. Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
 - Updates are `git pull` and a rebuild; there is no self-update, since that needs the Docker socket.
 - The UI is the Logbook: a margin and a rail hold state, content sits in one column, and a box means something waits on you. Each state is a rail, a lucide glyph, a word and a color; amber is only for waiting, red and green only for glyphs, words and rails. Tokens are in `web/src/styles.css`.
 - UI state that should survive a reload (a draft, folded projects) is a key in `web/src/lib/stored.ts`, per tab or per device.

@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { SKILL_NAME, type SkillDetail, type SkillFile, type SkillInfo } from "@cortex/shared";
-import { checkSkill, frontmatter, SkillRefused, skillName, type SkillFiles } from "../../ports/skills.ts";
+import { BUILTIN_DIR, checkSkill, frontmatter, SkillRefused, skillName, type SkillFiles } from "../../ports/skills.ts";
 
 /** Past this many entries a skill's file list stops; the counts still cover everything. */
 const SHOWN = 300;
@@ -66,6 +66,29 @@ export function skillsDir(root: string): SkillFiles {
     return all.filter((n) => SKILL_NAME.test(n)).sort();
   }
 
+  /** Puts a folder with these files, by relative path, in place of the one of that name in one step. */
+  async function replaceDir(name: string, files: Record<string, string>) {
+    const dir = join(root, name);
+    // Dot names fail SKILL_NAME, so neither folder is ever listed.
+    const tmp = join(root, `.new-${name}-${Date.now()}`);
+    const old = join(root, `.old-${name}-${Date.now()}`);
+    await mkdir(tmp, { recursive: true });
+    try {
+      for (const [path, body] of Object.entries(files)) {
+        await mkdir(dirname(join(tmp, path)), { recursive: true });
+        await writeFileAtomic(join(tmp, path), body);
+      }
+      const had = await rename(dir, old).then(
+        () => true,
+        (e) => (isMissing(e) ? false : Promise.reject(e)),
+      );
+      await rename(tmp, dir);
+      if (had) await rm(old, { recursive: true, force: true });
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }
+
   return {
     async list() {
       const out: SkillInfo[] = [];
@@ -77,28 +100,9 @@ export function skillsDir(root: string): SkillFiles {
       return out;
     },
 
-    async install(name, text, files) {
-      const dir = join(root, skillName(name));
-      // Dot names fail SKILL_NAME, so neither folder is ever listed.
-      const tmp = join(root, `.new-${name}-${Date.now()}`);
-      const old = join(root, `.old-${name}-${Date.now()}`);
-      await mkdir(tmp, { recursive: true });
-      try {
-        await writeFileAtomic(join(tmp, "SKILL.md"), text);
-        for (const [path, body] of Object.entries(files)) {
-          await mkdir(dirname(join(tmp, path)), { recursive: true });
-          await writeFileAtomic(join(tmp, path), body);
-        }
-        const had = await rename(dir, old).then(
-          () => true,
-          (e) => (isMissing(e) ? false : Promise.reject(e)),
-        );
-        await rename(tmp, dir);
-        if (had) await rm(old, { recursive: true, force: true });
-      } finally {
-        await rm(tmp, { recursive: true, force: true });
-      }
-    },
+    install: (name, text, files) => replaceDir(skillName(name), { ...files, "SKILL.md": text }),
+
+    ship: (texts) => replaceDir(BUILTIN_DIR, Object.fromEntries(Object.entries(texts).map(([name, text]) => [`${skillName(name)}/SKILL.md`, text]))),
 
     async summaries() {
       const out = [];

@@ -5,7 +5,7 @@ import { defineTool } from "./spec.ts";
 
 export const messageTask = defineTool({
   name: "message_task",
-  description: "Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. Each task takes one message from this one until the user writes here again.",
+  description: "Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it.",
   schema: z.object({
     task: z.string().min(1),
     text: z.string().min(1).max(MAX_MESSAGE),
@@ -13,6 +13,6 @@ export const messageTask = defineTool({
   kinds: ["chat"],
   gate: (a) => ({ kind: "message", summary: `message to /t/${taskRef(a.task)}: ${a.text}` }),
   async run(a, ctx) {
-    return ctx.services.tasks.message(ctx.task, taskRef(a.task), a.text);
+    return ctx.services.tasks.message(ctx.task, taskRef(a.task), a.text, ctx.callId);
   },
 });

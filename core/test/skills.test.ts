@@ -101,3 +101,29 @@ test("paths stay inside the skills folder: escapes, links and odd names are refu
   // A suggested skill's other files stay inside its own folder.
   for (const path of ["../x.sh", "/etc/x", "a/../../x", "SKILL.md"]) expect(() => r.skillSuggestions.suggest({ name: "s", description: "d", body: "b", files: { [path]: "x" } }, null)).toThrow();
 });
+
+test("a built-in skill is listed to tasks from its own folder until turned off, stays out of the user's skills, and gives way to one of theirs by the same name", async () => {
+  await using r = rig(() => ({ text: "ok" }));
+  const call = await signIn(r);
+  const told = async () => {
+    const t = r.store.createTask({ model: "fake" });
+    r.send(t.id, "hi");
+    await settled(r.store, t.id);
+    return /- app-design: .*\((.*)\)/.exec(r.model.requests.at(-1)!.messages[0]!.text)?.[1];
+  };
+  await r.boot();
+  expect(readFileSync(join(r.dir, "skills/.cortex/app-design/SKILL.md"), "utf8")).toContain("name: app-design");
+  expect(await told()).toBe("../../../skills/.cortex/app-design/SKILL.md");
+  expect(await (await call("GET", "/skills")).json()).toEqual([]);
+  expect((await (await call("GET", "/needs")).json()).suggested.skills).toBe(0);
+
+  expect(await (await call("PUT", "/builtin-skills/app-design", { enabled: false })).json()).toMatchObject([{ name: "app-design", enabled: false }]);
+  expect(await told()).toBeUndefined();
+  expect((await call("DELETE", "/skills/.cortex")).status).toBe(400);
+  expect((await call("PUT", "/builtin-skills/other", { enabled: true })).status).toBe(404);
+
+  await call("PUT", "/builtin-skills/app-design", { enabled: true });
+  await call("POST", "/skills", { text: md("app-design", "Mine") });
+  expect(await (await call("GET", "/builtin-skills")).json()).toMatchObject([{ replaced: true }]);
+  expect(await told()).toBe("../../../skills/app-design/SKILL.md");
+});

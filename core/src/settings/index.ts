@@ -1,6 +1,6 @@
 // Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds.
 import { z } from "zod";
-import { MAX_ATTACHMENTS, MAX_UPLOAD_BYTES, RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
+import { MAX_UPLOAD_BYTES, RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 
 const n = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -15,16 +15,12 @@ export const Settings = z.object({
   resultShare: n(5, 50),
   hostedWindow: n(4000, 10_000_000),
   memoryTokens: n(100, 20_000),
-  jobRunsInARow: n(1, 10_000),
   trashDays: n(1, 36_500),
   runDays: n(1, 36_500),
   backupsKept: n(1, 365),
   volumeWarnPct: n(1, 100),
   uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2),
   connectionMinutes: n(1, 240),
-  attachments: n(1, MAX_ATTACHMENTS),
-  everyMinutes: n(1, 60),
-  calendarMb: n(1, 50),
   browserIdleMinutes: n(5, 240),
   noticeSeconds: n(10, 600),
   compactMinutes: n(2, 60),

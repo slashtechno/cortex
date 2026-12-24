@@ -34,7 +34,7 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
   return { port, sent, mail };
 }
 
-test("a schedule missed during a long sleep fires once, the next run counts from the late fire, and the shortest repeat holds for old schedules", async () => {
+test("a schedule missed during a long sleep fires once and the next run counts from the late fire", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
   await using r = rig(() => ({ text: "ok" }), { now: () => now });
   const w = r.schedules.create({ title: "Stretch", instruction: "Remind me to stretch.", timing: { kind: "every", minutes: 60 } }, { createdBy: "user" });
@@ -56,14 +56,6 @@ test("a schedule missed during a long sleep fires once, the next run counts from
   expect(runsOf(r, c.id)).toHaveLength(1);
   await settled(r.store, runsOf(r, c.id)[0]!.id);
   expect(r.schedules.get(c.id)!.nextAt).toBe(nextAt({ kind: "cron", expr: "0 8 * * *" }, now, r.settings.timeZone()));
-
-  // A shortest repeat raised in Limits spaces out a schedule made before.
-  const quick = r.schedules.create({ title: "Ping", instruction: "Ping.", timing: { kind: "every", minutes: 5 } }, { createdBy: "user" });
-  r.settings.update({ everyMinutes: 30 });
-  now = quick.nextAt!;
-  await r.schedules.tick();
-  expect(r.schedules.get(quick.id)!.nextAt).toBe(now + 30 * 60_000);
-  await settled(r.store, runsOf(r, quick.id)[0]!.id);
 });
 
 test("a routine's run, in a task of its own, is told where the files of the task that set it are", async () => {
@@ -373,12 +365,12 @@ test("a task changes or deletes a schedule only by its real title; one it did no
   }
 });
 
-test("a schedule the settings refuse is refused before it asks", async () => {
-  await using r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 1 } }] }, { text: "Too often." }]);
+test("a schedule with a cron that does not parse is refused before it asks", async () => {
+  await using r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", cron: "99 * * * *" } }] }, { text: "No." }]);
   const t = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(t.id, "ping me every minute");
   const v = await settled(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringMatching(/^NOT RUN: Repeat every \d+ minutes or more/) });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringMatching(/^NOT RUN: That cron schedule does not parse/) });
   expect(r.store.pendingActions(t.id)).toHaveLength(0);
 });
 
@@ -411,7 +403,7 @@ test("a watch's source must be a read that runs without asking", async () => {
   expect(make("web_fetch", { url: "https://example.com" })).not.toThrow();
   expect(make("mcp__mail__list_inbox")).not.toThrow();
   expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "cron", expr: "61 * * * *" } }, { createdBy: "user" })).toThrow("does not parse");
-  expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "every", minutes: 1 } }, { createdBy: "user" })).toThrow("5 minutes");
+  expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "every", minutes: 0 } }, { createdBy: "user" })).toThrow("Repeat every 1 to");
 });
 
 test("source items: a JSON list gives one item per element by id; a page is one item that changes with its text", () => {

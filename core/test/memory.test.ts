@@ -31,7 +31,7 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(note).toMatchObject({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id, keptAt: null });
   // The suggestion links to the step that made it.
   expect(r.store.events(t.id).find((e) => e.seq === note!.sourceSeq)?.type).toBe("message.assistant");
-  const skill = (await r.skillSuggestions.list()).find((s) => s.name === "weekly");
+  const [skill] = await r.skillSuggestions.list();
   expect(skill).toMatchObject({ name: "weekly", description: "Weekly report", files: { "scripts/run.sh": "echo hi" }, replaces: false });
   // Nothing unkept is in the folder the box reads.
   expect(existsSync(join(r.dir, "skills"))).toBe(false);
@@ -63,7 +63,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "save a skill");
   await settled(r.store, t.id);
-  await r.skillSuggestions.keep("weekly-report", (await r.skillSuggestions.list()).find((s) => s.name === "weekly-report")!);
+  await r.skillSuggestions.keep("weekly-report", (await r.skillSuggestions.list())[0]!);
   const n = r.store.createTask({ model: "fake" });
   r.send(n.id, "hi");
   await settled(r.store, n.id);
@@ -71,7 +71,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   expect(system).toContain("weekly-report: How to write the weekly report");
   expect(system).toContain("../../../skills/weekly-report/SKILL.md");
   expect(system).not.toContain("SECRET STEPS");
-  expect(view(r.store, n.id).context?.skills).toEqual([{ name: "weekly-report", description: "How to write the weekly report" }]);
+  expect(view(r.store, n.id).context?.skills).toContainEqual({ name: "weekly-report", description: "How to write the weekly report" });
 });
 
 const note = (i: number, kind: Note["kind"], text: string): Note => ({

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Busy } from "../runner/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
-import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
+import { MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 import { HOME_PROJECT } from "../store/index.ts";
 
@@ -22,7 +22,7 @@ const Send = z.object({
     .min(1)
     .max(MAX_MESSAGE, `A message is at most ${MAX_MESSAGE.toLocaleString("en-US")} characters; attach long text as a file.`),
   requestId: z.string().min(8).max(100),
-  attachments: z.array(FileName).max(MAX_ATTACHMENTS).optional(),
+  attachments: z.array(FileName).optional(),
 });
 const Retry = Send.omit({ attachments: true }).extend({ seq: z.number().int().positive() });
 const Create = z.object({
@@ -116,8 +116,6 @@ export function taskRoutes(o: ApiDeps) {
     if (!known(c)) return missing(c);
     const b = await body(c, Send);
     if (b instanceof Response) return b;
-    const most = o.settings.get().attachments;
-    if ((b.attachments?.length ?? 0) > most) return c.json({ error: `A message carries at most ${most} files (Settings, Limits).` }, 400);
     tasks.submit(c.req.param("id"), b);
     return c.body(null, 202);
   });

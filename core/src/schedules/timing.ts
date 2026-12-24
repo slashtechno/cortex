@@ -5,26 +5,17 @@ import { instant, MAX_EVERY, zoneOffset, type Timing } from "@cortex/shared";
 /** A schedule that cannot be set, with why. */
 export class Invalid extends Error {}
 
-// Runs of a cron schedule compared for the shortest gap: enough to catch an hourly burst such as "*/1 9 * * *".
-const CRON_SAMPLE = 120;
-
-/** `minEvery`: the shortest gap between runs in minutes, from Settings, Limits; a cron schedule is held to it too. */
-export function checkTiming(s: Timing, timeZone: string, minEvery: number): void {
-  const tooOften = `Repeat every ${minEvery} minutes or more, in whole minutes (Settings, Limits).`;
-  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < minEvery)) throw new Invalid(tooOften);
-  if (s.kind === "every" && s.minutes > MAX_EVERY) throw new Invalid(`Repeat at least once a year (every ${MAX_EVERY.toLocaleString("en")} minutes or fewer).`);
+export function checkTiming(s: Timing, timeZone: string): void {
+  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < 1 || s.minutes > MAX_EVERY))
+    throw new Invalid(`Repeat every 1 to ${MAX_EVERY.toLocaleString("en")} minutes, in whole minutes.`);
   if (s.kind === "once" && !Number.isFinite(s.at)) throw new Invalid("Choose when it runs.");
   if (s.kind === "cron") {
     if (s.expr.trim().split(/\s+/).length !== 5) throw new Invalid("A cron schedule has five fields: minute, hour, day of month, month and day of week.");
-    let runs: number[];
     try {
-      runs = CronExpressionParser.parse(s.expr, { tz: timeZone })
-        .take(CRON_SAMPLE)
-        .map((d) => d.getTime());
+      CronExpressionParser.parse(s.expr, { tz: timeZone }).next();
     } catch (e) {
       throw new Invalid(`That cron schedule does not parse: ${e instanceof Error ? e.message : e}.`);
     }
-    if (runs.some((t, i) => i > 0 && t - runs[i - 1]! < minEvery * 60_000)) throw new Invalid(tooOften);
   }
 }
 
