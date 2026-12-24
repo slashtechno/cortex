@@ -21,8 +21,8 @@ async function framesOf(target: chrome.debugger.DebuggerSession): Promise<Frame[
 /** `frames`: sessions of allowed frames in other processes. `nested`: every frame that another holds; one not listed counts as the page itself. */
 type Attached = { ready: Promise<void>; frames: Set<string>; nested: Set<string> };
 
-/** `ready`: the sites are read. `changed`: the tabs or the sites allowed for now did. */
-export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () => void; changed: () => void; tell: (e: UserBrowserEvent) => void }) {
+/** `ready`: the sites are read. `changed`: the tabs or the sites allowed for now did. `worked`: work in a tab started or ended. */
+export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () => void; changed: () => void; worked: () => void; tell: (e: UserBrowserEvent) => void }) {
   const { sites } = o;
   let tasks: Tasks = {};
   // Tabs the user added that a task took: never closed, only given back.
@@ -42,7 +42,12 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
   /** Where a tab is on a site not allowed, as when the user signs in, is not told. */
   const shown = (t: chrome.tabs.Tab): UserTab => (allowed(t.url) ? { tab: t.id!, url: t.url || "about:blank", title: t.title ?? "" } : { tab: t.id!, url: "about:blank", title: "" });
 
-  const detach = (tab: number) => (attached.delete(tab), marks.hide(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
+  function ended(tab: number) {
+    attached.delete(tab);
+    marks.hide(tab);
+    o.worked();
+  }
+  const detach = (tab: number) => (ended(tab), chrome.debugger.detach({ tabId: tab }).catch(() => {}));
 
   /** The tab is no longer Cortex's: it leaves the group and stays open for the user. */
   async function letGo(tab: number) {
@@ -160,9 +165,10 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
       for (const [method, params] of setup.get(tab) ?? []) await chrome.debugger.sendCommand(target, method, params);
     })();
     attached.set(tab, { ready, frames: new Set(), nested });
+    o.worked();
     ready.then(
       () => showMarks(tab),
-      () => attached.delete(tab),
+      () => ended(tab),
     );
     return ready;
   }
@@ -256,8 +262,7 @@ export function createTabs(o: { sites: Sites; ready: Promise<unknown>; off: () =
 
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) return;
-    attached.delete(source.tabId);
-    marks.hide(source.tabId);
+    ended(source.tabId);
     if (reason === "canceled_by_user") o.off();
   });
   chrome.tabs.onRemoved.addListener((tab) => void loaded.then(() => letGo(tab)));

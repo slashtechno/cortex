@@ -27,9 +27,9 @@ const readToken = () => {
 };
 
 await adoptJobs(realRoot);
-const app = createBoxApp({ root: realRoot, token: readToken, version: "0.0.0" });
+const app = createBoxApp({ root: realRoot, token: readToken });
 // idleTimeout 0: a quiet, long command must not have its stream cut.
 const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: app.fetch });
 console.log(`box listening on ${hostname}:${server.port}, root ${realRoot}`);
-if (!env("BOX_IN_CONTAINER")) console.log("box: development mode, commands run on this machine with no sandbox");
+if (!env("BOX_IN_CONTAINER")) console.log("box: development mode, commands run on this machine as you");
 if (skillsWritable()) console.warn("box: commands can write the skills folder here; only macOS and the container refuse it");

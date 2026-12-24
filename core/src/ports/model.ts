@@ -12,7 +12,8 @@ export type ChatMessage =
   | { role: "assistant"; text: string; thinking?: string; toolCalls: ToolCall[] }
   | { role: "tool"; callId: string; tool: string; text: string };
 
-export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; delta: string } | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };
+/** `cut`: the reply ended at the model's output limit, not where the model finished. */
+export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; delta: string } | { type: "done"; toolCalls: ToolCall[]; usage: Usage; cut?: boolean };
 
 /** The time now, as every request ends: the one place a model learns it. */
 export const clockLine = (clock: string) => `[clock] The user's clock now: ${clock}.`;
@@ -22,8 +23,7 @@ export const clockLine = (clock: string) => `[clock] The user's clock now: ${clo
  * Never `system`, which adapters fold into the cached prefix.
  */
 export function withClock(messages: ChatMessage[], clock: string): ChatMessage[] {
-  const last = messages.at(-1);
-  if (last?.role !== "user" && last?.role !== "tool") return [...messages, { role: "user", text: clockLine(clock) }];
+  const last = messages.at(-1)!;
   return [...messages.slice(0, -1), { ...last, text: `${last.text}\n\n${clockLine(clock)}` }];
 }
 

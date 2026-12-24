@@ -1,6 +1,6 @@
 // Run rows: queued, claimed by one process, parked on an approval, finished.
 import type { Database } from "bun:sqlite";
-import type { RunTrigger, Usage } from "@cortex/shared";
+import type { RunTrigger } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type RunStatus = "queued" | "running" | "parked" | "done" | "error" | "aborted";
@@ -57,11 +57,6 @@ export function createRunRows(db: Database, now: () => number) {
     /** Re-queues a parked run; false when it was not parked. */
     unparkRun(runId: string): boolean {
       return db.run("UPDATE runs SET status = 'queued' WHERE id = ? AND status = 'parked'", [runId]).changes > 0;
-    },
-
-    /** Token counts add up across the run's parked and resumed stretches. */
-    addRunUsage(runId: string, u: Usage) {
-      db.run("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?", [u.input + u.cached, u.output, runId]);
     },
 
     finishRun(runId: string, status: "done" | "error" | "aborted") {

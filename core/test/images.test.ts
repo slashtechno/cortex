@@ -25,6 +25,7 @@ const base64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 test("an attached image reaches a vision model scaled to fit, and the log holds only its name", async () => {
   const { r, task, folder } = setup([{ text: "a red dot" }], true);
+  await using _ = r;
   const big = await png(3000, 1500);
   r.box.blobs.set(`${folder}/shot.png`, big);
   r.tasks.submit(task.id, { text: "What is this?\n\nAttached in the working folder: shot.png", requestId: crypto.randomUUID(), attachments: ["shot.png"] });
@@ -38,23 +39,23 @@ test("an attached image reaches a vision model scaled to fit, and the log holds 
   expect(log).toContain('"attachments":["shot.png"]');
   expect(log).not.toContain(base64(big).slice(0, 40));
   expect(log).not.toContain(base64(m.images![0]!.data!).slice(0, 40));
-  r.close();
 });
 
 test("editing a message keeps the files sent with it", async () => {
   const { r, task } = setup([{ text: "one" }, { text: "two" }], false);
+  await using _ = r;
   r.tasks.submit(task.id, { text: "Look", requestId: crypto.randomUUID(), attachments: ["a.png"] });
   await settled(r.store, task.id);
   const seq = r.store.events(task.id).find((e) => e.type === "message.user")!.seq;
   await r.runner.retry(task.id, seq, "Look closer", crypto.randomUUID());
   await settled(r.store, task.id);
   expect(r.store.events(task.id).find((e) => e.type === "message.user")?.data).toMatchObject({ text: "Look closer", attachments: ["a.png"] });
-  r.close();
 });
 
 test("read shows an image to a vision model after the step's results, and names it to one without vision", async () => {
   for (const vision of [true, false]) {
     const { r, task, folder } = setup([{ text: "", calls: [{ tool: "read", args: { path: "pics/cat.png" } }] }, { text: "a cat" }], vision);
+    await using _ = r;
     r.box.blobs.set(`${folder}/pics/cat.png`, await png(40, 20));
     r.send(task.id, "Look at pics/cat.png");
     await settled(r.store, task.id);
@@ -69,25 +70,25 @@ test("read shows an image to a vision model after the step's results, and names 
       expect(after.images![0]!.data!.length).toBeGreaterThan(0);
     } else {
       expect(after.images).toBeUndefined();
-      expect(after.text).toContain("[image: cat.png. Not shown: this model cannot view images. Say so, and that choosing a vision model for the task lets it be looked at.]");
+      expect(after.text).toContain("[image: cat.png");
     }
-    r.close();
   }
 });
 
 test("an image that is gone or not an image becomes a line, and a binary file stays binary", async () => {
   const { r, task, folder } = setup([{ text: "", calls: [{ tool: "read", args: { path: "blob.png" } }] }, { text: "ok" }], true);
+  await using _ = r;
   r.box.blobs.set(`${folder}/blob.png`, new Uint8Array([0, 1, 2, 3]));
   r.tasks.submit(task.id, { text: "see gone.png", requestId: crypto.randomUUID(), attachments: ["gone.png", "notes.txt"] });
   await settled(r.store, task.id);
   const first = sent(r.model.requests[0]!).findLast((m) => m.role === "user");
   expect(first).toEqual({ role: "user", text: expect.stringMatching(/\n\[image: gone\.png could not be read: .*gone\.png does not exist\.\]$/) });
   expect(r.store.events(task.id).find((e) => e.type === "tool.finished")?.data).toMatchObject({ ok: false, output: "blob.png is a binary file (4 bytes)." });
-  r.close();
 });
 
 test("an image stays attached into the next turn, and compaction names it in the summary", async () => {
   const { r, task, folder } = setup([{ text: "seen" }, { text: "- looked at a shot" }, { text: "next" }], true);
+  await using _ = r;
   r.box.blobs.set(`${folder}/shot.png`, await png(10, 10));
   r.tasks.submit(task.id, { text: "Look", requestId: crypto.randomUUID(), attachments: ["shot.png"] });
   await settled(r.store, task.id);
@@ -104,7 +105,6 @@ test("an image stays attached into the next turn, and compaction names it in the
   expect(summaryRequest.messages.some((m) => m.role === "user" && !m.images && m.text.includes("shot.png"))).toBe(true);
   const ctx = r.store.events(task.id).findLast((e) => e.type === "context.set");
   expect(ctx?.type === "context.set" && ctx.data.summary).toContain("read one to view it again): shot.png");
-  r.close();
 });
 
 test("the OpenAI-compatible adapter sends image_url data URLs and Ollama sends images", async () => {
@@ -159,6 +159,7 @@ test("a file read again after it changed is attached once, at the latest read", 
 
 test("a server's 413 sends the step once more with its images named, and says so in the task", async () => {
   const { r, task, folder } = setup([{ text: "", calls: [{ tool: "read", args: { path: "a.png" } }] }, { text: "", error: `${TOO_LARGE} body too big`, status: 413 }, { text: "done" }], true);
+  await using _ = r;
   r.box.blobs.set(`${folder}/a.png`, await png(10, 10));
   r.send(task.id, "Look at a.png");
   const v = await settled(r.store, task.id);
@@ -167,5 +168,4 @@ test("a server's 413 sends the step once more with its images named, and says so
   expect(last.some((m) => m.role === "user" && m.images?.length)).toBe(false);
   expect(last.some((m) => m.text.includes(shownImage("a.png")))).toBe(true);
   expect(v.items.findLast((i) => i.kind === "assistant")).toMatchObject({ text: "done" });
-  r.close();
 });

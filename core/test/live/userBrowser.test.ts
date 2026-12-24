@@ -158,6 +158,12 @@ test.skipIf(!executablePath)(
     await expect(forced("https://mail.example.com/")).rejects.toThrow("does not allow that site");
     await expect(forced(`${cortex}/settings`)).rejects.toThrow("does not allow that site");
     expect(reached).toEqual([]);
+    // Another button in the popup leaves the waiting question's answer usable.
+    const allow = popup.getByRole("button", { name: "Allow", exact: true });
+    await tell({ ask: "allow", site: "drive.example.com", length: "always" });
+    await allow.click({ trial: true, timeout: 3000 });
+    await popup.getByRole("button", { name: "Remove drive.example.com" }).click();
+    await allow.click({ trial: true, timeout: 3000 });
 
     const last = () => view(r.store, task.id).items.findLast((i): i is ToolItem => i.kind === "tool")!;
     await tell({ ask: "allow", site: "mail.example.com", length: "always" });
@@ -170,7 +176,8 @@ test.skipIf(!executablePath)(
     const drawn = context.pages().find((p) => p.url().includes("mail.example.com"))!;
     const marks = drawn.locator("html > div[aria-hidden]");
     expect(await marks.count()).toBe(1);
-    const shown = () => popup.reload().then(() => popup.getByRole("button", { name: "Stop" }).waitFor({ timeout: 3000 }));
+    const stop = popup.getByRole("button", { name: "Stop" });
+    const shown = () => stop.waitFor({ timeout: 3000 });
     await shown();
     const covered = await step({ action: "click", target: ref(page, "Covered") });
     expect(covered.output).toContain("Under the label");
@@ -292,9 +299,13 @@ test.skipIf(!executablePath)(
     expect(mine.isClosed()).toBe(false);
     await mine.close();
 
-    // Switched off, the browser is offline to Cortex and a step waits.
+    // An open popup follows work as it ends and starts again.
+    await r.link.request(id, { op: "rest", task: task.id });
+    await stop.waitFor({ state: "hidden", timeout: 3000 });
+    await open();
     await shown();
-    await popup.getByRole("button", { name: "Stop" }).click();
+    // Switched off, the browser is offline to Cortex and a step waits.
+    await stop.click();
     for (let i = 0; i < 100 && r.connections.get(id).link?.online; i++) await Bun.sleep(50);
     expect(
       await context

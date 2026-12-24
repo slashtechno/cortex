@@ -1,5 +1,5 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import { MAX_TITLE, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
+import { MAX_TITLE, clip, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen, settle } from "../gate/index.ts";
 
@@ -9,7 +9,7 @@ export type Notice = { source: NoticeSource; text: string; requestId: string; re
 
 const RESULT_CHARS = 4000;
 /** The title a task takes from its first message. */
-export const titleOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
+export const titleOf = (text: string) => clip(text.replace(/\s+/g, " ").trim(), MAX_TITLE);
 
 /** The text a child's run ended with, for its parent. */
 function childResult(taskId: string, events: TaskEvent[], status: string): string {

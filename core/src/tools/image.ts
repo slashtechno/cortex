@@ -81,8 +81,6 @@ async function scaled(bytes: Uint8Array, format: string): Promise<Sent> {
   return { mime: "image/jpeg", data: await fit().jpeg({ quality: 85 }).bytes() };
 }
 
-const unviewable = (name: string) => `[image: ${name}. Not shown: this model cannot view images. Say so, and that choosing a vision model for the task lets it be looked at.]`;
-
 /** Reads in the images messages name, relative to `cwd`. Without vision, or when a file cannot be read, the message says so instead. Never throws. */
 export function withImages(messages: ChatMessage[], o: { box: Box; cwd: string; vision: boolean }): Promise<ChatMessage[]> {
   return Promise.all(
@@ -92,7 +90,7 @@ export function withImages(messages: ChatMessage[], o: { box: Box; cwd: string; 
       const images: ImagePart[] = [];
       for (const i of m.images) {
         if (!o.vision) {
-          notes.push(unviewable(i.name));
+          notes.push(`[image: ${i.name}. Not shown: this task's model cannot view images.]`);
           continue;
         }
         try {

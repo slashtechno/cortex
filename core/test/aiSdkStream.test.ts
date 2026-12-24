@@ -7,6 +7,7 @@ let refuse: ((body: string) => string | null) | null = null;
 let sent: { messages: { role: string; content: unknown }[] } | null = null;
 const chunk = (o: object) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", ...o })}\n\n`;
 const server = Bun.serve({
+  hostname: "127.0.0.1",
   port: 0,
   async fetch(req) {
     const raw = await req.text();
@@ -25,7 +26,7 @@ test("a run with system text streams, and the server gets that text first", asyn
     { role: "system" as const, text: "Be brief." },
     { role: "user" as const, text: "Hello" },
   ];
-  for await (const c of aiSdk({ url: `http://localhost:${server.port}` }).stream({ model: "m", messages, tools: [], signal: AbortSignal.timeout(5000) })) out.push(c);
+  for await (const c of aiSdk({ url: `http://127.0.0.1:${server.port}` }).stream({ model: "m", messages, tools: [], signal: AbortSignal.timeout(5000) })) out.push(c);
   expect(out).toContainEqual({ type: "text", delta: "hi" });
   expect(sent?.messages[0]).toEqual({ role: "system", content: "Be brief." });
   expect(sent?.messages[1]).toMatchObject({ role: "user" });
@@ -38,7 +39,7 @@ test("a step's reasoning is sent back; a server that refuses the field is asked 
     { role: "user" as const, text: "Again" },
   ];
   const start = () => {
-    const model = aiSdk({ url: `http://localhost:${server.port}` });
+    const model = aiSdk({ url: `http://127.0.0.1:${server.port}` });
     return () => Array.fromAsync(model.stream({ model: "m", messages, tools: [], signal: AbortSignal.timeout(5000) }));
   };
   await start()();

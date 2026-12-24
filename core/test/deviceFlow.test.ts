@@ -11,6 +11,7 @@ function authServer(o: { device?: Record<string, unknown>; registration?: boolea
   const tokens: Answer[] = [];
   const asked: { path: string; form: Record<string, string> }[] = [];
   const server: ReturnType<typeof Bun.serve> = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     async fetch(req): Promise<Response> {
       const base = `http://127.0.0.1:${server.port}`;
@@ -100,10 +101,12 @@ async function setUp(o: { dir?: string; hang?: boolean } = {}) {
 test("a server that does not register apps asks for a client ID, then signs in by device code, slowing down when told to", async () => {
   const a = authServer();
   const { r, call, sleeps, done, listedWith } = await setUp();
+  await using _ = r;
   try {
     const c = await r.connections.add({ name: "github", url: a.url });
     const refused = await call("POST", `/connections/${c.id}/authorize`);
-    expect(await refused.json()).toMatchObject({ connection: { status: "needs_auth", error: expect.stringContaining("client ID") } });
+    expect(await refused.json()).toEqual({ url: null });
+    expect(r.connections.get(c.id)).toMatchObject({ status: "needs_auth", error: expect.stringContaining("client ID") });
 
     const edited = await (await call("PATCH", `/connections/${c.id}`, { clientId: " Iv1.abc ", clientSecret: "shh" })).json();
     expect(edited).toMatchObject({ clientId: "Iv1.abc", status: "needs_auth", device: null });
@@ -114,8 +117,8 @@ test("a server that does not register apps asks for a client ID, then signs in b
       { status: 400, body: { error: "slow_down" } },
       { body: { access_token: "gho_1", refresh_token: "ghr_1", token_type: "bearer", expires_in: 28800 } },
     );
-    const started = await (await call("POST", `/connections/${c.id}/authorize`)).json();
-    expect(started.connection.device).toMatchObject({ userCode: "WDJB-MJHT", verificationUri: expect.stringContaining("/activate"), waiting: true });
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(r.connections.get(c.id).device).toMatchObject({ userCode: "WDJB-MJHT", verificationUri: expect.stringContaining("/activate"), waiting: true });
     expect(a.asked[0]).toEqual({ path: "/device", form: { client_id: "Iv1.abc", scope: "repo read:user", resource: a.url } });
 
     const ready = await done(c.id);
@@ -134,7 +137,6 @@ test("a server that does not register apps asks for a client ID, then signs in b
     expect(out).toMatchObject({ status: "needs_auth", signedIn: false, clientId: "Iv1.abc", tools: [{ policy: "deny" }] });
     expect(listedWith).toEqual(["gho_1"]);
   } finally {
-    r.close();
     await a.server.stop(true);
   }
 });
@@ -142,6 +144,7 @@ test("a server that does not register apps asks for a client ID, then signs in b
 test("a refused sign-in and an expired code each end the wait with the reason, ready to start again", async () => {
   const a = authServer({ device: { expires_in: 12 } });
   const { r, call, done } = await setUp();
+  await using _ = r;
   try {
     const c = await r.connections.add({ name: "github", url: a.url });
     await call("PATCH", `/connections/${c.id}`, { clientId: "Iv1.abc" });
@@ -158,7 +161,6 @@ test("a refused sign-in and an expired code each end the wait with the reason, r
     await call("POST", `/connections/${c.id}/authorize`);
     expect(await done(c.id)).toMatchObject({ status: "needs_auth", device: null, error: "The code expired before it was entered. Start again." });
   } finally {
-    r.close();
     await a.server.stop(true);
   }
 });
@@ -191,12 +193,12 @@ test("a restart in the middle of a device sign-in leaves the code shown as no lo
 test("a server that names a registration address but will not register Cortex asks for a client ID", async () => {
   const a = authServer({ registration: true });
   const { r, call } = await setUp();
+  await using _ = r;
   try {
     const c = await r.connections.add({ name: "notes", url: a.url });
-    const res = await call("POST", `/connections/${c.id}/authorize`);
-    expect(await res.json()).toMatchObject({ connection: { status: "needs_auth", error: expect.stringContaining("client ID") } });
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(r.connections.get(c.id)).toMatchObject({ status: "needs_auth", error: expect.stringContaining("client ID") });
   } finally {
-    r.close();
     await a.server.stop(true);
   }
 });
@@ -204,14 +206,13 @@ test("a server that names a registration address but will not register Cortex as
 test("a verification page that is not https is refused, so no other scheme reaches the page as a link", async () => {
   const a = authServer({ device: { verification_uri: "javascript:alert(1)" } });
   const { r, call } = await setUp();
+  await using _ = r;
   try {
     const c = await r.connections.add({ name: "github", url: a.url });
     await call("PATCH", `/connections/${c.id}`, { clientId: "Iv1.abc" });
-    const res = await call("POST", `/connections/${c.id}/authorize`);
-    expect(JSON.stringify(await res.json())).not.toContain("javascript:");
-    expect(r.connections.get(c.id).device ?? null).toBeNull();
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(r.connections.get(c.id).device).toBeNull();
   } finally {
-    r.close();
     await a.server.stop(true);
   }
 });
@@ -272,6 +273,40 @@ test("two calls that find the token expired renew it once, since a server may ca
     expect(await Promise.all([port.listTools(t), port.listTools(t)])).toEqual([[], []]);
     expect(a.asked.filter((x) => x.path === "/token")).toHaveLength(1);
     expect(state().tokens).toMatchObject({ access_token: "fresh", refresh_token: "next" });
+  } finally {
+    await a.server.stop(true);
+  }
+});
+
+test("a renewal the token endpoint could not answer keeps the sign-in, and the next call renews it", async () => {
+  const { a, port, t, state, enter } = headerOnly();
+  try {
+    enter();
+    state().tokens = { access_token: "stale", refresh_token: "again", token_type: "bearer" };
+    state().redirectUrl = "https://cortex.example.com/callback";
+    a.tokens.push({ status: 503, body: {} }, { body: { access_token: "fresh", token_type: "bearer" } });
+    const e = await port.listTools(t).catch((x) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e).not.toBeInstanceOf(NeedsAuth);
+    expect(await port.listTools(t)).toEqual([]);
+
+    // A refused one does need the user.
+    state().tokens = { access_token: "stale", refresh_token: "used", token_type: "bearer" };
+    a.tokens.push({ status: 400, body: { error: "invalid_grant" } });
+    await expect(port.listTools(t)).rejects.toBeInstanceOf(NeedsAuth);
+  } finally {
+    await a.server.stop(true);
+  }
+});
+
+test("a refused Authorization header is reported as that, never replaced by a sign-in it would override", async () => {
+  const { a, port, t, state } = headerOnly();
+  try {
+    state().tokens = { access_token: "stale", refresh_token: "again", token_type: "bearer" };
+    const own = { ...t, headers: { Authorization: "Bearer expired" } };
+    await expect(port.listTools(own)).rejects.toThrow("refused the Authorization header");
+    await expect(port.authorize(own, "https://cortex.example.com/callback")).rejects.toThrow("refused the Authorization header");
+    expect(a.asked).toEqual([]);
   } finally {
     await a.server.stop(true);
   }

@@ -1,7 +1,7 @@
 // A mail account behind the connections port, over IMAP. It reads and changes only messages in the folders on the connection's
 // allowlist, or addressed to one of its allowed addresses; that check is here, on every call, and nothing a model sends can widen it.
 // `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
-import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
+import type { CallResult, ConnectionAdapter, ConnectionTarget, RemoteTool } from "../../ports/connections.ts";
 import { localAddress, openAddresses } from "../../net/ssrf.ts";
 import { addressLiteral, addressedTo, EVERY_MAILBOX as EVERY, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, parse, type Parsed } from "./message.ts";
@@ -122,7 +122,7 @@ const forwarded = (m: Parsed) =>
   ["---------- Forwarded message ----------", `From: ${m.from}`, `Date: ${m.date}`, `Subject: ${m.subject}`, `To: ${m.to}`, ...(m.cc ? [`Cc: ${m.cc}`] : []), "", m.text].join("\n");
 
 /** `open`, `send` and `resolve` are replaced in tests. */
-export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> } = {}): Connections {
+export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> } = {}): ConnectionAdapter {
   const open = o.open ?? openImap;
   const send = o.send ?? sendSmtp;
   const resolve = o.resolve ?? (async (host: string) => (await openAddresses(host))[0]!);
@@ -333,11 +333,5 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         signal,
       ),
     mailboxes: (t, signal) => withSession(t, async (s) => (await s.folders()).map((f) => ({ path: f.path, all: f.specialUse === "\\All" })), signal),
-    authorize: async () => {
-      throw new NeedsAuth("A mail connection signs in with an app password.");
-    },
-    finishAuthorize: async () => {
-      throw new NeedsAuth("A mail connection signs in with an app password.");
-    },
   };
 }

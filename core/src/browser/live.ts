@@ -43,7 +43,6 @@ const Message = z.union([
   z.object({ type: z.literal("control"), take: z.literal(true), width: num, height: num, scale: num }),
   z.object({ type: z.literal("control"), take: z.literal(false) }),
   z.object({ type: z.literal("step"), step: Step }),
-  z.object({ type: z.literal("check") }),
 ]);
 
 type Viewer = { id: string; send: (m: string) => void; upstream: WebSocket | null; open: boolean; attaching: boolean; closed: boolean };
@@ -177,7 +176,7 @@ export function createBrowserLive(o: {
       const r = Message.safeParse(parse(raw));
       if (!r.success) return;
       const m = r.data;
-      if (o.watching && m.type !== "ack" && m.type !== "check") return fail("Use this browser on its own computer.");
+      if (o.watching && m.type !== "ack") return fail("Use this browser on its own computer.");
       const holding = holders.get(task)?.viewer === v;
       switch (m.type) {
         case "ack":
@@ -187,8 +186,6 @@ export function createBrowserLive(o: {
         case "input_keyboard":
           if (holding && v.upstream?.readyState === WebSocket.OPEN) v.upstream.send(JSON.stringify(m));
           return;
-        case "check":
-          return attach(task, v);
         case "control":
           if (!m.take) return holding ? release(task) : undefined;
           if (!v.open) return fail("No browser is open.");
@@ -232,8 +229,10 @@ export function createBrowserLive(o: {
 
   return {
     connect,
-    /** Waits while a viewer holds the task's browser; `onWait` is called once when the wait starts. */
+    /** A step starts: its browser no longer counts as idle, and it waits while a viewer holds it; `onWait` is called once when the wait starts. */
     async whenFree(task: string, signal: AbortSignal, onWait: () => void): Promise<void> {
+      // Its entry stays, so a task deleted during the step still closes its browser.
+      clearTimeout(idle.get(task));
       if (!holders.has(task)) return void (await releasing.get(task));
       // A hold on a browser that has since closed holds nothing.
       if (!(await o.browser.live(task).catch(() => null))) return void dropClosed(task);
@@ -271,7 +270,7 @@ export function createBrowserLive(o: {
       stale.delete(task);
       void o.browser.close(task).catch(() => {});
     },
-    /** Viewers attached to the task's browser, after the task's own steps may have opened one. */
+    /** A step ended, even in failure: viewers attach to the browser it may have opened, and its idle time starts. */
     refresh: (task: string) => {
       used(task);
       for (const v of viewers.get(task) ?? []) void attach(task, v);

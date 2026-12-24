@@ -3,7 +3,8 @@
 import { Glob } from "bun";
 import { join } from "node:path";
 import { COMMANDS } from "../core/src/system/commands.ts";
-import { RECOMMENDED, Settings } from "../core/src/settings/index.ts";
+import { LIMITS, RECOMMENDED_LIMITS, type Settings as Limits } from "../shared/src/index.ts";
+import { Settings } from "../core/src/settings/index.ts";
 import { builtinTools, toToolDef, userBrowser, type OtherBrowser } from "../core/src/tools/index.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -88,8 +89,9 @@ async function usedNames(): Promise<Set<string>> {
   const config = /\$\{?([A-Z][A-Z_]+)/g;
   for (const f of new Glob("{core,box,shared}/src/**/*.ts").scanSync(ROOT)) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(code)) names.add((m[1] ?? m[2])!);
   for (const f of ["compose.yml", "compose.proxy.yml", "Dockerfile", "scripts/cortex.sh"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
-  // Set by compose or the images, and Compose's own project name.
-  for (const n of ["COMPOSE_PROJECT_NAME", "AGENT_BROWSER_EXECUTABLE_PATH", "BUILDPLATFORM", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
+  // Set by compose, the Dockerfile or the images, and Compose's own project name.
+  for (const n of ["COMPOSE_PROJECT_NAME", "AGENT_BROWSER_EXECUTABLE_PATH", "BUILDPLATFORM", "BUN_VERSION", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"])
+    names.delete(n);
   return names;
 }
 
@@ -112,15 +114,12 @@ function render(): string {
   out.push("| Command | What it does |", "|---|---|");
   for (const c of COMMANDS) out.push(`| \`${c.usage}\` | ${cell(c.does)} |`);
 
-  out.push(
-    "",
-    "## Limits",
-    "",
-    "Settings, Limits, except `sessionDays`, which the page does not edit. Each value applies as set, within its range; the page warns past the recommended one. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.",
-    "",
-  );
-  out.push("| Setting | Recommended | Range | What it limits |", "|---|---|---|---|");
-  for (const [k, p] of Object.entries(Settings.shape)) out.push(`| \`${k}\` | ${(RECOMMENDED as Record<string, number>)[k] ?? "-"} | ${p.minValue} to ${p.maxValue} | ${cell(p.description ?? "")} |`);
+  out.push("", "## Limits", "", "Settings, Limits. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.", "");
+  const range = (k: keyof typeof Settings.shape) => `${Settings.shape[k].minValue} to ${Settings.shape[k].maxValue}`;
+  out.push("| Limit | Key | Recommended | Range | Notes |", "|---|---|---|---|---|");
+  for (const [k, l] of Object.entries(LIMITS) as [keyof Limits, (typeof LIMITS)[keyof Limits]][])
+    out.push(`| ${l.label} | \`${k}\` | ${RECOMMENDED_LIMITS[k]} | ${range(k)} ${l.unit} | ${cell(l.detail ?? "")} |`);
+  out.push("", `\`sessionDays\` is not on the page. ${Settings.shape.sessionDays.description}.`);
 
   out.push("", "## Built-in tools", "", "Connection tools are added per project as `mcp__<connection>__<tool>`, and `user_browser` replaces `browser` in a task set to the user's own browser.", "");
   out.push("| Tool | Reruns after a crash | Description |", "|---|---|---|");

@@ -1,11 +1,8 @@
 // Web search and page fetches, run by core: a page comes back as text, and Cortex's own addresses are refused.
 import { z } from "zod";
+import { itemsOf } from "../schedules/items.ts";
 import { defineTool } from "./spec.ts";
 import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
-
-// A fetched page starts with its address and status line, then a blank line; a watch skips them, since they change on every read.
-const fetchHead = (head: string) => [head, ""];
-export const FETCH_HEAD_LINES = fetchHead("").length;
 
 export const webSearch = defineTool({
   name: "web_search",
@@ -44,6 +41,6 @@ export const webFetch = defineTool({
         : page.cutAt
           ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
           : "";
-    return { ok: page.status < 400, output: [...fetchHead(head), `${text || "(empty)"}${more}`].join("\n") };
+    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}`, items: itemsOf(text) };
   },
 });

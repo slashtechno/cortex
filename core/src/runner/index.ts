@@ -1,5 +1,5 @@
 // Claims queued runs and drives them through the loop; owns stop, resume, approvals, edit-and-retry, compaction and delete-while-running.
-import type { CompactResult, JobStatus } from "@cortex/shared";
+import { createTurns, type CompactResult, type JobStatus } from "@cortex/shared";
 import { newId, type Action, type Run } from "../store/index.ts";
 import { closeOpen, settle, type Settled } from "../gate/index.ts";
 import { compact, runLoop, runTool, MAYBE_RAN, type LoopDeps } from "../loop/index.ts";
@@ -20,7 +20,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
   const { store, bootId, afterRun, ...rest } = o;
   const live = new Map<string, { ctl: AbortController; done: Promise<void> }>();
   const compacting = new Set<string>();
-  let applying: Promise<void> = Promise.resolve();
+  const applyInTurn = createTurns();
   const deps: LoopDeps = { store, ...rest };
 
   const drive = (run: Run) => {
@@ -143,7 +143,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
         for (const a of open) await runner.decide(a.id, "approve").done;
       };
       // Approvals queue behind each other, so a second tap cannot run a later call before an earlier one finishes.
-      return { count: denied + open.length, done: open.length ? (applying = applying.then(each, each)) : Promise.resolve() };
+      return { count: denied + open.length, done: open.length ? applyInTurn(each) : Promise.resolve() };
     },
 
     /** Replaces the user message at `seq` and everything after it, then answers the new text. */

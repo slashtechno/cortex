@@ -288,7 +288,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       return box.listening;
     },
     async health() {
-      return { ok: true, root: "/fake", version: "fake" };
+      return { ok: true };
     },
   };
   return box;

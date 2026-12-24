@@ -19,7 +19,7 @@ function holding(store: Store, texts: string[]): string[] {
 }
 
 test("a 100,000-event task deletes in one fast cascade", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   const run = r.store.queueRun(t.id, "message");
   r.store.tx(() => {
@@ -30,16 +30,14 @@ test("a 100,000-event task deletes in one fast cascade", async () => {
   const t0 = performance.now();
   await r.lifecycle.delete({ tasks: [t.id] });
   const ms = performance.now() - t0;
-  for (const table of ["tasks", "runs", "events", "actions", "request_ids"])
-    expect([table, r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'home'" : ""}`).get()!.n]).toEqual([table, 0]);
+  for (const table of ["tasks", "runs", "events", "actions", "request_ids"]) expect([table, r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n]).toEqual([table, 0]);
   expect(ms).toBeLessThan(1500);
-  r.close();
 }, 30_000);
 
 for (const by of ["task", "project"] as const)
   test(`deleting a ${by} leaves nothing anywhere that names it or its child, closes its browser and clears its notification`, async () => {
     const browser = fakeBrowser({ "https://shop.example/": "Shop" });
-    const r = rig(
+    await using r = rig(
       [
         { text: "", calls: [{ tool: "browser", args: { action: "open", url: "https://shop.example/" } }] },
         { text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] },
@@ -59,7 +57,7 @@ for (const by of ["task", "project"] as const)
     await waiting(store, t.id);
     await Bun.sleep(20);
     store.append(child.id, "message.assistant", { text: "zebrafinch found", toolCalls: [], reasoning: "" } as never);
-    store.createJob({ id: "j_gone", projectId: p.id, taskId: child.id, command: "true", logPath: `jobs/j_gone.log` });
+    store.createJob({ id: "j_gone", projectId: p.id, taskId: child.id, command: "true" });
     store.createNote({ projectId: "p_home", kind: "fact", text: "Likes tea", origin: "agent", kept: true, sourceTaskId: child.id, sourceSeq: 1 });
     store.suggestSkill({ name: "tea", text: "tea", files: {}, sourceTaskId: t.id });
     const timing = { kind: "once", at: Date.now() + 3_600_000 } as const;
@@ -79,12 +77,11 @@ for (const by of ["task", "project"] as const)
     expect(browser.calls.at(-1)).toBe(`${t.id} close`);
     // What it saved for the user stays.
     expect(store.projectNotes(["p_home"]).map((n) => n.text)).toEqual(["Likes tea"]);
-    await r.close();
   });
 
 test("a delete while the box is away succeeds, and the reconciler removes the files when it is back", async () => {
   const box = fakeBox();
-  const r = rig([], { box });
+  await using r = rig([], { box });
   const t = r.store.createTask({ model: "fake" });
   const path = `projects/home/${t.id}`;
   await box.fs({ op: "write", cwd: path, path: "notes.md", content: "x" });
@@ -97,5 +94,4 @@ test("a delete while the box is away succeeds, and the reconciler removes the fi
   box.procs = procs;
   await r.lifecycle.reconcile();
   expect((await box.fs({ op: "trashList" })).entries.map((e) => e.path)).toContain(path);
-  await r.close();
 });

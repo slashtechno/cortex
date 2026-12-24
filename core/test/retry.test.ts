@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { asked, pendingAction, rig, settled, until, users, view, waiting } from "./helpers.ts";
 
 test("retry replaces a message and what followed, bumps the epoch, and old seqs are never reused", async () => {
-  const r = rig([{ text: "first answer" }, { text: "second answer" }, { text: "edited answer" }]);
+  await using r = rig([{ text: "first answer" }, { text: "second answer" }, { text: "edited answer" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -21,11 +21,10 @@ test("retry replaces a message and what followed, bumps the epoch, and old seqs 
   expect(after.items.map((i) => (i.kind === "user" || i.kind === "assistant" ? i.text : i.kind))).toEqual(["one", "first answer", "two, edited", "edited answer"]);
   expect(r.store.events(t.id).find((e) => e.type === "message.user" && e.data.text === "two, edited")!.seq).toBeGreaterThan(before.seq);
   expect(users(r.model.requests.at(-1)!)).toEqual(["one", "two, edited"]);
-  r.close();
 });
 
 test("retry while parked ends the run and expires the pending action, which can no longer be approved", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "x" } }] }, { text: "fresh" }]);
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "x" } }] }, { text: "fresh" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   const v = await waiting(r.store, t.id);
@@ -40,11 +39,10 @@ test("retry while parked ends the run and expires the pending action, which can 
   expect(after.status).toBe("idle");
   // Editing the first message renames the task.
   expect(r.store.task(t.id)!.title).toBe("go, differently");
-  r.close();
 });
 
 test("retry of the first message keeps a title the user set", async () => {
-  const r = rig([{ text: "a" }, { text: "b" }]);
+  await using r = rig([{ text: "a" }, { text: "b" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "first words");
   const v = await settled(r.store, t.id);
@@ -52,12 +50,11 @@ test("retry of the first message keeps a title the user set", async () => {
   await r.runner.retry(t.id, v.items.find((i) => i.kind === "user")!.seq, "other words", "retry-0005");
   await settled(r.store, t.id);
   expect(r.store.task(t.id)!.title).toBe("My name for it");
-  r.close();
 });
 
 test("retry of a message sent mid-run closes the run that started before the cut", async () => {
   let release!: () => void;
-  const r = rig([{ text: "slow", gate: new Promise((ok) => (release = ok)) }, { text: "redo" }]);
+  await using r = rig([{ text: "slow", gate: new Promise((ok) => (release = ok)) }, { text: "redo" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await asked(r.model, 1);
@@ -69,11 +66,10 @@ test("retry of a message sent mid-run closes the run that started before the cut
   const v = await settled(r.store, t.id);
   expect(v.status).toBe("idle");
   expect(v.items.filter((i) => i.kind === "user").map((i) => i.kind === "user" && i.text)).toEqual(["one", "two again"]);
-  r.close();
 });
 
 test("retry refuses a seq that is not a user message", async () => {
-  const r = rig([{ text: "hi" }]);
+  await using r = rig([{ text: "hi" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   const v = await settled(r.store, t.id);
@@ -81,5 +77,4 @@ test("retry refuses a seq that is not a user message", async () => {
   const res = await r.runner.retry(t.id, answer.seq, "x", "retry-0004").catch((e) => e);
   expect(res).toBeInstanceOf(Error);
   expect(r.store.task(t.id)!.epoch).toBe(0);
-  r.close();
 });

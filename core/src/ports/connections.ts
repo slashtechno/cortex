@@ -42,17 +42,22 @@ export type CallResult = { ok: boolean; output: string; items?: { id: string; te
 /** The server refused: the user must connect it again in Settings, and the message says with what. */
 export class NeedsAuth extends Error {}
 
-export interface Connections {
+/** What every kind of connection does. */
+export interface ConnectionAdapter {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
   call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal, timeoutMs?: number): Promise<CallResult>;
+  /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
+  mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<MailboxInfo[]>;
+}
+
+/** With the sign-in, which only an MCP server has. */
+export interface Connections extends ConnectionAdapter {
   /** Starts OAuth, with `redirectUrl` as the callback when the flow uses one. Null when the stored tokens already work. */
   authorize(t: SignInTarget, redirectUrl: string): Promise<AuthStart | null>;
   /** A device sign-in: asks for the tokens once. True when they are saved, false while the user has not finished; throws when refused or expired. */
   pollAuthorize?(t: SignInTarget): Promise<boolean>;
   /** Exchanges the code the authorization server sent back. */
   finishAuthorize(t: SignInTarget, code: string): Promise<void>;
-  /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
-  mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<MailboxInfo[]>;
 }
 
 /** `browser`: the user's own, connected over the link; it has a tool of its own rather than a server that lists some. */
@@ -67,18 +72,16 @@ const OWN_MAIL = new Set(["draft", "deliver_to_self", "flag"]);
 export const runsInAuto = (url: string, tool: string) => kindOf(url) === "mail" && OWN_MAIL.has(tool);
 
 /** One port over an adapter per kind. */
-export function byKind(adapters: Record<Exclude<ConnectionKind, "browser">, Connections>): Connections {
+export function byKind(adapters: { mcp: Connections; mail: ConnectionAdapter; calendar: ConnectionAdapter }): Connections {
   const of = (t: ConnectionTarget) => {
     const kind = kindOf(t.url);
     if (kind === "browser") throw new Error("A browser is not reached as a server.");
     return adapters[kind];
   };
   return {
+    ...adapters.mcp,
     listTools: (t, signal) => of(t).listTools(t, signal),
     call: (t, tool, args, signal, ms) => of(t).call(t, tool, args, signal, ms),
-    authorize: (t, redirectUrl) => of(t).authorize(t, redirectUrl),
-    finishAuthorize: (t, code) => of(t).finishAuthorize(t, code),
-    pollAuthorize: async (t) => (await of(t).pollAuthorize?.(t)) ?? false,
     mailboxes: async (t, signal) => (await of(t).mailboxes?.(t, signal)) ?? [],
   };
 }

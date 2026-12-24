@@ -38,6 +38,7 @@ function button(text: string, look: "primary" | "quiet" | "plain", act: () => Pr
       await act();
     } catch (e) {
       $("error").textContent = e instanceof Error ? e.message : String(e);
+    } finally {
       for (const x of live) x.disabled = false;
     }
   };

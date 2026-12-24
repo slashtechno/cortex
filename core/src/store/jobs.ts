@@ -9,7 +9,6 @@ export type Job = {
   command: string;
   state: JobState;
   exitCode: number | null;
-  logPath: string;
   logBytes: number;
   notified: boolean;
   modelCursor: number;
@@ -29,7 +28,6 @@ type JobRow = {
   command: string;
   state: JobState;
   exit_code: number | null;
-  log_path: string;
   log_bytes: number;
   notified: number;
   model_cursor: number;
@@ -49,7 +47,6 @@ const toJob = (r: JobRow): Job => ({
   command: r.command,
   state: r.state,
   exitCode: r.exit_code,
-  logPath: r.log_path,
   logBytes: r.log_bytes,
   notified: !!r.notified,
   modelCursor: r.model_cursor,
@@ -71,13 +68,12 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     job,
 
     /** `app`: the name and port that make it an app, kept running until stopped. Throws on a name another app holds. */
-    createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number; app?: { name: string; port: number } }): Job {
-      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, keep, name, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+    createJob(o: { id: string; projectId: string; taskId: string; command: string; startedAt?: number; app?: { name: string; port: number } }): Job {
+      db.run("INSERT INTO jobs (id, project_id, task_id, command, started_at, keep, name, port) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
         o.id,
         o.projectId,
         o.taskId,
         o.command,
-        o.logPath,
         o.startedAt ?? now(),
         o.app ? 1 : 0,
         o.app?.name ?? null,

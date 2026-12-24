@@ -25,7 +25,7 @@ import type { Web } from "../src/ports/web.ts";
 import type { Browser } from "../src/ports/browser.ts";
 import { fakeBrowser, type FakeBrowser } from "../src/adapters/fake/browser.ts";
 
-const noConnections: Connections = {
+export const noConnections: Connections = {
   listTools: async () => [],
   call: async () => ({ ok: false, output: "no connections in this test" }),
   authorize: async () => null,
@@ -133,10 +133,19 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     store.close();
     if (!o.dir) cleanup(dir);
   };
-  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, reach, api, send, close };
+  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, reach, api, send, close, [Symbol.asyncDispose]: close };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));
+
+/** Starts a run nobody watches, as a schedule does. */
+export function unattended(r: ReturnType<typeof rig>, taskId: string, text: string) {
+  const run = r.store.tx(() => {
+    r.store.append(taskId, "message.user", { text, requestId: crypto.randomUUID() });
+    return r.store.queueRun(taskId, "schedule", false);
+  });
+  r.runner.start(run);
+}
 
 /** Signs in to a rig's API; the result sends JSON with the session `cookie`. */
 export async function signIn(r: { store: Store; dir: string; api: { request: (url: string, init?: RequestInit) => Response | Promise<Response> } }) {
@@ -158,9 +167,8 @@ export async function until(store: Store, taskId: string, ok: (v: TaskView) => b
   throw new Error(`Timed out waiting for ${what}: ${JSON.stringify(view(store, taskId).items.map((i) => i.kind + ("state" in i ? `:${i.state}` : "")))}`);
 }
 
-/** A request's messages without the clock line that closes its last one: the history a test reads. */
-export const sent = (r: { messages: ChatMessage[] }) =>
-  r.messages.filter((m) => !(m.role === "user" && m.text.startsWith("[clock] "))).map((m) => ("text" in m ? { ...m, text: m.text.replace(/\n\n\[clock\] [^\n]*$/, "") } : m));
+/** A request's messages without the clock line that ends the last one: the history a test reads. */
+export const sent = (r: { messages: ChatMessage[] }) => r.messages.map((m) => ("text" in m ? { ...m, text: m.text.replace(/\n\n\[clock\] [^\n]*$/, "") } : m));
 
 /** A request's last message before its clock line. */
 export const lastSent = (r: { messages: ChatMessage[] }) => sent(r).at(-1)!;

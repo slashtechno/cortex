@@ -16,7 +16,6 @@ export const agent = defineTool({
   kinds: ["chat", "scheduled"],
   gate: () => null,
   async run(a, ctx) {
-    if (ctx.task.kind === "child") return { ok: false, output: "A child task cannot start its own children." };
     if (a.stop && !a.task) return { ok: false, output: "stop needs task: the id of the child to stop." };
     if (a.task && a.stop) {
       const r = ctx.steerChild({ task: a.task, stop: true });

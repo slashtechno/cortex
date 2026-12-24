@@ -7,7 +7,7 @@ import { rig, signIn } from "./helpers.ts";
 const codeFor = (secret: string, at = Date.now()) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: at });
 
 test("setup, enable, sign in with a code or a recovery code once, and disable with the password and a code", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   const login = (body: object) => r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -38,12 +38,11 @@ test("setup, enable, sign in with a code or a recovery code once, and disable wi
   expect((await call("POST", "/auth/totp/disable", { password: "pw", code: "" })).status).toBe(400);
   expect((await call("POST", "/auth/totp/disable", { password: "pw", code: codeFor(setup.secret) })).status).toBe(204);
   expect((await login({ password: "pw" })).status).toBe(204);
-  r.close();
   // About twenty real argon2 hashes, which take several seconds on a busy laptop.
 }, 30_000);
 
 test("Funnel needs two-factor, and two-factor cannot be turned off while Funnel is on", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   expect((await call("PUT", "/access/tailscale", { mode: "funnel" })).status).toBe(409);
   const setup = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
@@ -51,11 +50,10 @@ test("Funnel needs two-factor, and two-factor cannot be turned off while Funnel 
   expect((await call("PUT", "/access/tailscale", { mode: "funnel" })).status).toBe(200);
   expect(r.tailnet.written).toEqual(["funnel"]);
   expect((await call("POST", "/auth/totp/disable", { password: "pw", code: codeFor(setup.secret) })).status).toBe(409);
-  r.close();
 });
 
 test("new recovery codes need the password and a code, and replace the old ones", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   const setup = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
   const { codes: old } = await (await call("POST", "/auth/totp/enable", { code: codeFor(setup.secret) })).json();
@@ -65,12 +63,11 @@ test("new recovery codes need the password and a code, and replace the old ones"
   expect(await r.totp.verify(old[1])).toBe(false);
   expect(await r.totp.verify(codes[0])).toBe(true);
   expect(r.totp.state().recoveryLeft).toBe(7);
-  r.close();
   // About twenty real argon2 hashes, which take several seconds on a busy laptop.
 }, 30_000);
 
 test("the terminal's two-factor off also drops Funnel to Serve and rewrites the sidecar config", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   const setup = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
   await call("POST", "/auth/totp/enable", { code: codeFor(setup.secret) });
@@ -80,5 +77,4 @@ test("the terminal's two-factor off also drops Funnel to Serve and rewrites the 
   expect(r.totp.enabled()).toBe(false);
   expect(r.store.home().tailscaleMode).toBe("serve");
   expect(r.tailnet.written.at(-1)).toBe("serve");
-  r.close();
 });

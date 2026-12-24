@@ -31,7 +31,11 @@ export class StoredOAuth implements OAuthClientProvider {
   }
 
   state(): string {
-    if (!this.interactive) throw new NeedsAuth("The connection's sign-in expired. Connect it again in Settings, Connections.");
+    if (!this.interactive) {
+      // The SDK drops the tokens when they are refused, so one still here means the refresh itself failed.
+      if (this.tokens()?.refresh_token) throw new Error("The connection's sign-in could not be renewed. Try again later, or sign out and connect it again in Settings, Connections.");
+      throw new NeedsAuth("The connection's sign-in expired. Connect it again in Settings, Connections.");
+    }
     const state = randomBytes(24).toString("hex");
     this.update((s) => void (s.state = state));
     return state;
@@ -54,7 +58,6 @@ export class StoredOAuth implements OAuthClientProvider {
   }
 
   redirectToAuthorization(url: URL) {
-    if (!this.interactive) throw new NeedsAuth("The connection's sign-in expired. Connect it again in Settings, Connections.");
     this.authorizationUrl = url.toString();
   }
 

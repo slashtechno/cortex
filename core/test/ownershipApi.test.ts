@@ -10,6 +10,7 @@ async function signedIn() {
 
 test("projects can be created, renamed, shown with their impact and deleted; Home cannot", async () => {
   const { r, call } = await signedIn();
+  await using _ = r;
   const created = await call("POST", "/projects", { name: "Garden plan" });
   expect(created.status).toBe(201);
   const p = await created.json();
@@ -25,11 +26,11 @@ test("projects can be created, renamed, shown with their impact and deleted; Hom
   expect((await call("POST", "/delete", { projects: [p.id] })).status).toBe(204);
   expect((await call("POST", "/delete", { projects: ["p_home"] })).status).toBe(409);
   expect((await (await call("GET", "/projects")).json()).map((x: { slug: string }) => x.slug)).toEqual(["home"]);
-  r.close();
 });
 
 test("files are listed and served so a browser never runs them, and only under projects/", async () => {
   const { r, call } = await signedIn();
+  await using _ = r;
   r.box.files.set("projects/home/shared/page.html", "<script>alert(1)</script>");
   r.box.files.set("projects/home/shared/pic.png", "png");
   const list = await (await call("GET", "/files?path=projects/home/shared")).json();
@@ -55,11 +56,11 @@ test("files are listed and served so a browser never runs them, and only under p
   expect(await (await call("POST", "/trash/restore", { id: trashed.id })).json()).toEqual({ path: "projects/home/shared/page.html" });
   await call("DELETE", "/files?path=projects/home/shared/pic.png");
   expect(await (await call("POST", "/trash/empty", {})).json()).toEqual({ removed: 1 });
-  r.close();
 });
 
 test("running commands are listed, which the user can stop and whose log can be read; settings save with their recommended values", async () => {
   const { r, call } = await signedIn();
+  await using _ = r;
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_api00001", command: "npm run dev", cwd: `projects/home/${t.id}` });
   r.box.boxJobs.get("j_api00001")!.log = "ready on 5173\n";
@@ -72,15 +73,14 @@ test("running commands are listed, which the user can stop and whose log can be 
   const s = await (await call("GET", "/settings")).json();
   // A fresh database's defaults, from the migrations, are the recommended values.
   expect(s.values).toEqual(RECOMMENDED_LIMITS);
-  expect(s.bounds.compactAt).toEqual({ min: 50, max: 95 });
   expect((await (await call("PATCH", "/settings", { trashDays: 7 })).json()).values).toMatchObject({ trashDays: 7 });
   expect((await call("PATCH", "/settings", { trashDays: 0 })).status).toBe(400);
   expect((await call("PATCH", "/settings", { compactAt: 99 })).status).toBe(400);
-  r.close();
 });
 
 test("files can be uploaded, put in a new folder, renamed, moved and copied, only inside a project's folders", async () => {
   const { r, call } = await signedIn();
+  await using _ = r;
   const t = await (await call("POST", "/tasks", { model: "fake" })).json();
   const dir = `projects/home/${t.id}`;
   const put = (path: string, text: string, extra = "") => call("PUT", `/files/raw?path=${encodeURIComponent(path)}${extra}`, text);
@@ -100,11 +100,10 @@ test("files can be uploaded, put in a new folder, renamed, moved and copied, onl
   expect((await call("POST", "/files/move", { from: dir, to: "projects/home/shared/taken" })).status).toBe(403);
   expect((await call("POST", "/files/move", { from: "projects/home/shared", to: `${dir}/shared` })).status).toBe(403);
   expect((await call("POST", "/files/move", { from: `${dir}/in/b.txt`, to: "projects/home/b.txt" })).status).toBe(403);
-  r.close();
 });
 
 test("only an upload may carry a large body", async () => {
   const { r, call } = await signedIn();
+  await using _ = r;
   expect((await call("POST", "/files/folder", { path: `projects/home/shared/${"x".repeat(9 * 1024 * 1024)}` })).status).toBe(413);
-  r.close();
 });

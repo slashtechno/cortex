@@ -4,9 +4,9 @@ import { check } from "../gate/index.ts";
 import { resultLimit } from "../loop/cap.ts";
 import { toolContext, type ToolPorts } from "../loop/index.ts";
 import type { SourceRead } from "../schedules/index.ts";
+import { itemsOf } from "../schedules/items.ts";
 import { newId, type Schedule, type Store, type Task } from "../store/index.ts";
 import type { ToolServices, ToolSpec } from "../tools/index.ts";
-import { FETCH_HEAD_LINES, webFetch } from "../tools/web.ts";
 
 const noTasks = () => {
   throw new Error("A watch's source cannot start tasks.");
@@ -65,7 +65,6 @@ export function createSources(o: {
         reviewMs: limits.reviewerSeconds * 1000,
       });
       if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
-      // Capped like a tool result for the background model, which reads it in the noticing pass.
       const limit = resultLimit(await o.window(w.projectId), limits);
       // No task exists until something surfaces, so the schedule stands in, in its project.
       const task: Task = {
@@ -87,14 +86,16 @@ export function createSources(o: {
         toolContext({ ...ports, services: o.services() }, task, {
           callId: `schedule:${w.id}`,
           executionId: newId("x"),
-          resultChars: limit,
+          // Whole: a cut list no longer parses into its items.
+          resultChars: Number.POSITIVE_INFINITY,
           signal,
           onOutput: () => {},
           spawnChild: noTasks,
           steerChild: noTasks,
         }),
       );
-      return { ok: r.ok, output: r.output.slice(0, limit), skipLines: spec.name === webFetch.name ? FETCH_HEAD_LINES : 0, ...(r.items ? { items: r.items } : {}) };
+      if (!r.ok) throw new Error(r.output.trim().slice(0, limit));
+      return { items: r.items ?? itemsOf(r.output), limit };
     },
   };
 }

@@ -66,11 +66,11 @@ const same = (a: string, b: string) => {
 };
 
 /** `token` is read per request, so the daemon can serve /health before core has written it. */
-export function createBoxApp(o: { root: string; token: () => string | null; version: string }) {
+export function createBoxApp(o: { root: string; token: () => string | null }) {
   const app = new Hono();
   const root = o.root;
 
-  app.get("/health", (c) => c.json({ ok: true, root, version: o.version } satisfies BoxHealth));
+  app.get("/health", (c) => c.json({ ok: true } satisfies BoxHealth));
 
   app.use(async (c, next) => {
     const token = o.token();

@@ -7,34 +7,36 @@ import {
   MAX_TITLE,
   describeTiming,
   stripHidden,
-  type SurfacedItem,
   type ScheduleInput,
-  type ScheduleRef,
   type Timing,
   type ScheduleSource,
   type ScheduleSummary,
   type ScheduleBulkAction,
   type Settings,
+  createTurns,
+  timedOut,
 } from "@cortex/shared";
 import { relative } from "node:path";
 import { HOME_PROJECT, QUIET_REPLY, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
-import { itemsOf, type SourceItem } from "./items.ts";
+import type { SourceItem } from "./items.ts";
 import { clockLine } from "../ports/model.ts";
 
 export { Invalid } from "./timing.ts";
 export type Schedules = ReturnType<typeof createSchedules>;
 
-// Seen item ids a watch keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
+// Items of a list a watch looks at, and the seen ids it keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
 const CURSOR_MAX = 500;
 // Liveness bounds: a stuck source or background model fails the run, and the watch tries again at its next time.
 const READ_MS = 5 * 60_000;
 /** Characters of one match a watch with nothing to do lists. */
 const ITEM_CHARS = 300;
 
-/** A source read that ran: its output, and how many header lines change on every read. */
-export type SourceRead = { ok: boolean; output: string; skipLines?: number; items?: SourceItem[] };
+/** A source's items, uncut, and the characters of them one run may take. */
+export type SourceRead = { items: SourceItem[]; limit: number };
+/** An item to report, with the noticing pass's one-line reason. */
+type SurfacedItem = SourceItem & { reason: string };
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
 const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short sentence telling the user what the item is") });
@@ -82,15 +84,6 @@ export function createSchedules(o: {
     lastResult: w.lastResult,
   });
 
-  const refOf = (w: Schedule, items?: SurfacedItem[]): ScheduleRef => ({
-    id: w.id,
-    kind: scheduleKind(w),
-    title: w.title,
-    instruction: w.instruction,
-    ...(w.filter ? { filter: w.filter } : {}),
-    ...(items ? { items } : {}),
-  });
-
   /** A follow-up is in its task's project. */
   function projectOf(i: ScheduleInput) {
     const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
@@ -135,16 +128,15 @@ export function createSchedules(o: {
    * Starts the work a schedule asks for and returns the task it started, if a new one. A slot fires once because `next_at` moves on
    * before it does, and each task claims `requestId` once.
    */
-  function dispatch(w: Schedule, firedAt: number, items?: SurfacedItem[]): string | null {
-    const ref = refOf(w, items);
-    const requestId = `schedule:${w.id}:${firedAt}`;
+  function dispatch(w: Schedule, firedAt: number, items: SurfacedItem[] = []): string | null {
+    const notice = { source: "schedule" as const, ref: w.id, requestId: `schedule:${w.id}:${firedAt}`, schedule: { kind: scheduleKind(w), instruction: w.instruction } };
     // Instructions are often a bare "Check the oven", so the notice says who the reply is for and what a reminder is.
-    const due = w.instruction
-      ? [`"${w.title}" is due: ${w.instruction}`, "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report."]
-      : [`"${w.title}" is due.`];
-    const matches = (items ?? []).map((it) => `- ${it.text}`);
+    const due = [
+      `"${w.title}" is due: ${w.instruction}`,
+      "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report.",
+    ];
     if (w.targetTaskId) {
-      tasks.notify(w.targetTaskId, { source: "schedule", ref: w.id, text: [...due, ...matches].join("\n"), requestId, schedule: ref }, "schedule");
+      tasks.notify(w.targetTaskId, { ...notice, text: due.join("\n") }, "schedule");
       return null;
     }
     return store.tx(() => {
@@ -162,15 +154,16 @@ export function createSchedules(o: {
       });
       // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
       if (!w.instruction) {
-        const found = (items ?? []).map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
-        tasks.notify(t.id, { source: "schedule", ref: w.id, text: [`${found.length} new.`, ...found].join("\n"), requestId, schedule: ref }, "schedule", false);
+        const found = items.map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
+        tasks.notify(t.id, { ...notice, text: [`${found.length} new.`, ...found].join("\n") }, "schedule", false);
         return t.id;
       }
       // Each run has a folder of its own, so an instruction about "this task's files" means the task that set it.
       const origin = w.originTaskId ? store.task(w.originTaskId) : null;
       const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(folderOf(t), folderOf(origin))}/.`] : [];
       const quiet = `If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`;
-      tasks.notify(t.id, { source: "schedule", ref: w.id, text: [...due, quiet, ...matches, ...from].join("\n"), requestId, schedule: ref }, "schedule");
+      const matches = items.map((it) => `- ${it.text}`);
+      tasks.notify(t.id, { ...notice, text: [...due, quiet, ...matches, ...from].join("\n") }, "schedule");
       return t.id;
     });
   }
@@ -192,12 +185,7 @@ export function createSchedules(o: {
   }
 
   // Items are judged one at a time across watches: an item's time is spent on that item, and a burst of watches holds at most one request ahead of the reviewer, titles and compaction.
-  let turn: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
-    const mine = turn.then(fn, fn);
-    turn = mine.catch(() => {});
-    return mine;
-  };
+  const inTurn = createTurns();
 
   /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
   async function fire(w: Schedule, firedAt: number) {
@@ -214,9 +202,14 @@ export function createSchedules(o: {
     } catch (e) {
       return result(w, "failed", `Reading the source failed: ${e instanceof Error ? e.message : e}`);
     }
-    if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.trim()}`);
     const seen = new Set(w.cursor);
-    const fresh = (read.items ?? itemsOf(read.output, read.skipLines)).filter((i) => !seen.has(i.id));
+    const listed = read.items.slice(0, CURSOR_MAX);
+    const unseen = listed.filter((i) => !seen.has(i.id));
+    // All matches go into one notice, so a run takes what fits one tool result; the rest stay unseen.
+    let chars = 0;
+    const last = unseen.findIndex((i) => (chars += i.text.length) >= read.limit);
+    const fresh = last < 0 ? unseen : unseen.slice(0, last + 1);
+    const left = unseen.length > fresh.length ? ` ${unseen.length - fresh.length} left for the next run.` : "";
     const surfaced: SurfacedItem[] = [];
     // Items decided before a noticing pass fails are kept, so a long first read makes progress run by run.
     const decided: typeof fresh = [];
@@ -229,14 +222,20 @@ export function createSchedules(o: {
         continue;
       }
       let verdict: z.infer<typeof Notice>;
+      let late = false;
       try {
         const prompt = `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`;
-        verdict = await inTurn(() =>
-          o.notice(w, { system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000) }),
-        );
+        verdict = await inTurn(async () => {
+          const signal = AbortSignal.timeout(o.limits().noticeSeconds * 1000);
+          try {
+            return await o.notice(w, { system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal });
+          } finally {
+            late = timedOut(signal);
+          }
+        });
       } catch (e) {
         // An item that takes too long is posted unjudged, so one item can never hold the watch in place; the rest wait for the next run.
-        if (e instanceof Error && e.name === "TimeoutError") {
+        if (late) {
           surfaced.push({ ...it, reason: `Not judged in time: ${it.text}` });
           decided.push(it);
         }
@@ -249,11 +248,14 @@ export function createSchedules(o: {
     store.tx(() => {
       const current = store.schedule(w.id);
       if (!current) return;
-      store.setScheduleCursor(w.id, [...current.cursor, ...decided.map((i) => i.id)].slice(-CURSOR_MAX));
+      // Ids still listed go last, so the cut never drops one the next read would list again.
+      const known = new Set([...current.cursor, ...decided.map((i) => i.id)]);
+      const still = new Set(listed.map((i) => i.id).filter((id) => known.has(id)));
+      store.setScheduleCursor(w.id, [...[...known].filter((id) => !still.has(id)), ...still].slice(-CURSOR_MAX));
       const started = surfaced.length ? dispatch(current, firedAt, surfaced) : null;
       if (failure) return result(w, "failed", surfaced.length ? `${failure}. ${surfaced.length} surfaced.` : failure, started);
-      if (!surfaced.length) return result(w, "quiet", fresh.length ? `${fresh.length} new, none matched the filter.` : "Nothing new.");
-      result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.`, started);
+      if (!surfaced.length) return result(w, "quiet", fresh.length ? `${fresh.length} new, none matched the filter.${left}` : "Nothing new.");
+      result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.${left}`, started);
     });
   }
 

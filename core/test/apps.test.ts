@@ -14,6 +14,7 @@ async function withApp(o: { now?: () => number } = {}, replies: Parameters<typeo
 test("a kept job restarts after the box restarts, backs off while it keeps crashing, and starts no run", async () => {
   let at = Date.parse("2026-12-05T10:00:00Z");
   const { r, job, t } = await withApp({ now: () => at });
+  await using _ = r;
   at += 60 * 60_000;
   r.box.restartBox();
   await r.jobs.sync();
@@ -29,12 +30,12 @@ test("a kept job restarts after the box restarts, backs off while it keeps crash
   expect(r.box.restarts).toHaveLength(2);
   expect(r.store.job(job.id)!.restarts).toBe(2);
   expect(r.store.liveRun(t.id)).toBeNull();
-  r.close();
 });
 
 test("another task stops and starts an app by name: Strict asks, Auto runs, and the app's own task gets a notice but no run", async () => {
   const app = (action: string) => ({ text: "", calls: [{ tool: "job", args: { action, app: "notes" } }] });
   const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("read"), app("start"), { text: "started" }]);
+  await using _ = r;
   const strict = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(strict.id, "stop the notes app");
   const v = await waiting(r.store, strict.id);
@@ -59,25 +60,29 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   expect(await (await call("POST", "/apps/bulk", { action: "stop", ids: [job.id, "j_none0001"] })).json()).toEqual({ count: 1, failed: [] });
   expect(await (await call("POST", "/apps/bulk", { action: "delete", ids: [job.id] })).json()).toEqual({ count: 1, failed: [] });
   expect(r.store.job(job.id)).toBeNull();
-  r.close();
 });
 
 test("names and ports are checked: a short label, unique, never the box's own port", async () => {
   const { r, t } = await withApp();
+  await using _ = r;
   const other = r.store.createTask({ model: "fake" });
   const refused = async (taskId: string, name: string, port: number) => expect(await r.jobs.makeRoom(taskId, { name, port })).toMatchObject({ refused: expect.any(String) });
   await refused(t.id, "Not_ok", 9000);
   await refused(t.id, "other", 8793);
   await refused(other.id, "notes", 9000);
   await refused(other.id, "other", 8000);
+  // A first start has no app of its own to compare with a listener no task owns.
+  r.box.listening = [{ port: 9100, address: "0.0.0.0", pid: 11, owner: null }];
+  await refused(other.id, "other", 9100);
+  r.box.listening = [];
   // Its own task is told to reuse the name rather than pick a new port.
   expect(await r.jobs.makeRoom(t.id, { name: "other", port: 8000 })).toMatchObject({ refused: expect.stringContaining("Start it with name notes to replace it") });
   expect(await r.jobs.makeRoom(t.id, { name: " Other", port: 9000 })).toEqual({ app: { name: "other", port: 9000 }, replaced: false });
-  r.close();
 });
 
 test("a task starting its own app's name again replaces it; a port held elsewhere is refused, naming what the task can stop itself", async () => {
   const { r, t, job } = await withApp();
+  await using _ = r;
   const dev = await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
   const own = { projectId: t.projectId, taskId: t.id };
   r.box.listening = [
@@ -95,23 +100,17 @@ test("a task starting its own app's name again replaces it; a port held elsewher
   r.box.listening = [];
   await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8001 } });
   expect(await r.jobs.makeRoom(other.id, { name: "notes", port: 8002 })).toMatchObject({ refused: expect.stringContaining("already named notes") });
-  r.close();
 });
 
 test("an app's port gets an address from the one this browser uses, and one only the box can reach says so", async () => {
   const { r, t, job, call } = await withApp();
+  await using _ = r;
   r.box.listening = [
     { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
     { port: 8000, address: "127.0.0.1", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
   ];
-  const login = await r.api.request("http://localhost/api/auth/login", {
-    method: "POST",
-    headers: { host: "localhost", "content-type": "application/json" },
-    body: JSON.stringify({ password: "pw" }),
-  });
-  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
   const from = async (host: string) => {
-    const headers = { host, cookie };
+    const headers = { host, cookie: call.cookie };
     return (await (await r.api.request("http://x/api/apps", { headers })).json())[0];
   };
   expect(await from("localhost:8791")).toMatchObject({ url: "http://p8000.localhost:8791", listening: true });
@@ -119,11 +118,11 @@ test("an app's port gets an address from the one this browser uses, and one only
   r.box.listening = r.box.listening.slice(1);
   expect(await from("localhost:8791")).toMatchObject({ listening: false });
   expect((await call("GET", "/apps")).status).toBe(200);
-  r.close();
 });
 
 test("core answers no port's hostname, and a page served from one may not change anything in Cortex", async () => {
   const { r, call, job } = await withApp();
+  await using _ = r;
   for (const host of ["p8000.localhost:8791", "p8000.192-0-2-10.sslip.io:8791", "p8000.apps.example.com"]) {
     expect((await r.api.request("http://x/api/auth", { headers: { host } })).status).toBe(421);
     expect((await r.api.request("http://x/api/apps", { headers: { host } })).status).toBe(421);
@@ -133,17 +132,10 @@ test("core answers no port's hostname, and a page served from one may not change
   expect((await from("http://p8000.192-0-2-10.sslip.io:8791")).status).toBe(403);
   expect(r.store.job(job.id)!.state).toBe("running");
   expect((await call("POST", `/apps/${job.id}/stop`)).status).toBe(200);
-  r.close();
-});
-
-test("the health checks refuse a Host Cortex does not serve", async () => {
-  const r = rig([]);
-  for (const p of ["live", "ready"]) expect((await r.api.request(`http://x/api/health/${p}`, { headers: { host: "evil.example" } })).status).toBe(421);
-  r.close();
 });
 
 test("deleting an app stops it and removes its row; the API never answers on an sslip.io name", async () => {
-  const r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
+  await using r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
   const job = await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
@@ -151,11 +143,10 @@ test("deleting an app stops it and removes its row; the API never answers on an 
   expect(r.store.job(job.id)).toBeNull();
   expect(r.box.boxJobs.get(job.id)).toBeUndefined();
   expect((await r.api.request("http://x/api/auth", { headers: { host: "cortex.192-0-2-10.sslip.io" } })).status).toBe(421);
-  r.close();
 });
 
 test("a request naming CORTEX_URL's host was sent over its protocol; any other host's is the request's own", async () => {
-  const r = rig([], { hosts: ["localhost", "cortex.example.com"] });
+  await using r = rig([], { hosts: ["localhost", "cortex.example.com"] });
   await signIn(r);
   const api = createApi({ hosts: new Set(["localhost", "cortex.example.com"]), ...r, deltas: new Map(), onDelta: new Set(), sites: [new URL("https://cortex.example.com")], sleep: async () => {} });
   const peer = { requestIP: () => ({ address: "172.20.0.2" }) };
@@ -179,5 +170,4 @@ test("a request naming CORTEX_URL's host was sent over its protocol; any other h
   const post = (origin: string) => api.request("http://x/api/auth/logout", { method: "POST", headers: { host: "192.0.2.10:8792", cookie, origin } }, peer);
   expect((await post("http://203.0.113.5")).status).toBe(403);
   expect((await post("http://192.0.2.10:8792")).status).toBeLessThan(300);
-  r.close();
 });

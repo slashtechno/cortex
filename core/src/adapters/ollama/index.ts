@@ -25,13 +25,10 @@ export type OllamaConfig = {
   keepAlive?: string;
 };
 
-// Consecutive system messages become one, since many chat templates read only the first.
 export function toOllamaMessages(messages: ChatMessage[]): Message[] {
   const out: Message[] = [];
   for (const m of messages) {
-    const prev = out.at(-1);
-    if (m.role === "system" && prev?.role === "system") prev.content += `\n\n${m.text}`;
-    else if (m.role === "assistant")
+    if (m.role === "assistant")
       out.push({
         role: "assistant",
         content: m.text,
@@ -63,19 +60,6 @@ export function ollama(config: OllamaConfig): ModelProvider {
 
   const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive } : {}) };
 
-  // Whether a model takes tools, as /api/show says (yes when it does not say); a failed lookup is not kept, so the next call asks again.
-  const shownTools = new Map<string, Promise<boolean>>();
-  const takesTools = (model: string, signal: AbortSignal) => {
-    let known = shownTools.get(model);
-    if (!known) {
-      known = client(signal)
-        .show({ model })
-        .then((s) => (s as { capabilities?: string[] }).capabilities?.includes("tools") ?? true);
-      shownTools.set(model, known);
-      known.catch(() => shownTools.delete(model));
-    }
-    return known.catch(() => true);
-  };
   // A structured prompt past the window is refused, not cut (Ollama since October 2025; ollama-js does not type it yet).
   const whole = { truncate: false };
   const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
@@ -123,7 +107,12 @@ export function ollama(config: OllamaConfig): ModelProvider {
     async object<T>(r: ObjectRequest<T>): Promise<T> {
       const schema = jsonSchemaOf(r.schema);
       // Both: cloud models ignore `format` and small local ones skip the tool; a model without tools refuses a request that offers one.
-      const tools = await takesTools(r.model, r.signal);
+      const tools = await client(r.signal)
+        .show({ model: r.model })
+        .then(
+          (s) => (s as { capabilities?: string[] }).capabilities?.includes("tools") ?? true,
+          () => true,
+        );
       const chat = async (messages: Message[]) => {
         try {
           const res = await client(r.signal).chat({
@@ -193,7 +182,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
               type: "done",
               toolCalls,
               usage: { input: prompt - cached, cached, output: c.eval_count ?? 0 },
-              stop: toolCalls.length ? "tool" : c.done_reason === "length" ? "length" : "stop",
+              cut: c.done_reason === "length",
             };
             return;
           }

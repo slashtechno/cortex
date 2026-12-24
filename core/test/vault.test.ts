@@ -62,7 +62,7 @@ test("the secrets key is in one place: the variable wins and removes a file, a f
 });
 
 test("moving to the variable seals every saved key and token again, and forgetting drops them all", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const file = join(r.dir, "secrets-key");
   writeFileSync(file, "test vault password");
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "provider-key" });
@@ -87,13 +87,17 @@ test("moving to the variable seals every saved key and token again, and forgetti
   ]);
   expect(r.store.connections()[0]!.status).toBe("needs_auth");
   expect(() => resolveKey({ store: r.store, env: "a fresh key", file, iterations: 1000 })).not.toThrow();
-  r.close();
 });
 
 const bash = (command: string, more: Record<string, unknown> = {}) => ({ tool: "bash", args: { command, ...more } });
 
 test("every command gets its project's variables and is told their names; provider keys, connection tokens and another project's variables stay in core", async () => {
-  const r = rig([{ text: "", calls: [bash("env")] }, { text: "", calls: [bash("env", { background: true })] }, { text: "", calls: [bash("serve", { name: "site", port: 8000 })] }, { text: "done" }]);
+  await using r = rig([
+    { text: "", calls: [bash("env")] },
+    { text: "", calls: [bash("env", { background: true })] },
+    { text: "", calls: [bash("serve", { name: "site", port: 8000 })] },
+    { text: "done" },
+  ]);
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "ollama-cloud-key-123" });
   await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token-456" } });
   const garden = await r.projects.create("Garden");
@@ -111,12 +115,10 @@ test("every command gets its project's variables and is told their names; provid
   const shed = await r.projects.create("Shed");
   r.variables.set("DEPLOY_KEY", "deploy-111");
   expect([r.variables.names(shed.id), r.variables.env(garden.id)]).toEqual([["GH_TOKEN"], { DEPLOY_KEY: "deploy-111", GH_TOKEN: "ghp-shell-789" }]);
-  r.close();
 });
 
-test("a variable cannot take a name the shell or the box uses", () => {
-  const r = rig([]);
+test("a variable cannot take a name the shell or the box uses", async () => {
+  await using r = rig([]);
   for (const name of ["PATH", "CORTEX_X", "BASH_ENV"]) expect(() => r.variables.set(name, "x")).toThrow("reserved");
   expect(() => r.variables.set("has space", "x")).toThrow("letters");
-  r.close();
 });

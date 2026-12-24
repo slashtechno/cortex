@@ -1,5 +1,5 @@
 // README screenshots: a throwaway dev instance on a temp data folder, real tasks on a real model, each shot in light and dark.
-// SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts   (needs Ollama with that model, openssl, and Chromium from `bunx playwright-core install chromium`, since Chrome loads no extension for a script; stop `bun run dev` first)
+// SHOTS_MODEL=gemma4:31b-cloud bun scripts/screenshots.ts   (docs/development.md says what it needs)
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

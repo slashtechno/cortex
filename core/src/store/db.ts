@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveBinary } from "dbmate";
-import { guardVersion } from "./snapshot.ts";
+import { guardMigrations } from "./snapshot.ts";
 
 const MIGRATIONS = join(import.meta.dir, "migrations");
 
@@ -17,7 +17,7 @@ const lockedOr = (path: string, e: unknown) => {
 };
 
 function migrate(path: string): void {
-  const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up"], {
+  const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up", "--strict"], {
     env: { ...process.env, DATABASE_URL: `sqlite:${path}` },
     stdout: "pipe",
     stderr: "pipe",
@@ -40,11 +40,11 @@ function assertFree(path: string) {
   }
 }
 
-/** `version`: the image's version, checked against the one that last opened the file before any migration runs. */
+/** `version`: this image's version; with it, the file is checked and copied before any migration runs. */
 export function openDb(path: string, version?: { version: string; snapshots: string; now: number }): Database {
   mkdirSync(dirname(path), { recursive: true });
   assertFree(path);
-  if (version) guardVersion(path, version.version, version.snapshots, version.now);
+  if (version) guardMigrations(path, { ...version, migrations: MIGRATIONS });
   migrate(path);
   const db = new Database(path, { strict: true });
   // One core per data folder: the lock makes a second process fail here, so a run's owner is always this process or dead.

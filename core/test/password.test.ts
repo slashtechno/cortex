@@ -7,7 +7,7 @@ import { rig } from "./helpers.ts";
 const H = { host: "localhost", "content-type": "application/json" };
 
 test("a change needs the current password, takes one character, and keeps only this device signed in", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   await ensurePassword(r.store, join(r.dir, "pw"), "old password");
   const login = async () =>
     (await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: H, body: JSON.stringify({ password: "old password" }) })).headers.get("set-cookie")!.split(";")[0]!;
@@ -27,5 +27,4 @@ test("a change needs the current password, takes one character, and keeps only t
   expect(await verifyPassword(r.store, "x")).toBe(true);
   expect(await signedIn(mine)).toBe(true);
   expect(await signedIn(other)).toBe(false);
-  r.close();
 });

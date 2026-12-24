@@ -25,9 +25,9 @@ export function createAccess(o: { store: Store; vault: Vault }) {
   });
 
   /** The address the guard checks: the mail server's host and port, the calendar's link, or the MCP server's URL. */
-  const probe = (url: string, secret?: string): string => {
+  const probe = (url: string): string => {
     const kind = kindOf(url);
-    if (kind === "calendar") return (secret ?? url).replace(/^webcal/i, "http");
+    if (kind === "calendar") return url.replace(/^webcal/i, "http");
     return kind === "mail" ? `https://${new URL(url).host}/` : url;
   };
   const mcpTarget = (c: Connection): SignInTarget => ({ url: c.url, headers: credentials(c).headers, oauth: oauthStore(c.id) });

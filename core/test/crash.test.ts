@@ -21,7 +21,7 @@ async function crashMidCall(scenario: "safe" | "unsafe"): Promise<{ dir: string;
 
 test("a safe tool cut off by kill -9 runs again after restart", async () => {
   const { dir, taskId } = await crashMidCall("safe");
-  const r = rig([{ text: "recovered" }], { dir });
+  await using r = rig([{ text: "recovered" }], { dir });
   r.box.files.set(`projects/home/${taskId}/notes.txt`, "hello");
   r.runner.resume();
   const v = await settled(r.store, taskId);
@@ -30,19 +30,19 @@ test("a safe tool cut off by kill -9 runs again after restart", async () => {
   expect(v.items.find((i) => i.kind === "tool" && i.maybeRan)).toBeUndefined();
   expect(r.store.events(taskId).filter((e) => e.type === "tool.started")).toHaveLength(2);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "recovered" });
-  r.close();
+  await r.close();
   cleanup(dir);
 }, 20_000);
 
 test("an approved command cut off by kill -9 is not run again; it is marked as maybe run", async () => {
   const { dir, taskId } = await crashMidCall("unsafe");
-  const r = rig([{ text: "recovered" }], { dir });
+  await using r = rig([{ text: "recovered" }], { dir });
   r.runner.resume();
   const v = await settled(r.store, taskId);
   expect(r.box.execs).toHaveLength(0);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", maybeRan: true, output: MAYBE_RAN, decision: "approved" });
   expect(lastSent(r.model.requests[0]!)).toMatchObject({ role: "tool", text: expect.stringContaining(MAYBE_RAN) });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "recovered" });
-  r.close();
+  await r.close();
   cleanup(dir);
 }, 20_000);

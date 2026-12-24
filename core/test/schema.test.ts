@@ -60,19 +60,6 @@ function migratedFrom(version: string, seed: (old: Database) => void) {
   return { store, done: () => (store.close(), rmSync(dir, { recursive: true, force: true })) };
 }
 
-test("a shell secret that was on becomes a variable in every project, and one that was off is deleted", () => {
-  const { store, done } = migratedFrom("20261216100000", (old) => {
-    old.run("INSERT INTO secrets (id, home_id, name, value, shell, created_at, updated_at) VALUES ('s_on', 'home', 'ON_KEY', 'sealed', 1, 1, 1), ('s_off', 'home', 'OFF_KEY', 'sealed', 0, 1, 1)");
-    old.run("INSERT INTO secret_uses (secret_id, tool, call_id, at) VALUES ('s_on', 'bash', 'c1', 1), ('s_off', 'bash', 'c2', 1)");
-  });
-  try {
-    expect(store.projectVariables("p_home").map((v) => [v.name, v.value])).toEqual([["ON_KEY", "sealed"]]);
-    expect(store.variables()).toHaveLength(1);
-  } finally {
-    done();
-  }
-});
-
 test("Home's feed task goes with its posts, a schedule that continued it stays, and a repeating schedule no longer continues a task while a one-off still does", () => {
   const { store, done } = migratedFrom("20261228100000", (old) => {
     old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_feed', 'p_home', 'home', 'Home', '', 1, 1), ('t_chat', 'p_home', 'chat', 'Hello', 'm', 1, 1)");
@@ -93,49 +80,6 @@ test("Home's feed task goes with its posts, a schedule that continued it stays, 
     expect(store.db.query("SELECT count(*) AS n FROM events").get()).toEqual({ n: 0 });
     expect(["w_daily", "w_once", "w_feed"].map((id) => store.schedule(id)?.targetTaskId)).toEqual([null, "t_chat", null]);
     expect(() => store.db.run("UPDATE tasks SET kind = 'home' WHERE id = 't_chat'")).toThrow();
-  } finally {
-    done();
-  }
-});
-
-test("wakes become schedules: rows, task kinds, run triggers and the log keep working under the new names", () => {
-  const { store, done } = migratedFrom("20261219110000", (old) => {
-    old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_chat', 'p_home', 'chat', 'Chat', 'm', 1, 1)");
-    old.run(
-      `INSERT INTO wakes (id, project_id, created_by, title, instruction, schedule, target_task_id, created_at, updated_at) VALUES ('w_1', 'p_home', 'user', 'Check', 'Check it.', '{"kind":"once","at":5}', 't_chat', 1, 1)`,
-    );
-    old.run("INSERT INTO tasks (id, project_id, kind, wake_id, title, model, created_at, updated_at) VALUES ('t_run', 'p_home', 'routine_run', 'w_1', 'Run', 'm', 1, 1)");
-    old.run("INSERT INTO runs (id, task_id, trigger, status, created_at) VALUES ('r_1', 't_chat', 'wake', 'done', 1)");
-    const ev = (seq: number, type: string, data: object) => old.run("INSERT INTO events (task_id, seq, type, data, at) VALUES ('t_chat', ?, ?, ?, 1)", [seq, type, JSON.stringify(data)]);
-    ev(1, "run.started", { runId: "r_1", trigger: "wake", model: "m", attended: false });
-    ev(2, "notice", { source: "wake", ref: "w_1", text: "Due.", wake: { id: "w_1", kind: "follow-up", title: "Check", instruction: "Check it." } });
-    ev(3, "message.assistant", { runId: "r_1", text: "", toolCalls: [{ callId: "c", tool: "wake", args: {} }] });
-    ev(4, "post", { text: "1 new.", label: "watch", title: "W", wakeId: "w_1", notify: true });
-  });
-  try {
-    expect(store.schedule("w_1")).toMatchObject({ timing: { kind: "once", at: 5 }, targetTaskId: "t_chat" });
-    expect(store.task("t_run")).toMatchObject({ kind: "scheduled", scheduleId: "w_1" });
-    expect(store.db.query("SELECT trigger FROM runs").all()).toEqual([{ trigger: "schedule" }]);
-    const data = store.db
-      .query<{ data: string }, []>("SELECT data FROM events WHERE task_id = 't_chat' ORDER BY seq")
-      .all()
-      .map((r) => JSON.parse(r.data));
-    expect(data[0]).toMatchObject({ trigger: "schedule" });
-    expect(data[1]).toEqual({ source: "schedule", ref: "w_1", text: "Due.", schedule: { id: "w_1", kind: "follow-up", title: "Check", instruction: "Check it." } });
-    expect(data[2].toolCalls[0].tool).toBe("schedule");
-    expect(data[3]).toEqual({ text: "1 new.", label: "watch", title: "W", scheduleId: "w_1", notify: true });
-  } finally {
-    done();
-  }
-});
-
-test("chat trigrams index the messages and replies saved before the migration", () => {
-  const { store, done } = migratedFrom("20261221100000", (old) => {
-    old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_chat', 'p_home', 'chat', 'Chat', 'm', 1, 1)");
-    old.run("INSERT INTO events (task_id, seq, type, data, at) VALUES ('t_chat', 1, 'message.user', ?, 1)", [JSON.stringify({ text: "Restore the kubernetes backup", requestId: "q" })]);
-  });
-  try {
-    expect(store.chatTrigramHits("kubernets", {}, 5)).toMatchObject([{ taskId: "t_chat", seq: 1, role: "user" }]);
   } finally {
     done();
   }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
 import { BoxError, numbered } from "../ports/box.ts";
-import type { AgentStep, Browser, BrowserPage, BrowserTab } from "../ports/browser.ts";
+import { heldNote, type AgentStep, type Browser, type BrowserPage, type BrowserTab } from "../ports/browser.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
 
 const ACTIONS = [
@@ -142,24 +142,25 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       const ctx = other ? { ...given, browser: other.browser, services: { ...given.services, browser: other.live } } : given;
       const s = ctx.task.id;
       const live = ctx.services.browser;
-      if (a.action === "handover") return handedBack(ctx);
       other?.started(s);
       try {
+        if (a.action === "handover") await live.handBack(s);
         await live.whenFree(s, ctx.signal, () =>
           ctx.onOutput(other ? "Waiting for your browser. Open Cortex in a tab there, and check that it is on in the extension.\n" : "Waiting while the user has the browser.\n"),
         );
+        if (a.action === "handover") return await handedBack(ctx);
         if (BY_REFERENCE.has(a.action) && live.stale(s)) throw new Error("The user used the browser since the page was last read, so its references may point elsewhere. Read the page, then act.");
         const stepped = other && a.action === "tab" ? await userTab(a.target, other, ctx) : await step(a, ctx);
         // Said where the task arrives at a page, so the agent never takes it for its own browser.
         const r = other && (a.action === "open" || a.action === "tab") ? { ...stepped, output: `${stepped.output} This is the user's own browser, ${other.name(s)}.` } : stepped;
         const page = ctx.browser.lastPage(s);
-        live.refresh(s);
         if (a.action === "read" || !READS_AFTER.has(a.action) || !r.ok || page?.dialog || (a.action === "tab" && !a.target)) return r;
         // The page as it is now, so a model never acts on a reference it has not seen.
         const now = await ctx.browser.snapshot(s, ctx.signal);
         live.fresh(s);
         return { ...r, output: `${r.output}\n\n${at(now.page)}\n\n${now.text || "(nothing on the page)"}` };
       } finally {
+        live.refresh(s);
         other?.ended(s);
       }
     },
@@ -211,7 +212,6 @@ async function userTab(target: string | undefined, other: OtherBrowser, ctx: Too
 /** After a hand-over: the page as it is now, or where it was if the browser closed while waiting. */
 async function handedBack(ctx: ToolContext): Promise<ToolResult> {
   const s = ctx.task.id;
-  await ctx.services.browser.handBack(s);
   if (!(await ctx.browser.isOpen(s))) {
     const last = ctx.browser.lastPage(s);
     return { ok: false, output: `The browser closed while waiting for the user${last ? `; it was at ${at(last)}` : ""}. Open the page again and hand over once more if needed.` };
@@ -224,7 +224,7 @@ async function handedBack(ctx: ToolContext): Promise<ToolResult> {
 /** What a step did, a tab it brought to the front and a dialog it opened. */
 const done = (what: string, p: BrowserPage): ToolResult => ({
   ok: true,
-  output: `${what}${p.newTab ? ` It opened a new tab, ${p.newTab}, which is now in front.` : ""}${p.dialog ? ` A ${p.dialog} is open and blocks the page; answer it with dialog.` : ""}${p.held ? ` The page tried to go to ${p.held}, a site that is not allowed. To go there, open that address, which asks the user.` : ""}`,
+  output: `${what}${p.newTab ? ` It opened a new tab, ${p.newTab}, which is now in front.` : ""}${p.dialog ? ` A ${p.dialog} is open and blocks the page; answer it with dialog.` : ""}${p.held ? ` ${heldNote(p.held)}` : ""}`,
 });
 
 async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolResult> {
@@ -281,10 +281,8 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
       const page = ctx.browser.lastPage(s);
       return { ok: true, output: `The page as it shows now${page ? `: ${at(page)}` : ""}.`, image: path };
     }
-    case "eval": {
-      const out = await ctx.browser.eval(s, a.script ?? "", ctx.signal);
-      return { ok: true, output: out.length > ctx.resultChars ? `${out.slice(0, ctx.resultChars)}\n[Cut at ${ctx.resultChars} of ${out.length} characters.]` : out };
-    }
+    case "eval":
+      return { ok: true, output: await ctx.browser.eval(s, a.script ?? "", ctx.signal) };
     case "upload": {
       const target = need(a.target, "target");
       const file = await ctx.box.fs({ op: "stat", cwd: ctx.cwd, path: need(a.path, "path") }, ctx.signal);

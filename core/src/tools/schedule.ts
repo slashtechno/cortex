@@ -76,18 +76,14 @@ export const schedule = defineTool({
   },
   async run(a, ctx) {
     const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
-    if (typeof i === "string") return { ok: false, output: `NOT SET: nothing was scheduled. ${i}` };
-    try {
-      const w = ctx.services.schedules.create(i, { createdBy: "agent", originTaskId: ctx.task.id });
-      return {
-        ok: true,
-        output: w.enabled
-          ? `Set ${w.kind} ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.`
-          : `Suggested ${w.kind} ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it under Scheduled; carry on.`,
-      };
-    } catch (e) {
-      return { ok: false, output: `NOT SET: nothing was scheduled. ${e instanceof Error ? e.message : String(e)}` };
-    }
+    if (typeof i === "string") throw new Error(i);
+    const w = ctx.services.schedules.create(i, { createdBy: "agent", originTaskId: ctx.task.id });
+    return {
+      ok: true,
+      output: w.enabled
+        ? `Set ${w.kind} ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.`
+        : `Suggested ${w.kind} ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it under Scheduled; carry on.`,
+    };
   },
 });
 

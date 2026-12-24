@@ -1,7 +1,7 @@
 // Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString as textOf } from "mdast-util-to-string";
-import { clip, isBrowserTool, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+import { clip, createTurns, isBrowserTool, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import { runReply, type Store } from "../store/index.ts";
 import type { Notifier, PushMessage, PushResult, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -78,8 +78,12 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       return k;
     })().catch((e) => ((keys = null), Promise.reject(e))));
 
+  // In order, since each delivery reads the tags the one before it wrote.
+  const inOrder = createTurns();
+  const deliver = (m: PushMessage, only?: string) => inOrder(() => deliverNow(m, only));
+
   /** Sends to every subscribed device; a clear only to devices that were shown the tag, and never to Apple's service, which revokes a subscription whose pushes show nothing. */
-  async function deliver(m: PushMessage, only?: string): Promise<(PushResult | null)[]> {
+  async function deliverNow(m: PushMessage, only?: string): Promise<(PushResult | null)[]> {
     const devices = store.pushDevices();
     if (!devices.length) return [];
     const k = await vapid();

@@ -53,7 +53,7 @@ const use = (args: object, tool = "user_browser"): FakeReply => ({ text: "", cal
 const done: FakeReply = { text: "Done." };
 
 test("the link opens only with the user's session and from Cortex's own page, not another site's or another port's", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const cookie = (await signIn(r)).cookie;
   const open = async (headers: Record<string, string>) =>
     (await r.api.request("http://localhost/api/link", { headers: { host: "localhost", upgrade: "websocket", ...headers } }, { server: { upgrade: () => true } })).status;
@@ -61,18 +61,17 @@ test("the link opens only with the user's session and from Cortex's own page, no
   expect(await open({ origin: "http://evil.example.org", cookie })).toBe(403);
   expect(await open({ origin: "http://localhost:3000", cookie })).toBe(403);
   expect(await open({ origin: "http://localhost", cookie })).toBe(200);
-  await r.close();
 });
 
 test("a browser is added once, even if it never heard its id, and one the user removed is refused when it comes back", async () => {
   const { r, program, connection } = await connected([]);
+  await using _ = r;
   program.hangUp();
   expect((await connect(r, { name: "laptop", label: "Chrome on macOS" })).answer).toEqual({ type: "ready", connection });
   expect((await connect(r, { connection })).answer).toEqual({ type: "ready", connection });
   r.connections.remove(connection);
   expect((await connect(r, { connection })).answer).toEqual({ type: "refused", why: "unknown" });
   expect(r.connections.list()).toEqual([]);
-  await r.close();
 });
 
 test("signing out ends a connection that is already open", async () => {
@@ -90,12 +89,12 @@ test("signing out ends a connection that is already open", async () => {
 
 test("a program's error reaches whoever asked, rather than the request waiting for its time limit", async () => {
   const { r, program, connection } = await connected([]);
+  await using _ = r;
   const asked = r.link.request(connection, { op: "tabs" });
   let m = await program.next();
   while (m.type !== "request" || (m.body as { op: string }).op !== "tabs") m = await program.next();
   program.say({ type: "reply", id: m.id, error: "No such tab." });
   await expect(asked).rejects.toThrow("No such tab.");
-  await r.close();
 });
 
 /** Cortex, also as an app's address with a port and with the dot a name may end in. */
@@ -103,6 +102,7 @@ const OURS = ["http://localhost/settings", "https://localhost./", "https://corte
 
 test("a site asks first even in Auto, goes on once the browser allows it, and stops at the next step once removed there", async () => {
   const { r, theirs, program, task, say } = await connected([use({ action: "open", url: MAIL }), done, use({ action: "read" }), done, ...OURS.flatMap((url) => [use({ action: "open", url }), done])]);
+  await using _ = r;
   const [ask] = await say("Read my mail");
   expect(ask).toMatchObject({ state: "waiting", target: { browser: "laptop", site: "mail.example.com", grant: true } });
   let told = await program.next();
@@ -121,7 +121,6 @@ test("a site asks first even in Auto, goes on once the browser allows it, and st
   expect((await say("Again")).at(-1)).toMatchObject({ state: "error", output: expect.stringContaining("no longer allowed") });
   // Cortex itself is refused outright: there the task could approve its own requests.
   for (const _ of OURS) expect((await say("Open settings")).at(-1)).toMatchObject({ state: "error" });
-  await r.close();
 });
 
 test("a task goes on without a browser that is not there, but waits for one it already has a page in", async () => {
@@ -134,6 +133,7 @@ test("a task goes on without a browser that is not there, but waits for one it a
     use({ action: "read" }),
     done,
   ]);
+  await using _ = r;
   program.hangUp();
   const away = await say("Read my mail");
   expect(away.map((i) => [i.state, i.output?.includes("laptop is offline")])).toEqual([
@@ -153,7 +153,6 @@ test("a task goes on without a browser that is not there, but waits for one it a
   (await connect(r, { connection })).say(state("mail.example.com"));
   await r.runner.idle();
   expect(view(r.store, task.id).items.findLast((i) => i.kind === "tool")).toMatchObject({ state: "ok" });
-  await r.close();
 });
 
 test("a site is one exact host over https, and never an address Cortex may answer at", () => {
@@ -164,6 +163,7 @@ test("a site is one exact host over https, and never an address Cortex may answe
 
 test("a task not set to the user's browser cannot reach it, even on an allowed site, and its child and schedules follow its choice", async () => {
   const { r, theirs, program, task, say, connection } = await connected([done, use({ action: "open", url: MAIL }), done]);
+  await using _ = r;
   program.say(state("mail.example.com"));
   const child = r.tasks.spawnChild(r.store.task(task.id)!, { title: "Part", prompt: "Do a part" });
   await r.runner.idle();
@@ -177,11 +177,11 @@ test("a task not set to the user's browser cannot reach it, even on an allowed s
   // A removed browser leaves its schedules isolated.
   r.store.deleteConnection(connection);
   expect(r.store.schedule(w.id)?.browser).toBeNull();
-  await r.close();
 });
 
 test("a task is told that the user chose their own browser for it, also when they choose it midway", async () => {
   const { r, connection } = await connected([done, done]);
+  await using _ = r;
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   const told = async () => {
     r.send(t.id, "Does our site have problems?");
@@ -191,7 +191,6 @@ test("a task is told that the user chose their own browser for it, also when the
   expect(await told()).toBe(0);
   r.store.setTaskBrowser(t.id, connection);
   expect(await told()).toBe(1);
-  await r.close();
 });
 
 test("a pointer path is not a round trip for each move, and the press still comes after all of it", async () => {

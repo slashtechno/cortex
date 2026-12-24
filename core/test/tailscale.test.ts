@@ -26,23 +26,21 @@ test("a refused auth key reads as refused with the login error, and a sign-in li
 
 test("the refusal outlasts the sidecar restarting, until it runs", async () => {
   const tailnet = fakeTailnet({ status: "key-refused", dnsName: null, authUrl: null, error: "invalid key", https: false, ipv4: null });
-  const r = rig([], { tailnet });
+  await using r = rig([], { tailnet });
   expect((await r.access.refresh()).status).toBe("key-refused");
   tailnet.current = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
   expect(await r.access.refresh()).toMatchObject({ status: "key-refused", error: "invalid key" });
   tailnet.current = running;
   expect((await r.access.refresh()).status).toBe("running");
-  r.close();
 });
 
 test("turning Serve on asks the sidecar for the certificate early, and it shows as running", async () => {
   const tailnet = fakeTailnet(running);
-  const r = rig([], { tailnet });
+  await using r = rig([], { tailnet });
   await r.access.setTailscale("serve");
   expect(tailnet.certs.map((c) => c.domain)).toEqual(["cortex.tail1.ts.net"]);
   const state = () => r.access.state(here).then((s) => s.tailscale);
   expect(await state()).toMatchObject({ status: "running", url: "https://cortex.tail1.ts.net" });
   tailnet.current = { ...running, https: false };
   expect((await state()).error).toContain("HTTPS certificates are off");
-  r.close();
 });

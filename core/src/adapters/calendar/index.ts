@@ -2,7 +2,7 @@
 import { DAY_MS, wallClock } from "@cortex/shared";
 import { CalendarDate, parseAbsolute, parseDate, parseDateTime, toZoned } from "@internationalized/date";
 import ical from "node-ical";
-import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
+import type { CallResult, ConnectionAdapter, ConnectionTarget, RemoteTool } from "../../ports/connections.ts";
 import { guardedFetch, readCapped } from "../../net/fetch.ts";
 import type { PickAddress } from "../../net/egressProxy.ts";
 
@@ -66,7 +66,7 @@ function momentOf(s: string, zone: string, end: boolean): number {
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 
 /** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. `timeZone`: the user's, which dates are read and times written in. */
-export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZone: () => string }): Connections {
+export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZone: () => string }): ConnectionAdapter {
   const guarded = guardedFetch({ pick: o.pick });
 
   /** The link is the credential, so no error repeats it. */
@@ -113,12 +113,6 @@ export function calendar(o: { pick?: PickAddress; maxBytes: () => number; timeZo
       });
       const head = `${found.length} events (start to end | title | place), times in ${zone}${found.length > MAX_EVENTS ? `, the first ${MAX_EVENTS} shown` : ""}:`;
       return { ok: true, output: [head, ...shown.map((x) => x.text)].join("\n"), items: shown };
-    },
-    authorize: async () => {
-      throw new NeedsAuth("A calendar link needs no sign-in.");
-    },
-    finishAuthorize: async () => {
-      throw new NeedsAuth("A calendar link needs no sign-in.");
     },
   };
 }

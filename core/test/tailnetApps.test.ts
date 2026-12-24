@@ -43,6 +43,7 @@ async function tailnetRig() {
 
 test("from Cortex's tailnet name, apps open at sslip.io for the sidecar's address, where Cortex is never served", async () => {
   const { r, app, session, call } = await tailnetRig();
+  await using _ = r;
   await app("j_ts000001", "notes", 8000);
   await app("j_ts000002", "dash", 8001);
   const apps = await (await call("GET", "/apps")).json();
@@ -50,16 +51,15 @@ test("from Cortex's tailnet name, apps open at sslip.io for the sidecar's addres
   expect((await r.api.request(`http://p8000.${APPS}/api/auth`, { headers: { host: `p8000.${APPS}`, cookie: session } })).status).toBe(421);
   // An app's page may not change anything in Cortex.
   expect((await call("POST", "/apps/j_ts000002/stop", { origin: `http://p8000.${APPS}` })).status).toBe(403);
-  r.close();
 });
 
 test("with Tailscale off, the tailnet name gives ports no address", async () => {
   const { r, app, call } = await tailnetRig();
+  await using _ = r;
   await app("j_ts000001", "notes", 8000);
   const at = { url: `https://${CORTEX}`, proto: "https", host: CORTEX, port: "", kind: "name" } as const;
   expect((await r.access.state(at)).portUrl).toBe(`http://p<port>.${APPS}`);
   await r.access.setTailscale("off");
   expect((await r.access.state(at)).portUrl).toBeNull();
   expect(await (await call("GET", "/apps")).json()).toMatchObject([{ name: "notes", url: null }]);
-  r.close();
 });

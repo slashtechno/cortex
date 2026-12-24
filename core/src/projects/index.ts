@@ -1,20 +1,18 @@
 // Projects: create, rename and delete, and moving a task between them. Folders follow rows, under the lifecycle lock.
 import slugify from "@sindresorhus/slugify";
-import type { BulkResult } from "@cortex/shared";
+import { MAX_PROJECT_NAME, type BulkResult } from "@cortex/shared";
 import type { Store, Project } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { NotAllowed, type Lifecycle } from "../lifecycle/index.ts";
 
 export type Projects = ReturnType<typeof createProjects>;
 
-const NAME_MAX = 60;
-
 export class Invalid extends Error {}
 
 function cleanName(name: string): string {
   const n = name.replace(/\s+/g, " ").trim();
   if (!n) throw new Invalid("Give the project a name.");
-  if (n.length > NAME_MAX) throw new Invalid(`Keep the name to at most ${NAME_MAX} characters.`);
+  if (n.length > MAX_PROJECT_NAME) throw new Invalid(`Keep the name to at most ${MAX_PROJECT_NAME} characters.`);
   return n;
 }
 

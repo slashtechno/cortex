@@ -4,6 +4,9 @@ import type { LiveStep } from "@cortex/shared";
 
 export type BrowserPage = { url: string; title: string; newTab?: string; dialog?: string; held?: string };
 
+/** What the agent is told when a page was held from leaving for a site that is not allowed. */
+export const heldNote = (url: string) => `The page tried to go to ${url}, a site that is not allowed. To go there, open that address, which asks the user.`;
+
 /** An element as the page describes it, from the last snapshot. */
 export type PageElement = { role: string; name: string };
 

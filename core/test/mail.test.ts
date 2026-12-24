@@ -2,11 +2,12 @@
 import { expect, test } from "bun:test";
 import { mail } from "../src/adapters/mail/index.ts";
 import { calendar } from "../src/adapters/calendar/index.ts";
+import { mcp } from "../src/adapters/mcp/index.ts";
 import { compose, parse } from "../src/adapters/mail/message.ts";
 import { imapSession, type Account, type ImapClient, type MailSession } from "../src/adapters/mail/session.ts";
 import type { Envelope, SmtpAccount } from "../src/adapters/mail/smtp.ts";
 import { byKind, type ConnectionTarget } from "../src/ports/connections.ts";
-import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, unattended, waiting } from "./helpers.ts";
 
 type Msg = { uid: number; raw: Uint8Array; from: string; subject: string; flags: Set<string> };
 
@@ -224,7 +225,7 @@ test("send always asks, even past an allow rule, stages when unattended, and can
   const a = await account();
   await a.put("Cortex", "ann@example.com", "Lunch?", "Friday?");
   const call = { tool: "mcp__mail__send", args: { to: "ann@example.com", subject: "Hi", body: "Hello." } };
-  const r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
+  await using r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }], { connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }) });
   const http = await signIn(r);
   const made = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["Cortex"] });
   expect(made.tools.find((x) => x.name === "send")?.gate).toBe("always");
@@ -242,15 +243,10 @@ test("send always asks, even past an allow rule, stages when unattended, and can
   expect(r.reviewer.calls).toHaveLength(0);
 
   const u = r.store.createTask({ model: "fake", mode: "auto" });
-  const run = r.store.tx(() => {
-    r.store.append(u.id, "message.user", { text: "nightly", requestId: "n1" });
-    return r.store.queueRun(u.id, "schedule", false);
-  });
-  r.runner.start(run);
+  unattended(r, u.id, "nightly");
   await settled(r.store, u.id);
   expect(r.store.stagedActions(u.id).map((x) => x.tool)).toEqual(["mcp__mail__send"]);
   expect(a.sent).toHaveLength(1);
-  r.close();
 });
 
 test("the tools name only the allowed folders; an empty allowlist reads nothing; * is every folder", async () => {
@@ -286,7 +282,7 @@ test("the server is reached at its checked address with the certificate name kep
 
 test("a mail connection keeps its allowlist on the row, lists folders before saving, and re-lists its tools when the allowlist changes", async () => {
   const a = await account();
-  const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
+  await using r = rig([], { connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }) });
   const call = await signIn(r);
   const url = "imaps://me%40example.com@imap.example.com:993";
 
@@ -313,7 +309,6 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
   const all = await (await call("PUT", `/connections/${made.id}/mailboxes`, { mailboxes: ["Cortex", "*"], addresses: [] })).json();
   expect(all.mailboxes).toEqual(["*"]);
   expect((await spec.run({ id: inPrivate }, ctx)).output).toContain("Subject: Statement");
-  r.close();
 });
 
 test("mail to an allowed address is readable in any folder; mail to any other address there is not, by search or by id", async () => {
@@ -398,6 +393,7 @@ END:VCALENDAR
 
 test("a calendar link lists events with repeats expanded, keeps the link sealed, and has no tool that writes", async () => {
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: (req) => (new URL(req.url).pathname === "/secret-abc/basic.ics" ? new Response(ICS, { headers: { "content-type": "text/calendar" } }) : new Response("no", { status: 404 })),
   });
@@ -405,7 +401,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
   let zone = "America/Chicago";
   const port = calendar({ pick: async () => ["127.0.0.1"], maxBytes: () => 1024 ** 2, timeZone: () => zone });
   const a = await account();
-  const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: port }) });
+  await using r = rig([], { connections: byKind({ mcp: mcp(), mail: a.port, calendar: port }) });
   try {
     const c = await r.connections.add({ name: "cal", url: link.replace(/^http/, "webcal") });
     expect(c).toMatchObject({ kind: "calendar", status: "ready", url: `webcal://127.0.0.1:${server.port}` });
@@ -436,7 +432,6 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     expect((await port.call(t, "events", { from: "2026-03-02", to: "2026-03-04", text: "dentist" }, none)).output).toContain("1 events");
     await expect(port.listTools({ url: c.url, secret: `http://127.0.0.1:${server.port}/other.ics` })).rejects.toThrow("answered 404");
   } finally {
-    r.close();
     await server.stop(true);
   }
 });
@@ -445,7 +440,7 @@ test("a watch on unread mail sees each message once: a new message is new, and r
   const a = await account();
   await a.put("INBOX", "ann@example.com", "Lunch?", "Noon?");
   await a.put("INBOX", "bob@example.com", "Offsite", "Look before Thursday.");
-  const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
+  await using r = rig([], { connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }) });
   await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["INBOX"] });
   const w = r.schedules.create({ title: "Unread", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__search", args: { unread: true } } }, { createdBy: "user" });
   // Each fire lists its matches, one "- " line each, in a task of its own.
@@ -467,7 +462,6 @@ test("a watch on unread mail sees each message once: a new message is new, and r
   await a.put("INBOX", "cy@example.com", "Rent", "Due Friday.");
   await r.schedules.runNow(w.id);
   expect(posted()).toEqual([["bob@example.com", "ann@example.com"], ["cy@example.com"]]);
-  r.close();
 });
 
 /** A client that answers as imapflow does for a German Gmail account: `[Gmail]` holds folders only, and a move or a flag change on a missing message is still OK. */

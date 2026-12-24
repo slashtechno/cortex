@@ -4,7 +4,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { z } from "zod";
-import type { AuthState, PasskeyChallenge, PasskeySummary, TotpSetup } from "@cortex/shared";
+import { MAX_PASSKEY_NAME, type AuthState, type PasskeyChallenge, type PasskeySummary, type TotpSetup } from "@cortex/shared";
 import { createRateLimit, createSessions, deviceName, setPassword, verifyPassword, type PasskeySite } from "../auth/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { clientIp, proxyUser, requestProto } from "./peer.ts";
@@ -16,7 +16,6 @@ export const SESSION_COOKIE = "cortex_session";
 export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 /** Reachable without a session. */
 export const PUBLIC_ROUTES = new Set([
-  "/api/health",
   "/api/health/live",
   "/api/health/ready",
   "/api/auth",
@@ -33,7 +32,7 @@ const Password = z.object({ password: z.string().max(1000) });
 const Code = z.object({ code: z.string().min(1, "Enter the code.").max(40) });
 const Checked = z.object({ password: z.string().max(1000), code: z.string().max(40).optional() });
 const Ceremony = z.object({ id: z.string().max(100), response: z.record(z.string(), z.unknown()) });
-const Name = z.object({ name: z.string().trim().min(1, "Enter a name.").max(100) });
+const Name = z.object({ name: z.string().trim().min(1, "Enter a name.").max(MAX_PASSKEY_NAME) });
 
 type Failure = { error: string; field?: string };
 

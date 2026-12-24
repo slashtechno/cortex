@@ -4,7 +4,7 @@ import { resultLimit } from "../src/loop/cap.ts";
 import { asked, lastSent, rig, sent, settled, texts, view } from "./helpers.ts";
 
 test("compact summarizes earlier turns into a context.set and keeps the latest turn", async () => {
-  const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
+  await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -34,11 +34,10 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   // Again right away: only the latest turn is left.
   expect(await r.runner.compact(t.id)).toEqual({ compacted: true });
   expect(await r.runner.compact(t.id)).toMatchObject({ compacted: false, reason: expect.stringContaining("Nothing to compact") });
-  r.close();
 });
 
 test("a compaction takes the notes the task was last given into its prefix, and the next turn is not told again", async () => {
-  const r = rig([{ text: "a1" }, { text: "a2" }, { text: "summary" }, { text: "a3" }]);
+  await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "summary" }, { text: "a3" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -52,11 +51,10 @@ test("a compaction takes the notes the task was last given into its prefix, and 
   const next = r.model.requests[3]!;
   expect(next.messages[0]!.text).toContain("Has a cat.");
   expect(next.messages.filter((m) => m.text.includes("These replace the ones given before."))).toHaveLength(0);
-  r.close();
 });
 
 test("a second compaction still names the first one's images and points to its own cut; without read_task there is no pointer", async () => {
-  const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- s1" }, { text: "a3" }, { text: "- s2" }, { text: "a4" }, { text: "- s3" }]);
+  await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "- s1" }, { text: "a3" }, { text: "- s2" }, { text: "a4" }, { text: "- s3" }]);
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "look", requestId: crypto.randomUUID(), attachments: ["a.png"] });
   await settled(r.store, t.id);
@@ -80,11 +78,11 @@ test("a second compaction still names the first one's images and points to its o
   const third = summary();
   expect(third.type === "context.set" && third.data.summary).toStartWith("- s3");
   expect(third.type === "context.set" && third.data.summary).not.toContain("read_task");
-  r.close();
 });
 
 test("compact says so when there is nothing to summarize, and refuses while a run is live", async () => {
-  const r = rig([{ text: "a1" }, { text: "x", gate: new Promise(() => {}) }]);
+  const gate = Promise.withResolvers<void>();
+  await using r = rig([{ text: "a1" }, { text: "x", gate: gate.promise }]);
   const t = r.store.createTask({ model: "fake" });
   expect(await r.runner.compact(t.id)).toMatchObject({ compacted: false });
   r.send(t.id, "one");
@@ -93,7 +91,7 @@ test("compact says so when there is nothing to summarize, and refuses while a ru
   r.send(t.id, "two");
   await asked(r.model, 2);
   expect(await r.runner.compact(t.id).catch((e) => e.message)).toContain("running");
-  r.close();
+  gate.resolve();
 });
 
 const autoSets = (r: ReturnType<typeof rig>, taskId: string) => r.store.events(taskId).filter((e) => e.type === "context.set" && e.data.auto);
@@ -101,7 +99,7 @@ const autoSets = (r: ReturnType<typeof rig>, taskId: string) => r.store.events(t
 const FULL = { input: 27_000 };
 
 test("the view holds the latest request's input against the model's window, unknown again after a compaction", async () => {
-  const r = rig([{ text: "a1", usage: { input: 1200, cached: 300 } }, { text: "a2" }, { text: "- one" }]);
+  await using r = rig([{ text: "a1", usage: { input: 1200, cached: 300 } }, { text: "a2" }, { text: "- one" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   let v = await settled(r.store, t.id);
@@ -113,11 +111,10 @@ test("the view holds the latest request's input against the model's window, unkn
   expect(v.window?.used).toBe(10);
   await r.runner.compact(t.id);
   expect(view(r.store, t.id).window).toMatchObject({ used: null, size: 32768 });
-  r.close();
 });
 
 test("a step that would pass the threshold compacts first, once, and the log shows it", async () => {
-  const r = rig([{ text: "a1", usage: FULL }, { text: "- asked one" }, { text: "a2" }, { text: "a3" }]);
+  await using r = rig([{ text: "a1", usage: FULL }, { text: "- asked one" }, { text: "a2" }, { text: "a3" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -133,12 +130,11 @@ test("a step that would pass the threshold compacts first, once, and the log sho
   expect(autoSets(r, t.id)).toHaveLength(1);
   expect(r.model.requests).toHaveLength(4);
   expect(v.status).toBe("idle");
-  r.close();
 });
 
 test("the compaction threshold in Settings, Limits decides when a run compacts", async () => {
   // 27,000 of 32,768 tokens is 82%: past the default 80%, below 90%.
-  const high = rig([{ text: "a1", usage: FULL }, { text: "a2" }]);
+  await using high = rig([{ text: "a1", usage: FULL }, { text: "a2" }]);
   high.settings.update({ compactAt: 90 });
   const t = high.store.createTask({ model: "fake" });
   high.send(t.id, "one");
@@ -146,9 +142,8 @@ test("the compaction threshold in Settings, Limits decides when a run compacts",
   high.send(t.id, "two");
   await settled(high.store, t.id);
   expect(autoSets(high, t.id)).toHaveLength(0);
-  high.close();
   // 20,000 is 61%: below the default, past 60%.
-  const low = rig([{ text: "a1", usage: { input: 20_000 } }, { text: "- asked one" }, { text: "a2" }]);
+  await using low = rig([{ text: "a1", usage: { input: 20_000 } }, { text: "- asked one" }, { text: "a2" }]);
   low.settings.update({ compactAt: 60 });
   const u = low.store.createTask({ model: "fake" });
   low.send(u.id, "one");
@@ -156,22 +151,20 @@ test("the compaction threshold in Settings, Limits decides when a run compacts",
   low.send(u.id, "two");
   await settled(low.store, u.id);
   expect(autoSets(low, u.id)).toHaveLength(1);
-  low.close();
 });
 
 test("the step limit in Settings, Limits stops a run", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }] }, { text: "done" }]);
+  await using r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }] }, { text: "done" }]);
   r.settings.update({ maxSteps: 2 });
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   const v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(2);
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: "Stopped after 2 steps (Settings, Limits)." });
-  r.close();
 });
 
 test("a long turn is compacted inside itself, keeping the user's request word for word", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }], usage: FULL }, { text: "- tried nope twice" }, { text: "done" }]);
+  await using r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }], usage: FULL }, { text: "- tried nope twice" }, { text: "done" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "do the long thing");
   const v = await settled(r.store, t.id);
@@ -181,12 +174,11 @@ test("a long turn is compacted inside itself, keeping the user's request word fo
   // The cut falls at the first step: everything from it fits in what a compaction keeps.
   expect(sent(r.model.requests[3]!).map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
   expect(texts(r.model.requests[2]!).slice(1)).toEqual(["do the long thing", expect.stringContaining("Summarize")]);
-  r.close();
 });
 
 test("one very long thought beside a full-size result does not refill the window it was compacted for", async () => {
   const long = `${"word ".repeat(17_600)}So slide 2 is fine.`;
-  const r = rig(
+  await using r = rig(
     [{ text: "", thinking: "Look.", calls: [{ tool: "nope", args: {} }] }, { text: "", thinking: long, calls: [{ tool: "web_search", args: { query: "q" } }] }, { text: "- looked" }, { text: "done" }],
     { web: { search: async () => "r".repeat(200_000), fetch: async () => Promise.reject(new Error("no")) } },
   );
@@ -196,12 +188,32 @@ test("one very long thought beside a full-size result does not refill the window
   expect(autoSets(r, t.id)).toHaveLength(1);
   const kept = r.model.requests.at(-1)!.messages.flatMap((m) => (m.role === "assistant" && m.thinking ? [m.thinking] : []));
   expect(kept.at(-1)).toEndWith("So slide 2 is fine.");
-  r.close();
+});
+
+test("long thoughts count toward what a compaction keeps as they are sent, by their end", async () => {
+  const step = (text: string) => ({ text, thinking: "word ".repeat(9_000), calls: [{ tool: "nope", args: {} }] });
+  await using r = rig([{ ...step("s0"), thinking: "Look." }, step("s1"), { ...step("s2"), usage: FULL }, { text: "- started" }, { text: "done" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  await settled(r.store, t.id);
+  expect(texts(r.model.requests.at(-1)!)).toContain("s1");
+});
+
+test("a notice that lands during the step a compaction cuts at is still sent", async () => {
+  const gate = Promise.withResolvers<void>();
+  await using r = rig([{ text: "s0", calls: [{ tool: "nope", args: { x: "y".repeat(60_000) } }] }, { text: "s1", gate: gate.promise, usage: FULL }, { text: "- started" }, { text: "done" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  await asked(r.model, 2);
+  r.store.append(t.id, "notice", { source: "system", text: "late" });
+  gate.resolve();
+  await settled(r.store, t.id);
+  expect(texts(r.model.requests.at(-1)!).slice(-2)).toEqual(["s1", "[system] late"]);
 });
 
 test("a context-length refusal compacts and retries once, then fails plainly", async () => {
   const refused = { text: "", error: "Ollama 400: the input length exceeds the context length" };
-  const r = rig([{ text: "a1" }, refused, { text: "- asked one" }, { text: "a2" }, refused, { text: "- asked two" }, refused]);
+  await using r = rig([{ text: "a1" }, refused, { text: "- asked one" }, { text: "a2" }, refused, { text: "- asked two" }, refused]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -217,11 +229,10 @@ test("a context-length refusal compacts and retries once, then fails plainly", a
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
   expect(autoSets(r, t.id)).toHaveLength(2);
   expect(r.model.requests).toHaveLength(7);
-  r.close();
 });
 
 test("a failed compaction fails the run with the reason", async () => {
-  const r = rig([{ text: "a1", usage: FULL }, { text: "" }]);
+  await using r = rig([{ text: "a1", usage: FULL }, { text: "" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -229,7 +240,6 @@ test("a failed compaction fails the run with the reason", async () => {
   const v = await settled(r.store, t.id);
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("Compacting the context failed") });
   expect(r.model.requests).toHaveLength(2);
-  r.close();
 });
 
 test("a takeover after a crash mid-compaction compacts once and keeps the latest turn", async () => {
@@ -245,13 +255,12 @@ test("a takeover after a crash mid-compaction compacts once and keeps the latest
   expect(first.model.requests).toHaveLength(2);
   first.store.close(); // dies while the summary streams
 
-  const second = rig([{ text: "- asked one" }, { text: "a2" }], { dir: first.dir });
+  await using second = rig([{ text: "- asked one" }, { text: "a2" }], { dir: first.dir });
   second.runner.resume();
   const v = await settled(second.store, t.id);
   expect(autoSets(second, t.id)).toHaveLength(1);
   expect(lastSent(second.model.requests[1]!)).toMatchObject({ role: "user", text: expect.stringContaining("two") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
-  second.close();
 });
 
 test("a takeover after a crash right after compacting goes straight to the step", async () => {
@@ -264,18 +273,17 @@ test("a takeover after a crash right after compacting goes straight to the step"
   expect(first.model.requests).toHaveLength(3);
   first.store.close();
 
-  const second = rig([{ text: "a2" }], { dir: first.dir });
+  await using second = rig([{ text: "a2" }], { dir: first.dir });
   second.runner.resume();
   const v = await settled(second.store, t.id);
   expect(autoSets(second, t.id)).toHaveLength(1);
   expect(second.model.requests).toHaveLength(1);
   expect(lastSent(second.model.requests[0]!)).toMatchObject({ role: "user", text: expect.stringContaining("two") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
-  second.close();
 });
 
 test("a request still past the window after compacting is never sent", async () => {
-  const r = rig([{ text: "a1" }, { text: "- asked one" }, { text: "never" }]);
+  await using r = rig([{ text: "a1" }, { text: "- asked one" }, { text: "never" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -284,7 +292,6 @@ test("a request still past the window after compacting is never sent", async () 
   expect(autoSets(r, t.id)).toHaveLength(1);
   expect(r.model.requests).toHaveLength(2);
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
-  r.close();
 });
 
 // A local window raised modestly, as on a 16 GB machine.
@@ -292,7 +299,7 @@ const SMALL_LOCAL = 16_384;
 
 test("a huge result on a small local window is cut with a note, kept whole in the task folder, and the run goes on", async () => {
   const huge = Array.from({ length: 2000 }, (_, i) => `result ${i}: https://example.com/${i}`).join("\n");
-  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "done" }], {
+  await using r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "done" }], {
     web: { search: async () => huge, fetch: async () => Promise.reject(new Error("no")) },
   });
   const p = r.models.providers()[0]!;
@@ -309,12 +316,11 @@ test("a huge result on a small local window is cut with a note, kept whole in th
   expect([...r.box.files.entries()].find(([k]) => k.endsWith(path))?.[1]).toBe(huge);
   expect(v.status).toBe("idle");
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
-  r.close();
 });
 
 test("the tool result cap in Settings, Limits applies to the next result", async () => {
   const long = "x".repeat(10_000);
-  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "a" } }] }, { text: "done" }], {
+  await using r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "a" } }] }, { text: "done" }], {
     web: { search: async () => long, fetch: async () => Promise.reject(new Error("no")) },
   });
   // 5% of the rig's 32,768-token window, at four characters a token.
@@ -324,14 +330,13 @@ test("the tool result cap in Settings, Limits applies to the next result", async
   const v = await settled(r.store, t.id);
   const tool = v.items.find((i) => i.kind === "tool");
   expect(tool?.kind === "tool" ? tool.output : "").toContain("[Output cut at 6553 of 10000 characters;");
-  r.close();
 });
 
 test("a one-line result is saved with its lines wrapped, so read pages through it without spilling again", async () => {
   const json = JSON.stringify(Array.from({ length: 1600 }, (_, i) => ({ id: i, name: `item ${i}`, tags: ["a", "b"] })));
   expect(json.length).toBeGreaterThan(72_000);
   let path = "";
-  const r = rig(
+  await using r = rig(
     (req) => {
       const results = req.messages.filter((m) => m.role === "tool");
       if (!results.length) return { text: "", calls: [{ tool: "web_search", args: { query: "all" } }] };
@@ -355,30 +360,27 @@ test("a one-line result is saved with its lines wrapped, so read pages through i
   expect(outputs[2]).toContain("[Lines 11-20 of");
   expect(outputs[1]!.slice(0, 20)).toBe(json.slice(0, 20));
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
-  r.close();
 });
 
 test("with no step limit, a run that repeats the same calls and results stops; one that varies them goes on", async () => {
   const same = { text: "", calls: [{ tool: "nope", args: {} }] };
-  const r = rig([same, same, same, same, same, same, { text: "done" }]);
+  await using r = rig([same, same, same, same, same, same, { text: "done" }]);
   expect(r.settings.get().maxSteps).toBe(0);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   const v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(5);
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: "Stopped: the same calls returned the same results 5 times in a row." });
-  r.close();
 
-  const varied = rig([...Array.from({ length: 8 }, (_, i) => ({ text: "", calls: [{ tool: "nope", args: { i } }] })), { text: "done" }]);
+  await using varied = rig([...Array.from({ length: 8 }, (_, i) => ({ text: "", calls: [{ tool: "nope", args: { i } }] })), { text: "done" }]);
   const u = varied.store.createTask({ model: "fake" });
   varied.send(u.id, "go");
   await settled(varied.store, u.id);
   expect(varied.model.requests).toHaveLength(9);
-  varied.close();
 });
 
 test("a task offered fewer tools gets the current ones at its next run with the same system text, once, and a compaction keeps its summary", async () => {
-  const r = rig([{ text: "- earlier" }, { text: "a1" }, { text: "a2" }]);
+  await using r = rig([{ text: "- earlier" }, { text: "a1" }, { text: "a2" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
@@ -395,5 +397,4 @@ test("a task offered fewer tools gets the current ones at its next run with the 
   r.send(t.id, "three");
   await settled(r.store, t.id);
   expect(contexts()).toHaveLength(count);
-  r.close();
 });

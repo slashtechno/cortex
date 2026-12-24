@@ -310,13 +310,14 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       return db.run("INSERT OR IGNORE INTO request_ids (task_id, request_id) VALUES (?, ?)", [taskId, requestId]).changes > 0;
     },
 
-    /** Child tasks whose latest run has ended, for reporting results to their parents. */
+    /** Child tasks whose latest run has ended and was not yet reported to their parents. */
     finishedChildren(): { taskId: string; parentId: string; runId: string; status: string }[] {
       return db
         .query<{ id: string; parent_id: string; run_id: string; status: string }, []>(
           `SELECT t.id, t.parent_id, r.id AS run_id, r.status FROM tasks t
            JOIN runs r ON r.id = (SELECT id FROM runs WHERE task_id = t.id ORDER BY created_at DESC LIMIT 1)
-           WHERE t.parent_id IS NOT NULL AND r.status IN ('done','error','aborted')`,
+           WHERE t.parent_id IS NOT NULL AND r.status IN ('done','error','aborted')
+           AND NOT EXISTS (SELECT 1 FROM request_ids q WHERE q.task_id = t.parent_id AND q.request_id = 'child:' || r.id)`,
         )
         .all()
         .map((r) => ({ taskId: r.id, parentId: r.parent_id, runId: r.run_id, status: r.status }));

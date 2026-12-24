@@ -50,6 +50,9 @@ export function updateText(o: PrefixParts): string {
     .join("\n\n");
 }
 
+/** The last event a step had read; input after it is still unanswered, even where the log has it before the reply. */
+export const readUpTo = (step: Extract<TaskEvent, { type: "message.assistant" }>) => step.data.readSeq ?? step.seq - 1;
+
 /** The latest compaction: its summary stands for everything before its `keepFrom`. */
 export const latestSummary = (events: TaskEvent[]) => events.findLast((e): e is Extract<TaskEvent, { type: "context.set" }> => e.type === "context.set" && !!e.data.summary);
 
@@ -90,8 +93,8 @@ const DROPPED_TOGETHER = 3;
  * after a server's 413 (an `oversize` notice) everything before it is named instead.
  */
 function imageRule(events: TaskEvent[]): (e: TaskEvent) => boolean {
-  const looked = events.findLast((e) => e.type === "message.assistant" && (!!e.data.text.trim() || e.data.toolCalls.length > 0));
-  const seen = looked?.type === "message.assistant" ? (looked.data.readSeq ?? looked.seq - 1) : -1;
+  const looked = events.findLast((e): e is Extract<TaskEvent, { type: "message.assistant" }> => e.type === "message.assistant" && (!!e.data.text.trim() || e.data.toolCalls.length > 0));
+  const seen = looked ? readUpTo(looked) : -1;
   const oversize = events.findLast((e) => e.type === "notice" && !!e.data.oversize)?.seq ?? -1;
   const turn = events.findLast((e) => e.type === "message.user")?.seq;
   // A file read again shows only at the latest read: an earlier place would show the new contents as the old.
@@ -130,7 +133,9 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       : attached(e)
         ? { role: "user", text, images: paths.map((path) => ({ name: path.split("/").at(-1)!, path })) }
         : { role: "user", text: [text, ...paths.map(shownImage)].join("\n") };
-  for (const e of events) {
+  // In the order the model read them: input sent while a reply streamed follows it.
+  const place = (e: TaskEvent) => (e.type === "message.assistant" ? readUpTo(e) + 0.5 : e.seq);
+  for (const e of events.toSorted((a, b) => place(a) - place(b))) {
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") {

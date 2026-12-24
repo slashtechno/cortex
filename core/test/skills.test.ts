@@ -7,7 +7,7 @@ import { rig, settled, signIn } from "./helpers.ts";
 const md = (name: string, description = "When to use it", body = "Steps.") => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 
 test("the user creates, lists, reads, edits and deletes a skill, and tasks list it", async () => {
-  const r = rig([{ text: "hi" }]);
+  await using r = rig([{ text: "hi" }]);
   const call = await signIn(r);
   expect(await (await call("GET", "/skills")).json()).toEqual([]);
 
@@ -47,11 +47,10 @@ test("the user creates, lists, reads, edits and deletes a skill, and tasks list 
   expect((await call("DELETE", "/skills/weekly-report")).status).toBe(404);
   expect((await call("PUT", "/skills/weekly-report", { text: md("weekly-report") })).status).toBe(404);
   expect(await (await call("GET", "/skills")).json()).toEqual([]);
-  r.close();
 });
 
 test("a bad name or frontmatter is refused with its reason", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   const create = async (text: string) => {
     const res = await call("POST", "/skills", { text });
@@ -71,11 +70,10 @@ test("a bad name or frontmatter is refused with its reason", async () => {
   expect((await call("POST", "/skills", { text: md("ok") })).status).toBe(201);
   const renamed = await call("PUT", "/skills/ok", { text: md("other") });
   expect([renamed.status, (await renamed.json()).error]).toEqual([400, expect.stringContaining("must stay ok")]);
-  r.close();
 });
 
 test("paths stay inside the skills folder: escapes, links and odd names are refused", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   const outside = join(r.dir, "outside");
   mkdirSync(join(outside, "x"), { recursive: true });
@@ -102,5 +100,4 @@ test("paths stay inside the skills folder: escapes, links and odd names are refu
   expect(readFileSync(join(outside, "x/SKILL.md"), "utf8")).toContain("secret");
   // A suggested skill's other files stay inside its own folder.
   for (const path of ["../x.sh", "/etc/x", "a/../../x", "SKILL.md"]) expect(() => r.skillSuggestions.suggest({ name: "s", description: "d", body: "b", files: { [path]: "x" } }, null)).toThrow();
-  r.close();
 });

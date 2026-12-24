@@ -9,7 +9,7 @@ const bash = (args: Record<string, unknown>) => ({ tool: "bash", args });
 const jobTool = (args: Record<string, unknown>) => ({ tool: "job", args });
 
 test("bash with background starts a job; its end is told to the task once, which starts a job-triggered run", async () => {
-  const r = rig([{ text: "", calls: [bash({ command: "sleep 20; echo done", background: true })] }, { text: "started" }, { text: "it finished" }]);
+  await using r = rig([{ text: "", calls: [bash({ command: "sleep 20; echo done", background: true })] }, { text: "started" }, { text: "it finished" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
@@ -17,7 +17,7 @@ test("bash with background starts a job; its end is told to the task once, which
   const item = v.items.find((i) => i.kind === "tool")!;
   expect(item).toMatchObject({ state: "ok", job: { state: "running" } });
   const id = item.kind === "tool" ? item.job!.id : "";
-  expect(r.store.job(id)).toMatchObject({ state: "running", taskId: t.id, command: "sleep 20; echo done", logPath: `.cortex/jobs/${id}.log` });
+  expect(r.store.job(id)).toMatchObject({ state: "running", taskId: t.id, command: "sleep 20; echo done" });
   expect(r.box.boxJobs.get(id)?.owner).toEqual({ projectId: "p_home", taskId: t.id, jobId: id });
 
   r.box.endJob(id, 0, "done\n");
@@ -34,7 +34,6 @@ test("bash with background starts a job; its end is told to the task once, which
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ job: { id, state: "done", exitCode: 0 } });
   expect(recentRuns(r.store).map((x) => x.trigger)).toEqual(["job", "message"]);
   expect(lastSent(r.model.requests.at(-1)!)).toMatchObject({ role: "user", text: expect.stringContaining("[job]") });
-  r.close();
 });
 
 test("a job that ends while core is down is still told exactly once after restart", async () => {
@@ -45,20 +44,19 @@ test("a job that ends while core is down is still told exactly once after restar
   first.store.close();
 
   box.endJob(job.id, 2, "error: missing target\n");
-  const second = rig([{ text: "the build failed" }], { dir: first.dir, box });
+  await using second = rig([{ text: "the build failed" }], { dir: first.dir, box });
   await second.boot();
   await second.boot();
   await second.jobs.sync();
   const v = await settled(second.store, t.id);
   expect(notices(second.store.events(t.id))).toMatchObject([{ source: "job", job: { state: "failed", exitCode: 2 }, text: expect.stringContaining("missing target") }]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "the build failed" });
-  second.close();
 });
 
 test("a foreground command still running at the promotion time becomes a job and the model is told its id", async () => {
   let finish!: () => void;
   const box = fakeBox((req) => (req.command === "long" ? new Promise((ok) => (finish = () => ok({ output: "all done\n", exitCode: 0 }))) : { output: "x" }));
-  const r = rig([{ text: "", calls: [bash({ command: "long" })] }, { text: "it is running" }, { text: "noted" }], { box, promoteAfterMs: 30 });
+  await using r = rig([{ text: "", calls: [bash({ command: "long" })] }, { text: "it is running" }, { text: "noted" }], { box, promoteAfterMs: 30 });
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
@@ -74,11 +72,10 @@ test("a foreground command still running at the promotion time becomes a job and
   await settled(r.store, t.id);
   expect(r.store.job(id)).toMatchObject({ state: "done", exitCode: 0 });
   expect(notices(r.store.events(t.id))[0]!.text).toContain("all done");
-  r.close();
 });
 
 test("job read continues from the model's cursor; from re-reads", async () => {
-  const r = rig([
+  await using r = rig([
     { text: "", calls: [jobTool({ action: "read", id: "j_cursor01" })] },
     { text: "", calls: [jobTool({ action: "read", id: "j_cursor01" })] },
     { text: "", calls: [jobTool({ action: "read", id: "j_cursor01", from: 0 })] },
@@ -103,11 +100,10 @@ test("job read continues from the model's cursor; from re-reads", async () => {
   expect(outputs[2]).toStartWith("line 1\nline 2\n");
   expect(outputs[3]).toContain("j_cursor01 is running");
   expect(r.store.job("j_cursor01")).toMatchObject({ modelCursor: 14 });
-  r.close();
 });
 
 test("wait returns when the job ends, and stop ends it; neither leaves a notice behind", async () => {
-  const r = rig([{ text: "", calls: [jobTool({ action: "wait", id: "j_wait0001", timeout: 5 })] }, { text: "", calls: [jobTool({ action: "stop", id: "j_stop0001" })] }, { text: "done" }]);
+  await using r = rig([{ text: "", calls: [jobTool({ action: "wait", id: "j_wait0001", timeout: 5 })] }, { text: "", calls: [jobTool({ action: "stop", id: "j_stop0001" })] }, { text: "done" }]);
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_wait0001", command: "build", cwd: "x" });
   await r.jobs.start(t, { id: "j_stop0001", command: "serve", cwd: "x" });
@@ -121,22 +117,20 @@ test("wait returns when the job ends, and stop ends it; neither leaves a notice 
   expect(r.store.job("j_stop0001")).toMatchObject({ state: "stopped", notified: true });
   await r.jobs.sync();
   expect(notices(r.store.events(t.id))).toEqual([]);
-  r.close();
 });
 
 test("a job the user stops is noted in the task without starting a run", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_user0001", command: "serve", cwd: "x" });
   await r.jobs.stop("j_user0001", "user");
   expect(notices(r.store.events(t.id))).toMatchObject([{ source: "job", text: expect.stringContaining("stopped by the user"), job: { state: "stopped" } }]);
   expect(r.store.liveRun(t.id)).toBeNull();
   expect(r.model.requests).toHaveLength(0);
-  r.close();
 });
 
 test("past the runs-in-a-row setting, a job's end is noted but starts no run until the user replies", async () => {
-  const r = rig([{ text: "one" }, { text: "reply" }, { text: "after reply" }]);
+  await using r = rig([{ text: "one" }, { text: "reply" }, { text: "after reply" }]);
   r.settings.update({ jobRunsInARow: 1 });
   const t = r.store.createTask({ model: "fake" });
   for (const id of ["j_row00001", "j_row00002"]) await r.jobs.start(t, { id, command: id, cwd: "x" });
@@ -151,11 +145,10 @@ test("past the runs-in-a-row setting, a job's end is noted but starts no run unt
   r.send(t.id, "carry on");
   await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(2);
-  r.close();
 });
 
 test("a notice that reaches a parked task waits for the decision, and the model sees it after the call's result", async () => {
-  const r = rig([{ text: "", calls: [bash({ command: "echo hi" })] }, { text: "both seen" }]);
+  await using r = rig([{ text: "", calls: [bash({ command: "echo hi" })] }, { text: "both seen" }]);
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_park0001", command: "x", cwd: "x" });
   r.send(t.id, "go");
@@ -172,5 +165,4 @@ test("a notice that reaches a parked task waits for the decision, and the model 
       .map((m) => m.role),
   ).toEqual(["assistant", "tool", "user"]);
   expect(lastSent(r.model.requests[1]!).text).toContain("[job] Job j_park0001 finished");
-  r.close();
 });

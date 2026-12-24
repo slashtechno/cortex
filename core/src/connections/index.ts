@@ -56,6 +56,9 @@ export function createConnections(o: {
     return c;
   };
 
+  /** "any" stands for tools not listed yet. */
+  const toolsOf = (id: string) => ["any", ...store.connectionTools(id).map((t) => t.name)];
+
   const freeName = (raw: string): string => {
     const name = raw.trim().toLowerCase();
     if (!CONNECTION_NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
@@ -140,7 +143,8 @@ export function createConnections(o: {
         const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, credentials: seal({ token: link.href }) });
         return api.refresh(c.id);
       }
-      const c = store.createConnection({ name, url, credentials: i.headers ? seal({ headers: cleanHeaders(i.headers) }) : null });
+      const headers = cleanHeaders(i.headers ?? {});
+      const c = store.createConnection({ name, url, credentials: headers ? seal({ headers }) : null });
       return api.refresh(c.id);
     },
 
@@ -181,10 +185,8 @@ export function createConnections(o: {
       const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
       const renamed = (tool: string) => renamedTool(tool, from, name, names);
       if (store.allPending().some((a) => renamed(a.tool))) throw new Invalid(`A task waits for your answer about ${c.name}. Answer it, then rename.`, "name");
-      // By the gate's own matching, over every connection: a pattern can cover part of a name, a shortened one, or several connections. "any" stands for tools not listed yet.
-      const calls = store
-        .connections()
-        .flatMap((x) => ["any", ...store.connectionTools(x.id).map((t) => t.name)].map((t) => [toolNameOf(x.name, t), toolNameOf(x.id === id ? name : x.name, t)] as const));
+      // By the gate's own matching, over every connection: a pattern can cover part of a name, a shortened one, or several connections.
+      const calls = store.connections().flatMap((x) => toolsOf(x.id).map((t) => [toolNameOf(x.name, t), toolNameOf(x.id === id ? name : x.name, t)] as const));
       for (const rule of store.rules()) {
         const was = rule.tool.trim();
         const now = renamed(was) ?? was;
@@ -211,11 +213,10 @@ export function createConnections(o: {
       if (!c) return false;
       const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
       const names = store.connections().map((x) => x.name);
-      // "any" stands for tools not listed yet.
       const others = store
         .connections()
         .filter((x) => x.id !== id)
-        .flatMap((x) => ["any", ...store.connectionTools(x.id).map((t) => t.name)].map((t) => toolNameOf(x.name, t)));
+        .flatMap((x) => toolsOf(x.id).map((t) => toolNameOf(x.name, t)));
       return store.tx(() => {
         for (const rule of store.rules()) {
           const tool = rule.tool.trim();

@@ -3,6 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 
 const server = Bun.serve({
+  hostname: "127.0.0.1",
   port: 0,
   fetch: () =>
     Response.json({
@@ -17,6 +18,6 @@ const server = Bun.serve({
 afterAll(() => server.stop(true));
 
 test("OpenRouter's fields become capabilities; a model without them reports none", async () => {
-  const list = await aiSdk({ url: `http://localhost:${server.port}` }).list();
+  const list = await aiSdk({ url: `http://127.0.0.1:${server.port}` }).list();
   expect(list).toEqual([{ id: "chat-only", capabilities: ["completion"] }, { id: "full", capabilities: ["completion", "tools", "vision", "audio", "thinking"] }, { id: "half" }, { id: "plain" }]);
 });

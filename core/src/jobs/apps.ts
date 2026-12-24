@@ -67,7 +67,7 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
       if (refused) return { refused };
       // A box that cannot list its ports leaves the check to the app's own error.
       const taken = await box.listeners().then(
-        (ls) => ls.find((l) => l.port === app.port && l.owner?.jobId !== mine?.id),
+        (ls) => ls.find((l) => l.port === app.port && !(mine && l.owner?.jobId === mine.id)),
         () => undefined,
       );
       if (taken) return { refused: heldBy(taken, taskId) };

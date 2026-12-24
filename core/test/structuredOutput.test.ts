@@ -8,14 +8,13 @@ import { jsonSchemaOf } from "../src/ports/model.ts";
 test("Ollama gets the format and the answer tool together, the format alone for a model without tools; an unusable answer gets one repair", async () => {
   let replies: object[] = [];
   let showFails = false;
-  const shows: string[] = [];
   const sent: { tools?: unknown[]; format?: unknown; messages: { role: string; content: string; tool_calls?: unknown[]; tool_name?: string }[] }[] = [];
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       const body = (await req.json()) as { model: string } & (typeof sent)[number];
       if (new URL(req.url).pathname === "/api/show") {
-        shows.push(body.model);
         if (showFails) return Response.json({ error: "down" }, { status: 500 });
         return Response.json({ capabilities: body.model === "ocr" ? ["completion", "vision"] : ["completion", "tools"] });
       }
@@ -25,7 +24,7 @@ test("Ollama gets the format and the answer tool together, the format alone for 
     },
   });
   const schema = z.object({ title: z.string() });
-  const provider = ollama({ url: `http://localhost:${server.port}` });
+  const provider = ollama({ url: `http://127.0.0.1:${server.port}` });
   const ask = (model = "m") => provider.object({ model, prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
   const answerTool = [{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }];
   const toolCall = (args: object) => ({ tool_calls: [{ function: { name: "answer", arguments: args } }] });
@@ -37,8 +36,6 @@ test("Ollama gets the format and the answer tool together, the format alone for 
     // No window set: no num_ctx, so the server's own applies.
     expect(sent[0]).not.toHaveProperty("options.num_ctx");
     expect(await asking("m", { content: '```json\n{"title":"Fenced"}\n```' })).toEqual({ title: "Fenced" });
-    // One lookup per model.
-    expect(shows).toEqual(["m"]);
 
     // Prose, then the tool: the repair carries the reply and why it failed.
     expect(await asking("m", { content: "Test chat" }, toolCall({ title: "Fixed" }))).toEqual({ title: "Fixed" });
@@ -63,13 +60,10 @@ test("Ollama gets the format and the answer tool together, the format alone for 
     expect(sent.map((b) => b.tools)).toEqual([undefined, undefined]);
     expect(sent[1]!.messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("prose") });
 
-    // A failed lookup offers the tool and is asked again next time.
+    // A failed lookup offers the tool.
     showFails = true;
     await asking("new", toolCall({ title: "New" }));
     expect(sent[0]!.tools).toEqual(answerTool);
-    showFails = false;
-    await asking("new", toolCall({ title: "New" }));
-    expect(shows.filter((m) => m === "new")).toHaveLength(2);
   } finally {
     await server.stop(true);
   }

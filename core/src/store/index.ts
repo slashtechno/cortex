@@ -38,7 +38,7 @@ export type { ChatMatch, ChatScope } from "./search.ts";
 
 export type Store = ReturnType<typeof createStore>;
 
-/** `version`: refuse a database a newer Cortex opened, snapshot one an older one did, then record this version. */
+/** `version`: refuse a database a newer Cortex migrated, copy one about to be migrated, then record this version. */
 export function createStore(path: string, now: () => number = Date.now, o: { version?: string } = {}) {
   const db: Database = openDb(path, o.version ? { version: o.version, snapshots: join(dirname(path), "backups", "snapshots"), now: now() } : undefined);
   db.transaction(() => {

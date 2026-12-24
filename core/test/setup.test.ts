@@ -1,9 +1,10 @@
 // The first-run path over the API: no provider, then a provider, then a default model; keys stay sealed and per-task models fall back.
 import { expect, test } from "bun:test";
+import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { rig, settled, signIn } from "./helpers.ts";
 
 test("setup reports what is missing until a provider and a default model exist", async () => {
-  const r = rig([{ text: "hello" }], { bare: true, ollamaCandidates: ["http://localhost:11434"] });
+  await using r = rig([{ text: "hello" }], { bare: true, ollamaCandidates: ["http://localhost:11434"] });
   const call = await signIn(r);
   expect(await (await call("GET", "/setup")).json()).toEqual({ providers: 0, defaultModel: null, done: false, ollama: "http://localhost:11434", ollamaUrl: "http://localhost:11434" });
   expect((await call("POST", "/tasks", {})).status).toBe(409);
@@ -37,11 +38,10 @@ test("setup reports what is missing until a provider and a default model exist",
   r.send(t.id, "hi");
   await settled(r.store, t.id);
   expect(r.model.requests[0]!.model).toBe("fake");
-  r.close();
 });
 
 test("a task's mode changes at any time, with its children's, its model only while idle, and a removed provider falls back to the default", async () => {
-  const r = rig([{ text: "a" }, { text: "b" }]);
+  await using r = rig([{ text: "a" }, { text: "b" }]);
   const call = await signIn(r);
   const def = r.models.choices().default!;
   const other = r.models.add({ kind: "ollama", name: "Second", url: "http://second.test" });
@@ -63,15 +63,14 @@ test("a task's mode changes at any time, with its children's, its model only whi
   const p = await (await call("POST", "/projects", { name: "Ops" })).json();
   expect(await (await call("PATCH", `/projects/${p.id}`, { mode: "auto" })).json()).toMatchObject({ mode: "auto" });
   expect(await (await call("POST", "/tasks", { projectId: p.id })).json()).toMatchObject({ mode: "auto" });
-  r.close();
 });
 
 test("a model's listed window wins over the fallback; on an Ollama server it is capped by num_ctx", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   r.model.list = async () => [{ id: "big", contextLength: 200_000 }, { id: "small", contextLength: 4096 }, { id: "plain" }];
   const hosted = r.models.add({ kind: "openai-compatible", name: "Router", url: "https://router.example/v1", apiKey: "k" });
   expect(await r.models.contextWindow({ providerId: hosted.id, model: "big" })).toBe(200_000);
-  expect(await r.models.contextWindow({ providerId: hosted.id, model: "plain" })).toBe(128_000);
+  expect(await r.models.contextWindow({ providerId: hosted.id, model: "plain" })).toBe(RECOMMENDED_LIMITS.hostedWindow);
   r.settings.update({ hostedWindow: 64_000 });
   expect(await r.models.contextWindow({ providerId: hosted.id, model: "plain" })).toBe(64_000);
   const local = r.models.add({ kind: "ollama", name: "Local", url: "http://localhost:11434", options: { numCtx: 8192 } });
@@ -87,5 +86,4 @@ test("a model's listed window wins over the fallback; on an Ollama server it is 
     throw new Error("down");
   };
   expect(await r.models.contextWindow({ providerId: auto.id, model: "big" })).toBe(64_000);
-  r.close();
 });

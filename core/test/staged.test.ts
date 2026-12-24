@@ -1,24 +1,20 @@
 // Staged calls: Apply runs the stored call once, Discard and expiry close it, and an apply cut off by a restart says it may have run.
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
-import { rig, settled, signIn, texts, view } from "./helpers.ts";
+import { rig, settled, signIn, texts, unattended, view } from "./helpers.ts";
 
 const bash = (command: string) => ({ tool: "bash", args: { command } });
 
 async function stagedTask(r: ReturnType<typeof rig>, commands: string[]) {
   const t = r.store.createTask({ model: "fake" });
-  const run = r.store.tx(() => {
-    r.store.append(t.id, "message.user", { text: "nightly", requestId: "w1" });
-    return r.store.queueRun(t.id, "schedule", false);
-  });
-  r.runner.start(run);
+  unattended(r, t.id, "nightly");
   await settled(r.store, t.id);
   expect(r.store.stagedActions(t.id).map((a) => a.args.command)).toEqual(commands);
   return t;
 }
 
 test("approving several runs only the confirmed calls, oldest first, claiming each in turn; denying drops them; a call not listed waits", async () => {
-  const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b"), bash("touch c")] }, { text: "staged" }]);
+  await using r = rig([{ text: "", calls: [bash("touch a"), bash("touch b"), bash("touch c")] }, { text: "staged" }]);
   const call = await signIn(r);
   const t = await stagedTask(r, ["touch a", "touch b", "touch c"]);
   const [a, b, c] = r.store.stagedActions(t.id);
@@ -47,11 +43,10 @@ test("approving several runs only the confirmed calls, oldest first, claiming ea
   expect(r.store.action(asked)?.state).toBe("pending");
   expect(r.box.execs).toHaveLength(2);
   expect(view(r.store, t.id).items.flatMap((i) => (i.kind === "tool" ? [i.decision] : []))).toEqual(["approved", "denied", "approved"]);
-  r.close();
 });
 
 test("approving a staged call runs it once, with no model turn, and the next turn reads its result", async () => {
-  const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged both" }, { text: "seen" }]);
+  await using r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged both" }, { text: "seen" }]);
   const call = await signIn(r);
   const t = await stagedTask(r, ["touch a", "touch b"]);
   expect(r.box.execs).toHaveLength(0);
@@ -81,12 +76,11 @@ test("approving a staged call runs it once, with no model turn, and the next tur
   await settled(r.store, t.id);
   expect(texts(r.model.requests[2]!).some((x) => x.startsWith("[system] The user applied the staged bash; it ran."))).toBe(true);
   expect(texts(r.model.requests[2]!).some((x) => x.includes("staged bash was discarded by the user"))).toBe(true);
-  r.close();
 });
 
 test("a staged call keeps waiting over days and a restart, and an apply the restart cut off says it may have run", async () => {
   let now = Date.now();
-  const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged" }], { now: () => now });
+  await using r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged" }], { now: () => now });
   const t = await stagedTask(r, ["touch a", "touch b"]);
   const [a, b] = r.store.stagedActions(t.id);
   // An approved apply that never recorded its result, as after a crash.
@@ -99,14 +93,12 @@ test("a staged call keeps waiting over days and a restart, and an apply the rest
   expect(applied).toEqual([expect.objectContaining({ data: expect.objectContaining({ actionId: a!.id, ok: false, maybeRan: true }) })]);
   expect(r.store.unfinishedApplies()).toHaveLength(0);
   expect(r.box.execs).toHaveLength(0);
-  r.close();
 });
 
 test("a background command approved after its run keeps its job, so its line offers its log and Stop", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "bun build", background: true } }] }, { text: "staged" }]);
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "bun build", background: true } }] }, { text: "staged" }]);
   const t = await stagedTask(r, ["bun build"]);
   await r.runner.decideAll([r.store.stagedActions(t.id)[0]!.id], []).done;
   const item = view(r.store, t.id).items.find((i) => i.kind === "tool");
   expect(item).toMatchObject({ state: "ok", job: { id: r.jobs.commands()[0]!.id, state: "running" } });
-  r.close();
 });

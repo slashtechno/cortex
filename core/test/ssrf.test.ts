@@ -92,8 +92,13 @@ afterAll(() => servers.forEach((s) => void s.stop(true)));
 
 test("every redirect hop is checked, a POST becomes a GET on 303, and credentials stop at another origin", async () => {
   const seen: { path: string; method: string; auth: string | null }[] = [];
-  const other = Bun.serve({ port: 0, fetch: (req) => (seen.push({ path: `other${new URL(req.url).pathname}`, method: req.method, auth: req.headers.get("authorization") }), new Response("other")) });
+  const other = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req) => (seen.push({ path: `other${new URL(req.url).pathname}`, method: req.method, auth: req.headers.get("authorization") }), new Response("other")),
+  });
   const main: ReturnType<typeof Bun.serve> = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch(req): Response {
       const path = new URL(req.url).pathname;

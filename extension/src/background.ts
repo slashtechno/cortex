@@ -23,7 +23,7 @@ const changed = () => {
   void chrome.runtime.sendMessage({ changed: true }).catch(() => {});
 };
 const read = Promise.all([local.get().then((s) => (off = !!s.off)), sites.load()]);
-const tabs = createTabs({ sites, ready: read, off: () => void setOff(true), changed: () => sitesChanged(), tell: (e) => link.event(e) });
+const tabs = createTabs({ sites, ready: read, off: () => void setOff(true), changed: () => sitesChanged(), worked: changed, tell: (e) => link.event(e) });
 const { loaded } = tabs;
 const link = createLink({
   // Asked before anything else, so the rest finds all of it loaded.

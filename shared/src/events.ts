@@ -28,11 +28,8 @@ export type NoticeSource = "job" | "schedule" | "system" | "child" | "task";
 /** A follow-up runs in its task, a watch reads a source, a routine runs in a new task each time. */
 export type ScheduleKind = "watch" | "follow-up" | "routine";
 
-/** A source item the noticing pass surfaced, with its one-line reason. */
-export type SurfacedItem = { id: string; text: string; reason: string };
-
-/** A schedule as the run it started sees it; a notice keeps its kind and title even after the row changes. */
-export type ScheduleRef = { id: string; kind: ScheduleKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
+/** What a notice keeps of its schedule, even after the row changes. */
+export type ScheduleRef = { kind: ScheduleKind; instruction: string };
 
 /** A note loaded into a task's prefix. */
 export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
@@ -73,7 +70,7 @@ export type EventData = {
     image?: string;
   };
   /** `staged`: the action was staged, so approving ran it later with no run, and denying dropped it. */
-  "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
+  "action.settled": { actionId: string; callId: string; decision: Decision; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[]; job?: JobStatus };
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };

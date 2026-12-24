@@ -102,7 +102,7 @@ export const loopback = (address: string) => address.startsWith("127.") || addre
 
 export type Listener = { port: number; address: string; pid: number | null; owner: Owner | null };
 
-export type BoxHealth = { ok: true; root: string; version: string };
+export type BoxHealth = { ok: true };
 
 /** The workspace volume, from statfs of the box root. */
 export type BoxUsage = { total: number; used: number; free: number };

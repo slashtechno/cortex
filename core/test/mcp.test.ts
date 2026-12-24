@@ -43,7 +43,7 @@ function fakeServer() {
 
 test("a connection lists its tools as mcp__<service>__<tool> with what Auto does with each, and sends its token", async () => {
   const f = fakeServer();
-  const r = rig([], { connections: f.port });
+  await using r = rig([], { connections: f.port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
   expect(c).toMatchObject({ name: "notes", status: "ready", headers: ["Authorization"] });
   expect(c.tools.map((t) => [t.toolName, t.gate])).toEqual([
@@ -56,12 +56,11 @@ test("a connection lists its tools as mcp__<service>__<tool> with what Auto does
   expect(JSON.stringify(r.connections.list())).not.toContain("tok-1");
   await expect(r.connections.add({ name: "notes", url: "https://x.example" })).rejects.toThrow("exists");
   await expect(r.connections.add({ name: "bad name", url: "https://x.example" })).rejects.toThrow("lowercase");
-  r.close();
 });
 
 test("in Auto a read runs, a write that may send or delete asks without review, and a denied tool is not offered", async () => {
   const f = fakeServer();
-  const r = rig(
+  await using r = rig(
     [
       { text: "", calls: [{ tool: "mcp__notes__search", args: { q: "plan" } }] },
       { text: "", calls: [{ tool: "mcp__notes__update_page", args: { id: "p1", text: "new" } }] },
@@ -89,12 +88,11 @@ test("in Auto a read runs, a write that may send or delete asks without review, 
   // A declared-safe write goes to the reviewer.
   expect(r.reviewer.calls).toEqual([expect.objectContaining({ tool: "mcp__notes__tidy", kind: "connection", args: { id: "p1" } })]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
-  r.close();
 });
 
 test("a project offers only the connections chosen for it, and new projects start with Home's", async () => {
   const f = fakeServer();
-  const r = rig([{ text: "a" }, { text: "b" }, { text: "c" }], { connections: f.port });
+  await using r = rig([{ text: "a" }, { text: "b" }, { text: "c" }], { connections: f.port });
   const home = r.store.projects()[0]!;
   const work = r.store.createProject({ slug: "work", name: "Work" });
   const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
@@ -111,24 +109,22 @@ test("a project offers only the connections chosen for it, and new projects star
   expect(await offered(home.id)).toBe(false);
   expect(await offered(work.id)).toBe(true);
   expect(await offered(later.id)).toBe(false);
-  r.close();
 });
 
 test("an OAuth callback must carry the state of a flow this connection started", async () => {
   const f = fakeServer();
-  const r = rig([], { connections: f.port });
+  await using r = rig([], { connections: f.port });
   const c = await r.connections.add({ name: "cal", url: "https://cal.example/mcp" });
   await expect(r.connections.finishAuthorize(c.id, "code", "forged")).rejects.toThrow("not started here");
   const call = await signIn(r);
   const res = await call("GET", `/connections/${c.id}/oauth/callback?code=x&state=y`);
   expect(res.status).toBe(302);
   expect(res.headers.get("location")).toContain("error=");
-  r.close();
 });
 
 test("a connection's headers change in place: a saved value stays unless replaced, and tool settings stay", async () => {
   const f = fakeServer();
-  const r = rig([], { connections: f.port });
+  await using r = rig([], { connections: f.port });
   const call = await signIn(r);
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   r.connections.setPolicy(c.id, "update_page", "deny");
@@ -140,13 +136,13 @@ test("a connection's headers change in place: a saved value stays unless replace
   await edit({ "X-Api-Key": "", "X-Workspace": "w2" });
   expect(f.targets.at(-1)?.headers).toEqual({ "X-Api-Key": "k-9", "X-Workspace": "w2" });
   for (const bad of [{ "bad header": "v" }, { "X-New": "" }]) expect((await edit(bad)).status).toBe(400);
+  // None left reads as none, not as headers the server could refuse.
   await edit({});
-  expect(f.targets.at(-1)?.headers).toEqual({});
-  r.close();
+  expect(f.targets.at(-1)?.headers).toBeUndefined();
 });
 
 test("renaming a connection takes its rules and watches along, so a deny still holds, and leaves another's alone", async () => {
-  const r = rig([], { connections: fakeServer().port });
+  await using r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
   await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
   for (const tool of ["mcp__notes__s*", "mcp__notes__update_page", "mcp__notes__old__search"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
@@ -171,11 +167,10 @@ test("renaming a connection takes its rules and watches along, so a deny still h
     r.store.deleteRule(rule.id);
   }
   expect(r.connections.get(c.id).name).toBe("wiki");
-  r.close();
 });
 
 test("removing a connection takes the rules for its tools alone, so one added later under its name starts with none and another keeps its deny", async () => {
-  const r = rig([], { connections: fakeServer().port });
+  await using r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   expect(c.tools.length).toBeGreaterThan(0);
   await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
@@ -190,5 +185,4 @@ test("removing a connection takes the rules for its tools alone, so one added la
       .map((x) => `${x.verdict} ${x.tool}`)
       .sort(),
   ).toEqual(["allow bash", "allow mcp__*", "allow mcp__notes__old__search", "deny mcp__notes__*"]);
-  r.close();
 });

@@ -29,10 +29,9 @@ function list(v: unknown): unknown[] | null {
 /**
  * A JSON list (or an object with one list) gives one item per element, keyed by its id field or a hash.
  * Anything else, such as a fetched page, is one item keyed by a hash of its text, so it counts as new when it changes.
- * `skipLines` drops a header that changes on every read (web_fetch's address and status line).
  */
-export function itemsOf(output: string, skipLines = 0): SourceItem[] {
-  const body = output.split("\n").slice(skipLines).join("\n").trim();
+export function itemsOf(output: string): SourceItem[] {
+  const body = output.trim();
   if (!body) return [];
   try {
     const items = list(JSON.parse(body));

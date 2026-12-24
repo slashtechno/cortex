@@ -28,7 +28,7 @@ test("a saved zone wins, then the server's when it is not UTC, then UTC", () => 
 });
 
 test("the endpoint reads and sets the zone, refuses an unknown one, and cron schedules count their next run in the new zone", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   r.settings.setTimeZone("Europe/Berlin");
   const c = r.schedules.create({ title: "Brief", instruction: "Brief me.", timing: { kind: "cron", expr: "0 8 * * *" } }, { createdBy: "user" });
@@ -46,5 +46,4 @@ test("the endpoint reads and sets the zone, refuses an unknown one, and cron sch
   const next = r.schedules.get(c.id)!.nextAt!;
   expect(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23" }).format(next)).toBe("08");
   expect(r.schedules.get(every.id)!.nextAt).toBe(every.nextAt);
-  r.close();
 });

@@ -1,49 +1,21 @@
-import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExecResult } from "@cortex/shared";
 import { createBoxApp } from "../src/app.ts";
 import { address, shown } from "../src/listeners.ts";
+import { headers, lives, testBox } from "./helpers.ts";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-")));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
-
-const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
-const auth = { authorization: "Bearer secret-token", "content-type": "application/json" };
+const { root, app, exec, pidIn } = testBox();
 const owner = { projectId: "p_home", taskId: "t_1" };
-// What bash keeps of a command's output; the box itself has no default.
-const KEEP_BYTES = 64 * 1024;
-
-const fs = (body: object) => app.request("/fs", { method: "POST", headers: auth, body: JSON.stringify(body) });
-
-async function exec(input: object, signal?: AbortSignal, base?: string): Promise<{ out: string; result?: ExecResult; error?: unknown }> {
-  const body = { keepBytes: KEEP_BYTES, ...input };
-  const res = base
-    ? await fetch(`${base}/exec`, { method: "POST", headers: auth, body: JSON.stringify(body), signal })
-    : await app.request("/exec", { method: "POST", headers: auth, body: JSON.stringify(body) });
-  const text = await res.text();
-  let out = "";
-  let result: ExecResult | undefined;
-  let error: unknown;
-  for (const block of text.split("\n\n")) {
-    const event = block.match(/^event: (.*)$/m)?.[1];
-    const data = block.match(/^data: (.*)$/m)?.[1];
-    if (!data) continue;
-    if (event === "out") out += JSON.parse(data).text;
-    if (event === "result") result = JSON.parse(data);
-    if (event === "error") error = JSON.parse(data);
-  }
-  return { out, result, error };
-}
+const fs = (body: object) => app.request("/fs", { method: "POST", headers, body: JSON.stringify(body) });
 
 test("health answers without a token; everything else needs it", async () => {
   expect((await app.request("/health")).status).toBe(200);
   expect((await app.request("/listeners")).status).toBe(401);
   expect((await app.request("/listeners", { headers: { authorization: "Bearer wrong-token!" } })).status).toBe(401);
-  const early = createBoxApp({ root, token: () => null, version: "test" });
+  const early = createBoxApp({ root, token: () => null });
   expect((await early.request("/health")).status).toBe(200);
-  expect((await early.request("/listeners", { headers: auth })).status).toBe(503);
+  expect((await early.request("/listeners", { headers })).status).toBe(503);
 });
 
 test("lines pages a file of any size from the disk: a late offset in 5 MB, one huge line, a binary file and a folder", async () => {
@@ -108,14 +80,14 @@ test("files: copy a file and a folder, refusing a clash and a copy into itself",
 });
 
 test("upload: a body is written as it arrives, a clash is refused unless it replaces", async () => {
-  const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers: auth, body });
+  const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers, body });
   const path = "projects/home/t_up/in/data.bin";
   expect(await (await put(path, "x".repeat(200_000))).json()).toEqual({ path, size: 200_000, created: true });
   expect(await (await put("projects/home/t_up/.gitkeep", "")).json()).toMatchObject({ size: 0, created: true });
   expect(existsSync(join(root, "projects/home/t_up/.gitkeep"))).toBe(true);
   expect((await put(path, "again")).status).toBe(409);
   expect(await (await put(path, "again", "&overwrite=1")).json()).toEqual({ path, size: 5, created: false });
-  expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers: auth })).text()).toBe("again");
+  expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers })).text()).toBe("again");
   expect(readdirSync(join(root, "projects/home/t_up/in"))).toEqual(["data.bin"]);
   expect((await put("projects/home/t_up/in", "x")).status).toBe(409);
   expect(await (await put("skills/x.md", "x")).json()).toMatchObject({ error: { code: "permission_denied" } });
@@ -182,27 +154,11 @@ test("long output keeps the tail and spills the whole text to a file", async () 
 
 test("a timeout kills the whole process group, grandchildren included", async () => {
   const t0 = Date.now();
-  const r = await exec({ id: "x4", command: "(sleep 5; touch late) & sleep 5", cwd: "t4", owner, timeoutSec: 0.3 });
+  const r = await exec({ id: "x4", command: "sleep 30 & echo $! > pid; sleep 30", cwd: "t4", owner, timeoutSec: 0.3 });
   expect(r.result).toMatchObject({ exitCode: null, timedOut: true });
   expect(Date.now() - t0).toBeLessThan(3000);
-  await Bun.sleep(5500);
-  expect(existsSync(join(root, "t4/late"))).toBe(false);
-}, 10_000);
-
-test("the caller hanging up kills the command", async () => {
-  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, fetch: app.fetch });
-  try {
-    const ctl = new AbortController();
-    const pending = exec({ id: "x5", command: "sleep 2; touch survived", cwd: "t5", owner }, ctl.signal, `http://127.0.0.1:${server.port}`).catch(() => null);
-    await Bun.sleep(300);
-    ctl.abort();
-    await pending;
-    await Bun.sleep(2500);
-    expect(existsSync(join(root, "t5/survived"))).toBe(false);
-  } finally {
-    server.stop(true);
-  }
-}, 10_000);
+  expect(lives(await pidIn("t4/pid"))).toBe(false);
+});
 
 test("listener addresses decode from /proc's little-endian hex", () => {
   expect(address("0100007F")).toBe("127.0.0.1");

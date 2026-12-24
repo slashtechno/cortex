@@ -30,6 +30,4 @@ export type LiveClientMessage =
   /** Taking control sizes the page to the viewer; letting go puts it back. */
   | { type: "control"; take: true; width: number; height: number; scale: number }
   | { type: "control"; take: false }
-  | { type: "step"; step: LiveStep }
-  /** Looks again for a browser, after the task's own steps may have opened one. */
-  | { type: "check" };
+  | { type: "step"; step: LiveStep };

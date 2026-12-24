@@ -12,7 +12,7 @@ test("two resumers racing for the same orphan: exactly one claims it", async () 
   const orphan = first.store.liveRun(t.id)!;
   first.store.close();
 
-  const r = rig([{ text: "resumed once" }], { dir: first.dir });
+  await using r = rig([{ text: "resumed once" }], { dir: first.dir });
   const seen = r.store.orphans("boot-a");
   const alsoSeen = r.store.orphans("boot-b");
   expect(seen.map((x) => x.id)).toEqual([orphan.id]);
@@ -28,7 +28,7 @@ test("two resumers racing for the same orphan: exactly one claims it", async () 
   const v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(1);
   expect(v.items.filter((i) => i.kind === "assistant")).toHaveLength(1);
-  r.close();
+  await r.close();
   cleanup(first.dir);
 });
 

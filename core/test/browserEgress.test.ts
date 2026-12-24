@@ -94,8 +94,9 @@ test.skipIf(!CHROME)(
       expect(await b.open(s, `http://site.test:${A}/page`, signal)).toEqual({ url: `http://site.test:${A}/page`, title: "Site" });
       expect((await b.snapshot(s, signal)).text).toContain("Site page");
       await expect(b.open(s, `http://site.test:${A}/redirect`, signal)).rejects.toThrow("may not open");
-      await expect(b.open(s, `http://rebind.test:${B}/`, signal)).rejects.toThrow("not a public http or https address");
-      await expect(b.open(s, "file:///etc/passwd", signal)).rejects.toThrow("not a public http or https address");
+      await expect(b.open(s, `http://rebind.test:${B}/`, signal)).rejects.toThrow("internal address");
+      await expect(b.open(s, `http://nowhere.test:${A}/`, signal)).rejects.toThrow("Can't find nowhere.test");
+      await expect(b.open(s, "file:///etc/passwd", signal)).rejects.toThrow("Only http and https");
       await Bun.sleep(500);
       expect(internalHits).toBe(before);
     } finally {

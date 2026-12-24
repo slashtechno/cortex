@@ -1,13 +1,12 @@
 // Ownership: rows are the truth. Deleting a project or task leaves no row, process or folder; the reconciler removes what no row owns.
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { Subprocess } from "bun";
-import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { folderOf } from "../src/loop/index.ts";
-import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { startBox } from "./box.ts";
+import { asked, rig, settled } from "./helpers.ts";
 
-const count = (r: ReturnType<typeof rig>, table: string) => r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'home'" : ""}`).get()!.n;
+const count = (r: ReturnType<typeof rig>, table: string) => r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n;
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -17,33 +16,11 @@ const alive = (pid: number) => {
   }
 };
 
-const root = tempDir();
-let daemon: Subprocess<"ignore", "pipe", "inherit">;
-let url = "";
-
-beforeAll(async () => {
-  // The token reaches the box as core gives it: in a file.
-  const tokenFile = `${root}.token`;
-  writeFileSync(tokenFile, "test-token");
-  daemon = Bun.spawn(["bun", join(import.meta.dir, "../../box/src/main.ts")], {
-    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  let out = "";
-  const reader = daemon.stdout.getReader();
-  while (!/listening on [^,]+:\d+/.test(out)) out += new TextDecoder().decode((await reader.read()).value);
-  url = `http://${out.match(/listening on ([^,]+:\d+)/)![1]}`;
-});
-afterAll(() => {
-  daemon.kill();
-  cleanup(root);
-  cleanup(`${root}.token`);
-});
+const { root, box, stop } = await startBox();
+afterAll(stop);
 
 test("deleting a project in the real box leaves no row, process or folder", async () => {
-  const box = boxHttp({ url, token: () => "test-token" });
-  const r = rig([{ text: "hi" }], { box });
+  await using r = rig([{ text: "hi" }], { box });
   const p = await r.projects.create("Taxes 2026");
   expect(p.slug).toBe("taxes-2026");
   expect(existsSync(join(root, "projects/taxes-2026/shared"))).toBe(true);
@@ -71,29 +48,26 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   // The job's files go once the process is gone.
   await r.lifecycle.reconcile();
   expect((await box.jobs()).find((j) => j.id === "j_owned001")).toBeUndefined();
-  r.close();
 }, 20_000);
 
-test("projects list Home first, then by their latest task, so the one in use is near the top", () => {
+test("projects list Home first, then by their latest task, so the one in use is near the top", async () => {
   let at = Date.now();
-  const r = rig([], { now: () => (at += 1000) });
+  await using r = rig([], { now: () => (at += 1000) });
   const a = r.store.createProject({ slug: "alpha", name: "Alpha" });
   const b = r.store.createProject({ slug: "beta", name: "Beta" });
   r.store.createTask({ model: "fake", projectId: a.id });
   expect(r.store.projects().map((x) => x.slug)).toEqual(["home", "alpha", "beta"]);
   r.store.createTask({ model: "fake", projectId: b.id });
   expect(r.store.projects().map((x) => x.slug)).toEqual(["home", "beta", "alpha"]);
-  r.close();
 });
 
 test("the Home project cannot be deleted", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   await expect(r.lifecycle.delete({ projects: ["p_home"] })).rejects.toThrow("cannot be deleted");
-  r.close();
 });
 
 test("the reconciler kills processes and trashes folders no row owns, and puts a moved task's stray folder where it belongs", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const p = await r.projects.create("Side");
   const kept = r.store.createTask({ model: "fake" });
   r.box.files.set(`projects/home/${kept.id}/a.txt`, "a");
@@ -112,11 +86,10 @@ test("the reconciler kills processes and trashes folders no row owns, and puts a
   expect(r.box.files.has(`projects/${p.slug}/${kept.id}/a.txt`)).toBe(true);
   expect(r.box.files.has("projects/home/shared/keep.txt")).toBe(true);
   expect(r.box.files.has(`projects/${p.slug}/notes/ignored.txt`)).toBe(true);
-  r.close();
 });
 
 test("deleting a task stops its jobs and trashes its folder; Trash restores into a place a row still owns", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   const other = r.store.createTask({ model: "fake" });
   r.box.files.set(`projects/home/${t.id}/report.md`, "# r");
@@ -138,11 +111,10 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   await expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project or task");
   await expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files under projects/");
   expect(await r.lifecycle.restore(f.id)).toEqual({ path: `projects/home/${other.id}/keep.md` });
-  r.close();
 });
 
 test("moving a task renames its folder, leaves a notice in it and its children, and is refused while it runs or has running jobs", async () => {
-  const r = rig([{ text: "x", gate: new Promise(() => {}) }]);
+  await using r = rig([{ text: "x", gate: new Promise(() => {}) }]);
   const p = await r.projects.create("Research");
   const t = r.store.createTask({ model: "fake" });
   const child = r.store.createTask({ model: "fake", parentId: t.id, kind: "child" });
@@ -160,20 +132,18 @@ test("moving a task renames its folder, leaves a notice in it and its children, 
   await expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");
   r.runner.stop(t.id);
   await r.runner.idle();
-  r.close();
 });
 
 test("a renamed project keeps its folder", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const p = await r.projects.create("Taxes");
   expect(r.projects.rename(p.id, "Finance")).toMatchObject({ name: "Finance", slug: "taxes" });
   await expect(r.projects.create("  ")).rejects.toThrow("Give the project a name");
   expect((await r.projects.create("Taxes")).slug).toBe("taxes-2");
-  r.close();
 });
 
 test("a delete of projects and tasks together counts a task in a named project once, and Home in the list stops all of it", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const p = await r.projects.create("Garden");
   const make = (projectId: string) => r.store.createTask({ projectId, model: "fake" });
   const [inside, outside, kept] = [make(p.id), make("p_home"), make("p_home")];
@@ -184,5 +154,4 @@ test("a delete of projects and tasks together counts a task in a named project o
   await r.lifecycle.delete(what);
   expect(r.store.tasks().map((t) => t.id)).toEqual([kept.id]);
   expect(r.store.project(p.id)).toBeNull();
-  await r.close();
 });

@@ -5,7 +5,7 @@ import { defineTool } from "./spec.ts";
 
 export const messageTask = defineTool({
   name: "message_task",
-  description: "Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it.",
+  description: "Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. Each task takes one message from this one until the user writes here again.",
   schema: z.object({
     task: z.string().min(1),
     text: z.string().min(1).max(MAX_MESSAGE),

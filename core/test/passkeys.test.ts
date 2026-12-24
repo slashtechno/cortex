@@ -34,6 +34,7 @@ async function setup(hosts?: string[]) {
 
 test("adding a passkey needs the password; it then signs in alone and removes the generated password file", async () => {
   const { r, call, add, login, anon } = await setup();
+  await using _ = r;
   const wrong = await add("nope");
   expect(wrong.status).toBe(400);
   expect(await wrong.json()).toMatchObject({ field: "password" });
@@ -59,11 +60,11 @@ test("adding a passkey needs the password; it then signs in alone and removes th
   const answer = softAuthenticator().get(options, { origin: ORIGIN });
   expect((await anon("/auth/passkey/login", { id, response: answer })).status).toBe(401);
   expect((await anon("/auth/passkey/login", { id, response: answer })).status).toBe(401);
-  r.close();
 });
 
 test("with two-factor on, adding a passkey needs a code too, and a passkey sign-in needs none", async () => {
   const { r, call, add, login } = await setup();
+  await using _ = r;
   const t = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
   await call("POST", "/auth/totp/enable", { code: codeFor(t.secret) });
   const noCode = await add("pw");
@@ -71,12 +72,12 @@ test("with two-factor on, adding a passkey needs a code too, and a passkey sign-
   expect(await noCode.json()).toMatchObject({ field: "code" });
   expect((await add("pw", codeFor(t.secret))).status).toBe(200);
   expect((await login()).status).toBe(204);
-  r.close();
   // About twenty real argon2 hashes, which take several seconds on a busy laptop.
 }, 30_000);
 
 test("a wrong origin or RP ID is refused, at registration and at sign-in", async () => {
   const { r, add, login } = await setup(["localhost", "cortex.example.ts.net"]);
+  await using _ = r;
   expect((await add("pw", undefined, { origin: "http://evil.example" })).status).toBe(400);
   expect((await add("pw", undefined, { rpId: "evil.example" })).status).toBe(400);
   expect((await add()).status).toBe(200);
@@ -85,11 +86,11 @@ test("a wrong origin or RP ID is refused, at registration and at sign-in", async
   // Made on localhost, so it does not work on another address Cortex answers to.
   expect((await login({}, "cortex.example.ts.net")).status).toBe(401);
   expect((await login()).status).toBe(204);
-  r.close();
 });
 
 test("over https on a tailnet name, the origin is https and the RP ID is the name", async () => {
   const { r, key } = await setup(["localhost", "cortex.example.ts.net"]);
+  await using _ = r;
   const host = "cortex.example.ts.net";
   const origin = `https://${host}`;
   const signedIn = await r.api.request(`${origin}/api/auth/login`, {
@@ -110,36 +111,36 @@ test("over https on a tailnet name, the origin is https and the RP ID is the nam
   };
   expect((await login(`http://${host}`)).status).toBe(401);
   expect((await login(origin)).status).toBe(204);
-  r.close();
 });
 
 test("a counter that goes backwards is refused", async () => {
   const { r, key, add, login } = await setup();
+  await using _ = r;
   await add();
   expect((await login()).status).toBe(204);
   expect((await login()).status).toBe(204);
   key.setCounter(0);
   expect((await login()).status).toBe(401);
-  r.close();
 });
 
 test("an IP address cannot use passkeys", async () => {
   const { r, anon } = await setup();
+  await using _ = r;
   const res = await anon("/auth/passkey/options", {}, "192.168.1.5");
   expect(res.status).toBe(400);
-  r.close();
 });
 
 test("failed passkey sign-ins count toward the lockout", async () => {
   const { r, add, login } = await setup();
+  await using _ = r;
   await add();
   for (let i = 0; i < 5; i++) expect((await login({ origin: "http://evil.example" })).status).toBe(401);
   expect((await login()).status).toBe(429);
-  r.close();
 });
 
 test("rename needs a name; removal needs the password", async () => {
   const { r, call, add, login } = await setup();
+  await using _ = r;
   const { id } = await (await add()).json();
   expect((await call("PATCH", `/auth/passkeys/${id}`, { name: " " })).status).toBe(400);
   expect((await call("PATCH", `/auth/passkeys/${id}`, { name: "Laptop" })).status).toBe(204);
@@ -150,7 +151,6 @@ test("rename needs a name; removal needs the password", async () => {
   expect((await call("DELETE", `/auth/passkeys/${id}`, { password: "pw" })).status).toBe(204);
   expect(await (await call("GET", "/auth/passkeys")).json()).toEqual([]);
   expect((await login()).status).toBe(401);
-  r.close();
 });
 
 test("a passkey is named after the browser and system", () => {
@@ -174,8 +174,8 @@ test("a passkey is named after the browser and system", () => {
 
 test("changing the password keeps passkeys", async () => {
   const { r, call, add, login } = await setup();
+  await using _ = r;
   await add();
   expect((await call("POST", "/auth/password", { current: "pw", password: "new" })).status).toBe(204);
   expect((await login()).status).toBe(204);
-  r.close();
 });

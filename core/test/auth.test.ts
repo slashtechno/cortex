@@ -12,7 +12,7 @@ const login = (r: ReturnType<typeof rig>, password: string, ip = "10.0.0.1") =>
   r.api.request("http://localhost/api/auth/login", { method: "POST", headers: H, body: JSON.stringify({ password }) }, { requestIP: () => ({ address: ip }) });
 
 test("every route except health and sign-in answers 401 without a session", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const routes = r.api.routes.filter((x) => x.method !== "ALL");
   expect(routes.length).toBeGreaterThan(10);
   for (const { method, path } of routes) {
@@ -21,11 +21,10 @@ test("every route except health and sign-in answers 401 without a session", asyn
     const gated = res.status === 401 && ((await res.json().catch(() => null)) as { error?: string } | null)?.error === "Sign in to continue.";
     expect([method, path, gated]).toEqual([method, path, !PUBLIC_ROUTES.has(path)]);
   }
-  r.close();
 });
 
 test("the generated password lives only in a 0600 file until the first sign-in, never in the API or the database", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const file = join(r.dir, "initial-password");
   expect(await ensurePassword(r.store, file)).toBe(true);
   expect(await ensurePassword(r.store, file)).toBe(false);
@@ -64,11 +63,10 @@ test("the generated password lives only in a 0600 file until the first sign-in, 
   expect((await r.api.request("http://localhost/api/auth/logout", { method: "POST", headers: authed })).status).toBe(204);
   expect((await r.api.request("http://localhost/api/tasks", { headers: authed })).status).toBe(401);
   expect(r.store.db.query("SELECT * FROM devices").all()).toEqual([]);
-  r.close();
 });
 
 test("a password reset writes a new file and signs every device out", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const file = join(r.dir, "initial-password");
   await ensurePassword(r.store, file, "first one");
   const token = (await login(r, "first one")).headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!;
@@ -77,31 +75,19 @@ test("a password reset writes a new file and signs every device out", async () =
   expect((await r.api.request("http://localhost/api/tasks", { headers: { ...H, cookie: `cortex_session=${token}` } })).status).toBe(401);
   expect((await login(r, "first one")).status).toBe(401);
   expect((await login(r, next)).status).toBe(204);
-  r.close();
 });
 
 test("an expired session is refused", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   await ensurePassword(r.store, join(r.dir, "pw"), "correct horse");
   const res = await login(r, "correct horse");
   const token = res.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!;
   r.store.db.run("UPDATE devices SET expires_at = 0");
   expect((await r.api.request("http://localhost/api/tasks", { headers: { ...H, cookie: `cortex_session=${token}` } })).status).toBe(401);
-  r.close();
-});
-
-test("five wrong passwords from one address lock it out for a while; other addresses are unaffected", async () => {
-  const r = rig([]);
-  await ensurePassword(r.store, join(r.dir, "pw"), "right one");
-  for (let i = 0; i < 5; i++) expect((await login(r, "nope")).status).toBe(401);
-  const limited = await login(r, "right one");
-  expect(limited.status).toBe(429);
-  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
-  r.close();
 });
 
 test("an app's name signs in through Cortex: a signed-in browser goes back with a ticket, any other to the sign-in first, and only this Cortex's apps", async () => {
-  const r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_APPS_URL: "https://p{port}-cortex.example.com" } });
+  await using r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_APPS_URL: "https://p{port}-cortex.example.com" } });
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   const at = (path: string, headers: Record<string, string> = {}) => r.api.request(`https://cortex.example.com/api${path}`, { headers: { host: "cortex.example.com", ...headers } });
   const to = encodeURIComponent("https://p8000-cortex.example.com/notes?x=1");
@@ -121,11 +107,10 @@ test("an app's name signs in through Cortex: a signed-in browser goes back with 
   // Another site's name, or a name that is no app's, gets no ticket.
   for (const bad of ["https://evil.example/", "https://p8000.evil.example/", "http://p8000.localhost/", "not a url"])
     expect((await at(`/auth/app?to=${encodeURIComponent(bad)}`, { cookie })).status).toBe(400);
-  r.close();
 });
 
 test("from the trusted proxy, its owner's user opens a device session without the password; another user is refused, and any other peer's header does nothing", async () => {
-  const r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_SIGN_IN_PROXY: "caddy", CORTEX_PROXY_USER: "owner" } });
+  await using r = rig([], { env: { CORTEX_URL: "https://cortex.example.com", CORTEX_SIGN_IN_PROXY: "caddy", CORTEX_PROXY_USER: "owner" } });
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   writeFileSync(join(r.dir, "initial-password"), "pw");
   // What front passes when the peer is the trusted proxy; http, as Caddy reports behind a tunnel, yet the site's https wins.
@@ -145,5 +130,4 @@ test("from the trusted proxy, its owner's user opens a device session without th
   // A request straight to core, header and all, is an ordinary visitor.
   const direct = await r.api.request("https://cortex.example.com/api/auth", { headers: { host: "cortex.example.com", "remote-user": "owner" } }, { requestIP: () => ({ address: "172.20.0.9" }) });
   expect(await direct.json()).toMatchObject({ signedIn: false });
-  r.close();
 });

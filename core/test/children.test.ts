@@ -7,7 +7,7 @@ const isChild = (r: StreamRequest) => texts(r).includes("Count the files.");
 
 test("a child task runs on its own and its final reply reaches the parent", async () => {
   let parentSteps = 0;
-  const r = rig((req) => {
+  await using r = rig((req) => {
     if (isChild(req)) return { text: "There are 3 files." };
     return (
       [{ text: "", calls: [{ tool: "agent", args: { title: "Count files", prompt: "Count the files." } }] }, { text: "Started it." }, { text: "The child found 3 files." }][parentSteps++] ?? {
@@ -51,7 +51,6 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   // Deleting the parent deletes the child.
   await r.lifecycle.delete({ tasks: [parent.id] });
   expect(r.store.task(child.id)).toBeNull();
-  r.close();
 });
 
 test("a child's result that was not delivered before a restart is delivered after it", async () => {
@@ -68,16 +67,15 @@ test("a child's result that was not delivered before a restart is delivered afte
   first.store.db.run("DELETE FROM runs WHERE task_id = ?", [parent.id]);
   first.store.close();
 
-  const second = rig([{ text: "parent saw it" }], { dir: first.dir });
+  await using second = rig([{ text: "parent saw it" }], { dir: first.dir });
   await second.boot();
   const v = await settled(second.store, parent.id);
   expect(v.items.filter((i) => i.kind === "notice")).toMatchObject([{ source: "child", text: expect.stringContaining("child answer") }]);
-  second.close();
 });
 
 test("a parent continues its own child by the id its notice names; the child reports again and read_task lists it", async () => {
   let step = 0;
-  const r = rig((req) => {
+  await using r = rig((req) => {
     const t = texts(req).join("\n");
     if (t.includes("Count the files.")) return { text: t.includes("Now the folders.") ? "2 folders." : "3 files." };
     const named = users(req).find((u) => u.startsWith("[child /t/"));
@@ -105,12 +103,11 @@ test("a parent continues its own child by the id its notice names; the child rep
   const other = r.store.createTask({ model: "fake" });
   expect(r.tasks.continueChild(other, child.id, "x", "c9")).toEqual({ ok: false, output: `NOT SENT: ${child.id} is not a child task of this one.` });
   expect(r.tasks.message(parent, child.id, "x").ok).toBe(false);
-  r.close();
 });
 
 test("stopping a task stops its children, and a stopped child's report does not start the parent", async () => {
   // In Strict the child's command asks, so it parks waiting for the user.
-  const r = rig((req) => (texts(req).join("\n").includes("Tidy up.") ? { text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] } : { text: "?" }));
+  await using r = rig((req) => (texts(req).join("\n").includes("Tidy up.") ? { text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] } : { text: "?" }));
   const parent = r.store.createTask({ model: "fake", mode: "strict" });
   r.store.append(parent.id, "message.user", { text: "x", requestId: "r1" });
   const child = r.tasks.spawnChild(parent, { title: "Tidy", prompt: "Tidy up." });
@@ -123,5 +120,4 @@ test("stopping a task stops its children, and a stopped child's report does not 
   const notices = r.store.events(parent.id).filter((e) => e.type === "notice");
   expect(notices).toMatchObject([{ data: { source: "child", child: { id: child.id, state: "stopped" } } }]);
   expect(r.store.liveRun(parent.id)).toBeNull();
-  r.close();
 });

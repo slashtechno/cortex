@@ -37,6 +37,7 @@ test("an address check takes several names or addresses, and a name that does no
 
 test("X-Forwarded-For is never believed: rotating it does not reset an address's limit", async () => {
   const { r, api } = setup();
+  await using _ = r;
   await ensurePassword(r.store, join(r.dir, "pw"), "right");
   const login = (password: string, xff: string) =>
     api.request(
@@ -45,8 +46,9 @@ test("X-Forwarded-For is never believed: rotating it does not reset an address's
       from("172.20.0.2"),
     );
   for (let i = 0; i < 5; i++) expect((await login("wrong", `10.0.0.${i}`)).status).toBe(401);
-  expect((await login("right", "10.9.9.9")).status).toBe(429);
-  r.close();
+  const limited = await login("right", "10.9.9.9");
+  expect(limited.status).toBe(429);
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
 });
 
 test("failures from many addresses slow every attempt, capped near 5 s, and never lock the owner out", async () => {
@@ -55,13 +57,13 @@ test("failures from many addresses slow every attempt, capped near 5 s, and neve
     (ms) => (waits.push(ms), Promise.resolve()),
     async (p) => p === "right",
   );
+  await using _ = r;
   for (let i = 0; i < 40; i++) expect((await login(`198.51.100.${i}`, "wrong")).status).toBe(401);
   expect(waits.slice(0, 3)).toEqual([250, 500, 750]);
   expect(Math.max(...waits)).toBe(5000);
   const res = await login("203.0.113.99", "right");
   expect(res.status).toBe(204);
   expect(waits.at(-1)).toBe(5000);
-  r.close();
 });
 
 test("concurrent attempts are verified one at a time after the growing delay, or refused while too many wait", async () => {
@@ -75,6 +77,7 @@ test("concurrent attempts are verified one at a time after the growing delay, or
     return p === "right";
   };
   const { r, login } = setup((ms) => (waits.push(ms), Bun.sleep(1)), verify);
+  await using _ = r;
   const results = await Promise.all(Array.from({ length: 20 }, (_, i) => login(`198.51.100.${i}`, "wrong")));
   const statuses = results.map((x) => x.status);
   expect(statuses.filter((s) => s !== 401 && s !== 429)).toEqual([]);
@@ -87,5 +90,4 @@ test("concurrent attempts are verified one at a time after the growing delay, or
   expect(overlaps).toBe(0);
   expect((await login("203.0.113.50", "right")).status).toBe(204);
   expect(overlaps).toBe(0);
-  r.close();
 });

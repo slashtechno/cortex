@@ -6,7 +6,7 @@ import { clockLine, isTooLarge, withClock, type ModelChunk, type ModelProvider }
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { attachedImages, givenSystem, messagesTokens, systemText, toMessages, updateText } from "./context.ts";
+import { attachedImages, givenSystem, messagesTokens, readUpTo, systemText, toMessages, updateText } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
@@ -59,7 +59,7 @@ function needsModel(events: TaskEvent[]): boolean {
   const i = events.findLastIndex((e) => e.type === "message.assistant");
   const last = events[i];
   if (last?.type !== "message.assistant") return events.some(isInput);
-  const read = last.data.readSeq ?? last.seq - 1;
+  const read = readUpTo(last);
   return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage"));
 }
 
@@ -206,13 +206,13 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       total.input += done.usage.input;
       total.cached += done.usage.cached;
       total.output += done.usage.output;
-      store.addRunUsage(run.id, done.usage);
       store.append(
         task.id,
         "message.assistant",
         { runId: run.id, text: live.text, ...(live.thinking ? { thinking: live.thinking } : {}), toolCalls: done.toolCalls, usage: done.usage, readSeq: events.at(-1)?.seq ?? 0 },
         run.id,
       );
+      if (done.cut && !done.toolCalls.length) return void finish("error", "The reply was cut off at the model's output limit.");
       if (!live.text.trim() && live.thinking.trim() && !done.toolCalls.length && !nudged(events, run.id)) store.append(task.id, "notice", { source: "system", text: NUDGE, nudge: true }, run.id);
     }
   } catch (e) {

@@ -138,9 +138,9 @@ test("core modules import only what the module map allows", async () => {
   expect(bad).toEqual([]);
 });
 
-test("shared imports nothing from the repo; box and web import only shared", async () => {
+test("shared imports nothing from the repo; box, web and extension import only shared", async () => {
   const bad: string[] = [];
-  for (const ws of ["shared", "box", "web"]) {
+  for (const ws of ["shared", "box", "web", "extension"]) {
     const dir = join(ROOT, ws);
     for await (const rel of new Glob("{src,test}/**/*.{ts,tsx}").scan(dir)) {
       const file = join(dir, rel);

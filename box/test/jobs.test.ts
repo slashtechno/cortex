@@ -1,28 +1,17 @@
 // Jobs, promotion, the file scan and Trash, against the daemon's app in process.
-import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { BoxJob, TrashEntry, ExecResult, Proc } from "@cortex/shared";
-import { createBoxApp } from "../src/app.ts";
+import type { BoxJob, TrashEntry, Proc } from "@cortex/shared";
+import { headers, lives, testBox } from "./helpers.ts";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-jobs-")));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
-
-const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
-const H = { authorization: "Bearer secret-token", "content-type": "application/json" };
+const { root, app, exec, pidIn } = testBox();
 const owner = { projectId: "p_1", taskId: "t_1" };
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in these tests
 type Json = any;
-const post = async (path: string, body: object): Promise<Json> => (await app.request(path, { method: "POST", headers: H, body: JSON.stringify(body) })).json();
-const get = async (path: string): Promise<Json> => (await app.request(path, { headers: H })).json();
+const post = async (path: string, body: object): Promise<Json> => (await app.request(path, { method: "POST", headers, body: JSON.stringify(body) })).json();
+const get = async (path: string): Promise<Json> => (await app.request(path, { headers })).json();
 const job = async (id: string) => ((await get("/jobs")) as BoxJob[]).find((j) => j.id === id);
-
-async function exec(body: object): Promise<ExecResult> {
-  const text = await (await app.request("/exec", { method: "POST", headers: H, body: JSON.stringify({ keepBytes: 64 * 1024, ...body }) })).text();
-  const block = text.split("\n\n").find((b) => /^event: result$/m.test(b));
-  return JSON.parse(block!.match(/^data: (.*)$/m)![1]!);
-}
 
 async function until<T>(f: () => Promise<T | undefined | false>, ms = 5000): Promise<T> {
   for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) {
@@ -51,32 +40,33 @@ test("a log read never splits a character", async () => {
 });
 
 test("stop ends the job's whole group; the exit file records the signal", async () => {
-  await post("/jobs", { id: "j3", command: "echo up; (sleep 5; touch late) & sleep 5", cwd: "t3", owner });
+  await post("/jobs", { id: "j3", command: "sleep 30 & echo $! > pid; echo up; sleep 30", cwd: "t3", owner });
   // Bash loses a signal that lands as it starts the command; the kill after the grace period would then end it.
   await until(async () => (await get("/jobs/j3/log")).text === "up\n");
   expect(await post("/jobs/j3/stop", {})).toEqual({ stopped: true });
   const j = await until(async () => ((await job("j3"))?.running === false ? job("j3") : false));
   expect(j.exitCode).toBe(143);
+  expect(lives(await pidIn("t3/pid"))).toBe(false);
   expect(await post("/jobs/j3/stop", {})).toEqual({ stopped: false });
 });
 
 test("a foreground command still running at promoteAfterMs keeps running as a job", async () => {
-  const r = await exec({ id: "x1", command: "echo started; sleep 0.6; echo finished", cwd: "t4", owner, promoteAfterMs: 200 });
-  expect(r).toMatchObject({ promoted: true, exitCode: null });
-  expect(r.output).toBe("started\n");
+  const { result } = await exec({ id: "x1", command: "echo started; sleep 0.6; echo finished", cwd: "t4", owner, promoteAfterMs: 200 });
+  expect(result).toMatchObject({ promoted: true, exitCode: null });
+  expect(result!.output).toBe("started\n");
   const j = await until(async () => ((await job("x1"))?.running === false ? job("x1") : false));
   expect(j.exitCode).toBe(0);
   expect((await get("/jobs/x1/log")).text).toBe("started\nfinished\n");
   // A command that ends in time leaves no job behind.
-  expect(await exec({ id: "x2", command: "echo quick", cwd: "t4", owner, promoteAfterMs: 5000 })).toMatchObject({ exitCode: 0, output: "quick\n" });
+  expect((await exec({ id: "x2", command: "echo quick", cwd: "t4", owner, promoteAfterMs: 5000 })).result).toMatchObject({ exitCode: 0, output: "quick\n" });
   expect(await job("x2")).toBeUndefined();
 });
 
 test("the scan lists files a command created, changed or removed", async () => {
   await Bun.write(join(root, "t5/keep.txt"), "same");
   await Bun.write(join(root, "t5/old.txt"), "x");
-  const r = await exec({ id: "x3", command: "echo new > new.txt; rm old.txt; mkdir -p sub node_modules/x; echo y > sub/a.md; echo z > node_modules/x/i.js", cwd: "t5", owner, scan: "." });
-  expect(r.filesChanged).toEqual(["t5/new.txt", "t5/old.txt", "t5/sub/a.md"]);
+  const { result } = await exec({ id: "x3", command: "echo new > new.txt; rm old.txt; mkdir -p sub node_modules/x; echo y > sub/a.md; echo z > node_modules/x/i.js", cwd: "t5", owner, scan: "." });
+  expect(result!.filesChanged).toEqual(["t5/new.txt", "t5/old.txt", "t5/sub/a.md"]);
 });
 
 test("procs lists running jobs, and kill stops every process of the named tasks only", async () => {
@@ -111,35 +101,20 @@ test("Trash keeps where an item came from; restore puts it back and refuses to o
 
 test("raw serves a file's bytes, one range of them for seeking media, and refuses folders", async () => {
   await Bun.write(join(root, "r/a.bin"), new Uint8Array([0, 1, 2]));
-  const res = await app.request("/raw?path=r/a.bin", { headers: H });
+  const res = await app.request("/raw?path=r/a.bin", { headers });
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2]));
-  const part = await app.request("/raw?path=r/a.bin", { headers: { ...H, range: "bytes=1-" } });
+  const part = await app.request("/raw?path=r/a.bin", { headers: { ...headers, range: "bytes=1-" } });
   expect([part.status, part.headers.get("content-range"), [...new Uint8Array(await part.arrayBuffer())]]).toEqual([206, "bytes 1-2/3", [1, 2]]);
   // A range past the end gets the whole file, which a server may always send.
-  expect((await app.request("/raw?path=r/a.bin", { headers: { ...H, range: "bytes=9-" } })).status).toBe(200);
-  expect((await app.request("/raw?path=r", { headers: H })).status).toBe(409);
-  expect((await app.request("/raw?path=../x", { headers: H })).status).toBe(400);
+  expect((await app.request("/raw?path=r/a.bin", { headers: { ...headers, range: "bytes=9-" } })).status).toBe(200);
+  expect((await app.request("/raw?path=r", { headers })).status).toBe(409);
+  expect((await app.request("/raw?path=../x", { headers })).status).toBe(400);
 });
-
-const lives = (pid: number) => {
-  try {
-    // A zombie still answers a signal.
-    return (
-      !Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)])
-        .stdout.toString()
-        .trim()
-        .startsWith("Z") && process.kill(pid, 0)
-    );
-  } catch {
-    return false;
-  }
-};
-const pidIn = async (path: string) => Number(await Bun.file(join(root, path)).text());
 
 test("what a command leaves running ends with it, and its output says so; another job's process is left alone", async () => {
   await post("/jobs", { id: "k1", command: "sleep 30", cwd: "t7", owner });
-  const r = await exec({ id: "k2", command: "sleep 30 & echo $! > pid; echo hi", cwd: "t7", owner });
-  expect(r).toMatchObject({ exitCode: 0, output: "hi\n\n[Stopped what this command left running]\n" });
+  const { result } = await exec({ id: "k2", command: "sleep 30 & echo $! > pid; echo hi", cwd: "t7", owner });
+  expect(result).toMatchObject({ exitCode: 0, output: "hi\n\n[Stopped what this command left running]\n" });
   expect(lives(await pidIn("t7/pid"))).toBe(false);
   // Its files go too, so no ended job stays listed.
   expect(await job("k2")).toBeUndefined();

@@ -1,6 +1,7 @@
 // Every listening TCP port in the box with its process and owner, read from /proc (Linux only; elsewhere the list is empty).
 import { readFile, readdir, readlink } from "node:fs/promises";
-import { loopback, type Listener, type Owner } from "@cortex/shared";
+import { loopback, type Listener } from "@cortex/shared";
+import { ownerIn } from "./owner.ts";
 
 const LISTEN = "0A";
 
@@ -53,15 +54,7 @@ async function socketPids(): Promise<Map<string, number>> {
   return out;
 }
 
-// Commands run with their owner in the environment, so the tag survives a daemon restart.
-async function ownerOf(pid: number): Promise<Owner | null> {
-  const env = await readFile(`/proc/${pid}/environ`, "utf8").catch(() => "");
-  const vars = new Map(env.split("\0").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const));
-  const taskId = vars.get("CORTEX_TASK_ID");
-  const projectId = vars.get("CORTEX_PROJECT_ID");
-  const jobId = vars.get("CORTEX_JOB_ID");
-  return taskId && projectId ? { taskId, projectId, ...(jobId ? { jobId } : {}) } : null;
-}
+const ownerOf = async (pid: number) => ownerIn(await readFile(`/proc/${pid}/environ`, "utf8").catch(() => ""));
 
 /** The user's ports: never the daemon's own, nor a loopback one no task started, such as Docker's resolver on 127.0.0.11. */
 export const shown = (l: Listener, selfPid: number) => l.pid !== selfPid && !(loopback(l.address) && !l.owner);

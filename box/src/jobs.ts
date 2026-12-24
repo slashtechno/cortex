@@ -6,6 +6,7 @@ import { sandboxed } from "./sandbox.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BoxJob, JobLog, JobStart, Owner, Proc } from "@cortex/shared";
+import { ownerIn } from "./owner.ts";
 import { resolveIn } from "./paths.ts";
 import { BoxError } from "./errors.ts";
 
@@ -159,7 +160,8 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
     timers.delete(req.id);
     // A signal that lands before the wrapper's trap is set kills it unrecorded, so record it here.
     if (!existsSync(paths.exit)) {
-      const n = proc.signalCode ? 128 + (os.constants.signals[proc.signalCode] ?? 0) : code;
+      const signal = proc.signalCode;
+      const n = signal ? 128 + (typeof signal === "number" ? signal : (os.constants.signals[signal] ?? 0)) : code;
       await Bun.write(`${paths.exit}.part`, String(n))
         .then(() => rename(`${paths.exit}.part`, paths.exit))
         .catch(() => {});
@@ -268,19 +270,12 @@ function taggedProcs(): Proc[] {
   const out: Proc[] = [];
   for (const d of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
-      const env = new Map(
-        readFileSync(`/proc/${d}/environ`, "utf8")
-          .split("\0")
-          .map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const),
-      );
-      const taskId = env.get("CORTEX_TASK_ID");
-      const projectId = env.get("CORTEX_PROJECT_ID");
-      if (!taskId || !projectId || Number(d) === process.pid) continue;
+      const owner = ownerIn(readFileSync(`/proc/${d}/environ`, "utf8"));
+      if (!owner || Number(d) === process.pid) continue;
       // Field 5 of stat is the process group, after the command name in parentheses, which may hold any character.
       const stat = readFileSync(`/proc/${d}/stat`, "utf8");
       const pgid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
-      const jobId = env.get("CORTEX_JOB_ID");
-      out.push({ pid: Number(d), pgid, owner: { taskId, projectId, ...(jobId ? { jobId } : {}) } });
+      out.push({ pid: Number(d), pgid, owner });
     } catch {}
   }
   return out;

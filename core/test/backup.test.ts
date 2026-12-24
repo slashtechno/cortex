@@ -1,7 +1,9 @@
 // Backups hold the database copy, the secrets-key file, skills and the workspace; a restore round-trips into a temp folder after backing up what it replaces.
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { resolveBinary } from "dbmate";
 import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 import { createStore, Downgrade } from "../src/store/index.ts";
 import { createBackups } from "../src/lifecycle/backup.ts";
@@ -19,7 +21,7 @@ const list = (tar: string) =>
 const localArchive = (dir: string) => async () => Bun.spawn(["tar", "-cz", "--exclude", "./skills", "-C", dir, "."], { stdout: "pipe" }).stdout;
 
 test("a backup holds cortex.db, the secrets-key file, skills and the workspace, and downloads by name only", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   writeFileSync(join(r.dir, "secrets-key"), "key");
   mkdirSync(join(r.dir, "skills/pdf"), { recursive: true });
@@ -42,7 +44,6 @@ test("a backup holds cortex.db, the secrets-key file, skills and the workspace, 
   expect((await dl.arrayBuffer()).byteLength).toBe(b.bytes);
   expect((await call("GET", `/backups/${encodeURIComponent("../cortex.db")}`)).status).toBe(404);
   expect((await call("DELETE", `/backups/${b.name}`)).status).toBe(204);
-  r.close();
 });
 
 test("nightly runs once a day by the last backup and keeps the newest seven", async () => {
@@ -121,20 +122,27 @@ test("a backup made under CORTEX_SECRETS_KEY carries no key, its restore removes
   cleanup(dir);
 });
 
-test("a new image snapshots the database before migrating, keeps five, and an older image refuses to start", () => {
+test("the database is copied before a migration even when the version stayed the same, five copies are kept, and one with a migration this image lacks is refused", () => {
   const dir = tempDir();
   const path = join(dir, "cortex.db");
-  const open = (version: string) => createStore(path, Date.now, { version }).close();
-  open("0.6.0");
-  expect(existsSync(join(dir, "backups/snapshots"))).toBe(false);
-  open("0.6.0");
-  open("0.7.0");
-  expect(readdirSync(join(dir, "backups/snapshots"))).toEqual([expect.stringMatching(/^pre-0\.7\.0-\d{8}-\d{9}\.db$/)]);
-  for (const v of ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6"]) open(v);
-  const snaps = readdirSync(join(dir, "backups/snapshots")).sort();
-  expect(snaps).toHaveLength(5);
-  expect(snaps.at(-1)).toStartWith("pre-0.7.6-");
-  expect(() => open("0.7.0")).toThrow(Downgrade);
-  expect(() => open("0.7.0")).toThrow("newer than this image (0.7.0)");
+  const snapshots = join(dir, "backups/snapshots");
+  const open = () => createStore(path, Date.now, { version: "0.7.0" }).close();
+  open();
+  open();
+  expect(existsSync(snapshots)).toBe(false);
+  mkdirSync(snapshots, { recursive: true });
+  for (const n of [1, 2, 3, 4, 5]) writeFileSync(join(snapshots, `pre-0.6.${n}-2026010${n}-000000000.db`), "");
+  const migrations = join(import.meta.dir, "../src/store/migrations");
+  const down = Bun.spawnSync([resolveBinary(), "--migrations-dir", migrations, "--no-dump-schema", "down"], { env: { ...process.env, DATABASE_URL: `sqlite:${path}` } });
+  expect(down.success).toBe(true);
+  open();
+  const kept = readdirSync(snapshots).sort();
+  expect(kept).toHaveLength(5);
+  expect(kept).not.toContain("pre-0.6.1-20260101-000000000.db");
+  expect(kept.at(-1)).toStartWith("pre-0.7.0-");
+  const newer = new Database(path);
+  newer.run("INSERT INTO schema_migrations (version) VALUES ('99990101000000')");
+  newer.close();
+  expect(open).toThrow(Downgrade);
   cleanup(dir);
 });

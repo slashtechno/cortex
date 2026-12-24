@@ -118,7 +118,7 @@ export async function runTool(
 export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal, window: number): Promise<"done" | "parked"> {
   const { store } = deps;
   const callId = c.call.callId;
-  const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output"> & { maybeRan?: boolean } = {}) =>
+  const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output" | "items"> & { maybeRan?: boolean } = {}) =>
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;
@@ -133,7 +133,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     const executionId = newId("x");
     store.append(task.id, "tool.started", { callId, executionId }, run.id);
     try {
-      const { ok, output, filesChanged, ...refs } = await runTool(deps, task, spec, args, { callId, executionId, runId: run.id, signal, window });
+      const { ok, output, filesChanged, items: _drop, ...refs } = await runTool(deps, task, spec, args, { callId, executionId, runId: run.id, signal, window });
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
     } catch (e) {
       if (!(e instanceof Stopped)) throw e;

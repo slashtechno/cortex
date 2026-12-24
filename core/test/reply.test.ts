@@ -1,10 +1,10 @@
 // A step with reasoning but no text is nudged once per run; web tools return text from the Web port.
 import { searchWith } from "../src/adapters/web/search.ts";
 import { expect, test } from "bun:test";
-import { lastSent, rig, settled } from "./helpers.ts";
+import { asked, lastSent, noConnections, rig, settled, texts } from "./helpers.ts";
 
 test("a thinking-only step gets one nudge, and a second one ends the run without another", async () => {
-  const r = rig([{ text: "", thinking: "hmm" }, { text: "", thinking: "still hmm" }, { text: "", thinking: "a" }, { text: "answer" }]);
+  await using r = rig([{ text: "", thinking: "hmm" }, { text: "", thinking: "still hmm" }, { text: "", thinking: "a" }, { text: "answer" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "q");
   let v = await settled(r.store, t.id);
@@ -18,11 +18,36 @@ test("a thinking-only step gets one nudge, and a second one ends the run without
   v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(4);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "answer" });
-  r.close();
+});
+
+test("a message sent while a reply streams follows that reply in the next request, compacted or not", async () => {
+  for (const full of [false, true]) {
+    const gate = Promise.withResolvers<void>();
+    await using r = rig([{ text: "a1", gate: gate.promise, ...(full ? { usage: { input: 27_000 } } : {}) }, ...(full ? [{ text: "- asked one" }] : []), { text: "a2" }]);
+    const t = r.store.createTask({ model: "fake" });
+    r.send(t.id, "one");
+    await asked(r.model, 1);
+    r.send(t.id, "also two");
+    gate.resolve();
+    await settled(r.store, t.id);
+    expect(texts(r.model.requests.at(-1)!).slice(-2)).toEqual(["a1", "also two"]);
+  }
+});
+
+test("a reply cut at the output limit keeps its text and ends the run with an error, not as done or with a nudge", async () => {
+  for (const reply of [{ text: "The first half" }, { text: "", thinking: "hmm" }]) {
+    await using r = rig([{ ...reply, cut: true }]);
+    const t = r.store.createTask({ model: "fake" });
+    r.send(t.id, "q");
+    const v = await settled(r.store, t.id);
+    expect(v.status).toBe("error");
+    expect(v.items.slice(-2)).toMatchObject([{ kind: "assistant", ...reply }, { kind: "error" }]);
+    expect(r.model.requests).toHaveLength(1);
+  }
 });
 
 test("web_search and web_fetch run without asking, even in Strict, and return text", async () => {
-  const r = rig([
+  await using r = rig([
     {
       text: "",
       calls: [
@@ -45,12 +70,12 @@ test("web_search and web_fetch run without asking, even in Strict, and return te
   expect(tools[0]).toMatchObject({ output: expect.stringContaining("Result for bun sqlite") });
   expect(tools[1]).toMatchObject({ output: expect.stringContaining("Page A text") });
   expect(tools[2]).toMatchObject({ output: expect.stringContaining("3456789") });
-  r.close();
 });
 
 test("the web adapter turns HTML into text without scripts or styles, and refuses blocked addresses", async () => {
   const { web } = await import("../src/adapters/web/index.ts");
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
     fetch: () =>
       new Response(`<html><head><title>Docs</title><style>p{}</style><script>alert(1)</script></head><body><nav>x</nav><main><h1>Hello</h1><p>World <b>bold</b></p></main></body></html>`, {
@@ -60,7 +85,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
   try {
     const w = web({
       pick: async () => ["127.0.0.1"],
-      connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
+      connections: noConnections,
       engine: () => ({ engine: "exa", key: null }),
     });
     const page = await w.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 10_000, signal: AbortSignal.timeout(5000) });
@@ -69,7 +94,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
     expect(page.text).toContain("World bold");
     expect(page.text).not.toContain("alert");
     const blocked = web({
-      connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
+      connections: noConnections,
       engine: () => ({ engine: "exa", key: null }),
     });
     await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("does not open");
@@ -79,7 +104,7 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
 });
 
 test("with web search set to None a task has no web_search, a removed provider means Exa again, and Ollama's search gets the count its API reads", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "x" } }] }, { text: "done" }]);
+  await using r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "x" } }] }, { text: "done" }]);
   const cloud = r.store.createProvider({ kind: "ollama-cloud", name: "Cloud", url: "https://ollama.com", apiKey: r.vault.seal("key"), options: {} });
   const id = typeof cloud === "string" ? cloud : cloud.id;
   r.webSearch.set({ use: id });
@@ -92,14 +117,12 @@ test("with web search set to None a task has no web_search, a removed provider m
   r.webSearch.set({ use: id });
   r.models.remove(id);
   expect(r.webSearch.settings()).toMatchObject({ use: "exa", providers: [] });
-  r.close();
 
   let sent: unknown;
   const get = (async (_url: string, init: RequestInit) => {
     sent = JSON.parse(String(init.body));
     return Response.json({ results: [{ title: "Docs", url: "https://docs.example.com/", content: "Text" }] });
   }) as unknown as typeof fetch;
-  const connections = { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} };
-  expect(await searchWith({ engine: "ollama", key: "key" }, { connections, get })("x", { count: 20, signal: AbortSignal.timeout(1000) })).toBe("Docs\nhttps://docs.example.com/\nText");
+  expect(await searchWith({ engine: "ollama", key: "key" }, { connections: noConnections, get })("x", { count: 20, signal: AbortSignal.timeout(1000) })).toBe("Docs\nhttps://docs.example.com/\nText");
   expect(sent).toEqual({ query: "x", max_results: 10 });
 });

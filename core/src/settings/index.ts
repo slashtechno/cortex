@@ -7,33 +7,31 @@ const n = (min: number, max: number) => z.number().int().min(min).max(max);
 
 export const Settings = z.object({
   sessionDays: n(1, 365).describe("Days a sign-in lasts on one device (default 30)"),
-  maxSteps: n(0, 10_000).describe("Model steps one run takes before it stops with an error; 0 is no limit"),
-  commandSeconds: n(5, 3600).describe("Seconds a bash command runs before it continues as a background job"),
-  reviewerSeconds: n(5, 600).describe("Seconds the Auto reviewer has to decide before the call asks"),
+  maxSteps: n(0, 10_000),
+  commandSeconds: n(5, 3600),
+  reviewerSeconds: n(5, 600),
   // At least 50 so a compaction, which keeps up to 30% of the window, always frees room; at most 95 so a request still fits.
-  compactAt: n(50, 95).describe("Percent of the model's window past which a run compacts its context"),
-  resultShare: n(5, 50).describe("Percent of the model's window one tool result may take"),
-  hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed when the provider does not report one"),
-  memoryTokens: n(100, 20_000).describe("Estimated tokens of memory notes loaded into a task, at most"),
-  jobRunsInARow: n(1, 10_000).describe("Runs started by job, child and other-task notices in a row before the task waits for a reply"),
-  trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
-  runDays: n(1, 36_500).describe("Days a scheduled run the user never wrote in is kept"),
-  backupsKept: n(1, 365).describe("Nightly backups kept"),
-  volumeWarnPct: n(1, 100).describe("Percent of the disk used past which Storage warns"),
-  uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2).describe("Megabytes one uploaded or downloaded file may take"),
-  connectionMinutes: n(1, 240).describe("Minutes one call to a connection's tool may take"),
-  attachments: n(1, MAX_ATTACHMENTS).describe("Files one message may carry"),
-  everyMinutes: n(1, 60).describe("Minutes between a repeating schedule's runs, at least"),
-  calendarMb: n(1, 50).describe("Megabytes a calendar link's .ics file may take"),
-  browserIdleMinutes: n(5, 240).describe("Minutes a task keeps an unused browser: the built-in one then closes and signs out, the user's own gets its tabs back"),
-  noticeSeconds: n(10, 600).describe("Seconds the background model has to judge one new item for a watch"),
-  compactMinutes: n(2, 60).describe("Minutes the background model has to compact a task's context"),
+  compactAt: n(50, 95),
+  resultShare: n(5, 50),
+  hostedWindow: n(4000, 10_000_000),
+  memoryTokens: n(100, 20_000),
+  jobRunsInARow: n(1, 10_000),
+  trashDays: n(1, 36_500),
+  runDays: n(1, 36_500),
+  backupsKept: n(1, 365),
+  volumeWarnPct: n(1, 100),
+  uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2),
+  connectionMinutes: n(1, 240),
+  attachments: n(1, MAX_ATTACHMENTS),
+  everyMinutes: n(1, 60),
+  calendarMb: n(1, 50),
+  browserIdleMinutes: n(5, 240),
+  noticeSeconds: n(10, 600),
+  compactMinutes: n(2, 60),
 } satisfies Record<keyof Limits | "sessionDays", z.ZodNumber>);
 export type Settings = z.infer<typeof Settings>;
 
-export const RECOMMENDED = RECOMMENDED_LIMITS;
-
-const LIMIT_KEYS = Object.keys(RECOMMENDED) as (keyof Limits)[];
+const LIMIT_KEYS = Object.keys(RECOMMENDED_LIMITS) as (keyof Limits)[];
 const BOUNDS = Object.fromEntries(LIMIT_KEYS.map((k) => [k, { min: Settings.shape[k].minValue!, max: Settings.shape[k].maxValue! }])) as SettingsState["bounds"];
 
 export type SettingsApi = ReturnType<typeof createSettings>;

@@ -44,7 +44,7 @@ test("the clock line carries the user's clock, the zone's offset and the instant
 
 test("each request ends with a fresh clock line, and the history before it does not change between steps", async () => {
   let at = AT;
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "date" } }] }, { text: "done" }], { now: () => (at += 1000) });
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "date" } }] }, { text: "done" }], { now: () => (at += 1000) });
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "What time is it?");
   await asked(r.model, 1);
@@ -55,5 +55,4 @@ test("each request ends with a fresh clock line, and the history before it does 
   expect(second.messages.slice(0, first.messages.length - 1)).toEqual(first.messages.slice(0, -1));
   expect(second.messages.at(-1)!.text).not.toBe(first.messages.at(-1)!.text);
   expect(sent(second).at(-1)).toMatchObject({ role: "tool" });
-  r.close();
 });

@@ -1,8 +1,8 @@
 // The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed by the live view once nobody uses it, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
 import { parse as parseDisposition } from "content-disposition";
-import type { AgentStep, Browser, BrowserPage, BrowserTab, PageElement, UserStep } from "../../ports/browser.ts";
-import { openAddresses } from "../../net/ssrf.ts";
+import { heldNote, type AgentStep, type Browser, type BrowserPage, type BrowserTab, type PageElement, type UserStep } from "../../ports/browser.ts";
+import { openAddresses, webUrl } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
@@ -53,7 +53,11 @@ const launchArgs = (proxyPort: number) => [
   "--dns-prefetch-disable",
 ];
 
-const heldNote = (url: string) => `The page tried to go to ${url}, a site that is not allowed. To go there, open that address, which asks the user.`;
+/** A tab's name in agent-browser's commands. */
+function tabId(id: string): string {
+  if (!/^t\d+$/.test(id)) throw new BrowserFailed("A tab is named like t2; list the tabs to see them.");
+  return id;
+}
 
 /** A browser that already runs, reached over CDP, in place of one launched here. */
 export type Attach = {
@@ -98,16 +102,15 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     }
   }
 
-  /** Only http and https pages on allowed addresses, plus the blank page. */
-  async function allowed(session: string, url: string): Promise<boolean> {
-    if (url === "about:blank") return true;
-    if (attach) return attach.allowed(session, url);
-    const u = URL.canParse(url) ? new URL(url) : null;
-    if (!u || (u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
-    return pick(u.hostname, Number(u.port || (u.protocol === "https:" ? 443 : 80))).then(
-      () => true,
-      () => false,
-    );
+  /** Throws, saying why, unless this is an http or https page on an allowed address, or the blank page. */
+  async function assertAllowed(session: string, url: string): Promise<void> {
+    if (url === "about:blank") return;
+    if (attach) {
+      if (!attach.allowed(session, url)) throw new BrowserFailed(`${url} is not on a site the user allows in their browser. Open it again to ask them.`);
+      return;
+    }
+    const u = webUrl(url);
+    await pick(u.hostname, Number(u.port || (u.protocol === "https:" ? 443 : 80)));
   }
 
   // Commands go through batch on stdin as JSON; typed text follows `--`, and the tool refuses references and keys that start with "-".
@@ -183,7 +186,11 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   /** Leaves a page the browser may not show, such as a file: or chrome: page or one of Cortex's own addresses the top frame landed on. */
   async function leaveIfRefused(session: string, page: BrowserPage, signal: AbortSignal) {
-    if (await allowed(session, page.url)) return;
+    const allowed = await assertAllowed(session, page.url).then(
+      () => true,
+      () => false,
+    );
+    if (allowed) return;
     await batch(session, [["open", "about:blank"]], signal).catch(() => {});
     throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only http and https addresses that are not internal to Cortex are allowed"}.`);
   }
@@ -234,18 +241,16 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
       case "dialog":
         return s.accept ? ["dialog", "accept", ...(s.text ? [s.text] : [])] : ["dialog", "dismiss"];
       case "tab":
-        if (!/^t\d+$/.test(s.id)) throw new BrowserFailed("A tab is named like t2; list the tabs to see them.");
-        return ["tab", s.id];
+        return ["tab", tabId(s.id)];
       case "close":
-        if (s.id && !/^t\d+$/.test(s.id)) throw new BrowserFailed("A tab is named like t2; list the tabs to see them.");
-        return ["tab", "close", ...(s.id ? [s.id] : [])];
+        return ["tab", "close", ...(s.id ? [tabId(s.id)] : [])];
     }
   };
 
   async function user(session: string, step: UserStep, signal: AbortSignal): Promise<void> {
     switch (step.kind) {
       case "open":
-        if (!(await allowed(session, step.url))) throw new BrowserFailed(`${step.url} is not a public http or https address, so the browser may not open it.`);
+        await assertAllowed(session, step.url);
         await act(session, [["open", step.url]], signal);
         return;
       case "back":
@@ -254,8 +259,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
         await act(session, [[step.kind]], signal);
         return;
       case "tab":
-        if (!/^t\d+$/.test(step.id)) throw new BrowserFailed("Unknown tab.");
-        await act(session, [["tab", step.id]], signal);
+        await act(session, [["tab", tabId(step.id)]], signal);
         return;
       case "text":
         await batch(session, [["keyboard", "inserttext", "--", step.text]], signal);
@@ -284,10 +288,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   return {
     async open(session, url, signal, newTab) {
-      if (!(await allowed(session, url)))
-        throw new BrowserFailed(
-          attach ? `${url} is not on a site the user allows in their browser. Open it again to ask them.` : `${url} is not a public http or https address, so the browser may not open it.`,
-        );
+      await assertAllowed(session, url);
       // With no browser open yet, the first tab is new anyway.
       return act(session, [...(newTab && launched.has(session) ? [["tab", "new"]] : []), ["open", url]], signal);
     },

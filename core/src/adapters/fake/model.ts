@@ -4,8 +4,17 @@ import { ServerError, jsonSchemaOf, readAnswer, type EmbedRequest, type ModelChu
 
 const SENDABLE = new Set(["image/png", "image/jpeg"]);
 
-/** `usage` overrides the reported tokens; `error` makes the request fail with that message, and `status` as that HTTP status. */
-export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void>; usage?: Partial<Usage>; error?: string; status?: number };
+/** `usage` overrides the reported tokens; `error` makes the request fail with that message, and `status` as that HTTP status; `cut` ends it at the output limit. */
+export type FakeReply = {
+  text: string;
+  thinking?: string;
+  calls?: { tool: string; args: Record<string, unknown> }[];
+  gate?: Promise<void>;
+  usage?: Partial<Usage>;
+  error?: string;
+  status?: number;
+  cut?: boolean;
+};
 
 /**
  * Replies in order, or chosen per request (for tasks that run side by side). `object` gives the answer tool's arguments for
@@ -71,7 +80,7 @@ export function fakeModel(
       if (reply.gate) await Promise.race([reply.gate, new Promise((_, no) => r.signal.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);
       for (const w of words.slice(1)) yield { type: "text", delta: w };
       const toolCalls = (reply.calls ?? []).map((c) => ({ callId: `call_${Bun.randomUUIDv7()}`, tool: c.tool, args: c.args }));
-      yield { type: "done", toolCalls, usage: { input: 10, cached: 0, output: words.length, ...reply.usage }, stop: toolCalls.length ? "tool" : "stop" };
+      yield { type: "done", toolCalls, usage: { input: 10, cached: 0, output: words.length, ...reply.usage }, ...(reply.cut ? { cut: true } : {}) };
     },
   };
   return fake;

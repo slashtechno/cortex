@@ -90,7 +90,7 @@ export function createHomeRows(db: Database, now: () => number) {
 
     createDevice(o: { sessionHash: string; label: string; expiresAt: number }): string {
       const id = newId("d");
-      db.run("INSERT INTO devices (id, home_id, session_hash, label, created_at, seen_at, expires_at) VALUES (?, 'home', ?, ?, ?, ?, ?)", [id, o.sessionHash, o.label, now(), now(), o.expiresAt]);
+      db.run("INSERT INTO devices (id, home_id, session_hash, label, created_at, expires_at) VALUES (?, 'home', ?, ?, ?, ?)", [id, o.sessionHash, o.label, now(), o.expiresAt]);
       return id;
     },
 
@@ -109,7 +109,7 @@ export function createHomeRows(db: Database, now: () => number) {
     },
 
     touchDevice(id: string, expiresAt: number) {
-      db.run("UPDATE devices SET seen_at = ?, expires_at = ? WHERE id = ?", [now(), expiresAt, id]);
+      db.run("UPDATE devices SET expires_at = ? WHERE id = ?", [expiresAt, id]);
     },
 
     /** Signs out every device, or every one but `keep`. */

@@ -3,7 +3,7 @@ import { CHILDREN_NAMED, describeChildren, type CompactResult, type Settings, ty
 import type { Store, Task } from "../store/index.ts";
 import { withClock, type ChatMessage } from "../ports/model.ts";
 import { resultLimit } from "./cap.ts";
-import { imagesOf, latestSummary, latestUpdate, messagesTokens, toMessages } from "./context.ts";
+import { imagesOf, latestSummary, latestUpdate, messagesTokens, readUpTo, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
 import { readTask } from "../tools/search.ts";
 
@@ -11,8 +11,9 @@ const INSTRUCTION =
   "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Quote every instruction and limit the user gave that still holds, such as what not to do or what to ask first, word for word. Keep every time and deadline as it was written, with its UTC stamp, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
 
 const said = (e: TaskEvent) => e.type === "message.user" || e.type === "message.assistant";
-// The kept part's size, without the context.set events that would restart the rendering.
-const keptTokens = (events: TaskEvent[], cut: number) => messagesTokens(toMessages(events.filter((e) => e.seq >= cut && e.type !== "context.set")));
+// The kept part's size as it is sent after a compaction at `cut`.
+const keptTokens = (events: TaskEvent[], cut: number) =>
+  messagesTokens(toMessages([...events, { seq: Infinity, at: 0, type: "context.set", data: { system: "", tools: [], summary: "-", keepFrom: cut } }]));
 // A tool result is cut as a result for the background model would be; images are named, not sent, since that model may not view them.
 const clip =
   (limit: number) =>
@@ -26,10 +27,11 @@ const clip =
 /**
  * Where the kept part starts, or null when nothing before it is left to summarize. By hand: the latest user message.
  * With `keep` (tokens): the earliest of that message and the later steps whose kept part fits, else the latest step.
+ * A step's cut is at the first event it had not read, so input that arrived during it is kept.
  */
 function cutAt(events: TaskEvent[], from: number, keep?: number): number | null {
   const latest = events.findLast((e) => e.type === "message.user")?.seq;
-  const steps = keep === undefined ? [] : events.filter((e) => e.type === "message.assistant" && e.seq > (latest ?? -1)).map((e) => e.seq);
+  const steps = keep === undefined ? [] : events.flatMap((e) => (e.type === "message.assistant" && readUpTo(e) >= (latest ?? -1) ? [readUpTo(e) + 1] : []));
   const cuts = [...(latest !== undefined ? [latest] : []), ...steps].filter((c) => events.some((e) => e.seq >= from && e.seq < c && said(e)));
   if (keep === undefined) return cuts[0] ?? null;
   return cuts.find((c) => keptTokens(events, c) <= keep) ?? cuts.at(-1) ?? null;
@@ -67,7 +69,7 @@ export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number
   const step = events.findLast((e) => e.type === "message.assistant");
   if (!step || step.seq < compacted) return counted;
   const { input, cached, output } = step.data.usage;
-  return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > step.seq && e.type !== "context.set"))));
+  return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > readUpTo(step) && e !== step && e.type !== "context.set"))));
 }
 
 /** `runId` and `keep` come from the loop compacting on its own; `keep` lets it cut inside the latest turn; `clockNow` places the deadlines in the history against the time now. */

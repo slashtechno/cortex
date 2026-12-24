@@ -9,7 +9,7 @@ import { mcp } from "../src/adapters/mcp/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
-import { pendingAction, rig, settled, signIn, texts, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, texts, unattended, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
@@ -36,7 +36,7 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
 
 test("a schedule missed during a long sleep fires once, the next run counts from the late fire, and the shortest repeat holds for old schedules", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
-  const r = rig(() => ({ text: "ok" }), { now: () => now });
+  await using r = rig(() => ({ text: "ok" }), { now: () => now });
   const w = r.schedules.create({ title: "Stretch", instruction: "Remind me to stretch.", timing: { kind: "every", minutes: 60 } }, { createdBy: "user" });
   expect(w).toMatchObject({ nextAt: now + HOUR });
   now += 10 * HOUR;
@@ -64,23 +64,21 @@ test("a schedule missed during a long sleep fires once, the next run counts from
   await r.schedules.tick();
   expect(r.schedules.get(quick.id)!.nextAt).toBe(now + 30 * 60_000);
   await settled(r.store, runsOf(r, quick.id)[0]!.id);
-  r.close();
 });
 
 test("a routine's run, in a task of its own, is told where the files of the task that set it are", async () => {
-  const r = rig([{ text: "Nothing new." }]);
+  await using r = rig([{ text: "Nothing new." }]);
   const origin = r.store.createTask({ model: "fake", title: "Release tracker" });
   const w = r.schedules.create({ title: "Releases", instruction: "Compare with rss.md.", timing: { kind: "every", minutes: 1440 } }, { createdBy: "agent", originTaskId: origin.id });
   await r.schedules.runNow(w.id);
   const run = r.schedules.get(w.id)!.lastTaskId!;
   await settled(r.store, run);
   expect(texts(r.model.requests[0]!).at(-1)).toContain(`the files of "Release tracker", which set it, are in ../${origin.id}/.`);
-  r.close();
 });
 
 test("a one-off follow-up fires once into its task as an unattended run, then turns off", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
-  const r = rig([{ text: "Checked: the build is green." }], { now: () => now });
+  await using r = rig([{ text: "Checked: the build is green." }], { now: () => now });
   const t = r.store.createTask({ model: "fake", title: "Build" });
   const w = r.schedules.create(
     { title: "Check the build", instruction: "Check whether the build passed.", timing: { kind: "once", at: now + HOUR }, targetTaskId: t.id },
@@ -96,11 +94,10 @@ test("a one-off follow-up fires once into its task as an unattended run, then tu
   now += 2 * HOUR;
   await r.schedules.tick();
   expect(r.model.requests).toHaveLength(1);
-  r.close();
 });
 
-test("a follow-up is in its task's project and moves with it, runs once, and reads no source", () => {
-  const r = rig([]);
+test("a follow-up is in its task's project and moves with it, runs once, and reads no source", async () => {
+  await using r = rig([]);
   const a = r.store.createProject({ slug: "a", name: "A" });
   const b = r.store.createProject({ slug: "b", name: "B" });
   const t = r.store.createTask({ projectId: a.id, model: "fake", title: "Build" });
@@ -118,7 +115,6 @@ test("a follow-up is in its task's project and moves with it, runs once, and rea
     ),
   ).toThrow(/reads no source/);
   expect(() => r.schedules.create({ title: "Daily", instruction: "Check.", timing: { kind: "cron", expr: "0 9 * * *" }, targetTaskId: t.id }, { createdBy: "user" })).toThrow(/Only a one-off/);
-  r.close();
 });
 
 test("a watch with nothing to do lists its matches in a task of its own that Home shows, and no model run starts", async () => {
@@ -127,7 +123,7 @@ test("a watch with nothing to do lists its matches in a task of its own that Hom
     { id: "m2", from: "boss", subject: "Q3 numbers today?" },
   ]);
   let surface = new Set<string>();
-  const r = rig(() => ({ text: "" }), {
+  await using r = rig(() => ({ text: "" }), {
     connections: f.port,
     object: (q) => ({ decision: [...surface].some((s) => q.prompt.includes(s)) ? "surface" : "skip", reason: "The landlord wrote about rent." }),
   });
@@ -158,12 +154,29 @@ test("a watch with nothing to do lists its matches in a task of its own that Hom
   expect(r.store.events(run.id).some((e) => e.type === "run.started")).toBe(false);
   // Until the user writes in it, a run is one of Home's updates, not a task in the list.
   expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(false);
-  r.close();
+});
+
+test("a list longer than one tool result is still read item by item: a run takes what fits the window, the next the rest", async () => {
+  const mail = (i: number) => ({ id: `m${i}`, from: "shop", subject: "x".repeat(900) });
+  const f = inbox(Array.from({ length: 60 }, (_, i) => mail(i)));
+  await using r = rig(() => ({ text: "" }), { connections: f.port });
+  const call = await signIn(r);
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
+  const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
+  const listed = async () => (await updatesOf(call)).flatMap((u) => [...u.text.matchAll(/"id":"(m\d+)"/g)].map((m) => m[1]));
+  await r.schedules.runNow(w.id);
+  const first = (await listed()).length;
+  expect(first).toBeGreaterThan(1);
+  expect(first).toBeLessThan(60);
+  await r.schedules.runNow(w.id);
+  f.mail.push(mail(60));
+  await r.schedules.runNow(w.id);
+  expect((await listed()).sort()).toEqual(f.mail.map((m) => m.id).sort());
 });
 
 test("a watch with no filter lists everything new without asking a model", async () => {
   const f = inbox([{ id: "m1", from: "shop", subject: "Sale" }]);
-  const r = rig(() => ({ text: "" }), { connections: f.port });
+  await using r = rig(() => ({ text: "" }), { connections: f.port });
   const call = await signIn(r);
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
@@ -172,12 +185,11 @@ test("a watch with no filter lists everything new without asking a model", async
   expect((await updatesOf(call)).map((u) => u.text)).toEqual(['1 new.\n- {"id":"m1","from":"shop","subject":"Sale"}']);
   expect(r.model.objects).toHaveLength(0);
   expect(r.model.requests).toHaveLength(0);
-  r.close();
 });
 
 test("a watch with something to do runs in its own task, stages a reply, and Apply sends it with no model turn", async () => {
   const f = inbox([{ id: "m2", from: "boss", subject: "Q3 numbers today?" }]);
-  const r = rig(
+  await using r = rig(
     (q) => (q.messages.some((m) => m.role === "tool") ? { text: "A reply is staged." } : { text: "", calls: [{ tool: "mcp__mail__send_reply", args: { id: "m2", body: "Sending them by 4." } }] }),
     {
       connections: f.port,
@@ -216,11 +228,10 @@ test("a watch with something to do runs in its own task, stages a reply, and App
   await Bun.sleep(20);
   expect(r.model.requests).toHaveLength(requests);
   expect((await (await call("GET", "/needs")).json()).tasks).toEqual([]);
-  r.close();
 });
 
 test("a routine runs in a task of its own that Home shows with its reply; once the user writes in it, it is a task in the list and Home keeps the run's report", async () => {
-  const r = rig([{ text: "Report written." }, { text: "Shorter now." }]);
+  await using r = rig([{ text: "Report written." }, { text: "Shorter now." }]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Weekly report", instruction: "Write the weekly report.", timing: { kind: "cron", expr: "0 9 * * 1" }, notify: false }, { createdBy: "user" });
   await r.schedules.runNow(w.id);
@@ -236,11 +247,10 @@ test("a routine runs in a task of its own that Home shows with its reply; once t
   // Deleting the routine keeps its results.
   r.schedules.remove(w.id);
   expect(r.store.task(run.id)!.scheduleId).toBeNull();
-  r.close();
 });
 
 test("a routine run that finds nothing worth reporting is no update, and its row reads quiet and links the run", async () => {
-  const r = rig([{ text: "`NOTHING_TO_REPORT`." }]);
+  await using r = rig([{ text: "`NOTHING_TO_REPORT`." }]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Price check", instruction: "Tell me if the price drops.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
   await r.schedules.runNow(w.id);
@@ -248,13 +258,12 @@ test("a routine run that finds nothing worth reporting is no update, and its row
   await settled(r.store, run.id);
   expect(await updatesOf(call)).toEqual([]);
   expect(r.schedules.get(w.id)).toEqual(expect.objectContaining({ lastStatus: "quiet", lastTaskId: run.id }));
-  r.close();
 });
 
 test("a page of Home's updates reads past quiet runs, so an update behind a page of them still shows", async () => {
   // Home's page size; more quiet runs than that once filled a page with nothing.
   const PAGE = 20;
-  const r = rig([{ text: "Price dropped." }, ...Array.from({ length: PAGE }, () => ({ text: "NOTHING_TO_REPORT" }))]);
+  await using r = rig([{ text: "Price dropped." }, ...Array.from({ length: PAGE }, () => ({ text: "NOTHING_TO_REPORT" }))]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Price check", instruction: "Tell me if the price drops.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
   for (let i = 0; i <= PAGE; i++) {
@@ -263,11 +272,10 @@ test("a page of Home's updates reads past quiet runs, so an update behind a page
   }
   const page = await (await call("GET", "/updates")).json();
   expect(page).toEqual({ updates: [expect.objectContaining({ text: "Price dropped.", scheduleId: w.id })], earlier: null });
-  r.close();
 });
 
 test("a small model's way of writing the quiet reply is quiet too, and the token beside other words never reaches Home", async () => {
-  const r = rig([{ text: "Nothing to report." }, { text: "Two events overlap on Friday.\n\nNOTHING_TO_REPORT" }]);
+  await using r = rig([{ text: "Nothing to report." }, { text: "Two events overlap on Friday.\n\nNOTHING_TO_REPORT" }]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Clash check", instruction: "Tell me if Friday has a clash.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
   for (let i = 0; i < 2; i++) {
@@ -275,11 +283,10 @@ test("a small model's way of writing the quiet reply is quiet too, and the token
     await settled(r.store, r.schedules.get(w.id)!.lastTaskId!);
   }
   expect((await updatesOf(call)).map((u) => u.text)).toEqual(["Two events overlap on Friday."]);
-  r.close();
 });
 
 test('a message in a run\'s task expires the calls it staged, so a reply such as "all but that one" is answered with a fresh set', async () => {
-  const r = rig([{ text: "", calls: [{ tool: "write", args: { path: "a.txt", content: "a" } }] }, { text: "Staged a file." }, { text: "Left it." }]);
+  await using r = rig([{ text: "", calls: [{ tool: "write", args: { path: "a.txt", content: "a" } }] }, { text: "Staged a file." }, { text: "Left it." }]);
   const call = await signIn(r);
   const w = r.schedules.create({ title: "Tidy", instruction: "Write a.txt.", timing: { kind: "cron", expr: "0 9 * * *" } }, { createdBy: "user" });
   await r.schedules.runNow(w.id);
@@ -293,13 +300,12 @@ test('a message in a run\'s task expires the calls it staged, so a reply such as
   // The model reads that the call expired before it reads the message.
   expect(texts(r.model.requests.at(-1)!).join("\n")).toMatch(/The staged write expired and did not run[\s\S]*leave that file/);
   expect([...r.box.files.keys()].some((k) => k.endsWith("/a.txt"))).toBe(false);
-  r.close();
 });
 
 test("a one-off follow-up in this chat starts without asking, even in Strict and from a woken run; a routine is a suggestion in the task's mode until the user starts it, unattended too", async () => {
   const followUp = { tool: "schedule", args: { title: "Check the PR", instruction: "See if the PR merged.", in_minutes: 60 } };
   const routine = { tool: "schedule", args: { title: "Digest", instruction: "Summarise the news.", every_minutes: 60 } };
-  const r = rig([
+  await using r = rig([
     { text: "", calls: [followUp] },
     { text: "Set." },
     { text: "", calls: [followUp] },
@@ -332,20 +338,15 @@ test("a one-off follow-up in this chat starts without asking, even in Strict and
   expect(scheduleState(r.schedules.setEnabled(digest!.id, true))).toBe("active");
 
   const u = r.store.createTask({ model: "fake", mode: "auto" });
-  const run = r.store.tx(() => {
-    r.store.append(u.id, "message.user", { text: "nightly", requestId: "n1" });
-    return r.store.queueRun(u.id, "schedule", false);
-  });
-  r.runner.start(run);
+  unattended(r, u.id, "nightly");
   await settled(r.store, u.id);
   expect(r.store.stagedActions(u.id)).toEqual([]);
   expect(agentSet().filter((w) => scheduleState(w) === "suggested")).toHaveLength(1);
-  r.close();
 });
 
 test("a task changes or deletes a schedule only by its real title; one it did not set asks even in Auto, its own follow-up or suggestion does not, and a new time never starts a suggestion", async () => {
   let calls: Record<string, unknown>[] = [];
-  const r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
+  await using r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
   const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
   const live = r.schedules.create({ title: "Digest", ...daily }, { createdBy: "user" });
   const t = r.store.createTask({ model: "fake", mode: "auto" });
@@ -370,39 +371,35 @@ test("a task changes or deletes a schedule only by its real title; one it did no
     await settled(r.store, t.id);
     expect(r.schedules.get(w.id)).toBeNull();
   }
-  r.close();
 });
 
 test("a schedule the settings refuse is refused before it asks", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 1 } }] }, { text: "Too often." }]);
+  await using r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 1 } }] }, { text: "Too often." }]);
   const t = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(t.id, "ping me every minute");
   const v = await settled(r.store, t.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringMatching(/^NOT RUN: Repeat every \d+ minutes or more/) });
   expect(r.store.pendingActions(t.id)).toHaveLength(0);
-  r.close();
 });
 
 test("a cron given with a first run as well is set as the cron; two repeats are refused", async () => {
   const both = { title: "Weekly", instruction: "Check.", cron: "0 8 * * 1", at: "2026-12-21T08:00:00-06:00" };
-  const r = rig([{ text: "", calls: [{ tool: "schedule", args: both }] }, { text: "Set." }, { text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
+  await using r = rig([{ text: "", calls: [{ tool: "schedule", args: both }] }, { text: "Set." }, { text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
   const t = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(t.id, "every monday");
   await settled(r.store, t.id);
   // A suggested routine, never started at once as a one-off would be.
   expect(r.schedules.list()).toEqual([expect.objectContaining({ kind: "routine", enabled: false, timing: { kind: "cron", expr: "0 8 * * 1" } })]);
-  r.close();
-  const two = rig([{ text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
+  await using two = rig([{ text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
   const u = two.store.createTask({ model: "fake", mode: "strict" });
   two.send(u.id, "every monday");
   const v = await settled(two.store, u.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "NOT RUN: Give exactly one of in_minutes, at, every_minutes or cron." });
-  two.close();
 });
 
 test("a watch's source must be a read that runs without asking", async () => {
   const f = inbox([]);
-  const r = rig([], { connections: f.port });
+  await using r = rig([], { connections: f.port });
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
   const make =
     (tool: string, args: Record<string, unknown> = {}) =>
@@ -415,15 +412,13 @@ test("a watch's source must be a read that runs without asking", async () => {
   expect(make("mcp__mail__list_inbox")).not.toThrow();
   expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "cron", expr: "61 * * * *" } }, { createdBy: "user" })).toThrow("does not parse");
   expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "every", minutes: 1 } }, { createdBy: "user" })).toThrow("5 minutes");
-  r.close();
 });
 
 test("source items: a JSON list gives one item per element by id; a page is one item that changes with its text", () => {
   expect(itemsOf('[{"id":1,"t":"a"},{"t":"b"}]').map((i) => i.id)).toEqual(["id:1", expect.stringMatching(/^h:/)]);
   expect(itemsOf('{"messages":[{"messageId":"x"}],"next":null}').map((i) => i.id)).toEqual(["id:x"]);
-  const page = (body: string) => itemsOf(`https://x.example · 200 · text/html\n\n${body}`, 2);
-  expect(page("hello")[0]!.id).toBe(page("hello")[0]!.id);
-  expect(page("hello")[0]!.id).not.toBe(page("hello!")[0]!.id);
+  expect(itemsOf("hello")[0]!.id).toBe(itemsOf("hello")[0]!.id);
+  expect(itemsOf("hello")[0]!.id).not.toBe(itemsOf("hello!")[0]!.id);
   expect(itemsOf("")).toEqual([]);
   expect(describeTiming({ kind: "cron", expr: "0 8 * * *" }, "UTC")).toBe("Every day at 08:00");
   expect(describeTiming({ kind: "cron", expr: "30 9 * * 1-5" }, "UTC")).toBe("Weekdays at 09:30");
@@ -431,7 +426,7 @@ test("source items: a JSON list gives one item per element by id; a page is one 
 });
 
 test("a scheduled run is not offered the tool that makes schedules", async () => {
-  const r = rig([{ text: "ok" }, { text: "ok" }]);
+  await using r = rig([{ text: "ok" }, { text: "ok" }]);
   const offered = async (kind: "chat" | "scheduled") => {
     const t = r.store.createTask({ model: "fake", kind });
     r.send(t.id, "go");
@@ -440,7 +435,6 @@ test("a scheduled run is not offered the tool that makes schedules", async () =>
   };
   expect(await offered("chat")).toContain("schedule");
   expect(await offered("scheduled")).not.toContain("schedule");
-  r.close();
 });
 
 test("the user's clock reads as a day, a time and the zone with its offset", () => {
@@ -453,7 +447,7 @@ test("the user's clock reads as a day, a time and the zone with its offset", () 
 test("a repeat is never a follow-up in this chat, and a rule that denies schedule holds for a one-off", async () => {
   const repeating = { tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 30, report_to: "this_task" } };
   const once = { tool: "schedule", args: { title: "Later", instruction: "Check.", in_minutes: 5 } };
-  const r = rig([{ text: "", calls: [repeating] }, { text: "Asked." }, { text: "", calls: [once] }, { text: "Denied." }]);
+  await using r = rig([{ text: "", calls: [repeating] }, { text: "Asked." }, { text: "", calls: [once] }, { text: "Denied." }]);
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "keep checking");
   await settled(r.store, t.id);
@@ -462,11 +456,10 @@ test("a repeat is never a follow-up in this chat, and a rule that denies schedul
   r.send(t.id, "once then");
   await settled(r.store, t.id);
   expect(r.schedules.list().filter((w) => w.kind === "follow-up")).toHaveLength(0);
-  r.close();
 });
 
 test("bulk pauses, resumes and deletes only the named schedules that change, in one go, and states follow", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const make = (title: string, timing: Timing) => r.schedules.create({ title, instruction: "x", timing }, { createdBy: "user" });
   const a = make("A", { kind: "every", minutes: 60 });
   const b = make("B", { kind: "every", minutes: 60 });
@@ -480,7 +473,6 @@ test("bulk pauses, resumes and deletes only the named schedules that change, in 
   expect(scheduleState({ enabled: false, nextAt: null, lastAt: null, timing: { kind: "every", minutes: 60 }, createdBy: "agent" })).toBe("suggested");
   expect(r.schedules.bulk("delete", [a.id, b.id])).toBe(2);
   expect(r.schedules.list()).toEqual([]);
-  r.close();
 });
 
 test("a noticing pass that fails keeps what it decided and shows in Needs you until one succeeds, and a watch still running is not run again", async () => {
@@ -492,12 +484,16 @@ test("a noticing pass that fails keeps what it decided and shows in Needs you un
   let failOn: string | null = "three";
   let release = () => {};
   let hold: Promise<void> | null = null;
-  const r = rig(() => ({ text: "" }), {
+  await using r = rig(() => ({ text: "" }), {
     connections: f.port,
     object: async (q) => {
       if (hold) await hold;
       if (failOn && q.prompt.includes(failOn)) throw new Error("model gone");
-      if (q.prompt.includes("slow")) throw new DOMException("The operation timed out.", "TimeoutError");
+      // As the adapters do, the timeout is rewrapped as a plain error.
+      while (q.prompt.includes("slow")) {
+        if (q.signal.aborted) throw new Error("The operation timed out.");
+        await Bun.sleep(5);
+      }
       return { decision: "skip", reason: "" };
     },
   });
@@ -530,6 +526,7 @@ test("a noticing pass that fails keeps what it decided and shows in Needs you un
 
   // An item that always takes too long is listed unjudged once, so it cannot hold the watch in place.
   f.mail.push({ id: "m5", from: "e", subject: "slow" });
+  r.store.setHome({ noticeSeconds: 0.05 });
   await r.schedules.runNow(w.id);
   await r.schedules.runNow(w.id);
   expect(r.model.objects).toHaveLength(6);
@@ -539,7 +536,6 @@ test("a noticing pass that fails keeps what it decided and shows in Needs you un
   r.store.setConnection(r.store.connections()[0]!.id, { status: "needs_auth" });
   await r.schedules.runNow(w.id);
   expect(r.schedules.get(w.id)!.lastResult).toContain("The connection mail is not connected (it needs signing in again)");
-  r.close();
 });
 
 test("watches due together read side by side but judge one item at a time, so a queued item's time starts with its turn", async () => {
@@ -549,7 +545,7 @@ test("watches due together read side by side but judge one item at a time, so a 
   ]);
   let now = 0;
   let most = 0;
-  const r = rig(() => ({ text: "" }), {
+  await using r = rig(() => ({ text: "" }), {
     connections: f.port,
     object: async () => {
       most = Math.max(most, ++now);
@@ -565,5 +561,4 @@ test("watches due together read side by side but judge one item at a time, so a 
   await Promise.all([r.schedules.runNow(a.id), r.schedules.runNow(b.id)]);
   expect(r.model.objects).toHaveLength(4);
   expect(most).toBe(1);
-  r.close();
 });

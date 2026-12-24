@@ -71,7 +71,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
             type: "done",
             toolCalls,
             usage: { input: (u.inputTokens ?? 0) - cached, cached, output: u.outputTokens ?? 0 },
-            stop: toolCalls.length ? "tool" : p.finishReason === "length" ? "length" : "stop",
+            cut: p.finishReason === "length",
           };
           return;
         }

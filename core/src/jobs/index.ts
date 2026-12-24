@@ -18,7 +18,6 @@ const STOP_WAIT_MS = 4000;
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 /** Short ids, since a small model has to copy them back. */
 const newJobId = () => `j_${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ALPHABET[b % 36]).join("")}`;
-const logPathOf = (id: string) => `.cortex/jobs/${id}.log`;
 
 export function createJobs(o: {
   store: Store;
@@ -69,7 +68,6 @@ export function createJobs(o: {
         projectId: task.projectId,
         taskId: task.id,
         command: req.command,
-        logPath: logPathOf(req.id),
         ...(req.app ? { app: req.app } : {}),
       });
       try {
@@ -97,7 +95,7 @@ export function createJobs(o: {
 
     /** Records a foreground command the box kept running past the promotion time. */
     promoted(task: Task, id: string, command: string, startedAt: number): Job {
-      return store.createJob({ id, projectId: task.projectId, taskId: task.id, command, logPath: logPathOf(id), startedAt });
+      return store.createJob({ id, projectId: task.projectId, taskId: task.id, command, startedAt });
     },
 
     status: (j: Job): JobStatus => statusOf(j, now()),

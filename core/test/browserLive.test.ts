@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createBrowserLive } from "../src/browser/live.ts";
 import { fakeBrowser, fakeLiveUrl } from "../src/adapters/fake/browser.ts";
+import { builtinTools } from "../src/tools/index.ts";
 import { rig } from "./helpers.ts";
 
 const PAGE = "https://shop.test/";
@@ -140,7 +141,7 @@ test("a stopped run stops waiting for the browser", async () => {
 });
 
 test("an upgrade to the live view needs Cortex's own origin", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   const upgrade = (origin?: string) =>
     r.api.request(`http://localhost/api/tasks/${t.id}/browser`, { headers: { host: "localhost", upgrade: "websocket", connection: "Upgrade", ...(origin ? { origin } : {}) } });
@@ -148,7 +149,6 @@ test("an upgrade to the live view needs Cortex's own origin", async () => {
   expect((await upgrade()).status).toBe(403);
   // The right origin passes the check and meets the sign-in gate.
   expect((await upgrade("http://localhost")).status).toBe(401);
-  r.close();
 });
 
 test("a dropped viewer keeps control until it comes back, another device takes it, or the run stops", async () => {
@@ -234,6 +234,33 @@ test("a browser closes once nobody watches, holds or waits on it, and not before
   expect(browser.calls).not.toContain("t1 close");
 
   handover = false;
+  await Bun.sleep(50);
+  expect(browser.calls).toContain("t1 close");
+});
+
+test("a step that fails still shows its browser and starts its idle time, and none closes during a step", async () => {
+  const { browser, live, streams, viewer } = setup();
+  const tool = builtinTools().get("browser")!;
+  const slow = {
+    ...browser,
+    async open(...a: Parameters<typeof browser.open>) {
+      await browser.open(...a);
+      await Bun.sleep(60);
+      throw new Error("The page took too long.");
+    },
+  };
+  const ctx = { task: { id: "t1" }, browser: slow, signal: AbortSignal.timeout(2000), onOutput: () => {}, services: { browser: live } } as never;
+  const open = () => tool.run(tool.schema.parse({ action: "open", url: PAGE }), ctx);
+  const a = viewer();
+  await tick();
+  await expect(open()).rejects.toThrow("too long");
+  await tick();
+  expect(streams).toHaveLength(1);
+
+  // Its idle time from here would end during the next step.
+  a.close();
+  await expect(open()).rejects.toThrow("too long");
+  expect(browser.calls).not.toContain("t1 close");
   await Bun.sleep(50);
   expect(browser.calls).toContain("t1 close");
 });

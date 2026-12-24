@@ -13,8 +13,8 @@ export const cleanAddresses = (list: string[]): string[] => {
   return all;
 };
 
-/** Headers a request can carry. One without a new value keeps its saved one. */
-export function cleanHeaders(given: Record<string, string>, saved: Record<string, string> = {}): Record<string, string> {
+/** Headers a request can carry, undefined when there are none. One without a new value keeps its saved one. */
+export function cleanHeaders(given: Record<string, string>, saved: Record<string, string> = {}): Record<string, string> | undefined {
   const out: Record<string, string> = {};
   for (const [raw, typed] of Object.entries(given)) {
     const name = raw.trim();
@@ -27,7 +27,7 @@ export function cleanHeaders(given: Record<string, string>, saved: Record<string
     }
     out[name] = value;
   }
-  return out;
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Choosing every folder replaces any other choice. */

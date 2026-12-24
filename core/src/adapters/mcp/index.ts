@@ -14,6 +14,9 @@ import type { PickAddress } from "../../net/egressProxy.ts";
 /** Named alike, so the user's own Authorization takes the place of the sign-in's. */
 const lower = (h: Record<string, string> = {}) => Object.fromEntries(new Headers(h));
 
+const refused = (t: ConnectionTarget) =>
+  new NeedsAuth(`The server refused ${lower(t.headers).authorization ? "the Authorization header" : "the connection"}. Connect it again in Settings, Connections.`);
+
 /** Where the server's refusal says to sign in, and for what. A server may say it only there, not at a well-known address. */
 async function signInHint({ url, headers }: ConnectionTarget, fetchFn: typeof fetch): Promise<{ resourceMetadataUrl?: URL; scope?: string }> {
   const res = await fetchFn(url, {
@@ -54,7 +57,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
 
   /** A server that refuses the access token did nothing yet, so what was asked is asked again with a new one. */
   async function withClient<T>(t: ConnectionTarget, fn: (c: Client) => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const used = t.oauth?.load().tokens?.access_token;
+    const used = lower(t.headers).authorization ? undefined : t.oauth?.load().tokens?.access_token;
     try {
       return await once(t, used, fn, signal);
     } catch (e) {
@@ -76,8 +79,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       await client.connect(transport, signal ? { signal } : undefined);
       return await fn(client);
     } catch (e) {
-      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof StreamableHTTPError && e.code === 401))
-        throw new NeedsAuth(`The server refused ${lower(t.headers).authorization ? "the Authorization header" : "the connection"}. Connect it again in Settings, Connections.`);
+      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof StreamableHTTPError && e.code === 401)) throw refused(t);
       throw e;
     } finally {
       await client.close().catch(() => {});
@@ -132,6 +134,8 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
     },
 
     async authorize(t, redirectUrl) {
+      // The user's own header would be sent instead of any token from here.
+      if (lower(t.headers).authorization) throw refused(t);
       const was = t.oauth.load();
       // A client Cortex registered for another of its addresses cannot come back to this one.
       if (was.client && !was.clientStatic && was.redirectUrl !== redirectUrl) t.oauth.save({});

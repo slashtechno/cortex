@@ -26,7 +26,6 @@ const Token = z.object({ token: z.string().min(1).max(10_000) });
 export function connectionRoutes(o: ApiDeps) {
   const { connections } = o;
   const app = new Hono();
-  const known = (id: string) => !!o.store.connection(id);
 
   app.get("/connections", (c) => c.json(connections.list()));
   app.post("/connections", async (c) => {
@@ -59,7 +58,7 @@ export function connectionRoutes(o: ApiDeps) {
     return c.json(connections.rename(c.req.param("id"), b.name));
   });
   app.delete("/connections/:id", (c) => (connections.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such connection" }, 404)));
-  app.post("/connections/:id/refresh", async (c) => (known(c.req.param("id")) ? c.json(await connections.refresh(c.req.param("id"))) : c.json({ error: "No such connection" }, 404)));
+  app.post("/connections/:id/refresh", async (c) => c.json(await connections.refresh(c.req.param("id"))));
   app.put("/connections/:id/token", async (c) => {
     const b = await body(c, Token);
     if (b instanceof Response) return b;
@@ -86,7 +85,7 @@ export function connectionRoutes(o: ApiDeps) {
     const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
     const start = await connections.authorize(c.req.param("id"), origin);
     // A device sign-in is read from the connection itself, which also reports when it stops.
-    return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
+    return c.json({ url: start && "url" in start ? start.url : null });
   });
 
   app.get("/connections/:id/oauth/callback", async (c) => {
@@ -96,7 +95,7 @@ export function connectionRoutes(o: ApiDeps) {
     if (error) return back(`connection=${encodeURIComponent(id)}&error=${encodeURIComponent(c.req.query("error_description") ?? error)}`);
     try {
       await connections.finishAuthorize(id, c.req.query("code") ?? "", c.req.query("state"));
-      return back(`connection=${encodeURIComponent(id)}&authorized=1`);
+      return back(`connection=${encodeURIComponent(id)}`);
     } catch (e) {
       return back(`connection=${encodeURIComponent(id)}&error=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`);
     }

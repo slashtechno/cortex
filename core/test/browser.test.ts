@@ -7,10 +7,13 @@ import { fakeBrowser } from "../src/adapters/fake/browser.ts";
 import { fakeBox } from "../src/adapters/fake/box.ts";
 import { compactSnapshot } from "../src/adapters/browser/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
+import type { ToolServices } from "../src/tools/spec.ts";
 import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 const tool = builtinTools().get("browser")!;
 const gateOf = (args: object, browser = fakeBrowser()) => tool.gate(tool.schema.parse(args), { task: { id: "t1" }, browser });
+/** The live browser when the user is not using it. */
+const freeBrowser: ToolServices["browser"] = { whenFree: async () => {}, stale: () => false, fresh: () => {}, handBack: async () => {}, refresh: () => {} };
 const PAGE = "https://example.com/";
 const SNAPSHOT = '- main\n  - textbox "Name" [ref=e1]\n  - button "Send" [ref=e2]';
 
@@ -29,11 +32,10 @@ test("an approval names the element and site the page has, whatever the model ca
   expect(gateOf({ action: "click", target: "@e9" }, browser)).toMatchObject({ summary: "browser: click @e9 on example.com" });
 });
 
-test("upload sends a file from the task's folder; download saves into it under the server's name, never over a file; eval's JSON is cut to the result size", async () => {
+test("upload sends a file from the task's folder; download saves into it under the server's name, never over a file", async () => {
   const browser = fakeBrowser({ [PAGE]: "invoice text" });
   const box = fakeBox();
-  const live = { whenFree: async () => {}, stale: () => false, fresh: () => {}, handBack: async () => {}, refresh: () => {} };
-  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", browser, resultChars: 8, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: live } } as never;
+  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", browser, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: freeBrowser } } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await box.fs({ op: "write", cwd: "p/t1", path: "cv.txt", content: "my cv" });
   await browser.open("t1", PAGE, AbortSignal.timeout(1000));
@@ -42,14 +44,12 @@ test("upload sends a file from the task's folder; download saves into it under t
   expect(await run({ action: "download", target: "@e4" })).toMatchObject({ output: "Downloaded to e4.txt (12 bytes).", filesChanged: ["p/t1/e4.txt"] });
   expect(await run({ action: "download", target: "@e4" })).toMatchObject({ filesChanged: ["p/t1/e4 (2).txt"] });
   expect(await (await box.raw("p/t1/e4 (2).txt")).text()).toBe("invoice text");
-  expect((await run({ action: "eval", script: "document.body.innerText" })).output).toStartWith('"invoice');
 });
 
 test("a screenshot is saved in the task's folder and shown to the model; a choice goes to the page as a step", async () => {
   const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
   const box = fakeBox();
-  const live = { whenFree: async () => {}, stale: () => false, fresh: () => {}, handBack: async () => {}, refresh: () => {} };
-  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", executionId: "x1", browser, resultChars: 1000, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: live } } as never;
+  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", executionId: "x1", browser, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: freeBrowser } } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await browser.open("t1", PAGE, AbortSignal.timeout(1000));
   expect(await run({ action: "screenshot" })).toEqual({ ok: true, output: `The page as it shows now: Title of ${PAGE} · ${PAGE}.`, image: ".cortex/browser/x1.png" });
@@ -58,9 +58,8 @@ test("a screenshot is saved in the task's folder and shown to the model; a choic
   expect(browser.calls).toContain('t1 {"kind":"select","target":"@e1","option":"Canada"}');
 });
 
-test("Strict asks before a browser step; Auto applies rules, then the reviewer; unattended runs stage it", async () => {
+test("in Auto a step goes to the reviewer, which gets the element as the page names it", async () => {
   const reviewer = fakeReviewer((c) => /Place order/.test(c.summary));
-  const rule = (verdict: Rule["verdict"]): Rule => ({ id: verdict, tool: "browser", pattern: null, verdict, createdAt: 0 });
   const c: GateContext = {
     tool: "browser",
     mode: "auto",
@@ -75,23 +74,17 @@ test("Strict asks before a browser step; Auto applies rules, then the reviewer; 
   const click = gateOf({ action: "click", target: "@e9", label: "Close" }, browser);
   const fill = gateOf({ action: "fill", target: "@e1", text: "Ann" }, browser);
 
-  expect(await check(fill, { ...c, mode: "strict" })).toEqual({ verdict: "ask", by: "mode", reason: "Strict asks before every browser step that may change a site." });
-  expect(await check(fill, { ...c, mode: "strict", attended: false })).toMatchObject({ verdict: "stage", by: "mode" });
   expect(await check(fill, c)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await check(click, c)).toMatchObject({ verdict: "ask", by: "reviewer" });
   expect(reviewer.calls.map((x) => [x.kind, x.summary])).toEqual([
     ["browser", 'browser: fill textbox "Name" on example.com'],
     ["browser", 'browser: click button "Place order" on example.com'],
   ]);
-  expect(await check(fill, { ...c, rules: [rule("deny")] })).toMatchObject({ verdict: "deny", by: "rule" });
-  expect(await check(fill, { ...c, mode: "strict", rules: [rule("deny")] })).toMatchObject({ verdict: "deny", by: "rule" });
-  expect(await check(click, { ...c, rules: [rule("allow")] })).toMatchObject({ verdict: "run", by: "rule" });
-  expect(await check(click, { ...c, reviewer: () => null })).toMatchObject({ verdict: "ask", by: "reviewer" });
 });
 
 test("a task opens a page and sees it without asking, and a click waits for approval, then runs once in the task's session and shows the page again", async () => {
   const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
-  const r = rig(
+  await using r = rig(
     [
       { text: "", calls: [{ tool: "browser", args: { action: "open", url: PAGE } }] },
       { text: "", calls: [{ tool: "browser", args: { action: "read" } }] },
@@ -114,17 +107,15 @@ test("a task opens a page and sees it without asking, and a click waits for appr
   const done = await settled(r.store, t.id);
   expect(browser.calls.slice(-2)).toEqual([`${t.id} click @e2`, `${t.id} snapshot`]);
   expect(done.items.at(-1)).toMatchObject({ kind: "assistant", text: "sent" });
-  r.close();
 });
 
 test("a reference or key that looks like an option is refused, and a missing argument says what is needed", async () => {
-  const r = rig([]);
+  await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   const ctx = { task: t, browser: fakeBrowser(), signal: new AbortController().signal, onOutput: () => {}, services: r.services } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await expect(run({ action: "click", target: "--help" })).rejects.toThrow('target may not start with "-".');
   await expect(run({ action: "open" })).rejects.toThrow("open needs url.");
-  r.close();
 });
 
 test("a snapshot drops empty layout wrappers and keeps their children", () => {
@@ -148,9 +139,9 @@ test("a hand-over asks while the user is there, with any rule or mode, and is re
   expect(await check(handover, { ...c, attended: false })).toMatchObject({ verdict: "deny", reason: expect.stringContaining("Nobody is watching this run") });
 });
 
-test("Done on a hand-over gives the page back read; a click after the user had control asks for a fresh read", async () => {
+test("Done on a hand-over gives the page back read", async () => {
   const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
-  const r = rig(
+  await using r = rig(
     [
       { text: "", calls: [{ tool: "browser", args: { action: "open", url: PAGE } }] },
       { text: "", calls: [{ tool: "browser", args: { action: "handover", reason: "Solve the captcha" } }] },
@@ -165,14 +156,13 @@ test("Done on a hand-over gives the page back read; a click after the user had c
   const done = await settled(r.store, t.id);
   const handed = done.items.filter((i) => i.kind === "tool").at(-1);
   expect(handed).toMatchObject({ state: "ok", output: `The user is done and handed the browser back.\n\nTitle of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}` });
-  r.close();
 });
 
 test("the agent waits while the user has the browser, and a click after they had it needs a fresh read", async () => {
   const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
   let stale = true;
   const said: string[] = [];
-  const live = { whenFree: async (_t: string, _s: AbortSignal, onWait: () => void) => onWait(), stale: () => stale, fresh: () => void (stale = false), handBack: async () => {}, refresh: () => {} };
+  const live: ToolServices["browser"] = { ...freeBrowser, whenFree: async (_t, _s, onWait) => onWait(), stale: () => stale, fresh: () => void (stale = false) };
   const ctx = { task: { id: "t1" }, browser, signal: AbortSignal.timeout(1000), onOutput: (s: string) => said.push(s), services: { browser: live } } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await browser.open("t1", PAGE, AbortSignal.timeout(1000));

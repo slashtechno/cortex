@@ -1,39 +1,17 @@
 // The boxHttp adapter against the real box daemon in its own process, and a Strict approval that runs a real command.
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Subprocess } from "bun";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { BoxError } from "../src/ports/box.ts";
-import { cleanup, pendingAction, rig, settled, tempDir, waiting } from "./helpers.ts";
+import { startBox } from "./box.ts";
+import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
-const root = tempDir();
-let daemon: Subprocess<"ignore", "pipe", "inherit">;
-let url = "";
+const { root, url, box, stop } = await startBox();
+afterAll(stop);
 const owner = { projectId: "p_home", taskId: "t_box" };
 
-beforeAll(async () => {
-  // The token reaches the box as core gives it: in a file.
-  const tokenFile = `${root}.token`;
-  writeFileSync(tokenFile, "test-token");
-  daemon = Bun.spawn(["bun", join(import.meta.dir, "../../box/src/main.ts")], {
-    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  let out = "";
-  const reader = daemon.stdout.getReader();
-  while (!/listening on [^,]+:\d+/.test(out)) out += new TextDecoder().decode((await reader.read()).value);
-  url = `http://${out.match(/listening on ([^,]+:\d+)/)![1]}`;
-});
-afterAll(() => {
-  daemon.kill();
-  cleanup(root);
-  cleanup(`${root}.token`);
-});
-
 test("exec streams output and returns the result; files round-trip; errors keep their code", async () => {
-  const box = boxHttp({ url, token: () => "test-token" });
   const chunks: string[] = [];
   const r = await box.exec(
     { id: "x1", command: "echo one; echo two >&2; exit 4", cwd: "projects/home/t_box", owner, keepBytes: 1000 },
@@ -58,7 +36,6 @@ test("a wrong token is refused", async () => {
 });
 
 test("aborting exec kills the command", async () => {
-  const box = boxHttp({ url, token: () => "test-token" });
   const ctl = new AbortController();
   const p = box.exec({ id: "x2", command: "sleep 2; touch survived", cwd: "kill", owner, keepBytes: 1000 }, { signal: ctl.signal }).catch((e) => e);
   await Bun.sleep(300);
@@ -69,8 +46,7 @@ test("aborting exec kills the command", async () => {
 }, 10_000);
 
 test("Strict end to end: the command runs in the real box only after approval", async () => {
-  const box = boxHttp({ url, token: () => "test-token" });
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo approved > proof.txt && cat proof.txt" } }] }, { text: "done" }], { box });
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo approved > proof.txt && cat proof.txt" } }] }, { text: "done" }], { box });
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "go", requestId: "req-box-1" });
   const v = await waiting(r.store, t.id);
@@ -81,12 +57,10 @@ test("Strict end to end: the command runs in the real box only after approval", 
   expect(readFileSync(file, "utf8")).toBe("approved\n");
   // The scan around the command lists the file it wrote.
   expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "approved", filesChanged: [`projects/home/${t.id}/proof.txt`] });
-  r.close();
 });
 
 test("in the real box, a command past the promotion time becomes a job whose end is told once", async () => {
-  const box = boxHttp({ url, token: () => "test-token" });
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo begin; sleep 0.6; echo end" } }] }, { text: "running" }, { text: "finished" }], { box, promoteAfterMs: 150 });
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo begin; sleep 0.6; echo end" } }] }, { text: "running" }, { text: "finished" }], { box, promoteAfterMs: 150 });
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "go", requestId: "req-box-2" });
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
@@ -102,5 +76,4 @@ test("in the real box, a command past the promotion time becomes a job whose end
   expect(r.store.job(id)).toMatchObject({ state: "done", exitCode: 0 });
   expect(done.items.filter((i) => i.kind === "notice")).toMatchObject([{ source: "job", text: expect.stringContaining("begin\nend") }]);
   expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ job: { state: "done" } });
-  r.close();
 }, 10_000);

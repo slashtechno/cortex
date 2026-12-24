@@ -14,7 +14,7 @@ const flush = () => Bun.sleep(20);
 
 test("a waiting call shows a tagged notification on every device, and deciding it clears it on each device that showed it", async () => {
   const notifier = fakeNotifier();
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] }, { text: "done" }], { notifier });
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "rm -rf build" } }] }, { text: "done" }], { notifier });
   const phone = await signIn(r);
   expect((await phone("POST", "/push/test")).status).toBe(409);
   const state = await (await phone("PUT", "/push", sub(1))).json();
@@ -37,12 +37,11 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([
     { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${t.id}:${id}` } },
   ]);
-  r.close();
 });
 
 test("a scheduled run's reply and a watch's matches notify when their schedule asks, a gone subscription is forgotten, and signing out ends pushes", async () => {
   const notifier = fakeNotifier(new Set(["https://fcm.googleapis.com/fcm/send/9"]));
-  const r = rig([{ text: "Quiet one" }, { text: "**Your** [invoice](https://x.example) is due." }], { notifier });
+  await using r = rig([{ text: "Quiet one" }, { text: "**Your** [invoice](https://x.example) is due." }], { notifier });
   const a = await signIn(r);
   await a("PUT", "/push", sub(1));
   const b = await signIn(r);
@@ -66,13 +65,12 @@ test("a scheduled run's reply and a watch's matches notify when their schedule a
   // A watch with nothing to do runs no model: its list of matches notifies.
   const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "web_fetch", args: { url: "https://x.example" } } }, { createdBy: "user" });
   const t = r.store.createTask({ model: "fake", kind: "scheduled", scheduleId: w.id, title: "Inbox · 1 Jan" });
-  r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { id: w.id, kind: "watch", title: "Inbox", instruction: "" } });
+  r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { kind: "watch", instruction: "" } });
   await flush();
   expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. Rent is due.", url: `/t/${t.id}` });
 
   expect((await a("POST", "/auth/logout")).status).toBeLessThan(300);
   expect(r.store.pushDevices()).toEqual([]);
-  r.close();
 });
 
 test("messages carry the tag a later clear names, and the request asks the push service to replace a pending one", async () => {
@@ -116,7 +114,7 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   ])
     expect([good, knownPushService(good)]).toEqual([good, true]);
 
-  const r = rig([]);
+  await using r = rig([]);
   const call = await signIn(r);
   for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push"]) {
     const res = await call("PUT", "/push", sub(1, bad));
@@ -124,11 +122,10 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   }
   expect(r.store.pushDevices()).toEqual([]);
   expect((await call("PUT", "/push", sub(1))).status).toBe(200);
-  r.close();
 
   const seen: RequestInit[] = [];
   const statuses = [410];
-  const r2 = rig([], {
+  await using r2 = rig([], {
     notifier: webPush({ fetch: (async (_u: string, init: RequestInit) => (seen.push(init), new Response(null, { status: statuses.shift() ?? 201 }))) as unknown as typeof fetch }),
   });
   const c2 = await signIn(r2);
@@ -137,7 +134,6 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
   expect((await c2("POST", "/push/test")).status).toBe(410);
   expect(seen[0]!.redirect).toBe("manual");
   expect(r2.store.pushDevices()).toEqual([]);
-  r2.close();
 
   const redirecting = webPush({ fetch: (async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } })) as unknown as typeof fetch });
   expect(await redirecting.send(sub(3), { kind: "clear", tag: "t" }, await redirecting.generateKeys())).toBe("failed");
@@ -145,7 +141,7 @@ test("only https endpoints on a known push service are stored, and a 410 forgets
 
 test("a settled call closes its notification on each device that showed it, never with a clear-only push to Apple", async () => {
   const notifier = fakeNotifier();
-  const r = rig([], { notifier });
+  await using r = rig([], { notifier });
   for (const n of [1, 2]) await (await signIn(r))("PUT", "/push", sub(n));
   await (await signIn(r))("PUT", "/push", sub(3, "https://web.push.apple.com/QGx3"));
   const t = r.store.createTask({ model: "fake", title: "Inbox" });
@@ -155,7 +151,19 @@ test("a settled call closes its notification on each device that showed it, neve
   r.store.append(t.id, "action.settled", { actionId: "a_1", callId: "c", decision: "approved", staged: true });
   await flush();
   expect(notifier.sent.slice(3).map((s) => s.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/1", "https://fcm.googleapis.com/fcm/send/2"]);
-  r.close();
+});
+
+test("two notifications sent at once are each closed when their call is settled", async () => {
+  const notifier = fakeNotifier();
+  await using r = rig([], { notifier });
+  await (await signIn(r))("PUT", "/push", sub(1));
+  const t = r.store.createTask({ model: "fake", title: "Inbox" });
+  const ids = ["a_1", "a_2"];
+  for (const actionId of ids) r.store.append(t.id, "tool.gated", { callId: actionId, verdict: "stage", by: "mode", reason: "", actionId });
+  await flush();
+  for (const actionId of ids) r.store.append(t.id, "action.settled", { actionId, callId: actionId, decision: "approved", staged: true });
+  await flush();
+  expect(notifier.sent.filter((s) => s.message.kind === "clear").map((s) => s.message.tag)).toEqual(ids.map((id) => `action:${t.id}:${id}`));
 });
 
 test("a hand-over's notification says what to do and opens the task's browser", () => {
@@ -170,7 +178,7 @@ test("a hand-over's notification says what to do and opens the task's browser", 
 
 test("a failed run notifies, a finished or stopped one does not, and opening the task closes it", async () => {
   const notifier = fakeNotifier();
-  const r = rig([{ text: "", error: "The model did not answer." }], { notifier });
+  await using r = rig([{ text: "", error: "The model did not answer." }], { notifier });
   const phone = await signIn(r);
   await phone("PUT", "/push", sub(1));
   const t = r.store.createTask({ model: "fake", title: "Notes" });
@@ -190,5 +198,4 @@ test("a failed run notifies, a finished or stopped one does not, and opening the
   });
   expect(runMessage(t.id, "Notes", end("done"))).toBeNull();
   expect(runMessage(t.id, "Notes", end("aborted"))).toBeNull();
-  r.close();
 });

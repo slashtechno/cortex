@@ -273,10 +273,10 @@ export function wireCore(o: WireOptions) {
   const fast = guard(() => jobs.sync());
   const slow = guard(async () => {
     tasks.reportChildren();
+    // Keeps the sidecar's name current, which the host check accepts; before the steps a box that is away stops.
+    await access.refresh();
     await lifecycle.reconcile();
     await lifecycle.retention();
-    // Keeps the sidecar's name current, which the host check accepts.
-    await access.refresh();
   });
   // Not guarded: a slow watch must not hold back the others; each schedule guards its own run.
   const scheduleTick = () => void schedules.tick().catch(logError);
