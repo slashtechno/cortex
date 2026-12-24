@@ -41,11 +41,11 @@ export const job = defineTool({
       }
       if (a.action === "stop") {
         const s = await jobs.stop(j.id, mine ? "model" : "task");
-        return { ok: s?.state !== "running", output: s ? appLine(s, ctx) : `No app named ${a.app}.` };
+        return { ok: s?.state !== "running", output: s ? appLine(s, ctx) : `No app named ${a.app}.`, ...(s ? { jobs: [jobs.status(s)] } : {}) };
       }
       if (a.action === "start") {
         const s = await jobs.startApp(j.id);
-        return { ok: s?.state === "running", output: s ? `Started. ${appLine(s, ctx)}` : `No app named ${a.app}.` };
+        return { ok: s?.state === "running", output: s ? `Started. ${appLine(s, ctx)}` : `No app named ${a.app}.`, ...(s ? { jobs: [jobs.status(s)] } : {}) };
       }
       if (a.action === "delete") {
         await jobs.deleteApp(j.id);

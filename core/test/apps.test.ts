@@ -32,6 +32,19 @@ test("a kept job restarts after the box restarts, backs off while it keeps crash
   expect(r.store.liveRun(t.id)).toBeNull();
 });
 
+test("an app its own task stops by name no longer shows as running", async () => {
+  const { r } = await withApp({}, [
+    { text: "", calls: [{ tool: "bash", args: { command: "bun serve", name: "site", port: 9000 } }] },
+    { text: "", calls: [{ tool: "job", args: { action: "stop", app: "site" } }] },
+    { text: "stopped" },
+  ]);
+  await using _ = r;
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "try the site, then stop it");
+  const v = await settled(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool" && i.tool === "bash")).toMatchObject({ job: { state: "stopped" } });
+});
+
 test("another task stops and starts an app by name: Strict asks, Auto runs, and the app's own task gets a notice but no run", async () => {
   const app = (action: string) => ({ text: "", calls: [{ tool: "job", args: { action, app: "notes" } }] });
   const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("read"), app("start"), { text: "started" }]);

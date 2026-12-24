@@ -27,6 +27,10 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
   // An app outlives the run and restarts if it exits, which the command alone does not say.
   if (t.tool === "bash" && t.args.name && t.args.port) return { title: `Start the app ${t.args.name} on port ${t.args.port}`, verb: "Start" };
   if (t.tool === "bash" && t.args.background) return { title: "Run this in the background", verb: "Run" };
+  if (t.tool === "job" && t.args.app) {
+    const verb = t.args.action === "delete" ? "Delete" : t.args.action === "start" ? "Start" : "Stop";
+    return { title: `${verb} the app ${t.args.app}`, verb };
+  }
   // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
   if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };
   if (t.tool === "user_browser" && t.target?.browser) return { title: `Take this step in ${t.target.browser}`, verb: "Allow" };

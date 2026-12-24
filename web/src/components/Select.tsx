@@ -42,7 +42,7 @@ function RowText({ o, label }: { o: Option; label: ReactNode }) {
     <span className="col-start-2 min-w-0">
       <span className="flex items-baseline gap-3">
         {label}
-        {o.tags?.length ? <span className="min-w-0 truncate font-mono text-1 text-ink-3">{o.tags.join(" · ")}</span> : null}
+        {o.tags?.length ? <span className="min-w-0 shrink-[99] truncate font-mono text-1 text-ink-3">{o.tags.join(" · ")}</span> : null}
       </span>
       {o.detail && <span className="block font-sans text-1 text-ink-3">{o.detail}</span>}
     </span>
@@ -83,7 +83,7 @@ function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled,
                     <Base.ItemIndicator className="col-start-1">
                       <Check size={14} strokeWidth={1.75} aria-hidden />
                     </Base.ItemIndicator>
-                    <RowText o={o} label={<Base.ItemText className="block min-w-0 flex-1 truncate">{o.label}</Base.ItemText>} />
+                    <RowText o={o} label={<Base.ItemText className="block min-w-0 grow truncate">{o.label}</Base.ItemText>} />
                   </Base.Item>
                 ))}
               </Base.Group>
@@ -138,7 +138,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
       <Combobox.Portal>
         <Combobox.Backdrop className={cn(backdrop, "duration-[var(--dur-fast)] data-[ending-style]:duration-[var(--dur-fast)] sm:hidden")} />
         <Combobox.Positioner align="start" sideOffset={4} className={cn("z-50 outline-none", sheet)}>
-          <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popupClass, "flex w-[max(var(--anchor-width),18rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
+          <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popupClass, "flex w-[max(var(--anchor-width),22rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-rule px-3 text-ink-3 sm:h-10">
               <Search size={14} strokeWidth={1.75} aria-hidden />
               <Combobox.Input placeholder="Search" aria-label="Search" className="h-full min-w-0 flex-1 bg-transparent text-3 text-ink outline-none placeholder:text-ink-3" />
@@ -173,7 +173,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
                         <Combobox.ItemIndicator className="col-start-1">
                           <Check size={14} strokeWidth={1.75} aria-hidden />
                         </Combobox.ItemIndicator>
-                        <RowText o={o} label={<span className="block min-w-0 flex-1 truncate">{o.label}</span>} />
+                        <RowText o={o} label={<span className="block min-w-0 grow truncate">{o.label}</span>} />
                       </Combobox.Item>
                     )}
                   </Combobox.Collection>
