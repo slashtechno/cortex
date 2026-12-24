@@ -1,7 +1,5 @@
-# Joins Cortex to a reverse proxy's Docker network, where the proxy reaches core at <project>-core:8792 (cortex-core:8792 for the
-# project `cortex`); the name carries the project so two stacks on one network stay apart. Core listens only on its address there,
-# and the box stays off that network.
-# In .env: COMPOSE_FILE=compose.yml:compose.proxy.yml and CORTEX_PROXY_NETWORK=<the proxy's network>.
+# Joins Cortex to a reverse proxy's Docker network (docs/install.md). Core's name there carries the project, so two stacks on one network stay apart.
+# Core listens only on its address there, and the box stays off that network.
 services:
   core:
     environment:

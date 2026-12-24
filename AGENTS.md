@@ -51,7 +51,7 @@ When a user points out a problem on N things, check every other instance of that
 ## Boundaries
 
 - **Ask first:** redeploying the live stack (compose project `cortex` from this checkout, `localhost:8791`, the user's real daily agent), any commit or push the task did not ask for, an obscure or heavy dependency (a well-known, maintained one pinned exactly needs no ask), a destructive data or volume operation.
-- **Never:** `docker exec` into the live containers (use a throwaway container on the volume while the stack is stopped); a compose command without an explicit `-p` for a test stack; attribution lines in commits or PRs; a pinned-version bypass (`--minimum-release-age=0`) for any package except `ai`; claiming output is redacted.
+- **Never:** `docker exec` into the live containers (use a throwaway container on the volume while the stack is stopped); a compose command without an explicit `-p` for a test stack; attribution lines in commits or PRs; a bypass of the release age in `bunfig.toml`; claiming output is redacted.
 - **No personal data in the repo** (code, tests, fixtures, docs, commit messages), because the repo is public and history is forever: never the owner's or anyone's real names, email addresses or aliases, hostnames, domains, tailnet names, IP addresses, places, or text copied from live data (mail, tasks, notes, chats). Fixtures use invented names, `example.com`/`example.org`, documentation addresses (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) and `tail1234.ts.net`. Planning notes and agent transcripts stay in ignored folders (`claude-plans/`, `.pi-subagents/`). Before committing, read the diff for anything that came from a real account or machine.
 
 ## Extending

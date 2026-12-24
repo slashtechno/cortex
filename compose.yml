@@ -2,11 +2,8 @@
 # Networks: `front` is core's and any front's (the Tailscale sidecar, a reverse proxy); `back` (internal) is core reaching the box; `egress` is the box's open internet.
 # Core listens only on its `front` address, so the box cannot connect to it.
 # Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
-# Run: `docker compose up --build -d --wait` from a checkout. Overrides go in a `.env` beside it.
-# Images are tagged with the project name, so a second stack (`-p <name>` and `CORTEX_PORT`) keeps its own images and volumes;
-# CORTEX_IMAGE names a published image instead (`docker compose pull` fetches it).
-# Behind a reverse proxy on its own Docker network: COMPOSE_FILE=compose.yml:compose.proxy.yml and CORTEX_PROXY_NETWORK (docs/install.md).
-# CORTEX_DATA_DIR, CORTEX_WORK_DIR and CORTEX_SKILLS_DIR each take a host folder in place of the named volume.
+# Each variable a `.env` beside this file can set is described in docs/reference.md.
+# Images are tagged with the project name, so a second stack (`-p <name>` and `CORTEX_PORT`) keeps its own images and volumes.
 
 services:
   core:
@@ -19,18 +16,12 @@ services:
       CORTEX_BIND: core-front
       CORTEX_BOX_URL: http://box:8793
       CORTEX_BOX_TOKEN_FILE: /run/box/token
-      # Where Cortex is served behind a domain, such as https://cortex.example.com; several addresses separated by spaces.
       CORTEX_URL: ${CORTEX_URL:-}
-      # Optional: where apps open instead of p<port> under each address, such as https://p{port}-cortex.example.com.
       CORTEX_APPS_URL: ${CORTEX_APPS_URL:-}
-      # Optional: the proxies in front (container names or addresses) whose X-Forwarded-For and X-Forwarded-Proto are believed.
       CORTEX_PROXY: ${CORTEX_PROXY:-}
-      # Optional: a sign-in proxy whose Remote-User is believed, and the user it names for you, signed in without Cortex's password.
       CORTEX_SIGN_IN_PROXY: ${CORTEX_SIGN_IN_PROXY:-}
       CORTEX_PROXY_USER: ${CORTEX_PROXY_USER:-}
-      # Optional: the secrets key, kept out of the data volume and its backups; without it core generates one there.
       CORTEX_SECRETS_KEY: ${CORTEX_SECRETS_KEY:-}
-      # The zone used until one is chosen in Settings, such as Europe/Berlin.
       TZ: ${TZ:-}
       CORTEX_SKILLS: /skills
       CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
@@ -77,7 +68,6 @@ services:
 
   # Optional: HTTPS on your tailnet (Serve) or the internet (Funnel) under its own machine name, never the host's Tailscale.
   # Ports in the box are on its port 8791, tailnet only, at http://p<port>.<its tailnet IP, dashed>.sslip.io:8791.
-  # Without TS_AUTHKEY it waits for a sign-in, shown in Settings, Access.
   tailscale:
     image: tailscale/tailscale:v1.84.0@sha256:25cadf045d992b7c82f1a006ccda781a67c47ba5d9ee35ce1f9d25319d1bcbc4
     profiles: [tailscale]

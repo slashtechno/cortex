@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
 # One image for both roles: `cortex core` and `cortex box`. compose.yml runs them as two containers.
 
+# The same version as packageManager in package.json, which a FROM line cannot read.
+ARG BUN_VERSION=1.4.3
+
 # The built web app is the same on every platform, so this stage runs on the builder's own.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.3 AS web
+FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION} AS web
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY shared/package.json shared/
@@ -18,7 +21,7 @@ COPY extension extension
 RUN cd web && bun run build
 
 # Of its own, so the weekly build, which renews the last stage, leaves this layer as it was.
-FROM oven/bun:1.4.3 AS deps
+FROM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY shared/package.json shared/
@@ -32,7 +35,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # The box: everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image. tini as PID 1 reaps orphaned processes.
 # LibreOffice opens and renders Office files; Carlito and Caladea have the widths of Calibri and Cambria, so a render shows the real line breaks.
 # What chromium needs is here too, since it changes far less often than chromium: the weekly build then replaces a small layer, not all of it.
-FROM oven/bun:1.4.3 AS tools
+FROM oven/bun:${BUN_VERSION} AS tools
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
       $(apt-get install -s --no-install-recommends chromium | awk '/^Inst/ && $2 !~ /^chromium/ {print $2}') \
       fonts-liberation tini \

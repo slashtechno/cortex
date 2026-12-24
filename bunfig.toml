@@ -1,2 +1,9 @@
-[test]
-root = "."
+# The root .env is Compose's; bun would otherwise pass it to every command run here.
+env = false
+
+[install]
+exact = true
+# 7 days, in seconds, so a hijacked release is found before it is installed.
+minimumReleaseAge = 604800
+# `ai` pins these to versions published minutes before it.
+minimumReleaseAgeExcludes = ["ai", "@ai-sdk/gateway", "@ai-sdk/provider", "@ai-sdk/provider-utils", "@vercel/oidc"]
