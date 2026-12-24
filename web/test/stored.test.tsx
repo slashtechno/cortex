@@ -1,27 +1,16 @@
 // Stored values: the fallback for missing or bad data, components and tabs in step, memory when storage throws, and the composer's draft.
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { installDom } from "./dom.ts";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
+import { QueryClient } from "@tanstack/react-query";
+import { useDom } from "./dom.ts";
 
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
-let Query: typeof import("@tanstack/react-query");
-let Router: typeof import("react-router");
+const rtl = useDom();
 let stored: typeof import("../src/lib/stored.ts");
 let Composer: typeof import("../src/components/Composer.tsx").Composer;
 
 beforeAll(async () => {
-  dom = installDom();
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
-  Query = await import("@tanstack/react-query");
-  Router = await import("react-router");
   stored = await import("../src/lib/stored.ts");
   ({ Composer } = await import("../src/components/Composer.tsx"));
-});
-afterAll(async () => {
-  rtl.cleanup();
-  await dom.uninstall();
 });
 
 test("a missing or malformed value reads as the fallback, and the fallback is not stored", () => {
@@ -75,14 +64,7 @@ test("when storage throws, the value lives in memory for the page", () => {
 
 test("the composer keeps an unsent draft per task across a remount and clears it once sent", async () => {
   const sent: string[] = [];
-  const render = () =>
-    rtl.render(
-      React.createElement(
-        Query.QueryClientProvider,
-        { client: new Query.QueryClient() },
-        React.createElement(Router.MemoryRouter, null, React.createElement(Composer, { placeholder: "Reply", draft: "t_draft", onSend: async (t: string) => void sent.push(t) })),
-      ),
-    );
+  const render = () => rtl.render(React.createElement(Composer, { placeholder: "Reply", draft: "t_draft", onSend: async (t: string) => void sent.push(t) }), new QueryClient());
   let view = render();
   rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "half a thought" } });
   view.unmount();

@@ -65,9 +65,10 @@ function SectionList({ wide }: { wide: boolean }) {
 }
 
 export function Settings() {
-  const section = useLocation().pathname.split("/")[2];
+  const { pathname, search } = useLocation();
+  const [, , section, below] = pathname.split("/");
   // A skill's editor is a page below Memory & skills, which lists them.
-  const skill = section === "skills";
+  const skill = !!below || search === "?new";
   const title = skill ? "Skill" : SECTIONS.find((s) => s.path === section)?.label;
   const wide = useMedia("(min-width: 1024px)");
   // A wide screen always has a section open; a narrow one starts at the list.

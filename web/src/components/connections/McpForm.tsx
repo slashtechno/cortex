@@ -19,7 +19,7 @@ export function McpForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) =
   const [headers, setHeaders] = useState<Header[]>([]);
   const submit = useMutation({
     mutationFn: async () => {
-      onDone(await api.addConnection({ name, url, ...(headers.length ? { headers: headersOf(headers) } : {}) }));
+      onDone(await api.addConnection({ name, url, headers: headersOf(headers) }));
     },
   });
   const errors = fieldErrors(submit.error, "name", "url");

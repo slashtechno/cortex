@@ -1,7 +1,7 @@
 // Settings, Models: the model servers, then the default for new tasks, the one for background work, the Auto reviewer and the search model.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelChoices, ModelRef } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { Button, FormError, Row } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { ModelListNotes, ModelPicker, useModelLists, type ModelUse } from "../../components/ModelPicker.tsx";
@@ -53,7 +53,7 @@ export function Models() {
           <ModelListNotes lists={lists.data} errors={false} />
         </div>
       )}
-      <FormError error={lists.error ?? choices.error} />
+      <FormError error={loadError(lists) ?? loadError(choices)} />
       {CHOICES.map((c) => (
         <Row
           key={c.key}

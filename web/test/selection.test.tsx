@@ -1,23 +1,15 @@
 // Select mode: the bar's select-all box, its count, quick picks by group, and a selection that keeps only rows still listed.
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { installDom } from "./dom.ts";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
+import { useDom } from "./dom.ts";
 
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
+const rtl = useDom();
 let SelectionBar: typeof import("../src/components/SelectionBar.tsx").SelectionBar;
 let useSelection: typeof import("../src/lib/selection.ts").useSelection;
 
 beforeAll(async () => {
-  dom = installDom();
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
   ({ SelectionBar } = await import("../src/components/SelectionBar.tsx"));
   ({ useSelection } = await import("../src/lib/selection.ts"));
-});
-afterAll(async () => {
-  rtl.cleanup();
-  await dom.uninstall();
 });
 
 function Harness({ ids }: { ids: string[] }) {

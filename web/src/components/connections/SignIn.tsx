@@ -46,7 +46,7 @@ export function HeaderFields({ value, onChange }: { value: Header[]; onChange: (
 const saved = (c: ConnectionSummary): Header[] => c.headers.map((name) => ({ name, value: "", saved: true }));
 
 /** An MCP server's headers and the user's own OAuth app for it. The fields are always the same; the row above says what the server answered. */
-export function SignIn({ c, connect }: { c: ConnectionSummary; connect: (c: ConnectionSummary) => Promise<void> }) {
+export function SignIn({ c, signIn }: { c: ConnectionSummary; signIn: (c: ConnectionSummary) => Promise<void> }) {
   const [headers, setHeaders] = useState<Header[]>(saved(c));
   const [clientId, setClientId] = useState(c.clientId ?? "");
   const [secret, setSecret] = useState("");
@@ -61,7 +61,7 @@ export function SignIn({ c, connect }: { c: ConnectionSummary; connect: (c: Conn
       });
       setHeaders(saved(next));
       setSecret("");
-      await connect(next);
+      await signIn(next);
     },
   });
   return (

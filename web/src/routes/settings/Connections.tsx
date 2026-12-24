@@ -5,12 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Globe, Mail, Pencil, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 import { browserStatus } from "../../lib/browserStatus.ts";
-import { count, errorText } from "../../lib/format.ts";
+import { count } from "../../lib/format.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
-import { Empty, Loading, SectionTitle, Tabs } from "../../components/Page.tsx";
+import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
+import { Segmented } from "../../components/Segmented.tsx";
 import { WebSearch } from "../../components/WebSearch.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
 import { BrowserDetails } from "../../components/connections/BrowserDetails.tsx";
@@ -69,7 +70,7 @@ function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: Conne
     >
       <MailboxPicker all={folders.data?.mailboxes ?? []} value={chosen} onChange={setChosen} hint={preset.folders} disabled={busy} />
       <AddressPicker value={addresses} onChange={setAddresses} disabled={busy} />
-      <FormError error={save.error ?? folders.error} />
+      <FormError error={save.error ?? loadError(folders)} />
       {changed && <FormActions submit="Save access" busy="Saving" pending={busy} />}
     </form>
   );
@@ -81,8 +82,8 @@ function statusOf(c: ConnectionSummary): { word: string; className: string } {
   return c.status === "ready" ? { ...STATUS.ready, word: `${STATUS.ready.word} · ${count(c.tools.length, "tool")}` } : STATUS[c.status];
 }
 
-/** `connect`: lists an MCP server's tools, going to its sign-in when it wants one; the row says how that went. */
-function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onReconnect: () => void; connect: (c: ConnectionSummary) => Promise<void> }) {
+/** `signIn`: goes to an MCP server's sign-in when it wants one; the row says how that went. */
+function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onReconnect: () => void; signIn: (c: ConnectionSummary) => Promise<void> }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(c.status !== "ready");
   const action = useMutation({ mutationFn: ({ fn }: { what: string; fn: () => Promise<void> }) => fn() });
@@ -103,7 +104,7 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
           <>
             <span className={cn("text-2", status.className)}>{status.word}</span>
             {c.kind === "mcp" && c.status !== "ready" && (
-              <Button size="sm" variant={c.device?.waiting ? "quiet" : "primary"} disabled={!!busy} onClick={() => run("connect", () => connect(c))}>
+              <Button size="sm" variant={c.device?.waiting ? "quiet" : "primary"} disabled={!!busy} onClick={() => run("connect", async () => signIn(await api.refreshConnection(c.id)))}>
                 {busy === "connect" ? "Connecting" : c.device ? "Start again" : "Connect"}
               </Button>
             )}
@@ -142,7 +143,7 @@ function ConnectionCard({ c, onReconnect, connect }: { c: ConnectionSummary; onR
         <div className="grid gap-4 pt-3">
           {c.link && <BrowserDetails link={c.link} onReconnect={onReconnect} />}
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
-          {c.kind === "mcp" && <SignIn c={c} connect={connect} />}
+          {c.kind === "mcp" && <SignIn c={c} signIn={signIn} />}
           {c.kind === "mail" && (
             <form
               className="flex flex-wrap items-end gap-2"
@@ -250,12 +251,11 @@ export function Connections() {
     void qc.invalidateQueries({ queryKey: ["connections"] });
   }, [params, setParams, toast, qc]);
 
-  const connect = async (c: ConnectionSummary) => {
+  const signIn = async (c: ConnectionSummary) => {
     try {
-      const next = await api.refreshConnection(c.id);
-      if (next.status !== "needs_auth") return;
-      const r = await api.authorizeConnection(c.id);
-      if ("url" in r) window.location.assign(r.url);
+      if (c.status !== "needs_auth") return;
+      const { url } = await api.authorizeConnection(c.id);
+      if (url) window.location.assign(url);
     } finally {
       await qc.invalidateQueries({ queryKey: ["connections"] });
     }
@@ -265,7 +265,7 @@ export function Connections() {
     setAdding(null);
     await qc.invalidateQueries({ queryKey: ["connections"] });
     // The row says how it went.
-    if (c.kind === "mcp" && c.status === "needs_auth") return connect(c).catch((e) => void toast.add({ title: `Could not connect ${c.name}`, description: errorText(e), type: "error" }));
+    if (c.kind === "mcp" && c.status === "needs_auth") return signIn(c).catch(toast.failed(`Could not connect ${c.name}`));
     toast.add(
       c.kind === "browser"
         ? { title: `${c.name} connected`, description: "Choose it in a task's message box." }
@@ -288,11 +288,10 @@ export function Connections() {
         Connections
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">MCP servers, mail, calendars and your own browser, for tasks to use.</p>
-      <FormError error={connections.error} />
-      {connections.isPending && <Loading />}
+      <LoadState of={connections} />
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account, a calendar or your browser." />}
       {connections.data?.map((c) => (
-        <ConnectionCard key={c.id} c={c} onReconnect={() => setAdding("browser", c.id)} connect={connect} />
+        <ConnectionCard key={c.id} c={c} onReconnect={() => setAdding("browser", c.id)} signIn={signIn} />
       ))}
       <Dialog open={!!adding} onOpenChange={(open) => !open && setAdding(null)} title={shown.again ? `Connect ${shown.again.name} again` : "Add a connection"}>
         {shown.again ? (
@@ -300,7 +299,7 @@ export function Connections() {
         ) : (
           <>
             <div className="mb-4">
-              <Tabs value={shown.kind} onChange={(k) => setAdding(k)} options={KINDS} />
+              <Segmented label="Kind" value={shown.kind} onChange={(k) => setAdding(k)} options={KINDS} className="w-fit" />
             </div>
             <AddForm onDone={added} onCancel={() => setAdding(null)} />
           </>

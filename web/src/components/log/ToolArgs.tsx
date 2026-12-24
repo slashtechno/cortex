@@ -42,8 +42,8 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
 }
 
-/** The arguments each preview shows in full; a call with only these needs no raw view. Schedules and mail are reformatted, so they always offer one. */
-const SHOWN: Record<string, string[]> = { bash: ["command"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
+/** The arguments each card shows in full, in its title or its preview; a call with only these needs no raw view. Schedules and mail are reformatted, so they always offer one. */
+const SHOWN: Record<string, string[]> = { bash: ["command", "name", "port", "background"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
 
 /** The arguments as sent, behind a toggle, for a call whose preview reformats them or leaves some out. */
 export function RawArgs({ item }: { item: ToolItem }) {

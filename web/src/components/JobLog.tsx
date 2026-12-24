@@ -7,14 +7,18 @@ import { bytes } from "../lib/format.ts";
 import { Block } from "./log/CodeBlock.tsx";
 import { Disclosure, FoldButton } from "./Fold.tsx";
 import { useToast } from "./Toaster.tsx";
-import { Button, errorText, FormError } from "./Form.tsx";
-import { Loading } from "./Page.tsx";
+import { Button } from "./Form.tsx";
+import { LoadState } from "./Page.tsx";
 
 export function JobLogTail({ id, running }: { id: string; running: boolean }) {
   const log = useQuery({ queryKey: ["jobs", "log", id], queryFn: () => api.jobLog(id), refetchInterval: running ? 2000 : false });
-  if (log.error) return <FormError error={log.error} className="mt-2" />;
-  if (!log.data) return <Loading className="mt-2" />;
-  return <Block label={log.data.from > 0 ? `output · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "output"}>{log.data.text || "(no output yet)"}</Block>;
+  const d = log.data;
+  return (
+    <>
+      <LoadState of={log} className="mt-2" />
+      {d && <Block label={d.from > 0 ? `output · last ${bytes(d.size - d.from)} of ${bytes(d.size)}` : "output"}>{d.text || "(no output yet)"}</Block>}
+    </>
+  );
 }
 
 type Stops = { ids: string[]; job?: boolean };
@@ -28,7 +32,7 @@ export function useStop({ ids, job }: Stops) {
       await Promise.all(ids.map((id): Promise<unknown> => (job ? api.stopJob(id) : api.stop(id))));
       await qc.invalidateQueries({ queryKey: [job ? "jobs" : "tasks"] });
     },
-    onError: (e) => toast.add({ title: "Stop failed", description: errorText(e), type: "error" }),
+    onError: toast.failed("Stop failed"),
   });
 }
 

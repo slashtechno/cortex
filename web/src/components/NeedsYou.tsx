@@ -71,6 +71,7 @@ export function NeedsYou() {
   const projectOf: ProjectOf = (taskId) => projectNameOf(projects.data, tasks.data?.find((t) => t.id === taskId)?.projectId);
   const lists = useModelLists();
   const providers = (lists.data ?? []).flatMap((p) => (p.error ? [{ id: p.providerId, name: p.providerName, error: p.error }] : []));
-  if (loadError(needs)) return <FormError error={loadError(needs)} className="mb-6" />;
+  const error = loadError(needs);
+  if (error) return <FormError error={error} className="mb-6" />;
   return needs.data ? <NeedsYouList data={needs.data} projectOf={projectOf} providers={providers} /> : null;
 }

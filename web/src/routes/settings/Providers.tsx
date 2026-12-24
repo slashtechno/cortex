@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ProviderSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Dialog, IconButton, Row, FormError } from "../../components/Form.tsx";
-import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
+import { Button, Dialog, IconButton, Row } from "../../components/Form.tsx";
+import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { KIND_LABEL, ProviderForm } from "../../components/ProviderForm.tsx";
 import { useModelLists } from "../../components/ModelPicker.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -32,8 +32,7 @@ export function Providers() {
       >
         Providers
       </SectionTitle>
-      <FormError error={providers.error} />
-      {providers.isPending && <Loading />}
+      <LoadState of={providers} />
       {providers.data?.length === 0 && <Empty title="No providers" detail="Add Ollama, Ollama Cloud or another server to run tasks." />}
       {providers.data?.map((p) => {
         const list = lists.data?.find((l) => l.providerId === p.id);

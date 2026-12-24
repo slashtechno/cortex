@@ -2,10 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import type { TailscaleMode, TailscaleState } from "@cortex/shared";
-import { api, loadError } from "../../lib/api.ts";
+import { api } from "../../lib/api.ts";
 import { Row, Select, FormError, Warning } from "../../components/Form.tsx";
 import { Command } from "../../components/CopyButton.tsx";
-import { SectionTitle, Loading } from "../../components/Page.tsx";
+import { SectionTitle, LoadState } from "../../components/Page.tsx";
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
   missing: "Sidecar not running",
@@ -28,11 +28,11 @@ export function Access() {
   const a = access.data;
   const setMode = useMutation({ mutationFn: api.setTailscale, onSuccess: (next) => qc.setQueryData(["access"], next) });
 
-  if (loadError(access)) return <FormError error={loadError(access)} />;
-  if (!a) return <Loading />;
+  if (!a) return <LoadState of={access} />;
   const ts = a.tailscale;
   return (
     <>
+      <LoadState of={access} />
       <SectionTitle>This browser</SectionTitle>
       <Row aside={<span className="font-mono text-1 text-ink-3">{a.cortex.kind === "loopback" ? "this device" : a.cortex.kind === "ip" ? "by address" : "by name"}</span>}>
         <p className="font-mono text-2 break-all text-ink">{a.cortex.url}</p>

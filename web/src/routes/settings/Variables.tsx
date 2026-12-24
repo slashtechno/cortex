@@ -7,7 +7,7 @@ import { api } from "../../lib/api.ts";
 import { projectLabel, useProjects } from "../../lib/ownership.ts";
 import { AvailableIn } from "../../components/AvailableIn.tsx";
 import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, TextInput, FormError } from "../../components/Form.tsx";
-import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
+import { Empty, SectionTitle, LoadState } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure, FoldButton } from "../../components/Fold.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -133,8 +133,7 @@ export function Variables() {
         Environment variables
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Commands get these, and the agent can read them. Use tokens with little access.</p>
-      <FormError error={variables.error} />
-      {variables.isPending && <Loading />}
+      <LoadState of={variables} />
       {variables.data?.length === 0 && <Empty title="No variables" detail="Add a token, such as GITHUB_TOKEN." />}
       {variables.data?.map((v) => (
         <VariableRow key={v.id} v={v} />

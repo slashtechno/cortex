@@ -9,7 +9,7 @@ import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Scheduled } from "./routes/Scheduled.tsx";
 import { SkillEditor } from "./routes/settings/Skills.tsx";
-import { General, MemoryAndSkills, NewSkill, Permissions } from "./routes/settings/Combined.tsx";
+import { General, MemoryAndSkills, Permissions } from "./routes/settings/Combined.tsx";
 import { Account } from "./routes/settings/Account.tsx";
 import { Notifications } from "./routes/settings/Notifications.tsx";
 import { Storage } from "./routes/settings/Storage.tsx";
@@ -31,11 +31,6 @@ import { reloadForMissingChunk } from "./lib/build.ts";
 import { fitScreen } from "./lib/viewport.ts";
 import { Toast } from "@base-ui/react/toast";
 
-// The theme follows the system; there is no transition when it changes.
-const dark = matchMedia("(prefers-color-scheme: dark)");
-const applyTheme = () => document.documentElement.classList.toggle("dark", dark.matches);
-applyTheme();
-dark.addEventListener("change", applyTheme);
 fitScreen();
 
 const router = createBrowserRouter([
@@ -65,8 +60,7 @@ const router = createBrowserRouter([
                   { path: "models", element: <Models /> },
                   { path: "connections", element: <Connections /> },
                   { path: "memory", element: <MemoryAndSkills /> },
-                  { path: "skills", element: <NewSkill /> },
-                  { path: "skills/:name", element: <SkillEditor /> },
+                  { path: "memory/skills/:name", element: <SkillEditor /> },
                   { path: "permissions", element: <Permissions /> },
                   { path: "general", element: <General /> },
                   { path: "access", element: <Access /> },

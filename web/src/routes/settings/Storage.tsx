@@ -4,14 +4,14 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDrive, Trash2 } from "lucide-react";
 import type { BackupKind } from "@cortex/shared";
-import { api, loadError } from "../../lib/api.ts";
+import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel, useLimit } from "../../lib/ownership.ts";
 import { Button, buttonClass, iconClass, IconButton, Row, FormError, Warning } from "../../components/Form.tsx";
 import { Command } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
+import { Empty, SectionTitle, LoadState } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { Clamp } from "../../components/Clamp.tsx";
 
@@ -34,13 +34,13 @@ export function Storage() {
     },
   });
 
-  if (loadError(storage)) return <FormError error={loadError(storage)} />;
-  if (!s) return <Loading />;
+  if (!s) return <LoadState of={storage} />;
   const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
   const biggest = Math.max(1, ...s.projects.map((p) => p.bytes));
   return (
     <>
+      <LoadState of={storage} />
       <SectionTitle>Workspace</SectionTitle>
       <p className="text-5 font-semibold tracking-tight tabular-nums">{bytes(s.workspace.bytes)}</p>
       <p className="text-2 text-ink-3">{count(s.workspace.files, "file")} in projects, apps and Trash</p>

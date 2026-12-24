@@ -29,6 +29,8 @@ export const STORED = {
   tasksBy: key("tasks-by", "local", "state" as "state" | "project", oneOf("state", "project")),
   /** The message being written in a task, or in a new task ("new"). */
   draft: (taskId: string) => key(`draft:${taskId}`, "session", "", str),
+  /** A skill's unsaved text, or a new skill's (no name); null when there is none. */
+  skillDraft: (name = "") => key<string | null>(`skill:${name}`, "session", null, str),
   /** This tab's id for a task's live browser, so a reload keeps its control. */
   viewer: (taskId: string) => key(`viewer:${taskId}`, "session", "", str),
   /** When a missing chunk last reloaded the page. */

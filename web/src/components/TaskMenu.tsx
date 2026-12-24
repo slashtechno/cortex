@@ -1,11 +1,11 @@
 // The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Download log, Move to another project, and Delete.
 import { useState } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import { MAX_TITLE } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Dialog } from "./Form.tsx";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
-import { NAME_CHARS } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MoveDialog } from "./MoveDialog.tsx";
@@ -78,7 +78,7 @@ export function TaskMenu(o: {
         </MenuItem>
       </MenuButton>
       {renaming && o.rename && (
-        <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={NAME_CHARS} onSave={o.rename.onRename} />
+        <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={MAX_TITLE} onSave={o.rename.onRename} />
       )}
       {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={moving} onOpenChange={setMoving} />}
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">

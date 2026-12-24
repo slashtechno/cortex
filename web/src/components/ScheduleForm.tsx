@@ -108,20 +108,17 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           />
         )}
       </Field>
-      {/* A one-off that continues a task reads no source. */}
-      {!schedule?.targetTaskId && (
-        <Field label="Source" hint={sourced ? (tool === WEB ? "Runs only when the page changes." : "Runs only when the result has a new item.") : "Optional. Runs only when it has something new."}>
-          {(id, d) => (
-            <Select
-              id={id}
-              aria-describedby={d}
-              value={tool}
-              onChange={chooseTool}
-              groups={[{ label: "", options: [{ value: NONE, label: "None" }] }, { label: "Web", options: [{ value: WEB, label: "Web page" }] }, ...sources]}
-            />
-          )}
-        </Field>
-      )}
+      <Field label="Source" hint={sourced ? (tool === WEB ? "Runs only when the page changes." : "Runs only when the result has a new item.") : "Optional. Runs only when it has something new."}>
+        {(id, d) => (
+          <Select
+            id={id}
+            aria-describedby={d}
+            value={tool}
+            onChange={chooseTool}
+            groups={[{ label: "", options: [{ value: NONE, label: "None" }] }, { label: "Web", options: [{ value: WEB, label: "Web page" }] }, ...sources]}
+          />
+        )}
+      </Field>
       {sourced && (
         <>
           {tool === WEB && (
@@ -134,15 +131,12 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           </Field>
         </>
       )}
-      <WhenFields value={w} onChange={setW} only={schedule?.targetTaskId ? "once" : sourced ? "repeat" : undefined} />
-      {/* A follow-up runs in its task, in that task's mode. */}
-      {!schedule?.targetTaskId && (
-        <div className="flex items-center justify-between gap-3 text-3">
-          Approval mode for its runs
-          <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
-        </div>
-      )}
-      {!schedule?.targetTaskId && browsers.length > 0 && (
+      <WhenFields value={w} onChange={setW} only={sourced ? "repeat" : undefined} />
+      <div className="flex items-center justify-between gap-3 text-3">
+        Approval mode for its runs
+        <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
+      </div>
+      {browsers.length > 0 && (
         <Field label="Browser" hint="In your browser, runs use only sites you always allow there.">
           {(id) => <BrowserPicker id={id} projectId={projectId} value={browser} onChange={setBrowser} />}
         </Field>

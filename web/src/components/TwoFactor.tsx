@@ -7,7 +7,7 @@ import { RECOVERY_CODES, type TotpSetup } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Button, Dialog, Field, fieldErrors, FormActions, FormError, Row, TextInput } from "./Form.tsx";
 import { Command, CopyText } from "./CopyButton.tsx";
-import { Loading } from "./Page.tsx";
+import { LoadState } from "./Page.tsx";
 import { ReauthForm } from "./ReauthForm.tsx";
 
 function useQr(text: string | null) {
@@ -129,8 +129,7 @@ export function TwoFactor() {
   const t = totp.data;
   return (
     <>
-      <FormError error={totp.error} />
-      {totp.isPending && <Loading />}
+      <LoadState of={totp} />
       {t && (
         <Row
           aside={

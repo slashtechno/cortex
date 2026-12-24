@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ModelRef } from "@cortex/shared";
-import { api } from "../lib/api.ts";
+import { api, loadError } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
@@ -78,7 +78,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
           </>
         }
       />
-      <FormError error={lists.error} className="mt-2" />
+      <FormError error={loadError(lists)} className="mt-2" />
       {down && (
         <p role="status" className="mt-2 text-2 text-fail">
           {down.providerName} can&apos;t be reached. Choose another model.

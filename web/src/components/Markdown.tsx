@@ -84,6 +84,8 @@ export function Markdown({ text, streaming = false, folder: own }: { text: strin
       plugins={{ code }}
       // A link opens in a new tab, as a real link: ⌘-click, long-press and the hover address work.
       linkSafety={{ enabled: false }}
+      // 0 turns off the 300 px height cap.
+      tableMaxHeight={0}
       shikiTheme={["github-light-high-contrast", "github-dark"]}
     >
       {promoteSingleDollarMath(text)}

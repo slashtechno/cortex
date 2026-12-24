@@ -13,10 +13,11 @@ import { STORED, useStored } from "../lib/stored.ts";
 import { useApps, useCommands } from "../lib/running.ts";
 import { AppList } from "../components/AppList.tsx";
 import { FormError, iconClass } from "../components/Form.tsx";
-import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../components/Page.tsx";
+import { Empty, PageBody, PageHeader, SectionTitle, LoadState } from "../components/Page.tsx";
 import { CommandRow } from "../components/CommandRow.tsx";
 import { ChildTasks } from "../components/ChildTasks.tsx";
 import { ProjectTree } from "../components/ProjectTree.tsx";
+import { Segmented } from "../components/Segmented.tsx";
 import { selectedRow, SelectToggle } from "../components/SelectionBar.tsx";
 import { TaskSelectionBar } from "../components/TaskSelection.tsx";
 import { SearchButton } from "../components/Shell.tsx";
@@ -57,7 +58,7 @@ function TaskRow({ row: { task: t, children, commands, waiting }, waitingIds, pr
   );
 }
 
-/** The line over a view: `children` (its tabs), and Select. */
+/** The line over a view: `children` (how it is grouped), and Select. */
 function ViewHead({ selection, label, any, children }: { selection: Selection; label?: string; any: boolean; children: ReactNode }) {
   return (
     <div className="mb-4 flex min-h-9 items-center justify-between gap-3">
@@ -126,9 +127,8 @@ function ByState({ schedule, children }: { schedule: string | null; children: Re
         {children}
       </ViewHead>
       <TaskSelectionBar selection={selection} tasks={rows.map((r) => r.task)} all={rows.map((r) => r.task.id)} picks={groups.map((g) => ({ label: g.title, ids: g.rows.map((r) => r.task.id) }))} />
-      <FormError error={loadError(tasks)} />
-      {tasks.isPending && <Loading />}
-      <FormError error={commands.error ?? apps.error} className="mb-4" />
+      <LoadState of={tasks} />
+      <FormError error={loadError(commands) ?? loadError(apps)} className="mb-4" />
       {!!apps.data?.length && <AppList apps={apps.data} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId })} linked={hash} />}
       {tasks.data && !rows.length && (schedule ? <Empty title="No runs" detail="Its runs show here once it has run." /> : <Empty title="No tasks yet" detail="Start one from Home or New task." />)}
       {groups.map(({ state, title, rows: group }) => (
@@ -155,8 +155,10 @@ export function Tasks() {
   const schedule = params.get("schedule");
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: !!schedule });
   const title = schedules.data?.find((w) => w.id === schedule)?.title;
-  const tabs = (
-    <Tabs
+  const grouping = (
+    <Segmented
+      label="Group tasks"
+      className="w-fit"
       value={by}
       onChange={(v) => (setBy(v), setParams({}, { replace: true }))}
       options={[
@@ -184,9 +186,9 @@ export function Tasks() {
             </p>
           </ByState>
         ) : by === "state" ? (
-          <ByState schedule={null}>{tabs}</ByState>
+          <ByState schedule={null}>{grouping}</ByState>
         ) : (
-          <ByProject focus={params.get("project")}>{tabs}</ByProject>
+          <ByProject focus={params.get("project")}>{grouping}</ByProject>
         )}
       </PageBody>
     </>

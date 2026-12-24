@@ -7,7 +7,7 @@ import { api } from "../../lib/api.ts";
 import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Words } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
+import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 const VERDICT: Record<RuleVerdict, string> = { allow: "Allow", ask: "Ask", deny: "Deny" };
@@ -116,8 +116,7 @@ export function Rules() {
         Rules
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Override Auto for matching calls.</p>
-      <FormError error={rules.error} />
-      {rules.isPending && <Loading />}
+      <LoadState of={rules} />
       {rules.data?.length === 0 && <Empty title="No rules" detail="Auto uses its defaults." />}
       {rules.data?.map((r) => (
         <RuleRow key={r.id} r={r} />

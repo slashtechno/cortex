@@ -1,17 +1,16 @@
 // The first run: add a model provider, pick a default model, then start the first task.
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useState } from "react";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { sendAttached } from "../lib/attach.ts";
 import { Button, FormError } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
-import { Composer } from "../components/Composer.tsx";
-import { Loading, TabTitle } from "../components/Page.tsx";
+import { LoadState, TabTitle } from "../components/Page.tsx";
+import { StartTask } from "../components/StartTask.tsx";
 
 const STEPS = ["Provider", "Model", "First task"] as const;
 
@@ -30,7 +29,6 @@ function StepList({ at }: { at: number }) {
 
 export function Setup() {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const setup = useQuery({ queryKey: ["setup"], queryFn: api.setup });
   const lists = useModelLists();
   const [model, setModel] = useState<ModelRef | null>(null);
@@ -56,17 +54,6 @@ export function Setup() {
     },
   });
 
-  // Kept across a failed send, so a retry does not make a second task.
-  const made = useRef<string | null>(null);
-  async function start(text: string) {
-    made.current ??= (await api.createTask({})).id;
-    const id = made.current;
-    await sendAttached(id, null, text, []);
-    made.current = null;
-    await qc.invalidateQueries({ queryKey: ["tasks"] });
-    navigate(`/t/${id}`);
-  }
-
   return (
     <div className="min-h-[var(--screen)] bg-paper">
       <TabTitle title="Set up" />
@@ -74,8 +61,7 @@ export function Setup() {
         <p className="font-mono text-2 font-medium text-ink">cortex</p>
         <h1 className="mt-6 text-5 font-semibold tracking-tight">Set up a model</h1>
         <div className="mt-3">{step >= 0 && <StepList at={step} />}</div>
-        <FormError error={setup.error} className="mt-6" />
-        {!s && !setup.error && <Loading className="mt-6" />}
+        <LoadState of={setup} className="mt-6" />
 
         {step === 0 && s && (
           <div className="mt-6">
@@ -125,7 +111,7 @@ export function Setup() {
         {step === 2 && (
           <div className="mt-6">
             <p className="mb-3 text-3 text-ink-2">What should Cortex do first?</p>
-            <Composer placeholder="Research, write, or work through something" onSend={start} autoFocus />
+            <StartTask />
             <p className="mt-4 text-2 text-ink-3">
               More models and connections are in{" "}
               <Link to="/settings/models" className="underline underline-offset-2">

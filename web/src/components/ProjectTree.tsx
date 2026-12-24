@@ -1,4 +1,4 @@
-// Projects with their tasks beneath, child tasks indented under their parent; create and rename in place, delete with a confirmation.
+// Projects with their tasks beneath, child tasks indented under their parent; create, rename, set defaults and delete.
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useMatch } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,14 +8,14 @@ import { Chevron } from "./Fold.tsx";
 import { STORED, useStored } from "../lib/stored.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
-import { runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
+import { MAX_PROJECT_NAME, runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api, loadError } from "../lib/api.ts";
 import { childActive, listed, ownershipPath, projectLabel, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
 import type { Selection } from "../lib/selection.ts";
 import { SelectRow } from "./SelectionBar.tsx";
 import { StatusGlyph } from "./Status.tsx";
 import { ChildTasks } from "./ChildTasks.tsx";
-import { InlineName } from "./InlineName.tsx";
+import { NameDialog } from "./NameDialog.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
@@ -87,73 +87,61 @@ function ProjectSection({
   }, [focused, p.id, setFolded]);
   return (
     <section ref={section} aria-label={projectLabel(p)} className="mt-2 scroll-mt-4">
-      {renaming ? (
-        <InlineName
-          label="Project name"
-          initial={p.name}
-          onSave={async (name) => {
-            await api.renameProject(p.id, name);
-            await qc.invalidateQueries({ queryKey: ["projects"] });
-          }}
-          onDone={() => setRenaming(false)}
-        />
-      ) : (
-        <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
-          {picking && !p.isHome && (
-            <Checkbox
-              label={`Select ${projectLabel(p)} and its tasks`}
-              checked={picked}
-              // Its tasks go with it, so none is counted twice.
-              onChange={() => (picked ? selection.toggle(p.id) : selection.set([...[...selection.ids].filter((id) => !top.some((t) => t.id === id)), p.id]))}
-            />
-          )}
-          <h2 className="min-w-0 flex-1">
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls={list}
-              onClick={() => setFolded((f) => (open ? [...f, p.id] : f.filter((id) => id !== p.id)))}
-              className="press -ml-1.5 flex h-7 pointer-coarse:h-8 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
-            >
-              <Chevron open={open} size={12} />
-              <span className="truncate">{projectLabel(p)}</span>
-              {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
-            </button>
-          </h2>
-          {!picking && (
-            <>
-              <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={iconClass("sm")}>
-                <Plus size={14} strokeWidth={1.75} aria-hidden />
-              </Link>
-              <MenuButton label={`${projectLabel(p)} menu`} size="sm">
-                <MenuGroupLabel>New tasks start in</MenuGroupLabel>
-                {MODES.map((m) => (
-                  <MenuItem key={m.value} className={menuItem} disabled={setMode.isPending} onClick={() => setMode.mutate(m.value)}>
-                    <span className="inline-flex size-4 items-center justify-center">{p.mode === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
-                    {m.label}
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuItem className={menuItem} onClick={() => setModel(true)}>
-                  <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
+      <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
+        {picking && !p.isHome && (
+          <Checkbox
+            label={`Select ${projectLabel(p)} and its tasks`}
+            checked={picked}
+            // Its tasks go with it, so none is counted twice.
+            onChange={() => (picked ? selection.toggle(p.id) : selection.set([...[...selection.ids].filter((id) => !top.some((t) => t.id === id)), p.id]))}
+          />
+        )}
+        <h2 className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={list}
+            onClick={() => setFolded((f) => (open ? [...f, p.id] : f.filter((id) => id !== p.id)))}
+            className="press -ml-1.5 flex h-7 pointer-coarse:h-8 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
+          >
+            <Chevron open={open} size={12} />
+            <span className="truncate">{projectLabel(p)}</span>
+            {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
+          </button>
+        </h2>
+        {!picking && (
+          <>
+            <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={iconClass("sm")}>
+              <Plus size={14} strokeWidth={1.75} aria-hidden />
+            </Link>
+            <MenuButton label={`${projectLabel(p)} menu`} size="sm">
+              <MenuGroupLabel>New tasks start in</MenuGroupLabel>
+              {MODES.map((m) => (
+                <MenuItem key={m.value} className={menuItem} disabled={setMode.isPending} onClick={() => setMode.mutate(m.value)}>
+                  <span className="inline-flex size-4 items-center justify-center">{p.mode === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                  {m.label}
                 </MenuItem>
-                {!p.isHome && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
-                      <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
-                      <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
-                    </MenuItem>
-                  </>
-                )}
-              </MenuButton>
-            </>
-          )}
-        </div>
-      )}
+              ))}
+              <MenuSeparator />
+              <MenuItem className={menuItem} onClick={() => setModel(true)}>
+                <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
+              </MenuItem>
+              {!p.isHome && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+                    <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+                    <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+                  </MenuItem>
+                </>
+              )}
+            </MenuButton>
+          </>
+        )}
+      </div>
       <div id={list} hidden={!open}>
         {top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}
         {top.map((t) => (
@@ -170,7 +158,21 @@ function ProjectSection({
           </div>
         ))}
       </div>
-      <ProjectModel project={p} open={model} onOpenChange={setModel} />
+      {renaming && (
+        <NameDialog
+          onOpenChange={setRenaming}
+          title="Rename project"
+          label="Project name"
+          initial={p.name}
+          action="Rename"
+          maxLength={MAX_PROJECT_NAME}
+          onSave={async (name) => {
+            await api.renameProject(p.id, name);
+            await qc.invalidateQueries({ queryKey: ["projects"] });
+          }}
+        />
+      )}
+      {model && <ProjectModel project={p} onOpenChange={setModel} />}
       {!p.isHome && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={deleting} onOpenChange={setDeleting} />}
     </section>
   );
@@ -190,14 +192,16 @@ export function ProjectTree({ className, focus, selection }: { className?: strin
         <IconButton icon={FolderPlus} label="New project" size="sm" onClick={() => setCreating(true)} />
       </div>
       {creating && (
-        <InlineName
-          label="New project name"
-          placeholder="Project name"
+        <NameDialog
+          onOpenChange={setCreating}
+          title="New project"
+          label="Project name"
+          action="Create"
+          maxLength={MAX_PROJECT_NAME}
           onSave={async (name) => {
             await api.createProject(name);
             await qc.invalidateQueries({ queryKey: ["projects"] });
           }}
-          onDone={() => setCreating(false)}
         />
       )}
       <FormError error={error} className="px-3 py-2" />

@@ -1,10 +1,10 @@
-// Page furniture shared by the top-level pages and Settings: the header, segmented tabs, section titles and empty states.
-import { Tabs as BaseTabs } from "@base-ui/react/tabs";
+// Page furniture shared by the top-level pages and Settings: the header, section titles, and the loading, error and empty states.
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { loadError } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-import { iconClass } from "./Form.tsx";
+import { FormError, iconClass } from "./Form.tsx";
 
 /** The browser tab's title, for a screen without a `PageHeader`. */
 export const TabTitle = ({ title }: { title: string }) => <title>{`${title} · Cortex`}</title>;
@@ -25,25 +25,6 @@ export function PageHeader({ title, tab = title, back, children }: { title: stri
   );
 }
 
-/** Segmented tabs on Base UI's, which move between tabs with the arrow keys. */
-export function Tabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
-  return (
-    <BaseTabs.Root value={value} onValueChange={(v) => onChange(v as T)}>
-      <BaseTabs.List className="flex w-fit rounded-2 border border-rule bg-paper-sunk p-0.5">
-        {options.map((o) => (
-          <BaseTabs.Tab
-            key={o.value}
-            value={o.value}
-            className="hit h-7 rounded-1 px-3 text-2 text-ink-2 transition-colors duration-[var(--dur-instant)] hover:text-ink data-[active]:bg-raised data-[active]:text-ink data-[active]:shadow-[0_0_0_1px_var(--rule)]"
-          >
-            {o.label}
-          </BaseTabs.Tab>
-        ))}
-      </BaseTabs.List>
-    </BaseTabs.Root>
-  );
-}
-
 /** A section's heading, the same height with or without `aside`, whose buttons are size `sm`. */
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
@@ -56,6 +37,13 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
 
 /** The one placeholder while a page's data is on its way. */
 export const Loading = ({ className }: { className?: string }) => <p className={cn("text-2 text-ink-3", className)}>Loading</p>;
+
+/** A query's load error, or Loading until it has data; nothing once it has. */
+export function LoadState({ of, className }: { of: Parameters<typeof loadError>[0]; className?: string }) {
+  const error = loadError(of);
+  if (error) return <FormError error={error} className={className} />;
+  return of.data === undefined ? <Loading className={className} /> : null;
+}
 
 export function Empty({ title, detail, className }: { title: string; detail?: ReactNode; className?: string }) {
   return (

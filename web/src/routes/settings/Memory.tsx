@@ -8,9 +8,9 @@ import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { projectLabel, useProjects } from "../../lib/ownership.ts";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
-import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
+import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 /** "Loaded into every task: about 410 / 500 tokens", with a bar; counts are estimates. */
@@ -142,7 +142,7 @@ export function Memory() {
     onSuccess: () => {
       for (const key of ["memory", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
     },
-    onError: (e) => toast.add({ title: "Not kept", description: errorText(e), type: "error" }),
+    onError: toast.failed("Not kept"),
   });
   const suggested = memory.data?.suggested ?? [];
 
@@ -155,10 +155,9 @@ export function Memory() {
       actionProps: {
         children: "Undo",
         onClick: () =>
-          void api.addNote({ projectId: n.projectId, kind: n.kind, text: n.text, origin: n.origin, kept: n.keptAt !== null, sourceTaskId: n.sourceTaskId, sourceSeq: n.sourceSeq }).then(
-            () => qc.invalidateQueries({ queryKey: ["memory"] }),
-            (e) => toast.add({ title: "The note was not restored", description: errorText(e), type: "error" }),
-          ),
+          void api
+            .addNote({ projectId: n.projectId, kind: n.kind, text: n.text, origin: n.origin, kept: n.keptAt !== null, sourceTaskId: n.sourceTaskId, sourceSeq: n.sourceSeq })
+            .then(() => qc.invalidateQueries({ queryKey: ["memory"] }), toast.failed("The note was not restored")),
       },
     });
   }
@@ -170,7 +169,6 @@ export function Memory() {
           <ProjectPicker label="Scope" value={projectId} onChange={setProjectId} projects={projects.data!} detail={(p) => (p.isHome ? "Loaded by every task" : undefined)} />
         </div>
       )}
-      <FormError error={memory.error} />
       {suggested.length > 0 && (
         <section aria-label="Suggested notes" className="mb-6">
           <SectionTitle
@@ -204,7 +202,7 @@ export function Memory() {
       <Dialog open={adding} onOpenChange={setAdding} title="Add a note">
         <NoteForm projectId={projectId} onClose={() => setAdding(false)} />
       </Dialog>
-      {memory.isPending && <Loading />}
+      <LoadState of={memory} />
       {memory.data?.notes.length === 0 && <Empty title="No notes" detail="Add one, or keep one a task suggests." />}
       {memory.data?.notes.map((n) => (
         <NoteRow key={n.id} n={n} onDelete={remove} />

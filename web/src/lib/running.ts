@@ -1,7 +1,7 @@
 // What tasks keep running: apps, for the user to open, and background commands, for the agent to check on.
 import type { To } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api.ts";
+import { api, loadError } from "./api.ts";
 import { rootOf, useTasks } from "./ownership.ts";
 
 // Both change without a task event, so they are read again while shown.
@@ -16,7 +16,7 @@ export function useRunning(taskId: string) {
   const apps = useApps();
   const commands = useCommands();
   const here = (j: { taskId: string | null }) => j.taskId === taskId || root(j.taskId) === taskId;
-  return { apps: apps.data?.filter(here) ?? [], commands: commands.data?.filter(here) ?? [], error: apps.error ?? commands.error };
+  return { apps: apps.data?.filter(here) ?? [], commands: commands.data?.filter(here) ?? [], error: loadError(apps) ?? loadError(commands) };
 }
 
 /** Where a job was started in its task's conversation. `search`: the page's own, to keep its panel open. */

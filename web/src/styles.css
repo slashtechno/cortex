@@ -7,8 +7,6 @@
 @source "../node_modules/streamdown/dist/*.js";
 @source "../node_modules/@streamdown/code/dist/*.js";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* The Logbook: paper, ink, rules, and one amber signal for what waits on you. */
 :root {
   --paper: oklch(0.985 0.004 85);
@@ -60,26 +58,24 @@
   }
 }
 @media (prefers-color-scheme: dark) {
-  :root:not(.light) {
+  :root {
     color-scheme: dark;
+    --paper: oklch(0.17 0.005 85);
+    --paper-sunk: oklch(0.14 0.005 85);
+    --raised: oklch(0.21 0.006 85);
+    --rule: oklch(1 0 0 / 0.1);
+    --rule-strong: oklch(1 0 0 / 0.2);
+    --ink: oklch(0.94 0.005 85);
+    --ink-2: oklch(0.74 0.008 85);
+    --ink-3: oklch(0.68 0.008 85);
+    --ink-wash: oklch(1 0 0 / 0.07);
+    --signal: oklch(0.8 0.14 70);
+    --signal-ink: oklch(0.84 0.12 75);
+    --signal-wash: oklch(0.3 0.05 70);
+    --fail: oklch(0.7 0.17 25);
+    --ok: oklch(0.75 0.13 150);
+    --float: 0 0 0 1px var(--rule-strong);
   }
-}
-.dark {
-  --paper: oklch(0.17 0.005 85);
-  --paper-sunk: oklch(0.14 0.005 85);
-  --raised: oklch(0.21 0.006 85);
-  --rule: oklch(1 0 0 / 0.1);
-  --rule-strong: oklch(1 0 0 / 0.2);
-  --ink: oklch(0.94 0.005 85);
-  --ink-2: oklch(0.74 0.008 85);
-  --ink-3: oklch(0.68 0.008 85);
-  --ink-wash: oklch(1 0 0 / 0.07);
-  --signal: oklch(0.8 0.14 70);
-  --signal-ink: oklch(0.84 0.12 75);
-  --signal-wash: oklch(0.3 0.05 70);
-  --fail: oklch(0.7 0.17 25);
-  --ok: oklch(0.75 0.13 150);
-  --float: 0 0 0 1px var(--rule-strong);
 }
 
 @theme inline {

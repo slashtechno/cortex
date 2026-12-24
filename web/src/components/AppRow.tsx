@@ -13,7 +13,7 @@ import { startedAt } from "../lib/running.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Chevron, Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { LinkButton, Warning, errorText } from "./Form.tsx";
+import { LinkButton, Warning } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
@@ -40,7 +40,7 @@ export function AppRow({ app, path, from = startedAt(app), initiallyOpen = false
       await (stop ? api.stopApp(app.id) : api.startApp(app.id));
       await qc.invalidateQueries({ queryKey: ["apps"] });
     },
-    onError: (e, stop) => toast.add({ title: `${stop ? "Stop" : "Start"} failed`, description: errorText(e), type: "error" }),
+    onError: (e, stop) => toast.failed(stop ? "Stop failed" : "Start failed")(e),
   });
   const { word, icon: Icon, look } = STATE[app.state];
   const state = [word, live && `up ${duration(now - app.startedAt)}`, app.restarts > 0 && count(app.restarts, "restart")].filter(Boolean).join(" · ");

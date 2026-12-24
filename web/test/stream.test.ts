@@ -1,40 +1,8 @@
 // The live stream: snapshot, events, deltas, changed frames, reconnect after the browser gives up, and the silence watchdog.
 import { afterAll, afterEach, beforeAll, expect, setSystemTime, test } from "bun:test";
-import type { StreamFrame, TaskView } from "@cortex/shared";
-import { installDom } from "./dom.ts";
+import type { TaskView } from "@cortex/shared";
+import { FakeEventSource, useDom } from "./dom.ts";
 import type { StreamState } from "../src/lib/stream.ts";
-
-class FakeEventSource {
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSED = 2;
-  static all: FakeEventSource[] = [];
-  readyState = 0;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((m: { data: string }) => void) | null = null;
-  listeners = new Map<string, () => void>();
-  constructor(readonly url: string) {
-    FakeEventSource.all.push(this);
-  }
-  addEventListener(type: string, fn: () => void) {
-    this.listeners.set(type, fn);
-  }
-  close() {
-    this.readyState = 2;
-  }
-  open() {
-    this.readyState = 1;
-    this.onopen?.();
-  }
-  send(f: StreamFrame) {
-    this.onmessage?.({ data: JSON.stringify(f) });
-  }
-  fail(closed: boolean) {
-    this.readyState = closed ? 2 : 0;
-    this.onerror?.();
-  }
-}
 
 const VIEW: TaskView = {
   seq: 1,
@@ -49,7 +17,7 @@ const VIEW: TaskView = {
   items: [{ kind: "user", seq: 1, at: Date.now(), text: "hi" }],
 };
 
-let dom: ReturnType<typeof installDom>;
+useDom();
 let openStream: typeof import("../src/lib/stream.ts").openStream;
 const timers: { fn: () => void; at: number; id: number }[] = [];
 let clock = 0;
@@ -58,8 +26,6 @@ const realSet = globalThis.setTimeout;
 const realClear = globalThis.clearTimeout;
 
 beforeAll(async () => {
-  dom = installDom();
-  (globalThis as Record<string, unknown>).EventSource = FakeEventSource;
   // Timers the test advances by hand, so the watchdog and backoff run without waiting.
   globalThis.setTimeout = ((fn: () => void, ms = 0) => (timers.push({ fn, at: clock + ms, id: nextId }), nextId++)) as never;
   globalThis.clearTimeout = ((id: number) => {
@@ -71,12 +37,9 @@ beforeAll(async () => {
 afterAll(async () => {
   globalThis.setTimeout = realSet;
   globalThis.clearTimeout = realClear;
-  delete (globalThis as Record<string, unknown>).EventSource;
   setSystemTime();
-  await dom.uninstall();
 });
 afterEach(() => {
-  FakeEventSource.all = [];
   timers.length = 0;
 });
 

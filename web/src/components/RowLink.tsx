@@ -1,4 +1,4 @@
-// A list row that opens a task or another place: its state, its title, and a quiet detail beside it, on a line below on phones.
+// A list row that opens a task or another place: its state, its title, and a quiet detail beside it, on a line below where the row is narrow.
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
@@ -10,19 +10,21 @@ import { StatusGlyph, type State } from "./Status.tsx";
 /** A row's title and detail; `at`: a time after the detail, which a long detail never pushes out. */
 export function RowText({ title, detail, at }: { title: ReactNode; detail?: ReactNode; at?: number }) {
   return (
-    <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
-      <span className="block min-w-0 grow truncate text-3 text-ink">{title}</span>
-      {(detail || at !== undefined) && (
-        <span className="flex min-w-0 text-2 text-ink-3 tabular-nums sm:max-w-1/2 sm:min-w-36 sm:shrink-[99999] sm:justify-end">
-          {detail && <span className="truncate">{detail}</span>}
-          {at !== undefined && (
-            <span className="shrink-0 whitespace-pre">
-              {detail && " · "}
-              {ago(at)}
-            </span>
-          )}
-        </span>
-      )}
+    <span className="@container min-w-0 flex-1">
+      <span className="@md:flex @md:items-baseline @md:gap-3">
+        <span className="block min-w-0 grow truncate text-3 text-ink">{title}</span>
+        {(detail || at !== undefined) && (
+          <span className="flex min-w-0 text-2 text-ink-3 tabular-nums @md:max-w-1/2 @md:min-w-36 @md:shrink-[99999] @md:justify-end">
+            {detail && <span className="truncate">{detail}</span>}
+            {at !== undefined && (
+              <span className="shrink-0 whitespace-pre">
+                {detail && " · "}
+                {ago(at)}
+              </span>
+            )}
+          </span>
+        )}
+      </span>
     </span>
   );
 }

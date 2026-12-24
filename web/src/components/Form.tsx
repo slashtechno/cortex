@@ -145,7 +145,8 @@ export function LinkButton({ variant, size, className, ...p }: ComponentProps<"a
 export function Dialog({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: ReactNode }) {
   const popup = useRef<HTMLDivElement>(null);
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+    // A click beside a form does not throw away what was typed in it.
+    <BaseDialog.Root open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdrop} />
         <BaseDialog.Popup

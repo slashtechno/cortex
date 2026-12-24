@@ -4,12 +4,11 @@ import { Navigate, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
+import { untilAnswered } from "../lib/queries.ts";
 import { autofillAvailable, cancelPasskey, isAbort, passkeyBlocked, passkeyError, signInWithPasskey } from "../lib/passkey.ts";
-import { errorText } from "../components/Form.tsx";
+import { Button, errorText, Field, TextInput } from "../components/Form.tsx";
 import { Command } from "../components/CopyButton.tsx";
-import { TabTitle } from "../components/Page.tsx";
-
-const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
+import { LoadState, TabTitle } from "../components/Page.tsx";
 
 /** The page never says whether a passkey exists. */
 function LoginForm({ firstLogin, onSignedIn }: { firstLogin: boolean; onSignedIn: () => void }) {
@@ -87,66 +86,38 @@ function LoginForm({ firstLogin, onSignedIn }: { firstLogin: boolean; onSignedIn
       <p className="font-mono text-2 font-medium tracking-tight text-ink">cortex</p>
       <h1 className="mt-8 text-5 font-semibold tracking-tight">Sign in</h1>
       <input type="text" name="username" autoComplete="username" value="cortex" readOnly hidden />
-      <label htmlFor="password" className="mt-6 block font-mono text-1 text-ink-3">
-        password
-      </label>
-      <input
-        id="password"
-        type="password"
-        autoComplete={armed ? "current-password webauthn" : "current-password"}
-        autoFocus={!needsCode}
-        readOnly={needsCode}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        aria-invalid={!!error && !needsCode}
-        aria-describedby={error ? "login-error" : undefined}
-        className={`${input} read-only:text-ink-3`}
-      />
-      {needsCode && (
-        <>
-          <label htmlFor="code" className="mt-4 block font-mono text-1 text-ink-3">
-            code
-          </label>
-          <input
-            id="code"
-            autoComplete="one-time-code"
-            inputMode="text"
-            autoFocus
-            spellCheck={false}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            aria-invalid={!!error}
-            aria-describedby={error ? "login-error" : "code-hint"}
-            className={input}
-          />
-          {!error && (
-            <p id="code-hint" className="mt-2 text-2 text-ink-3">
-              From your authenticator app, or a recovery code.
-            </p>
+      <div className="mt-6 grid gap-4">
+        <Field label="Password" error={!needsCode && error}>
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              invalid={!needsCode && !!error}
+              type="password"
+              autoComplete={armed ? "current-password webauthn" : "current-password"}
+              autoFocus
+              readOnly={needsCode}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-11 read-only:text-ink-3"
+            />
           )}
-        </>
-      )}
-      {error && (
-        <p id="login-error" role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={!password || busy || (needsCode && !code)}
-        className="mt-4 h-11 w-full rounded-2 bg-ink text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-40"
-      >
+        </Field>
+        {needsCode && (
+          <Field label="Code" error={error} hint="From the authenticator app, or a recovery code.">
+            {(id, d) => (
+              <TextInput id={id} aria-describedby={d} invalid={!!error} mono autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="h-11" />
+            )}
+          </Field>
+        )}
+      </div>
+      <Button type="submit" variant="primary" disabled={!password || busy || (needsCode && !code)} className="mt-4 h-11 w-full">
         {busy ? "Signing in" : "Sign in"}
-      </button>
+      </Button>
       {armed && !needsCode && (
-        <button
-          type="button"
-          onClick={withPasskey}
-          disabled={busy}
-          className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-2 border border-rule-strong bg-raised text-3 font-medium text-ink transition-opacity duration-[var(--dur-instant)] disabled:opacity-40"
-        >
+        <Button onClick={withPasskey} disabled={busy} className="mt-2 h-11 w-full">
           <KeyRound size={16} strokeWidth={1.75} aria-hidden /> Sign in with a passkey
-        </button>
+        </Button>
       )}
       {blocked && <p className="mt-3 text-2 text-ink-3">{blocked}</p>}
       {firstLogin && (
@@ -167,7 +138,7 @@ const appNext = () => {
 
 export function Login() {
   // Always fresh: a sign-out leaves a placeholder without the passkey flag.
-  const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always" });
+  const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always", refetchInterval: untilAnswered });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const next = appNext();
@@ -179,13 +150,11 @@ export function Login() {
   return (
     <main className="flex min-h-[var(--screen)] items-center justify-center px-6 py-10">
       <TabTitle title="Sign in" />
-      {auth.error ? (
-        <p role="alert" className="text-3 text-fail">
-          {auth.error.message}
-        </p>
+      {!auth.data ? (
+        <LoadState of={auth} className="transition-opacity delay-500 starting:opacity-0" />
       ) : (
         <LoginForm
-          firstLogin={auth.data?.firstLogin ?? false}
+          firstLogin={auth.data.firstLogin}
           onSignedIn={() => {
             qc.clear();
             if (next) location.replace(next);

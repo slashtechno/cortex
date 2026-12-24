@@ -1,45 +1,21 @@
 // Auto-mode pieces in a DOM: held calls are one checklist that names messages and settles into lines, gate notes say who decided, a slip names its secrets, and a reasoning-only reply offers Retry.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
 import { emptyView, type TaskView, type ToolItem } from "@cortex/shared";
-import { installDom } from "./dom.ts";
+import { useDom } from "./dom.ts";
 
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
-let Router: typeof import("react-router");
-let Query: typeof import("@tanstack/react-query");
+const rtl = useDom();
 let WaitingList: typeof import("../src/components/WaitingList.tsx").WaitingList;
 let messageNames: typeof import("../src/lib/waiting.ts").messageNames;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let Log: typeof import("../src/components/log/Log.tsx").Log;
-let Toast: typeof import("@base-ui/react/toast").Toast;
 
 beforeAll(async () => {
-  dom = installDom();
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
-  Router = await import("react-router");
-  Query = await import("@tanstack/react-query");
   ({ WaitingList } = await import("../src/components/WaitingList.tsx"));
   ({ messageNames } = await import("../src/lib/waiting.ts"));
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
-
   ({ Log } = await import("../src/components/log/Log.tsx"));
-  ({ Toast } = await import("@base-ui/react/toast"));
 });
-afterAll(async () => {
-  rtl.cleanup();
-  await dom.uninstall();
-});
-
-const wrap = (node: React.ReactNode) =>
-  rtl.render(
-    React.createElement(
-      Query.QueryClientProvider,
-      { client: new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } }) },
-      React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node)),
-    ),
-  );
 
 const staged: ToolItem = {
   kind: "tool",
@@ -69,7 +45,7 @@ test("held calls are one checklist: a message is named by the search that found 
   expect(messageNames([other, search]).get("mail:9@INBOX")).toBeUndefined();
   const calls: unknown[] = [];
   let release!: () => void;
-  const r = wrap(
+  const r = rtl.render(
     React.createElement(WaitingList, {
       items: [staged, move, flag],
       names: messageNames([search, staged, move, flag]),
@@ -93,14 +69,14 @@ test("held calls are one checklist: a message is named by the search that found 
     ["denied", "Denied"],
     ["expired", "Not run"],
   ] as const) {
-    const done = wrap(React.createElement(ToolLine, { item: { ...staged, decision } }));
+    const done = rtl.render(React.createElement(ToolLine, { item: { ...staged, decision } }));
     expect(done.container.textContent).toContain(word);
     done.unmount();
   }
 });
 
 test("an open tool line says who decided and why", () => {
-  const r = wrap(
+  const r = rtl.render(
     React.createElement(ToolLine, {
       item: { kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "ls" }, state: "ok", output: "a", gate: { verdict: "run", by: "parser", reason: "A read-only command." } },
     }),
@@ -114,7 +90,7 @@ test("an open tool line says who decided and why", () => {
 test("a held email shows every recipient, the subject and the whole body", () => {
   const body = "Line one.\nLine two.";
   const item = { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } };
-  const r = wrap(React.createElement(WaitingList, { items: [item], names: new Map() }));
+  const r = rtl.render(React.createElement(WaitingList, { items: [item], names: new Map() }));
   // Its recipients and body show without a tap.
   for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getAllByText(text).length).toBeGreaterThan(0);
   expect(r.container.querySelector("pre")?.textContent).toBe(body);
@@ -139,14 +115,14 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
       { kind: "assistant", seq: 2, at: Date.now(), text: "", thinking: "hmm" },
     ],
   };
-  const r = wrap(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));
+  const r = rtl.render(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));
   expect(r.getByText("Reasoning")).toBeTruthy();
   expect(r.getByText("No reply text")).toBeTruthy();
   await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Retry")));
   expect(retried).toEqual([[1, "why?"]]);
   r.unmount();
 
-  const answered = wrap(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, at: Date.now(), text: "Because.", thinking: "" }] } }));
+  const answered = rtl.render(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, at: Date.now(), text: "Because.", thinking: "" }] } }));
   expect(answered.queryByText("No reply text")).toBeNull();
   answered.unmount();
 });
@@ -154,7 +130,7 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
 test("a failed run the user's message started offers Retry; one a notice started does not, as a retry would drop everything since that message", () => {
   const user = { kind: "user" as const, seq: 1, at: 1, text: "Check the build" };
   const error = { kind: "error" as const, seq: 9, text: "The operation timed out." };
-  const log = (items: TaskView["items"]) => wrap(React.createElement(Log, { view: { ...emptyView(), status: "error", items }, onRetry: async () => {} }));
+  const log = (items: TaskView["items"]) => rtl.render(React.createElement(Log, { view: { ...emptyView(), status: "error", items }, onRetry: async () => {} }));
   const own = log([user, error]);
   expect(own.queryByText("Retry")).not.toBeNull();
   own.unmount();

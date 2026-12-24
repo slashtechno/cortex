@@ -27,7 +27,9 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
     mutationFn: async () => {
       const timing = toTiming(w, zone);
       if (!timing) throw new Error("Choose when it runs.");
-      const input = { title: titleOf(instruction), instruction: instruction.trim(), timing, targetTaskId: taskId };
+      // A title that did not come from the old instruction is kept.
+      const title = schedule && schedule.title !== titleOf(schedule.instruction) ? schedule.title : titleOf(instruction);
+      const input = { title, instruction: instruction.trim(), timing, targetTaskId: taskId };
       if (schedule) await api.updateSchedule(schedule.id, input);
       else await api.createSchedule(input);
       await qc.invalidateQueries({ queryKey: ["schedules"] });

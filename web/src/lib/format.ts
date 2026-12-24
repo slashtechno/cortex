@@ -11,7 +11,7 @@ export { default as bytes } from "pretty-bytes";
 
 export { count, toolSubject } from "@cortex/shared";
 
-const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "short" });
 
 /** "3 min. ago", "yesterday": for timelines. */
 export function ago(at: number, now = Date.now()): string {

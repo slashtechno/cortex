@@ -1,14 +1,13 @@
-// The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
-import { useMutation } from "@tanstack/react-query";
+// The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; sending replaces it and everything after.
 import { FileLink } from "./FileLink.tsx";
 import { useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
+import { Composer } from "./Composer.tsx";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
-import { isSendKey, SEND_KEY } from "../lib/keys.ts";
-import { Button, errorText, IconButton } from "./Form.tsx";
+import { Button, IconButton } from "./Form.tsx";
 import { cn, HOVER_REVEAL } from "../lib/cn.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
@@ -23,50 +22,28 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
   const { text, names: inText } = splitAttached(message);
   const names = attachments?.length ? attachments : inText;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(text);
-  const retryMutation = useMutation({ mutationFn: (value: string) => onRetry!(withAttached(value, inText)), onSuccess: () => setEditing(false) });
 
-  function retry() {
-    const value = draft.trim();
-    if (value && onRetry) retryMutation.mutate(value);
-  }
-
-  if (editing)
+  if (editing && onRetry)
     return (
       <Entry label="you" rail={false} gap="md">
-        <div className="rounded-2 border border-ink bg-raised">
-          <textarea
-            autoFocus
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setEditing(false);
-              if (isSendKey(e)) {
-                e.preventDefault();
-                retry();
-              }
+        <fieldset aria-label="Edit message" className="min-w-0" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && setEditing(false)}>
+          <Composer
+            placeholder="Edit message"
+            fill={{ text, key: 1 }}
+            onSend={async (value) => {
+              await onRetry(withAttached(value, inText));
+              setEditing(false);
             }}
-            aria-label="Edit message"
-            className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none md:text-3"
+            controls={
+              <>
+                <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">Replaces this message and everything after it.</p>
+                <Button variant="quiet" size="sm" onClick={() => setEditing(false)}>
+                  Cancel
+                </Button>
+              </>
+            }
           />
-          <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
-            <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">
-              {retryMutation.error ? (
-                <span role="alert" className="text-fail">
-                  {errorText(retryMutation.error)}
-                </span>
-              ) : (
-                "Replaces this message and everything after it."
-              )}
-            </p>
-            <Button variant="quiet" size="sm" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" onClick={retry} aria-keyshortcuts={SEND_KEY.aria} title={`Retry (${SEND_KEY.label})`} disabled={retryMutation.isPending || !draft.trim()}>
-              {retryMutation.isPending ? "Retrying" : "Retry"}
-            </Button>
-          </div>
-        </div>
+        </fieldset>
       </Entry>
     );
 
@@ -109,18 +86,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
         <div className="flex shrink-0 items-start gap-1">
           {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
           {text && <CopyButton text={text} label="Copy message" className={cn("mt-1 shrink-0", HOVER_REVEAL)} />}
-          {onRetry && (
-            <IconButton
-              icon={Pencil}
-              label="Edit and retry"
-              size="sm"
-              onClick={() => {
-                setDraft(text);
-                setEditing(true);
-              }}
-              className={cn("mt-1 size-8 text-ink-3", HOVER_REVEAL)}
-            />
-          )}
+          {onRetry && <IconButton icon={Pencil} label="Edit and retry" size="sm" onClick={() => setEditing(true)} className={cn("mt-1 size-8 text-ink-3", HOVER_REVEAL)} />}
         </div>
       </div>
     </Entry>

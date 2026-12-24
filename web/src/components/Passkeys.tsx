@@ -2,20 +2,17 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
-import type { PasskeySummary } from "@cortex/shared";
+import { MAX_PASSKEY_NAME, type PasskeySummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { date, useZone } from "../lib/time.ts";
 import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
-import { Button, Dialog, IconButton, Row, FormError } from "./Form.tsx";
+import { Button, Dialog, IconButton, Row } from "./Form.tsx";
 import { Command } from "./CopyButton.tsx";
-import { Empty, Loading, SectionTitle } from "./Page.tsx";
+import { Empty, LoadState, SectionTitle } from "./Page.tsx";
 import { ReauthForm } from "./ReauthForm.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { useToast } from "./Toaster.tsx";
-
-// A passkey's name, as the server keeps it.
-const PASSKEY_NAME_CHARS = 100;
 
 export function Passkeys() {
   const qc = useQueryClient();
@@ -45,8 +42,7 @@ export function Passkeys() {
         Passkeys
       </SectionTitle>
       {blocked && <p className="mb-2 text-2 text-ink-3">{blocked}</p>}
-      <FormError error={list.error ?? totp.error} />
-      {list.isPending && <Loading />}
+      <LoadState of={list} />
       {list.data?.length === 0 && <Empty title="No passkeys" detail="A passkey signs in alone, without the password or a code." />}
       {list.data?.map((p) => (
         <Row
@@ -100,7 +96,7 @@ export function Passkeys() {
           label="Name"
           initial={open.passkey.name}
           action="Save"
-          maxLength={PASSKEY_NAME_CHARS}
+          maxLength={MAX_PASSKEY_NAME}
           onSave={async (name) => {
             await api.renamePasskey(open.passkey.id, name);
             await qc.invalidateQueries({ queryKey: ["passkeys"] });

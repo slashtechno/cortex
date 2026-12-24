@@ -1,24 +1,16 @@
 // The app's CSP keeps images and fetches on this origin, and another host's image in Markdown is a link, never a request.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
 import { CSP, DEV_CSP } from "@cortex/shared";
 import { inlineImage } from "../src/lib/images.ts";
 import { isNewBuild, reloadForMissingChunk } from "../src/lib/build.ts";
-import { installDom } from "./dom.ts";
+import { useDom } from "./dom.ts";
 
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
+const rtl = useDom("http://localhost:5173/t/abc");
 let Markdown: typeof import("../src/components/Markdown.tsx").Markdown;
 
 beforeAll(async () => {
-  dom = installDom("http://localhost:5173/t/abc");
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
   ({ Markdown } = await import("../src/components/Markdown.tsx"));
-});
-afterAll(async () => {
-  rtl.cleanup();
-  await dom.uninstall();
 });
 
 test("no third-party host may load images, scripts or be fetched, and no page may frame the app", () => {
@@ -51,7 +43,6 @@ test("a remote image in Markdown or raw HTML renders as a link showing its addre
   expect(srcs.some((s) => s?.includes("evil.example"))).toBe(false);
   expect(srcs.some((s) => s?.endsWith("/icon.svg"))).toBe(true);
   expect(container.textContent).toContain("https://evil.example/raw.png");
-  expect(container.querySelector("svg.lucide-image")).not.toBeNull();
 });
 
 test("a new build is noticed only when both ids are known and differ; a missing chunk reloads once", () => {

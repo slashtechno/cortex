@@ -9,8 +9,8 @@ import { filePath, parent } from "../lib/files.ts";
 import { useProjects, useTasks, useSettings } from "../lib/ownership.ts";
 import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
-import { Empty, Loading, PageBody, SectionTitle } from "../components/Page.tsx";
-import { Button, errorText, FormError, IconButton } from "../components/Form.tsx";
+import { Empty, LoadState, PageBody, SectionTitle } from "../components/Page.tsx";
+import { Button, IconButton } from "../components/Form.tsx";
 import { useFilesChanged } from "../components/files/FileActions.tsx";
 import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
@@ -26,7 +26,7 @@ function TrashRow({ e, shown }: { e: TrashEntry; shown: (path: string) => string
       toast.add({ title: "Restored", description: shown(r.path) });
       await refresh();
     },
-    onError: (err) => toast.add({ title: "Restore failed", description: errorText(err), type: "error" }),
+    onError: toast.failed("Restore failed"),
   });
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2.5">
@@ -82,8 +82,7 @@ export function Trash() {
           {days !== undefined && ` · removed after ${days} days`}
         </SectionTitle>
       )}
-      <FormError error={trash.error} />
-      {trash.isPending && <Loading />}
+      <LoadState of={trash} />
       {trash.data && entries.length === 0 && <Empty title="Trash is empty" detail={`Deleted files, tasks and projects land here${days === undefined ? "" : ` and are removed after ${days} days`}.`} />}
       <ul>
         {entries.map((e) => (

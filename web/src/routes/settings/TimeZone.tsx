@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zoneOffset } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { browserZone, useZoneState } from "../../lib/time.ts";
 import { Button, Row, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -30,7 +30,7 @@ export function TimeZone() {
   return (
     <div>
       <SectionTitle>Time zone</SectionTitle>
-      <FormError error={state.error} />
+      <FormError error={loadError(state)} />
       <Row
         stack
         aside={

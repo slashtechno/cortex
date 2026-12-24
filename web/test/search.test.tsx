@@ -1,40 +1,27 @@
 // Task search in the web app: snippets highlight only the server's marks, the palette opens a hit at its message, and @ in the composer links a task.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
+import { QueryClient } from "@tanstack/react-query";
 import { MARK, type TaskHit, type SearchResult } from "@cortex/shared";
-import { installDom } from "./dom.ts";
+import { useDom } from "./dom.ts";
 
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
+const rtl = useDom();
 let Router: typeof import("react-router");
-let Query: typeof import("@tanstack/react-query");
 let snippetParts: typeof import("../src/components/Snippet.tsx").snippetParts;
 let SearchPalette: typeof import("../src/components/SearchPalette.tsx").SearchPalette;
 let Composer: typeof import("../src/components/Composer.tsx").Composer;
 let Markdown: typeof import("../src/components/Markdown.tsx").Markdown;
 let UserEntry: typeof import("../src/components/UserEntry.tsx").UserEntry;
 let links: typeof import("../src/lib/taskLink.ts");
-let Toast: typeof import("@base-ui/react/toast").Toast;
 
 beforeAll(async () => {
-  dom = installDom();
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
   Router = await import("react-router");
-  Query = await import("@tanstack/react-query");
   ({ snippetParts } = await import("../src/components/Snippet.tsx"));
   ({ SearchPalette } = await import("../src/components/SearchPalette.tsx"));
   ({ Composer } = await import("../src/components/Composer.tsx"));
   ({ Markdown } = await import("../src/components/Markdown.tsx"));
   ({ UserEntry } = await import("../src/components/UserEntry.tsx"));
-  ({ Toast } = await import("@base-ui/react/toast"));
   links = await import("../src/lib/taskLink.ts");
-});
-const realFetch = globalThis.fetch;
-afterAll(async () => {
-  globalThis.fetch = realFetch;
-  rtl.cleanup();
-  await dom.uninstall();
 });
 
 test("a snippet marks only what the server marked; a message's own brackets stay text", () => {
@@ -67,27 +54,19 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
     { id: "p_garden", slug: "garden", name: "Garden", isHome: false, mode: "strict", model: null },
   ];
   globalThis.fetch = (async (url: string) => {
-    if (String(url) === "/api/projects") return new Response(JSON.stringify(projects), { headers: { "content-type": "application/json" } });
+    if (String(url) === "/api/projects") return Response.json(projects);
     asked.push(String(url));
     const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", projectId: "p_home", projectName: "Home", seq: null, role: null, snippet: "" })], semantic: "off" };
-    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+    return Response.json(body);
   }) as never;
-  const qc = new Query.QueryClient();
+  const qc = new QueryClient();
   const Where = () => {
     const l = Router.useLocation();
     return React.createElement("output", { "aria-label": "Where" }, l.pathname + l.search + l.hash);
   };
   const view = rtl.render(
-    React.createElement(
-      Query.QueryClientProvider,
-      { client: qc },
-      React.createElement(
-        Router.MemoryRouter,
-        null,
-        React.createElement(SearchPalette, { open: true, onOpenChange: () => {}, project: { id: "p_garden", name: "Garden" } }),
-        React.createElement(Where),
-      ),
-    ),
+    React.createElement(React.Fragment, null, React.createElement(SearchPalette, { open: true, onOpenChange: () => {}, project: { id: "p_garden", name: "Garden" } }), React.createElement(Where)),
+    qc,
   );
   const input = await view.findByRole("combobox", { name: "Search tasks and projects" });
   await rtl.waitFor(() => expect(view.getAllByRole("option").map((o) => o.textContent)).toEqual(["GeneralProject", "GardenProject"]));
@@ -132,14 +111,11 @@ test("an @ after a space or at the start is a mention; a picked task becomes a M
   expect(links.markedTask("https://evil.example/t/t_1")).toBeNull();
 });
 
-const routed = (node: React.ReactNode) =>
-  rtl.render(React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient() }, React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node))));
-
 test("a task link opens in the app, in a reply and in the user's own message", async () => {
-  const reply = routed(React.createElement(Markdown, { text: "From [Tomatoes](/t/t_1#4), and [a page](https://example.com)." }));
+  const reply = rtl.render(React.createElement(Markdown, { text: "From [Tomatoes](/t/t_1#4), and [a page](https://example.com)." }));
   await rtl.waitFor(() => expect(reply.getByText("Tomatoes").closest("a")?.getAttribute("href")).toBe("/t/t_1#4"));
   reply.unmount();
-  const mine = routed(React.createElement(UserEntry, { text: "Like [Plan \\[v2\\]](/t/t_2) but *shorter*" }));
+  const mine = rtl.render(React.createElement(UserEntry, { text: "Like [Plan \\[v2\\]](/t/t_2) but *shorter*" }));
   expect(mine.getByText("Plan [v2]").closest("a")?.getAttribute("href")).toBe("/t/t_2");
   expect(mine.container.textContent).toContain("but *shorter*");
   mine.unmount();
@@ -147,18 +123,12 @@ test("a task link opens in the app, in a reply and in the user's own message", a
 
 test("typing @ in the composer finds tasks other than this one, and Enter inserts a link instead of sending", async () => {
   globalThis.fetch = (async (url: string) => {
-    if (String(url) === "/api/projects") return new Response("[]", { headers: { "content-type": "application/json" } });
+    if (String(url) === "/api/projects") return Response.json([]);
     const body: SearchResult = { hits: [hit({ taskId: "t_self", taskTitle: "This task" }), hit({})], semantic: "off" };
-    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+    return Response.json(body);
   }) as never;
   const sent: string[] = [];
-  const view = rtl.render(
-    React.createElement(
-      Query.QueryClientProvider,
-      { client: new Query.QueryClient() },
-      React.createElement(Router.MemoryRouter, null, React.createElement(Composer, { placeholder: "Reply", taskId: "t_self", onSend: async (t: string) => void sent.push(t) })),
-    ),
-  );
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Reply", taskId: "t_self", onSend: async (t: string) => void sent.push(t) }), new QueryClient());
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
   rtl.fireEvent.change(box, { target: { value: "like @", selectionStart: 6 } });
   expect(view.getByText("Type to find a task to reference")).toBeTruthy();

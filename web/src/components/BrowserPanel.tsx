@@ -71,12 +71,6 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, state?.control]);
 
-  // The task's own steps may open a browser while the panel waits on an empty one.
-  const steps = items.filter(isBrowser).length;
-  useEffect(() => {
-    if (!open) send({ type: "check" });
-  }, [steps, open, send]);
-
   const address = editingAddress ?? active?.url ?? state?.last?.url ?? "";
 
   function go(e: FormEvent) {

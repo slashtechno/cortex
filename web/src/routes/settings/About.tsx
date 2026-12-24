@@ -4,10 +4,10 @@ import { CircleCheck, CircleX } from "lucide-react";
 import type { AboutState } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
-import { FormError, Row } from "../../components/Form.tsx";
+import { Row } from "../../components/Form.tsx";
 import { CopyText } from "../../components/CopyButton.tsx";
 import { Measure } from "../../components/Entry.tsx";
-import { SectionTitle, Loading } from "../../components/Page.tsx";
+import { SectionTitle, LoadState } from "../../components/Page.tsx";
 
 export function About() {
   const about = useQuery({ queryKey: ["about"], queryFn: api.about });
@@ -27,8 +27,7 @@ export function About() {
   return (
     <>
       <SectionTitle aside={a && <CopyText text={diagnostics(a)}>Copy diagnostics</CopyText>}>Version</SectionTitle>
-      <FormError error={about.error} />
-      {about.isPending && <Loading />}
+      <LoadState of={about} />
       {a && (
         <>
           <p className="font-mono text-4 text-ink">{a.version}</p>

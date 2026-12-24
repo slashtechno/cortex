@@ -4,19 +4,17 @@ import { Menu as Base } from "@base-ui/react/menu";
 import { Ellipsis } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { popupClass } from "../lib/control.ts";
+import { iconClass } from "./Form.tsx";
 
 const base = "flex h-[var(--row)] cursor-default items-center gap-2.5 rounded-1 px-2.5 text-3 outline-none select-none data-[highlighted]:bg-ink-wash data-[disabled]:text-ink-3";
 export const menuItem = `${base} text-ink`;
 export const menuDanger = `${base} text-fail`;
 const popup = cn(popupClass, "max-h-[var(--available-height)] min-w-48 overflow-y-auto p-1");
 
-export function MenuButton({ label, size = "md", children }: { label: string; size?: "sm" | "md"; children: ReactNode }) {
+export function MenuButton({ label, size = "lg", children }: { label: string; size?: "sm" | "lg"; children: ReactNode }) {
   return (
     <Base.Root>
-      <Base.Trigger
-        aria-label={label}
-        className={`press hit inline-flex shrink-0 items-center justify-center rounded-1 text-ink-2 data-[popup-open]:bg-ink-wash ${size === "sm" ? "size-7" : "size-9"}`}
-      >
+      <Base.Trigger aria-label={label} className={cn(iconClass(size), "data-[popup-open]:bg-ink-wash")}>
         <Ellipsis size={size === "sm" ? 16 : 18} strokeWidth={1.75} aria-hidden />
       </Base.Trigger>
       <Base.Portal>

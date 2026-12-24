@@ -8,25 +8,25 @@ import { api, loadError } from "../../lib/api.ts";
 import { control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
+import { STORED, useStored } from "../../lib/stored.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
-import { Button, buttonClass, errorText, Field, FormError, IconButton, Row, TextArea } from "../../components/Form.tsx";
+import { Button, buttonClass, Field, FormError, IconButton, Row, TextArea } from "../../components/Form.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Measure } from "../../components/Entry.tsx";
-import { Empty, Loading, SectionTitle } from "../../components/Page.tsx";
+import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { clampStyle } from "../../components/Clamp.tsx";
 
-const BASE = "/settings/skills";
-// The list lives on Memory & skills; a skill's editor at BASE/<name>.
 const LIST = "/settings/memory";
+const pageOf = (name: string) => `${LIST}/skills/${name}`;
 const APPLY = "Tasks see changes from their next turn.";
 const TEMPLATE = "---\nname: \ndescription: \n---\n\n";
 
 const files = (n: number) => count(n, "file");
 
 /** The skills matching every typed word in their name or description. */
-export function filterSkills(skills: SkillSummary[], query: string): SkillSummary[] {
+function filterSkills(skills: SkillSummary[], query: string): SkillSummary[] {
   const options = skills.map((s) => ({ label: s.name, text: `${s.name} ${s.description}`, s }));
   return (filterGroups([{ label: "", options }], query)[0]?.options ?? []).map((o) => o.s);
 }
@@ -51,7 +51,7 @@ export function SkillList({ skills }: { skills: SkillSummary[] }) {
       )}
       {shown.map((s) => (
         <div key={s.name} className="border-b border-rule">
-          <Link to={`${BASE}/${s.name}`} className="press -mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-1 px-2 py-3">
+          <Link to={pageOf(s.name)} className="press -mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 rounded-1 px-2 py-3">
             <span className="min-w-0 flex-1 basis-60">
               <span className="block font-mono text-2 text-ink">{s.name}</span>
               <span className="text-2 break-words text-ink-2" style={clampStyle(2)}>
@@ -86,7 +86,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
     },
     onError: (e) => {
       void qc.invalidateQueries({ queryKey: ["skillSuggestions"] });
-      toast.add({ title: "Not kept", description: errorText(e), type: "error" });
+      toast.failed("Not kept")(e);
     },
   });
   const id = `suggested-${s.name}`;
@@ -142,8 +142,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
 
 function SuggestedSkills() {
   const suggestions = useQuery({ queryKey: ["skillSuggestions"], queryFn: api.skillSuggestions });
-  if (loadError(suggestions)) return <FormError error={loadError(suggestions)} />;
-  if (!suggestions.data?.length) return null;
+  if (!suggestions.data?.length) return <FormError error={loadError(suggestions)} />;
   return (
     <section aria-label="Suggested skills" className="mb-6">
       <SectionTitle>{`Suggested skills · ${suggestions.data.length}`}</SectionTitle>
@@ -164,7 +163,7 @@ export function Skills() {
       <SuggestedSkills />
       <SectionTitle
         aside={
-          <Link to={`${BASE}?new`} className={buttonClass("outline", "sm")}>
+          <Link to={`${LIST}?new`} className={buttonClass("outline", "sm")}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> New skill
           </Link>
         }
@@ -172,8 +171,7 @@ export function Skills() {
         {`Skills${skills.data ? ` · ${skills.data.length}` : ""}`}
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Instructions every task lists by name and description. {APPLY}</p>
-      <FormError error={skills.error} />
-      {skills.isPending && <Loading />}
+      <LoadState of={skills} />
       {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or keep one a task suggests." />}
       {skills.data && <SkillList skills={skills.data} />}
     </>
@@ -191,7 +189,7 @@ function Editor({ name }: { name: string | undefined }) {
   const toast = useToast();
   const navigate = useNavigate();
   const skill = useQuery({ queryKey: ["skill", name], queryFn: () => api.skill(name!), enabled: !!name });
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useStored(STORED.skillDraft(name));
   const saved = name ? skill.data?.text : TEMPLATE;
   const text = draft ?? saved ?? "";
   const changed = saved !== undefined && text !== saved;
@@ -203,12 +201,13 @@ function Editor({ name }: { name: string | undefined }) {
       setDraft(null);
       void qc.invalidateQueries({ queryKey: ["skills"] });
       toast.add({ title: name ? "Skill saved" : "Skill added", description: APPLY });
-      if (!name) navigate(`${BASE}/${s.name}`, { replace: true });
+      if (!name) navigate(pageOf(s.name), { replace: true });
     },
   });
 
   async function remove() {
     await api.deleteSkill(name!);
+    setDraft(null);
     navigate(LIST, { replace: true });
     qc.removeQueries({ queryKey: ["skill", name] });
     void qc.invalidateQueries({ queryKey: ["skills"] });
@@ -237,12 +236,18 @@ function Editor({ name }: { name: string | undefined }) {
             onConfirm={remove}
           />
         )}
-        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || (!!name && !changed)}>
-          <Save size={14} strokeWidth={1.75} aria-hidden /> {name ? "Save" : "Add"}
-        </Button>
+        {changed && (
+          <Button variant="quiet" disabled={save.isPending} onClick={() => (setDraft(null), save.reset())}>
+            Discard
+          </Button>
+        )}
+        {(!name || d) && (
+          <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || (!!name && !changed)}>
+            <Save size={14} strokeWidth={1.75} aria-hidden /> {name ? "Save" : "Add"}
+          </Button>
+        )}
       </div>
-      <FormError error={skill.error} />
-      {name && skill.isPending && <Loading />}
+      {name && <LoadState of={skill} />}
       {(!name || d) && (
         <Field label="SKILL.md" error={save.error} hint={name ? APPLY : "Name: lowercase letters, digits and -. The description says when to use it."}>
           {(id, described) => (

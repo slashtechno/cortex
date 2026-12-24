@@ -46,7 +46,11 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   // Always allow approves once it is saved, so the other buttons wait for it.
   const allow = useMutation({
     mutationFn: async () => {
-      if (rule) return void (await api.addRule({ tool: "bash", pattern: rule, verdict: "allow" }));
+      if (rule) {
+        await api.addRule({ tool: "bash", pattern: rule, verdict: "allow" });
+        toast.add({ title: "Rule saved", description: "Change it in Settings, Permissions." });
+        return;
+      }
       // Two tools can share the name the model calls, so only a single match is certain to be this one.
       const [match, other] = (await api.connections()).flatMap((c) => c.tools.filter((t) => toolNameOf(c.name, t.name) === item.tool).map((tool) => ({ c, tool })));
       if (!match || other) throw new Error("Cannot tell which tool this is. Set it in Settings, Connections.");

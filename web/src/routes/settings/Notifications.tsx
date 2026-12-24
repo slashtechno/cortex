@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api.ts";
+import { api, loadError } from "../../lib/api.ts";
 import { needsHomeScreen, pushSupported, usePush } from "../../lib/push.ts";
 import { Button, Row, Switch, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -18,7 +18,7 @@ export function Notifications() {
   return (
     <div>
       <SectionTitle>Notifications</SectionTitle>
-      <FormError error={push.error} />
+      <FormError error={loadError(push)} />
       <Row
         aside={
           <>

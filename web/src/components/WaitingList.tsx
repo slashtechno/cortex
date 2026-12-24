@@ -44,9 +44,9 @@ export function WaitingList({ items, names, onDecide = api.decideAll }: { items:
   const approve = ids.filter((id) => !unticked.has(id));
   const deny = ids.filter((id) => unticked.has(id));
   // The server answers at once and settles the calls one by one, so the list stays busy until every decided row has left.
-  const [sent, setSent] = useState<Set<string>>(new Set());
-  const decision = useMutation({ mutationFn: onDecide, onMutate: (d) => setSent(new Set([...(d.approve ?? []), ...(d.deny ?? [])])), onError: () => setSent(new Set()) });
-  const busy = decision.isPending || ids.some((id) => sent.has(id));
+  const decision = useMutation({ mutationFn: onDecide });
+  const sent = decision.isError ? [] : [...(decision.variables?.approve ?? []), ...(decision.variables?.deny ?? [])];
+  const busy = decision.isPending || ids.some((id) => sent.includes(id));
   const approving = busy && !!decision.variables?.approve;
   const tick = (id: string) => setUnticked((s) => (s.delete(id) ? new Set(s) : new Set(s).add(id)));
   return (

@@ -165,7 +165,7 @@ export const api = {
   refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
   setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),
   signOutConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/signout`),
-  authorizeConnection: (id: string) => call<{ url: string } | { connection: ConnectionSummary }>("POST", `/connections/${id}/authorize`),
+  authorizeConnection: (id: string) => call<{ url: string | null }>("POST", `/connections/${id}/authorize`),
   setToolPolicy: (id: string, tool: string, policy: RuleVerdict | null) => call<ConnectionSummary>("PATCH", `/connections/${id}/tools/${encodeURIComponent(tool)}`, { policy }),
   setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
   /** Only these ids; approvals run oldest first. `count`: how many were still waiting. */

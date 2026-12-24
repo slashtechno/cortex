@@ -229,7 +229,7 @@ export function Composer(o: {
       <FormError
         error={
           tooLong
-            ? new Error(`Too long to send: ${text.trim().length.toLocaleString()} of ${MAX_MESSAGE.toLocaleString()} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
+            ? new Error(`Too long to send: ${text.trim().length.toLocaleString("en")} of ${MAX_MESSAGE.toLocaleString("en")} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
             : send.error
         }
         className="px-3 pb-1 break-words"

@@ -1,23 +1,25 @@
+// A project's default model in a dialog, rendered only while open.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProjectSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Button, Dialog, FormError } from "./Form.tsx";
-import { ModelPicker, useModelLists } from "./ModelPicker.tsx";
+import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { projectLabel } from "../lib/ownership.ts";
 
-export function ProjectModel({ project: p, open, onOpenChange }: { project: ProjectSummary; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ProjectModel({ project: p, onOpenChange }: { project: ProjectSummary; onOpenChange: (o: boolean) => void }) {
   const lists = useModelLists();
-  const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices, enabled: open });
+  const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const qc = useQueryClient();
   const save = useMutation({
     mutationFn: async (m: ProjectSummary["model"]) => {
       await api.setProjectModel(p.id, m);
       await qc.invalidateQueries({ queryKey: ["projects"] });
     },
+    onSuccess: () => onOpenChange(false),
   });
   const fallback = choices.data?.default;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={`Default model · ${projectLabel(p)}`}>
+    <Dialog open onOpenChange={onOpenChange} title={`Default model · ${projectLabel(p)}`}>
       <div className="grid gap-3">
         <ModelPicker
           label="Default model"
@@ -33,6 +35,7 @@ export function ProjectModel({ project: p, open, onOpenChange }: { project: Proj
             Use the default model
           </Button>
         )}
+        {lists.data && <ModelListNotes lists={lists.data} />}
         <FormError error={save.error} />
       </div>
     </Dialog>

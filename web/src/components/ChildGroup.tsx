@@ -1,13 +1,12 @@
 // Child tasks started in one step, as one block headed by how many are at work, done or waiting for the user.
 import type { State, ToolItem } from "@cortex/shared";
 import { count, STATE_WORD } from "@cortex/shared";
-import { useNeeds } from "../lib/ownership.ts";
+import { useWaiting } from "../lib/ownership.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolLine, toolState } from "./ToolLine.tsx";
 
 export function ChildGroup({ items }: { items: ToolItem[] }) {
-  const needs = useNeeds();
-  const waiting = new Set((needs.data?.tasks ?? []).map((w) => w.taskId));
+  const waiting = useWaiting();
   const stateOf = (t: ToolItem): State => (t.child && t.child.state === "running" && waiting.has(t.child.id) ? "waiting" : toolState(t));
   const states = items.map(stateOf);
   const tally = (s: State) => states.filter((x) => x === s).length;

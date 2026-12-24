@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { useToast } from "./Toaster.tsx";
-import { Button, errorText, iconClass } from "./Form.tsx";
+import { Button, iconClass } from "./Form.tsx";
 
 /** How long a copy shows as done before the icon returns. */
 const COPIED_MS = 2000;
@@ -20,7 +20,7 @@ export function useCopy() {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch (e) {
-      toast.add({ title: "Copying failed", description: errorText(e), type: "error" });
+      toast.failed("Copying failed")(e);
     }
   };
   return { copied, copy };

@@ -9,11 +9,11 @@ import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
-import { Button, errorText, FormError } from "./Form.tsx";
+import { Button } from "./Form.tsx";
 import { SelectBox, selectedRow, SelectionBar } from "./SelectionBar.tsx";
 import { BulkAction, BulkDelete, useBulk } from "./BulkActions.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Empty, Loading, SectionTitle } from "./Page.tsx";
+import { Empty, LoadState, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useBrowsers } from "./BrowserPicker.tsx";
 import { MODE_WORD } from "./ModeSwitch.tsx";
@@ -57,7 +57,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
       await refresh();
     },
     onSuccess: (_, { done }) => void (done && toast.add({ title: done })),
-    onError: (e, { failed }) => toast.add({ title: failed, description: errorText(e), type: "error" }),
+    onError: (e, { failed }) => toast.failed(failed)(e),
   });
   const enable = (enabled: boolean) => act.mutate({ run: () => api.updateSchedule(w.id, { enabled }), failed: enabled ? "Could not start it" : "Could not pause it" });
   const src = source(w);
@@ -184,8 +184,7 @@ export function ScheduleList({ onEdit, selection }: { onEdit: (w: ScheduleSummar
   const of = (state: ScheduleState) => list.filter((w) => scheduleState(w) === state);
   return (
     <>
-      <FormError error={schedules.error} />
-      {schedules.isPending && <Loading />}
+      <LoadState of={schedules} />
       {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Add one here, or ask for one in any task." />}
       <SelectionBar
         all={idsOf(list)}

@@ -8,10 +8,11 @@ import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ancestors, baseName, filePath } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
-import { useUploads } from "../lib/uploads.ts";
+import { addUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
 import { SearchButton } from "../components/Shell.tsx";
-import { PageHeader, Tabs, Empty } from "../components/Page.tsx";
+import { PageHeader, Empty } from "../components/Page.tsx";
+import { Segmented } from "../components/Segmented.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
 import { NameDialog } from "../components/NameDialog.tsx";
@@ -34,7 +35,6 @@ export function Files() {
   const tasks = useTasks();
   const toast = useToast();
   const changed = useFilesChanged();
-  const uploads = useUploads();
   const picker = useRef<HTMLInputElement>(null);
   // A link's folder becomes the one uploads go to; otherwise this tab's last one stays.
   useState(() => open && writeStored(STORED.filesFolder, open));
@@ -46,7 +46,7 @@ export function Files() {
   const where = filePath(folder, projects.data ?? [], tasks.data ?? []);
 
   const drops: Drops = {
-    files: (into, files) => void uploads.add(into, files),
+    files: (into, files) => void addUploads(into, files),
     path: (from, into) => {
       const to = `${into}/${baseName(from)}`;
       if (to === from || into === from || into.startsWith(`${from}/`)) return;
@@ -61,7 +61,8 @@ export function Files() {
     <>
       <PageHeader title="Files">
         <SearchButton />
-        <Tabs
+        <Segmented
+          label="Show"
           value={view}
           onChange={(v) => setParams(v === "trash" ? { view: "trash" } : {})}
           options={[
@@ -76,7 +77,7 @@ export function Files() {
         <div className="flex min-h-0 flex-1">
           <div className={cn("flex min-h-0 w-full flex-col lg:w-[26rem] lg:shrink-0 lg:border-r lg:border-rule", selected && "max-lg:hidden")}>
             <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
-              <MiddleTruncate text={where} className="flex-1 basis-32 font-mono text-1 text-ink-3" />
+              <MiddleTruncate text={where} className="basis-full font-mono text-1 text-ink-3" />
               <Button size="sm" onClick={() => picker.current?.click()}>
                 <Upload size={14} strokeWidth={1.75} aria-hidden /> Upload
               </Button>
@@ -90,12 +91,12 @@ export function Files() {
                 hidden
                 aria-label={`Upload to ${where}`}
                 onChange={(e) => {
-                  void uploads.add(folder, [...(e.target.files ?? [])]);
+                  void addUploads(folder, [...(e.target.files ?? [])]);
                   e.target.value = "";
                 }}
               />
             </div>
-            <UploadList uploads={uploads} />
+            <UploadList />
             <FileTree
               selected={selected}
               onSelect={select}

@@ -1,69 +1,25 @@
 // The log's turns, the user's message with its attached files, where a "Needs you" row comes from, and state that must not cross tasks.
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import type { NeedsYou, StreamFrame, TaskSummary, TaskView } from "@cortex/shared";
-import { installDom } from "./dom.ts";
+import { beforeAll, expect, test } from "bun:test";
+import * as React from "react";
+import { QueryClient } from "@tanstack/react-query";
+import type { NeedsYou, TaskSummary, TaskView } from "@cortex/shared";
+import { FakeEventSource, useDom } from "./dom.ts";
 
-class FakeEventSource {
-  static CLOSED = 2;
-  static all: FakeEventSource[] = [];
-  readyState = 0;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((m: { data: string }) => void) | null = null;
-  constructor(readonly url: string) {
-    FakeEventSource.all.push(this);
-  }
-  addEventListener() {}
-  close() {
-    this.readyState = 2;
-  }
-  send(f: StreamFrame) {
-    this.onmessage?.({ data: JSON.stringify(f) });
-  }
-}
-
-let dom: ReturnType<typeof installDom>;
-let rtl: typeof import("@testing-library/react/pure");
-let React: typeof import("react");
-let Router: typeof import("react-router");
-let Query: typeof import("@tanstack/react-query");
+const rtl = useDom();
 let Log: typeof import("../src/components/log/Log.tsx").Log;
 let NeedsYouList: typeof import("../src/components/NeedsYou.tsx").NeedsYouList;
 let hooks: typeof import("../src/lib/hooks.ts");
 let ZoneContext: typeof import("../src/lib/time.ts").ZoneContext;
-let Toast: typeof import("@base-ui/react/toast").Toast;
-const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
-  dom = installDom();
-  (globalThis as Record<string, unknown>).EventSource = FakeEventSource;
-  rtl = await import("@testing-library/react/pure");
-  React = await import("react");
-  Router = await import("react-router");
-  Query = await import("@tanstack/react-query");
   ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ NeedsYouList } = await import("../src/components/NeedsYou.tsx"));
   hooks = await import("../src/lib/hooks.ts");
   ({ ZoneContext } = await import("../src/lib/time.ts"));
-  ({ Toast } = await import("@base-ui/react/toast"));
-});
-afterAll(async () => {
-  rtl.cleanup();
-  delete (globalThis as Record<string, unknown>).EventSource;
-  globalThis.fetch = realFetch;
-  await dom.uninstall();
-});
-afterEach(() => {
-  FakeEventSource.all = [];
 });
 
-const client = (enabled = false) => new Query.QueryClient({ defaultOptions: { queries: { enabled, retry: false } } });
-const within = (qc: InstanceType<typeof Query.QueryClient>) => (node: React.ReactNode) =>
-  React.createElement(
-    Query.QueryClientProvider,
-    { client: qc },
-    React.createElement(ZoneContext, { value: "UTC" }, React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node))),
-  );
+const client = (enabled = false) => new QueryClient({ defaultOptions: { queries: { enabled, retry: false } } });
+const utc = (node: React.ReactNode) => React.createElement(ZoneContext, { value: "UTC" }, node);
 
 const base = { epoch: 0, status: "idle" as const, run: null, usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 };
 const MIN = 60_000;
@@ -84,7 +40,7 @@ const VIEW: TaskView = {
 };
 
 test("the log is one turn per message: the message set apart, its files as chips, the reply labelled where it starts, each with its time", () => {
-  const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, folder: "projects/home/t_1" })));
+  const r = rtl.render(utc(React.createElement(Log, { view: VIEW, folder: "projects/home/t_1" })));
   const turns = [...r.container.querySelectorAll(".turn")];
   expect(turns).toHaveLength(2);
   expect(turns[0]!.textContent).not.toContain("Attached in the working folder");
@@ -116,7 +72,7 @@ test("a message from another task starts a turn, so the reply to it carries its 
       { kind: "assistant", seq: 8, at: TODAY + 9 * MIN, text: "Noted." },
     ],
   };
-  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })));
   const turns = [...r.container.querySelectorAll(".turn")];
   expect(turns).toHaveLength(2);
   const labels = [...turns[1]!.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent);
@@ -136,7 +92,7 @@ test("each follow-up starts its own turn, so it and the reply to it show their t
       { kind: "assistant", seq: 5, at: TODAY + 62 * MIN, text: "Merged." },
     ],
   };
-  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })));
   const turns = [...r.container.querySelectorAll(".turn")].map((t) => [...t.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent));
   expect(turns).toEqual([
     ["schedule00:01", "cortex00:02", "system"],
@@ -157,7 +113,7 @@ test("a finished turn folds its calls and the reasoning between them into one li
       { kind: "assistant", seq: 5, at: TODAY, text: "Done.", thinking: "Say so." },
     ],
   };
-  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })));
   // What can be reached without opening anything: one fold, no loose Reasoning.
   expect(
     r
@@ -178,7 +134,7 @@ test("a finished turn folds its calls and the reasoning between them into one li
   r.unmount();
 
   const waiting: TaskView = { ...view, items: [...view.items.slice(0, 4), { kind: "tool", seq: 5, callId: "c3", tool: "bash", args: { command: "rm a" }, state: "waiting", output: "" }] };
-  const w = rtl.render(within(client())(React.createElement(Log, { view: waiting })));
+  const w = rtl.render(utc(React.createElement(Log, { view: waiting })));
   expect(w.container.textContent).toContain("Wrote 1 file and ran 1 command");
   expect(w.container.textContent).toContain("rm a");
   w.unmount();
@@ -195,7 +151,7 @@ test("a refused call the same tool then gets right reads as retried; a command t
       { kind: "assistant", seq: 4, at: TODAY, text: "Set." },
     ],
   };
-  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })));
   expect(r.container.textContent).toContain("Suggested 1 schedule · 1 retried");
   expect(r.container.textContent).not.toContain("failed");
   r.unmount();
@@ -208,19 +164,19 @@ test("a refused call the same tool then gets right reads as retried; a command t
       view.items[3]!,
     ],
   };
-  const b = rtl.render(within(client())(React.createElement(Log, { view: ran })));
+  const b = rtl.render(utc(React.createElement(Log, { view: ran })));
   expect(b.container.textContent).toContain("Ran 2 commands · 1 failed");
   b.unmount();
 });
 
 test("editing a message with attached files edits the text alone and sends the files again", async () => {
   const sent: string[] = [];
-  const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));
+  const r = rtl.render(utc(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));
   rtl.fireEvent.click(r.getAllByLabelText("Edit and retry")[0]!);
-  const box = r.getByLabelText("Edit message") as HTMLTextAreaElement;
+  const box = r.getByLabelText("Message") as HTMLTextAreaElement;
   expect(box.value).toBe("Summarize these");
   rtl.fireEvent.change(box, { target: { value: "Summarize both" } });
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Retry")));
+  await rtl.act(async () => void rtl.fireEvent.click(r.getByLabelText("Send")));
   expect(sent).toEqual(["Summarize both\n\nAttached in the working folder: a.pdf, notes (2).md"]);
   r.unmount();
 });
@@ -233,7 +189,7 @@ const NEEDS: NeedsYou = {
 };
 
 test("Needs you has one row per waiting task, linking to it with its project and count; suggestions link to where they are kept; a failing schedule links to Scheduled", () => {
-  const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
+  const r = rtl.render(utc(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
   expect(r.getByRole("heading").textContent).toBe("Needs you · 4");
   expect(r.container.querySelector('a[href="/settings/memory"]')?.textContent).toContain("2 notes and 1 skill suggested");
   expect(r.container.querySelector('a[href="/scheduled"]')).toBeNull();
@@ -251,7 +207,7 @@ test("Needs you has one row per waiting task, linking to it with its project and
 
 test("a task's view is never shown under another task, and a page loaded for the task left behind is dropped", async () => {
   let page: (v: unknown) => void = () => {};
-  globalThis.fetch = (() => new Promise((resolve) => (page = (v) => resolve(new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } }))))) as never;
+  globalThis.fetch = (() => new Promise((resolve) => (page = (v) => resolve(Response.json(v))))) as never;
   const qc = client();
   const renders: [string, boolean][] = [];
   const r = rtl.renderHook(
@@ -260,7 +216,7 @@ test("a task's view is never shown under another task, and a page loaded for the
       renders.push([id, !!live.view]);
       return live;
     },
-    { initialProps: { id: "t_a" }, wrapper: ({ children }) => within(qc)(children) },
+    { initialProps: { id: "t_a" }, wrapper: rtl.providers(qc) },
   );
   const a = FakeEventSource.all.at(-1)!;
   rtl.act(() => a.send({ type: "snapshot", view: { ...base, seq: 9, earlier: 5, items: [{ kind: "user", seq: 9, at: Date.now(), text: "in A" }] } }));
@@ -286,7 +242,7 @@ test("a change on the stream refetches what it touches: a task Needs you, a time
   const qc = client();
   for (const key of ["needs", "timezone"]) qc.setQueryData([key], []);
   const stale = (key: string) => qc.getQueryState([key])?.isInvalidated;
-  const r = rtl.renderHook(() => hooks.useLive(null), { wrapper: ({ children }) => within(qc)(children) });
+  const r = rtl.renderHook(() => hooks.useLive(null), { wrapper: rtl.providers(qc) });
   const send = (resource: "task" | "zone") => rtl.act(() => FakeEventSource.all.at(-1)!.send({ type: "changed", resource, id: "x" }));
   send("task");
   await rtl.waitFor(() => expect(stale("needs")).toBe(true));
@@ -314,16 +270,16 @@ const summary = (id: string): TaskSummary => ({
 
 test("a task missing from a stale list is looked up again before it is called gone", async () => {
   let lists = 0;
-  globalThis.fetch = (async () => (lists++, new Response(JSON.stringify([summary("t_new")]), { headers: { "content-type": "application/json" } }))) as never;
+  globalThis.fetch = (async () => (lists++, Response.json([summary("t_new")]))) as never;
   const qc = client(true);
   qc.setQueryData(["tasks"], [summary("t_old")]);
-  const made = rtl.renderHook(() => hooks.useTaskGone("t_new"), { wrapper: ({ children }) => within(qc)(children) });
+  const made = rtl.renderHook(() => hooks.useTaskGone("t_new"), { wrapper: rtl.providers(qc) });
   expect(made.result.current).toBe(false);
   await rtl.waitFor(() => expect(lists).toBeGreaterThan(0));
   expect(made.result.current).toBe(false);
   made.unmount();
 
-  const deleted = rtl.renderHook(() => hooks.useTaskGone("t_old"), { wrapper: ({ children }) => within(qc)(children) });
+  const deleted = rtl.renderHook(() => hooks.useTaskGone("t_old"), { wrapper: rtl.providers(qc) });
   await rtl.waitFor(() => expect(deleted.result.current).toBe(true));
   deleted.unmount();
 });
@@ -357,7 +313,7 @@ test("children started together read as one block with a tally, and children tha
     seq: 20,
     items: [{ kind: "user", seq: 1, at: TODAY, text: "Split it" }, agent(1, "done"), agent(2, "running"), agent(3, "running"), notice(4), notice(5)],
   };
-  const r = rtl.render(within(qc)(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })), qc);
   expect(r.getByText(/^3 child tasks · /).textContent).toBe("3 child tasks · 1 needs you, 1 working, 1 done");
   expect(r.getByText("2 child tasks ended")).toBeTruthy();
   // Opening one reply leaves the other closed.
@@ -373,13 +329,12 @@ test("a child waiting on the user shows its approval under its line in the paren
   const qc = client(true);
   const asks: string[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } });
     if (String(url).includes("/needs"))
-      return json({ tasks: [{ taskId: "t_c1", title: "Part 1", count: 1, since: TODAY }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } });
+      return Response.json({ tasks: [{ taskId: "t_c1", title: "Part 1", count: 1, since: TODAY }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } });
     if (String(url).includes("/tasks/t_c1/items"))
-      return json({ earlier: 0, items: [{ kind: "tool", seq: 4, callId: "b1", tool: "bash", args: { command: "rm -rf build" }, state: "waiting", actionId: "act_1" }] });
-    if (String(url).includes("/actions/")) return (asks.push(`${String(url).split("/actions/")[1]} ${init?.body}`), json({ state: "approved" }));
-    return json([]);
+      return Response.json({ earlier: 0, items: [{ kind: "tool", seq: 4, callId: "b1", tool: "bash", args: { command: "rm -rf build" }, state: "waiting", actionId: "act_1" }] });
+    if (String(url).includes("/actions/")) return (asks.push(`${String(url).split("/actions/")[1]} ${init?.body}`), Response.json({ state: "approved" }));
+    return Response.json([]);
   }) as never;
   const agent = (n: number) => ({
     kind: "tool" as const,
@@ -392,13 +347,12 @@ test("a child waiting on the user shows its approval under its line in the paren
     child: { id: `t_c${n}`, state: "running" as const },
   });
   const view: TaskView = { ...base, status: "running", seq: 9, items: [{ kind: "user", seq: 1, at: TODAY, text: "Split it" }, agent(1), agent(2)] };
-  const r = rtl.render(within(qc)(React.createElement(Log, { view })));
+  const r = rtl.render(utc(React.createElement(Log, { view })), qc);
   const approve = await r.findByRole("button", { name: "Run" });
   expect(r.container.textContent).toContain("rm -rf build");
   await rtl.act(async () => void rtl.fireEvent.click(approve));
   expect(asks).toEqual(['act_1 {"decision":"approve"}']);
   r.unmount();
-  globalThis.fetch = realFetch;
 });
 
 test("a run still working folds what is finished and shows what runs or waits, with the queue as one line", async () => {

@@ -1,5 +1,5 @@
 // Settings pages that stack related sections: memory with skills, rules with environment variables, and the time zone with the version and health.
-import { Navigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { SectionTitle } from "../../components/Page.tsx";
 import { About } from "./About.tsx";
 import { Memory } from "./Memory.tsx";
@@ -8,7 +8,9 @@ import { Rules } from "./Rules.tsx";
 import { SkillEditor, Skills } from "./Skills.tsx";
 import { Variables } from "./Variables.tsx";
 
+/** `?new`: a new skill's editor in place of the lists. */
 export function MemoryAndSkills() {
+  if (useSearchParams()[0].has("new")) return <SkillEditor />;
   return (
     <>
       <SectionTitle>Memory</SectionTitle>
@@ -16,11 +18,6 @@ export function MemoryAndSkills() {
       <Skills />
     </>
   );
-}
-
-/** /settings/skills: a new skill's editor, or the list on Memory & skills. */
-export function NewSkill() {
-  return useSearchParams()[0].has("new") ? <SkillEditor /> : <Navigate to="/settings/memory" replace />;
 }
 
 export function Permissions() {

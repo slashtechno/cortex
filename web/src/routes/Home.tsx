@@ -2,16 +2,15 @@
 import { Fragment, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, loadError } from "../lib/api.ts";
+import { api } from "../lib/api.ts";
 import { SearchButton } from "../components/Shell.tsx";
-import { PageBody, PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
+import { PageBody, PageHeader, Empty, SectionTitle, LoadState } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PushOff } from "../components/PushOff.tsx";
 import { Working } from "../components/Working.tsx";
 import { UpdateEntry } from "../components/UpdateEntry.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
-import { FormError } from "../components/Form.tsx";
 import { DayDivider } from "../components/Entry.tsx";
 import { dayBreak, useZone } from "../lib/time.ts";
 
@@ -24,11 +23,10 @@ function Updates() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.earlier ?? undefined,
   });
-  if (loadError(q)) return <FormError error={loadError(q)} />;
-  if (!q.data) return <Loading className="py-10 text-center md:pl-[var(--margin)]" />;
-  const updates = q.data.pages.flatMap((p) => p.updates);
+  const updates = q.data?.pages.flatMap((p) => p.updates) ?? [];
   return (
     <div>
+      <LoadState of={q} className="py-10 text-center md:pl-[var(--margin)]" />
       {updates.map((u, i) => {
         const day = dayBreak(u.at, updates[i - 1]?.at, zone);
         return (
@@ -38,7 +36,7 @@ function Updates() {
           </Fragment>
         );
       })}
-      {!updates.length && !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." className="md:pr-0 md:pl-[var(--margin)]" />}
+      {q.data && !updates.length && !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." className="md:pr-0 md:pl-[var(--margin)]" />}
       <LoadEarlier className="md:pl-[var(--margin)]" earlier={q.hasNextPage ? 1 : 0} load={() => q.fetchNextPage()} />
     </div>
   );
