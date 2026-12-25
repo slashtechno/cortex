@@ -42,12 +42,12 @@ export const forget = defineTool({
 
 export const memorySearch = defineTool({
   name: "memory_search",
-  description: "Search saved notes, including ones too many to load into this task.",
-  schema: z.object({ query: z.string().min(1).max(300) }),
+  description: "Search saved notes, including ones too many to load into this task, or list them all.",
+  schema: z.object({ query: z.string().max(300).optional().describe("Leave out to list every note") }),
   replay: "safe",
   gate: () => null,
   async run(a, ctx) {
-    const hits = ctx.services.notes.search(a.query, ctx.task.projectId);
-    return { ok: true, output: hits.length ? hits.map((n) => `- ${n.id} (${n.kind}): ${n.text}`).join("\n") : "No notes match." };
+    const hits = a.query?.trim() ? ctx.services.notes.search(a.query, ctx.task.projectId) : ctx.services.notes.all(ctx.task.projectId);
+    return { ok: true, output: hits.length ? hits.map((n) => `- ${n.id} (${n.kind}): ${n.text}`).join("\n") : a.query?.trim() ? "No notes match." : "There are no notes." };
   },
 });

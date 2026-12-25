@@ -103,9 +103,9 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 | `schedule_edit` | no | List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out. |
 | `remember` | no | Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. At most 300 characters; keep detail in a file. |
 | `forget` | no | Delete a kept note. Find its id with memory_search. |
-| `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
-| `search_tasks` | yes | Search other tasks' messages and replies. Returns each task's best match as a /t/<id>#<n> link for read_task. |
-| `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
+| `memory_search` | yes | Search saved notes, including ones too many to load into this task, or list them all. |
+| `search_tasks` | yes | Search other tasks' messages and replies, or list the latest tasks. A search returns each task's best match as a /t/<id>#<n> link for read_task. |
+| `read_task` | yes | Read a task's state, folder, messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
 | `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work, which tasks list by name and description once the user keeps it. |
 | `user_browser` | no | The user's own browser, with their sign-ins. Use it when you need to act on their behalf. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. tab lists the open tabs and the allowed sites. handover asks the user to do a step themselves (a password, a code, a payment). |

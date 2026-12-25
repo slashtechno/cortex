@@ -1,6 +1,6 @@
 // Task search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of tasks.
-import { replay, type TaskHit, type SearchIndex, type SearchResult, type SearchVia } from "@cortex/shared";
-import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
+import { replay, runState, STATE_WORD, viewState, type TaskHit, type SearchIndex, type SearchResult, type SearchVia } from "@cortex/shared";
+import { folderOf, type ChatMatch, type ChatScope, type Store } from "../store/index.ts";
 import { fuse } from "./fuse.ts";
 import type { Meaning } from "./meaning.ts";
 
@@ -12,7 +12,7 @@ export const MAX_HITS = 20;
 export const MAX_QUERY = 300;
 export type { ChatScope } from "../store/index.ts";
 
-type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project" | "projects" | "children">;
+type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project" | "projects" | "children" | "tasks">;
 
 /** `meaning`: search by embeddings, when a search model is set. */
 export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
@@ -45,6 +45,13 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
       return { hits: order.slice(0, limit).map((id) => withParent(best.get(id)!)), semantic };
     },
 
+    /** The tasks in scope, latest first, without children, which their parent lists. */
+    list: (scope: ChatScope) =>
+      store
+        .tasks()
+        .filter((t) => t.kind !== "child" && t.id !== scope.excludeTaskId && (!scope.projectId || t.projectId === scope.projectId))
+        .map((t) => ({ id: t.id, title: t.title, projectName: store.project(t.projectId)?.name ?? "", state: STATE_WORD[runState(t.status)].toLowerCase(), at: t.updatedAt })),
+
     /** The project a name or slug names, case aside; null when none does. */
     projectNamed(name: string) {
       const n = name.trim().toLowerCase();
@@ -56,11 +63,19 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
     /** How far the search model has got through the tasks. */
     status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },
 
-    /** A task's title, project, children and log as the view folds it; null when there is no such task. */
+    /** A task's title, project, folder, children, state and log as the view folds it; null when there is no such task. */
     read(taskId: string) {
       const task = store.task(taskId);
       if (!task) return null;
-      return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", children: store.children(taskId), items: replay(store.events(taskId)).items };
+      const { items, status } = replay(store.events(taskId));
+      return {
+        title: task.title,
+        folder: folderOf(task),
+        state: STATE_WORD[viewState(status)].toLowerCase(),
+        projectName: store.project(task.projectId)?.name ?? "",
+        children: store.children(taskId),
+        items,
+      };
     },
   };
 }

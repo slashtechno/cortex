@@ -1,5 +1,6 @@
 // Finds earlier tasks, in this project or all, and reads one, instead of loading them into every task.
 import { describeChildren, MARK, byMeaningOnly, count, startsTurn, taskRef, taskSeq, type TaskHit, type TaskItem } from "@cortex/shared";
+import { posix } from "node:path";
 import { z } from "zod";
 import { MAX_HITS, MAX_QUERY } from "../search/index.ts";
 import { defineTool } from "./spec.ts";
@@ -11,9 +12,9 @@ const line = (h: TaskHit) =>
 
 export const searchTasks = defineTool({
   name: "search_tasks",
-  description: "Search other tasks' messages and replies. Returns each task's best match as a /t/<id>#<n> link for read_task.",
+  description: "Search other tasks' messages and replies, or list the latest tasks. A search returns each task's best match as a /t/<id>#<n> link for read_task.",
   schema: z.object({
-    query: z.string().min(1).max(MAX_QUERY),
+    query: z.string().max(MAX_QUERY).optional().describe("Leave out to list tasks, latest first"),
     project: z.string().optional().describe('"this", a project name, or all (default)'),
   }),
   replay: "safe",
@@ -24,6 +25,12 @@ export const searchTasks = defineTool({
     const named = where === "this" || where === "all" ? null : ctx.services.search.projectNamed(where);
     if (where !== "this" && where !== "all" && !named) return { ok: false, output: `There is no project "${where}". Projects: ${ctx.services.search.projectNames().join(", ")}.` };
     const scope = { projectId: where === "this" ? ctx.task.projectId : (named?.id ?? null), excludeTaskId: ctx.task.id };
+    if (!a.query?.trim()) {
+      const all = ctx.services.search.list(scope);
+      const latest = all.slice(0, MAX_HITS).map((t) => `- "${t.title || "Untitled"}" in ${t.projectName}, ${day(t.at)}, ${t.state} (/t/${t.id})`);
+      if (!latest.length) return { ok: true, output: "There are no other tasks." };
+      return { ok: true, output: [`${all.length > latest.length ? `The latest ${latest.length} of ${all.length}` : `All ${count(all.length, "task")}`}:`, ...latest].join("\n") };
+    }
     const { hits } = await ctx.services.search.search(a.query, scope, MAX_HITS);
     if (!hits.length) return { ok: true, output: "No other task matches." };
     // As many of the best as one result holds.
@@ -64,7 +71,7 @@ function turnLines(turn: TaskItem[], o: { steps: boolean; match: number | null }
 
 export const readTask = defineTool({
   name: "read_task",
-  description: "Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn.",
+  description: "Read a task's state, folder, messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn.",
   schema: z.object({
     task: z.string().min(1),
     from: z.number().int().min(0).optional().describe("The [number] to start at"),
@@ -87,7 +94,8 @@ export const readTask = defineTool({
     }
     // A blank line before each turn.
     const lines = turns.flatMap((turn, n) => turnLines(turn, { steps: !!a.steps, match }).map((l, k) => (n > 0 && k === 0 ? { ...l, text: `\n${l.text}` } : l)));
-    const head = `"${task.title || "Untitled"}" in ${task.projectName} (/t/${id})`;
+    const folder = posix.relative(ctx.cwd, task.folder);
+    const head = `"${task.title || "Untitled"}" in ${task.projectName} (/t/${id}), ${task.state}${folder ? `, files in ${folder}` : ""}`;
     const steps = a.steps ? " and steps true" : "";
     const prev = starts.findLast((s) => s < start);
     const kids = describeChildren(task.children, id);

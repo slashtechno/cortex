@@ -95,6 +95,9 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
 
     search: (query: string, projectId: string, limit?: number) => store.searchNotes(query, scope(projectId), limit),
 
+    /** Every kept note a task in this project may read. */
+    all: (projectId: string) => store.projectNotes(scope(projectId)),
+
     /** Notes saved by these tasks' calls. */
     from: (taskIds: string[]) => store.notesFrom(taskIds),
   };

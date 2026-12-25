@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { MARK, taskSeq } from "@cortex/shared";
 import { matchQuery, trigramQuery } from "../src/store/search.ts";
 import { fuse } from "../src/search/fuse.ts";
-import type { Store } from "../src/store/index.ts";
+import { folderOf, type Store, type Task } from "../src/store/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { rig, settled, signIn } from "./helpers.ts";
 
@@ -79,9 +79,9 @@ test("search_tasks looks everywhere by default, in its own project or in one it 
   expect(outputs[3]).toStartWith('There is no project "Orchard". Projects: ');
 
   const read = builtinTools().get("read_task")!;
-  const ctx = { task: t, resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];
+  const ctx = { task: t, cwd: folderOf(t), resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];
   const first = await read.run(read.schema.parse({ task: `[Tomatoes](/t/${a.id})` }), ctx);
-  expect(first.output).toStartWith(`"Tomatoes" in Garden (/t/${a.id})`);
+  expect(first.output).toStartWith(`"Tomatoes" in Garden (/t/${a.id}), idle, files in ../../garden/${a.id}\n`);
   expect(first.output).toContain("] user, ");
   expect(first.output).toContain("When is the last frost?");
   expect(first.output).toContain("] reply, ");
@@ -91,6 +91,27 @@ test("search_tasks looks everywhere by default, in its own project or in one it 
   const next = await read.run(read.schema.parse({ task: `https://cortex.example/t/${a.id}#3`, from }), ctx);
   expect(next.output).toContain(`[${from}] user`);
   expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no task t_nope.");
+});
+
+test("without a query, search_tasks lists the latest tasks of a project and memory_search every kept note", async () => {
+  await using r = rig([]);
+  const garden = r.store.createProject({ slug: "garden", name: "Garden" });
+  const beds = r.store.createTask({ model: "fake", title: "Beds", projectId: garden.id });
+  r.store.createTask({ model: "fake", title: "Bills" });
+  const t = r.store.createTask({ model: "fake", title: "Asking" });
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Prefers metric.", origin: "user", kept: true });
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Only suggested.", origin: "agent", kept: false });
+  const run = async (tool: string, args: object) => {
+    const spec = builtinTools().get(tool)!;
+    return (await spec.run(spec.schema.parse(args), { task: t, resultChars: 5000, services: r.services } as unknown as Parameters<typeof spec.run>[1])).output;
+  };
+  const all = await run("search_tasks", {});
+  expect(all).toStartWith("All 2 tasks:\n");
+  expect(all).not.toContain("Asking");
+  expect(await run("search_tasks", { project: "garden" })).toMatch(new RegExp(`^All 1 task:\\n- "Beds" in Garden, [\\d-]+, idle \\(/t/${beds.id}\\)$`));
+  const notes = await run("memory_search", {});
+  expect(notes).toContain("Prefers metric.");
+  expect(notes).not.toContain("Only suggested.");
 });
 
 test("search_tasks returns as many hits as one result holds, always the best one", async () => {
@@ -132,9 +153,9 @@ function garden(store: Store, output = "bed A") {
   return t;
 }
 
-function reader(r: ReturnType<typeof rig>, task: { id: string }, resultChars = 10_000) {
+function reader(r: ReturnType<typeof rig>, task: Task, resultChars = 10_000) {
   const read = builtinTools().get("read_task")!;
-  const ctx = { task, resultChars, services: r.services } as unknown as Parameters<typeof read.run>[1];
+  const ctx = { task, cwd: folderOf(task), resultChars, services: r.services } as unknown as Parameters<typeof read.run>[1];
   return async (a: Record<string, unknown>) => (await read.run(read.schema.parse(a), ctx)).output;
 }
 
@@ -143,7 +164,7 @@ test("read_task opens a link at the turn holding its seq, with steps as one line
   const t = garden(r.store);
   const read = reader(r, r.store.createTask({ model: "fake" }));
   const reply = await read({ task: `/t/${t.id}#6` });
-  expect(reply).toStartWith(`"Garden" in Home (/t/${t.id})\n\n[1] user, `);
+  expect(reply).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
   expect(reply).toContain("[6] reply, ");
   expect(reply).toContain(" (the match): The garden is ready.");
   expect(reply).toContain(`  3 steps: read_task with from 1 and steps true`);
@@ -155,10 +176,10 @@ test("read_task opens a link at the turn holding its seq, with steps as one line
   expect(steps.match(/the match/g)).toHaveLength(1);
   expect(steps).toContain("[2] step (the match): Checking.\n[2] bash");
   // A call's finish lands in the same turn.
-  expect(await read({ task: `/t/${t.id}#4` })).toStartWith(`"Garden" in Home (/t/${t.id})\n\n[1] user, `);
+  expect(await read({ task: `/t/${t.id}#4` })).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
   const past = await read({ task: `/t/${t.id}#99` });
-  expect(past).toStartWith(`"Garden" in Home (/t/${t.id})\n[Earlier: read_task with from 7]\n\n[9] user, `);
-  expect(await read({ task: t.id, from: 8 })).toStartWith(`"Garden" in Home (/t/${t.id})\n[Earlier: read_task with from 7]\n\n[8] reply, `);
+  expect(past).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[9] user, `);
+  expect(await read({ task: t.id, from: 8 })).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[8] reply, `);
 });
 
 test("read_task with steps shows calls and their output, and pages without splitting a step", async () => {
