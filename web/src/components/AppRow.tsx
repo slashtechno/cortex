@@ -47,7 +47,7 @@ export function AppRow({ app, path, from = startedAt(app), selection }: { app: A
   const owned = `${path} / ${app.name}`;
 
   return (
-    <li id={app.id} className={cn("scroll-mt-16 border-b border-rule py-0.5", selection?.has(app.id) && selectedRow)}>
+    <li className={cn("border-b border-rule py-0.5", selection?.has(app.id) && selectedRow)}>
       <div className="flex items-center gap-2">
         {selection && <SelectBox selection={selection} id={app.id} name={app.name} />}
         <button

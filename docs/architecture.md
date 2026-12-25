@@ -133,7 +133,7 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. One imag
 - **A built-in tool**: one file in `core/src/tools/` with `defineTool` (`name`, `description`, `schema`, `gate`, `run`), added to `builtinTools()` in `core/src/tools/index.ts`. `gate` returns what the gate weighs (`GateInput` in `core/src/gate/check.ts`), or null for a read. A tool that changes something also gets its title and preview in `web/src/lib/` (`asks.ts`, `toolView.ts`). Tools for a thing the user can list, change and delete cover all of these, or their description says which only the user does. Run `bun run docs:gen`.
 - **A program on another device** (the user's browser now; a desktop or phone later): it dials `/api/link` with the user's sign-in, keeps what the user allows on that device, and gets a driver behind a port and a tool of its own, as `adapters/browser/user.ts` and `userBrowser/` do. `link/` does not change.
 - **A port**: an interface in `core/src/ports/`, an adapter in `core/src/adapters/<name>/`, a fake in `core/src/adapters/fake/`, wiring in `wire.ts` and `main.ts`, and an entry in the boundaries test.
-- **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. The schema test checks cascades.
+- **A schema change**: a new dbmate migration in `core/src/store/migrations/`; never edit an applied one. A number below the last file's still applies, but on an existing database it runs after the later ones, so it must not depend on order. The schema test checks cascades.
 - **A variable core or the box reads at start**: describe each new one in `scripts/reference.ts`; `docs:check` fails otherwise.
 
 ## Design decisions

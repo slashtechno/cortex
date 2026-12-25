@@ -45,7 +45,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
 
   // One group per connection, so a long list is searched by connection name too.
   const sources = (connections.data ?? [])
-    .filter((c) => c.status === "ready" && !!projectId && c.projectIds.includes(projectId))
+    .filter((c) => !!projectId && c.projectIds.includes(projectId))
     .map((c) => ({
       label: c.name,
       options: c.tools

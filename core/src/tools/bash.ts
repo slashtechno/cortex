@@ -27,7 +27,7 @@ export const bash = defineTool({
       const app = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, app: room.app });
       return {
         ok: true,
-        output: `${room.replaced ? `Replaced the earlier ${app.name}. ` : ""}Started app ${app.name} as job ${app.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
+        output: `${room.replaced ? `Replaced the earlier ${app.name}. ` : ""}Started app ${app.name} on port ${app.port}. It restarts if it exits; use job with app: "${app.name}" to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
         job: ctx.jobs.status(app),
       };
     }

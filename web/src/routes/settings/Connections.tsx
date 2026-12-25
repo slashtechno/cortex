@@ -108,7 +108,7 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
                 size="sm"
                 variant={c.device?.waiting ? "quiet" : "primary"}
                 disabled={!!busy}
-                onClick={() => run("connect", async () => signIn(c.status === "needs_auth" ? c : await api.refreshConnection(c.id)))}
+                onClick={() => run("connect", async () => signIn(c.status === "needs_auth" && !c.headers.length ? c : await api.refreshConnection(c.id)))}
               >
                 {busy === "connect" ? "Connecting" : c.device ? "Start again" : "Connect"}
               </Button>
