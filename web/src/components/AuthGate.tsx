@@ -12,9 +12,9 @@ export function AuthGate() {
   const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, staleTime: 60_000, refetchInterval: untilAnswered });
   const signedIn = !!auth.data?.signedIn;
   const setup = useQuery({ queryKey: ["setup"], queryFn: api.setup, enabled: signedIn, staleTime: 60_000, refetchInterval: untilAnswered });
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   useEffect(() => onUnauthorized(() => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false })), [qc]);
-  if (auth.data && !signedIn) return <Navigate to="/login" replace />;
+  if (auth.data && !signedIn) return <Navigate to="/login" replace state={{ from: pathname + search + hash }} />;
   // Fades in late, so a fast start shows nothing in between.
   if (!auth.data || !setup.data)
     return <LoadState of={auth.data ? setup : auth} className="flex min-h-[var(--screen)] items-center justify-center p-6 transition-opacity delay-500 starting:opacity-0" />;

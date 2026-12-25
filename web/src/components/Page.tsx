@@ -1,7 +1,7 @@
 // Page furniture shared by the top-level pages and Settings: the header, section titles, and the loading, error and empty states.
 import { ChevronLeft } from "lucide-react";
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { loadError } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { FormError, iconClass } from "./Form.tsx";
@@ -54,10 +54,20 @@ export function Empty({ title, detail, className }: { title: string; detail?: Re
   );
 }
 
-/** A scrolling page body, at reading width unless `className` sets another. */
+/** Where each history entry's page was scrolled to: the browser restores the window's place, not a box's. */
+const places = new Map<string, number>();
+
+/** A scrolling page body, at reading width unless `className` sets another. Back returns to where it was; another page starts at the top. */
 export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
+  const { key, pathname } = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  // By page, not entry: a filter in the address changes only the entry.
+  useLayoutEffect(() => {
+    box.current!.scrollTop = places.get(key) ?? 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={box} onScroll={(e) => places.set(key, e.currentTarget.scrollTop)} className="min-h-0 flex-1 overflow-y-auto">
       <div className={cn("mx-auto w-full max-w-[56rem] px-[var(--gutter)] py-6", className)}>{children}</div>
     </div>
   );

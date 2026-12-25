@@ -63,3 +63,21 @@ test("a new build is noticed only when both ids are known and differ; a missing 
   expect(reloads).toBe(2);
   Object.defineProperty(location, "reload", { value: reload, configurable: true });
 });
+
+test("a link to a heading or a footnote scrolls inside its own document and opens nothing", async () => {
+  const text = "[Setup](#1-the-set-up) and a note[^1].\n\n## 1. The set-up\n\nText.\n\n[^1]: The note.";
+  const { container } = rtl.render(React.createElement(React.Fragment, null, React.createElement(Markdown, { text }), React.createElement(Markdown, { text })));
+  const [, second] = await rtl.waitFor(() => {
+    const docs = container.querySelectorAll(".prose-log");
+    expect(docs[1]?.querySelector("h2")).toBeTruthy();
+    return docs;
+  });
+  const went: Element[] = [];
+  for (const el of container.querySelectorAll("[id]")) el.scrollIntoView = () => void went.push(el);
+  for (const a of second!.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+    expect(a.target).toBe("");
+    expect(rtl.fireEvent.click(a)).toBe(false);
+  }
+  expect(went.map((e) => e.tagName)).toEqual(["H2", "LI", "A"]);
+  expect(went.every((e) => second!.contains(e))).toBe(true);
+});

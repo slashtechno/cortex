@@ -86,6 +86,11 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
   expect(view.getAllByRole("option")[1]!.getAttribute("aria-selected")).toBe("true");
   expect(input.getAttribute("aria-activedescendant")).toBe(view.getAllByRole("option")[1]!.id);
   rtl.fireEvent.keyDown(input, { key: "ArrowUp" });
+  // The hits are still those for "tomatoes".
+  rtl.fireEvent.change(input, { target: { value: "beans" } });
+  rtl.fireEvent.keyDown(input, { key: "Enter" });
+  expect(view.getByLabelText("Where").textContent).toBe("/");
+  rtl.fireEvent.change(input, { target: { value: "tomatoes" } });
   rtl.fireEvent.keyDown(input, { key: "Enter" });
   expect(view.getByLabelText("Where").textContent).toBe("/t/t_1#4");
 

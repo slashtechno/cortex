@@ -73,10 +73,10 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         const p = at(r.cwd, r.path);
         reads.push(p);
         const blob = blobs.get(p);
-        if (blob) return { path: p, text: "", size: blob.length, truncated: false, binary: true };
+        if (blob) return { path: p, text: "", size: blob.length, mtime: 0, truncated: false, binary: true };
         const text = need(p);
         const max = r.maxBytes ?? 1 << 20;
-        return { path: p, text: text.slice(0, max), size: text.length, truncated: text.length > max, binary: false };
+        return { path: p, text: text.slice(0, max), size: text.length, mtime: 0, truncated: text.length > max, binary: false };
       }
       case "lines": {
         const p = at(r.cwd, r.path);

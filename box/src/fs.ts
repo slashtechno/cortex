@@ -69,7 +69,7 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       const max = r.maxBytes ?? READ_DEFAULT;
       const bytes = await Bun.file(p).slice(0, max).bytes();
       const binary = bytes.subarray(0, BINARY_SNIFF).includes(0);
-      return { path: shown(root, p), text: binary ? "" : new TextDecoder().decode(bytes), size: s.size, truncated: s.size > max, binary };
+      return { path: shown(root, p), text: binary ? "" : new TextDecoder().decode(bytes), size: s.size, mtime: Math.round(s.mtimeMs), truncated: s.size > max, binary };
     }
     case "lines": {
       const p = resolveIn(root, r.cwd, r.path);

@@ -36,7 +36,7 @@ export function FilePreview({
   onMoved: (to: string | null) => void;
 }) {
   const name = baseName(path);
-  const preview = usePreviewText(path, true);
+  const preview = usePreviewText(path);
   const gone = preview.error instanceof ApiError && preview.error.status === 404;
   return (
     <section aria-label={`Preview of ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">

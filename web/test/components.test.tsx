@@ -246,3 +246,15 @@ test("moving a follow-up to another time keeps the title it was given", async ()
   rtl.fireEvent.submit(view.container.querySelector("form")!);
   await rtl.waitFor(() => expect(saved.map((s) => s.title)).toEqual(["Check the build"]));
 });
+
+test("a double click on Send during a run sends once and does not land on Stop", async () => {
+  let stops = 0;
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Reply", running: true, onStop: () => void stops++, onSend: async () => {} }));
+  rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "also this" } });
+  rtl.fireEvent.click(view.getByLabelText("Send"), { detail: 1 });
+  const stop = await view.findByLabelText("Stop run");
+  rtl.fireEvent.click(stop, { detail: 2 });
+  expect(stops).toBe(0);
+  rtl.fireEvent.click(stop, { detail: 1 });
+  expect(stops).toBe(1);
+});

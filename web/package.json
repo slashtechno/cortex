@@ -38,6 +38,7 @@
     "react-zoom-pan-pinch": "4.4.0",
     "read-excel-file": "9.3.26",
     "rehype-katex": "7.0.1",
+    "rehype-slug": "6.0.0",
     "remark-math-extended": "6.1.1",
     "streamdown": "2.8.1",
     "use-stick-to-bottom": "1.1.6"

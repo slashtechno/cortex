@@ -9,6 +9,8 @@ export type Sheet = { name: string; rows: string[][] };
 
 function Grid({ rows }: { rows: string[][] }) {
   const [head, ...body] = rows.slice(0, MAX_ROWS);
+  // The widest row's, since an export often starts with a one-cell title.
+  const columns = Array.from({ length: rows.slice(0, MAX_ROWS).reduce((n, r) => Math.max(n, r.length), 0) }, (_, i) => i);
   if (!head) return <p className="text-2 text-ink-3">No rows.</p>;
   return (
     <>
@@ -16,9 +18,9 @@ function Grid({ rows }: { rows: string[][] }) {
         <table className="min-w-full border-collapse font-mono text-1 tabular-nums">
           <thead className="sticky top-0 bg-paper-sunk">
             <tr>
-              {head.map((c, i) => (
+              {columns.map((i) => (
                 <th key={i} className="border-b border-rule px-2.5 py-1.5 text-left font-medium whitespace-nowrap text-ink">
-                  {c}
+                  {head[i]}
                 </th>
               ))}
             </tr>
@@ -26,7 +28,7 @@ function Grid({ rows }: { rows: string[][] }) {
           <tbody>
             {body.map((r, i) => (
               <tr key={i} className="even:bg-ink-wash/40">
-                {head.map((_, j) => (
+                {columns.map((j) => (
                   <td key={j} className="max-w-80 truncate border-b border-rule px-2.5 py-1 text-ink-2" title={r[j]}>
                     {r[j]}
                   </td>

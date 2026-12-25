@@ -28,22 +28,25 @@ const RENDERED: FileKind[] = ["markdown", "html", "table"];
 const NoPreview = () => <Empty title="No preview for this file" detail="Download it to open it." />;
 
 /** The preview core sends: text, or that the file is binary. */
-export const usePreviewText = (path: string, enabled: boolean) => useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled, retry: false });
+export const usePreviewText = (path: string) => useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), retry: false });
 
-function useBytes(path: string, enabled: boolean) {
+/** The file's bytes; `version` is when it last changed, so a change loads it again. */
+const rawSrc = (path: string, version: number) => `${api.rawUrl(path)}&v=${version}`;
+
+function useBytes(path: string, version: number, enabled: boolean) {
   return useQuery({
-    queryKey: ["bytes", path],
+    queryKey: ["bytes", path, version],
     enabled,
     retry: false,
     queryFn: async () => {
-      const r = await fetch(api.rawUrl(path));
+      const r = await fetch(rawSrc(path, version));
       if (!r.ok) throw new Error(`Could not read ${baseName(path)}: HTTP ${r.status}`);
       return r.arrayBuffer();
     },
   });
 }
 
-function Rendered({ kind, path, text }: { kind: FileKind; path: string; text: string }) {
+function Rendered({ kind, path, data: { text, mtime } }: { kind: FileKind; path: string; data: PreviewData }) {
   if (kind === "markdown")
     return (
       <div className="max-w-[var(--measure)] text-3">
@@ -55,7 +58,7 @@ function Rendered({ kind, path, text }: { kind: FileKind; path: string; text: st
     return <Table sheets={[{ name: baseName(path), rows }]} />;
   }
   // No scripts and an opaque origin, from the response's sandbox CSP and this attribute alike.
-  return <iframe title={baseName(path)} src={`${api.rawUrl(path)}&render=1`} sandbox="" className="h-[70dvh] w-full rounded-1 border border-rule bg-white" />;
+  return <iframe title={baseName(path)} src={`${rawSrc(path, mtime)}&render=1`} sandbox="" className="h-[70dvh] w-full rounded-1 border border-rule bg-white" />;
 }
 
 function FromText({ kind, path, data, line }: { kind: FileKind; path: string; data: PreviewData; line?: number }) {
@@ -78,18 +81,18 @@ function FromText({ kind, path, data, line }: { kind: FileKind; path: string; da
           className="mb-3 w-fit"
         />
       )}
-      {RENDERED.includes(kind) && view === "rendered" ? <Rendered kind={kind} path={path} text={data.text} /> : source}
+      {RENDERED.includes(kind) && view === "rendered" ? <Rendered kind={kind} path={path} data={data} /> : source}
       {data.truncated && <p className="mt-3 text-2 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
     </>
   );
 }
 
-function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
-  const raw = useBytes(path, kind === "docx" || kind === "sheet");
+function FromBytes({ kind, path, version }: { kind: FileKind; path: string; version: number }) {
+  const raw = useBytes(path, version, kind === "docx" || kind === "sheet");
   const [failed, setFailed] = useState(false);
   const fail = () => setFailed(true);
   const name = baseName(path);
-  const src = api.rawUrl(path);
+  const src = rawSrc(path, version);
   if (failed) return <NoPreview />;
   if (kind === "image")
     return (
@@ -111,16 +114,16 @@ function FromBytes({ kind, path }: { kind: FileKind; path: string }) {
     );
   if (raw.error) return <FormError error={raw.error} />;
   if (!raw.data) return <Loading />;
-  const view: ReactNode = kind === "docx" ? <Docx path={path} data={raw.data} /> : <Sheets path={path} data={raw.data} />;
+  const view: ReactNode = kind === "docx" ? <Docx path={path} data={raw.data} version={version} /> : <Sheets path={path} data={raw.data} version={version} />;
   return <Suspense fallback={<Loading />}>{view}</Suspense>;
 }
 
 /** `line`: a line of a text file to show, from a link such as app.py:12. */
 export function Preview({ path, line }: { path: string; line?: number }) {
   const kind = fileKind(path);
-  const text = usePreviewText(path, !fromBytes(kind));
-  if (fromBytes(kind)) return <FromBytes kind={kind} path={path} />;
+  const text = usePreviewText(path);
   if (text.error) return <FormError error={text.error} />;
   if (!text.data) return <Loading />;
+  if (fromBytes(kind)) return <FromBytes key={text.data.mtime} kind={kind} path={path} version={text.data.mtime} />;
   return <FromText kind={kind} path={path} data={text.data} line={line} />;
 }

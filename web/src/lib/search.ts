@@ -11,5 +11,7 @@ export const hitHref = (h: Pick<TaskHit, "taskId" | "seq">) => `/t/${h.taskId}${
 export function useTaskSearch(query: string, projectId: string | null) {
   const q = useDebounced(query.trim());
   const r = useQuery({ queryKey: ["search", q, projectId], queryFn: () => api.search(q, projectId), enabled: !!q, placeholderData: keepPreviousData });
-  return { ...r, q, pending: query.trim() !== q || r.isFetching };
+  const typing = query.trim() !== q;
+  // `stale`: the hits are for earlier text, so Enter must not open one.
+  return { ...r, q, pending: typing || r.isFetching, stale: typing || r.isPlaceholderData };
 }

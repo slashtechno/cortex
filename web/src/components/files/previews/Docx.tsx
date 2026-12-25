@@ -5,11 +5,19 @@ import mammoth from "mammoth";
 import { Loading } from "../../Page.tsx";
 import { FormError } from "../../Form.tsx";
 
-export default function Docx({ path, data }: { path: string; data: ArrayBuffer }) {
+/** Clean HTML whose web links open in a new tab, as in Markdown. */
+async function toHtml(data: ArrayBuffer): Promise<string> {
+  const { value } = await mammoth.convertToHtml({ arrayBuffer: data });
+  const { body } = new DOMParser().parseFromString(DOMPurify.sanitize(value), "text/html");
+  for (const a of body.querySelectorAll<HTMLAnchorElement>('a[href]:not([href^="#"])')) Object.assign(a, { target: "_blank", rel: "noreferrer" });
+  return body.innerHTML;
+}
+
+export default function Docx({ path, data, version }: { path: string; data: ArrayBuffer; version: number }) {
   const html = useQuery({
-    queryKey: ["docx", path, data.byteLength],
+    queryKey: ["docx", path, version],
     retry: false,
-    queryFn: async () => DOMPurify.sanitize((await mammoth.convertToHtml({ arrayBuffer: data })).value),
+    queryFn: () => toHtml(data),
   });
   if (html.error) return <FormError error={html.error} />;
   if (!html.data) return <Loading />;

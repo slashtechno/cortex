@@ -8,8 +8,8 @@ import { useTasks } from "./ownership.ts";
 /** Which queries a changed row touches. */
 const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
-  // A deleted task clears the schedule rows that linked to it.
-  task: ["tasks", "jobs", "needs", "updates", "search", "searchIndex", "schedules"],
+  // A deleted task clears the schedule rows that linked to it. Search is left out: hits that reload under the reader move what Enter opens.
+  task: ["tasks", "jobs", "needs", "updates", "searchIndex", "schedules"],
   // A job writes files as it runs, and only foreground calls report the files they changed.
   job: ["jobs", "apps", "files", "preview"],
   // Schedules, notes, connections and apps go with a deleted project.

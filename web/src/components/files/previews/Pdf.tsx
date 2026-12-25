@@ -24,7 +24,7 @@ export default function Pdf({ url }: { url: string }) {
   return (
     <div ref={box} className="min-w-0">
       <FormError error={error} />
-      <Document file={url} onLoadSuccess={(d) => setPages(d.numPages)} onLoadError={setError} loading={<Loading />} error={<span />}>
+      <Document file={url} externalLinkTarget="_blank" onLoadSuccess={(d) => setPages(d.numPages)} onLoadError={setError} loading={<Loading />} error={<span />}>
         {width > 0 && Array.from({ length: pages }, (_, i) => <Page key={i} pageNumber={i + 1} width={width} loading={null} className="mb-3 overflow-hidden rounded-1 border border-rule bg-white" />)}
       </Document>
     </div>

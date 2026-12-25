@@ -36,7 +36,11 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
     onOpenChange(false);
     navigate(`/tasks?project=${p.id}`);
   };
-  const nav = useListNav(projects.length + hits.length, (i) => (i < projects.length ? jump(projects[i]!) : pick(hits[i - projects.length]!)), `${words}|${search.q}|${here}|${search.dataUpdatedAt}`);
+  const nav = useListNav(
+    projects.length + hits.length,
+    (i) => (i < projects.length ? jump(projects[i]!) : !search.stale && pick(hits[i - projects.length]!)),
+    `${words}|${search.q}|${here}|${search.dataUpdatedAt}`,
+  );
   const rows = projects.length + hits.length;
 
   return (

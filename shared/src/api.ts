@@ -52,7 +52,7 @@ export type JobSummary = { id: string; taskId: string | null; command: string; s
 
 export type FileListing = { path: string; entries: FileEntry[] };
 
-export type FilePreview = { path: string; text: string; size: number; truncated: boolean; binary: boolean };
+export type FilePreview = { path: string; text: string; size: number; mtime: number; truncated: boolean; binary: boolean };
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;

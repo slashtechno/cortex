@@ -131,7 +131,7 @@ export function Composer(o: {
     setCaret(next.caret);
     requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(next.caret, next.caret)));
   };
-  const nav = useListNav(hits.length, (i) => pick(hits[i]!), `${search.q}|${search.dataUpdatedAt}`);
+  const nav = useListNav(hits.length, (i) => !search.stale && pick(hits[i]!), `${search.q}|${search.dataUpdatedAt}`);
   const add = (list: FileList | File[]) => {
     if (busy) return;
     setFiles([...files, ...list]);
@@ -258,7 +258,8 @@ export function Composer(o: {
         <div className="flex shrink-0 gap-1">
           {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
           {o.running && o.onStop && !text.trim() && !files.length ? (
-            <button type="button" onClick={o.onStop} disabled={o.stopping} aria-label="Stop run" title={STOP_RUN_HINT} className={mainButton}>
+            // Send becomes this button once a message is off, so the second click of a double click on Send lands here.
+            <button type="button" onClick={(e) => e.detail < 2 && o.onStop?.()} disabled={o.stopping} aria-label="Stop run" title={STOP_RUN_HINT} className={mainButton}>
               <Square size={12} strokeWidth={2} fill="currentColor" aria-hidden />
             </button>
           ) : (

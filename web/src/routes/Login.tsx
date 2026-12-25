@@ -1,6 +1,6 @@
 // Sign in with a passkey, or the password and then a code when two-factor is on. Until anyone has signed in, the page says where the generated password is.
 import { useEffect, useEffectEvent, useReducer, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
@@ -142,8 +142,10 @@ export function Login() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const next = appNext();
+  // The page AuthGate turned away; a link cannot set it.
+  const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
   if (auth.data?.signedIn) {
-    if (!next) return <Navigate to="/" replace />;
+    if (!next) return <Navigate to={from} replace />;
     location.replace(next);
     return null;
   }
@@ -158,7 +160,7 @@ export function Login() {
           onSignedIn={() => {
             qc.clear();
             if (next) location.replace(next);
-            else navigate("/", { replace: true });
+            else navigate(from, { replace: true });
           }}
         />
       )}

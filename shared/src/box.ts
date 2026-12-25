@@ -74,7 +74,7 @@ export type FsRequest =
 export type FsResponse = {
   list: { path: string; entries: FileEntry[] };
   stat: FileEntry & { path: string };
-  read: { path: string; text: string; size: number; truncated: boolean; binary: boolean };
+  read: { path: string; text: string; size: number; mtime: number; truncated: boolean; binary: boolean };
   lines: LinePage & { path: string; size: number; binary: boolean };
   write: { path: string; size: number; created: boolean };
   move: { from: string; to: string };

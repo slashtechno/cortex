@@ -25,6 +25,7 @@ const KEYS = [
   "getComputedStyle",
   "requestAnimationFrame",
   "cancelAnimationFrame",
+  "CSS",
 ] as const;
 
 function installDom(url: string) {
