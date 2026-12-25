@@ -108,7 +108,7 @@ export function calendar(o: { pick?: PickAddress; timeZone: () => string }): Con
       const shown = found.slice(0, MAX_EVENTS).map(({ i, e, start }) => {
         const place = plain(e.location);
         const text = `${when(i.start, i.isFullDay, zone)} to ${when(i.end, i.isFullDay, zone)} | ${plain(i.summary) || "(no title)"}${place ? ` | ${place}` : ""}`;
-        // Each occurrence is its own item to a watch, so a new or moved event counts as new.
+        // Each occurrence is its own item to a schedule, so a new or moved event counts as new.
         return { id: `id:${plain(e.uid)}@${start}`, text };
       });
       const head = `${found.length} events (start to end | title | place), times in ${zone}${found.length > MAX_EVENTS ? `, the first ${MAX_EVENTS} shown` : ""}:`;

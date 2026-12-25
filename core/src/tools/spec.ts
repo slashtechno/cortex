@@ -53,7 +53,7 @@ export type ToolContext = {
   services: ToolServices;
 };
 
-/** `image`: an image the model is shown after the result, relative to the task's folder. `items`: what a watch reads in place of splitting the output; never logged. */
+/** `image`: an image the model is shown after the result, relative to the task's folder. `items`: what a schedule reads in place of splitting the output; never logged. */
 export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; items?: { id: string; text: string }[] };
 
 /** What a tool may look at to say what its call is. */

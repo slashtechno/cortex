@@ -39,7 +39,7 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   ]);
 });
 
-test("a scheduled run's reply and a watch's matches notify when their schedule asks, a gone subscription is forgotten, and signing out ends pushes", async () => {
+test("a scheduled run's reply and a source's matches notify when their schedule asks, a gone subscription is forgotten, and signing out ends pushes", async () => {
   const notifier = fakeNotifier(new Set(["https://fcm.googleapis.com/fcm/send/9"]));
   await using r = rig([{ text: "Quiet one" }, { text: "**Your** [invoice](https://x.example) is due." }], { notifier });
   const a = await signIn(r);
@@ -62,10 +62,10 @@ test("a scheduled run's reply and a watch's matches notify when their schedule a
   ]);
   expect(r.store.pushDevices().map((d) => d.subscription.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/1"]);
 
-  // A watch with nothing to do runs no model: its list of matches notifies.
+  // A schedule with nothing to do runs no model: its list of matches notifies.
   const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "web_fetch", args: { url: "https://x.example" } } }, { createdBy: "user" });
   const t = r.store.createTask({ model: "fake", kind: "scheduled", scheduleId: w.id, title: "Inbox · 1 Jan" });
-  r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { kind: "watch", instruction: "" } });
+  r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { instruction: "" } });
   await flush();
   expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. Rent is due.", url: `/t/${t.id}` });
 

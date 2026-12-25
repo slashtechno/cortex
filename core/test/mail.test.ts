@@ -445,7 +445,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
   }
 });
 
-test("a watch on unread mail sees each message once: a new message is new, and reading an old one changes nothing", async () => {
+test("a schedule reading unread mail sees each message once: a new message is new, and reading an old one changes nothing", async () => {
   const a = await account();
   await a.put("INBOX", "ann@example.com", "Lunch?", "Noon?");
   await a.put("INBOX", "bob@example.com", "Offsite", "Look before Thursday.");

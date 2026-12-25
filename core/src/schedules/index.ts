@@ -1,4 +1,4 @@
-// Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once; each fire continues its one-off's task or starts a task of its own.
+// Schedules: their rows and the tick that fires them. A late schedule fires once; each fire continues its one-off's task or starts a task of its own.
 import { z } from "zod";
 import {
   MAX_FILTER,
@@ -17,7 +17,7 @@ import {
   timedOut,
 } from "@cortex/shared";
 import { relative } from "node:path";
-import { HOME_PROJECT, QUIET_REPLY, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
+import { HOME_PROJECT, QUIET_REPLY, folderOf, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import type { SourceItem } from "./items.ts";
@@ -26,11 +26,11 @@ import { clockLine } from "../ports/model.ts";
 export { Invalid } from "./timing.ts";
 export type Schedules = ReturnType<typeof createSchedules>;
 
-// Items of a list a watch looks at, and the seen ids it keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
+// Items of a list a schedule looks at, and the seen ids it keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
 const CURSOR_MAX = 500;
-// Liveness bounds: a stuck source or background model fails the run, and the watch tries again at its next time.
+// Liveness bounds: a stuck source or background model fails the run, and the schedule tries again at its next time.
 const READ_MS = 5 * 60_000;
-/** Characters of one match a watch with nothing to do lists. */
+/** Characters of one match a schedule with nothing to do lists. */
 const ITEM_CHARS = 300;
 
 /** A source's items, uncut, and the characters of them one run may take. */
@@ -38,7 +38,7 @@ export type SourceRead = { items: SourceItem[]; limit: number };
 /** An item to report, with the noticing pass's one-line reason. */
 type SurfacedItem = SourceItem & { reason: string };
 
-const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
+const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the user's filter. Answer surface when it matches the filter, skip when it does not.";
 const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short sentence telling the user what the item is") });
 
 export function createSchedules(o: {
@@ -53,15 +53,21 @@ export function createSchedules(o: {
   checkSource: (projectId: string, s: ScheduleSource) => string | null;
   /** One structured answer from the background model. */
   notice: (w: Schedule, r: { system: string; prompt: string; schema: typeof Notice; signal: AbortSignal }) => Promise<z.infer<typeof Notice>>;
-  /** The model for a routine's new task: the project's default, else the default. */
+  /** The model for a run's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {
   const { store, tasks, now } = o;
 
+  /** The latest fire's outcome: its run's failure, else what the fire itself recorded. */
+  function last(w: Schedule): Pick<ScheduleSummary, "lastAt" | "lastStatus" | "lastResult"> {
+    const { lastAt, lastStatus, lastResult } = w;
+    const end = lastStatus === "ran" || lastStatus === "surfaced" ? store.scheduleRunEnd(w) : null;
+    return end?.status === "error" ? { lastAt, lastStatus: "failed", lastResult: end.error ?? "The run failed." } : { lastAt, lastStatus, lastResult };
+  }
+
   const summary = (w: Schedule): ScheduleSummary => ({
     id: w.id,
     projectId: w.projectId,
-    kind: scheduleKind(w),
     createdBy: w.createdBy,
     originTaskId: w.originTaskId,
     originTaskTitle: w.originTaskId ? (store.task(w.originTaskId)?.title ?? null) : null,
@@ -79,9 +85,7 @@ export function createSchedules(o: {
     enabled: w.enabled,
     mode: w.mode,
     browser: w.browser,
-    lastAt: w.lastAt,
-    lastStatus: w.lastStatus,
-    lastResult: w.lastResult,
+    ...last(w),
   });
 
   /** A follow-up is in its task's project. */
@@ -106,7 +110,7 @@ export function createSchedules(o: {
       if (why) throw new Invalid(why);
     }
     if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
-    if (i.targetTaskId && i.source) throw new Invalid("A follow-up runs in its task and reads no source; set a watch instead.");
+    if (i.targetTaskId && i.source) throw new Invalid("A follow-up runs in its task and reads no source; leave out the task instead.");
     // Each repeat gets a fresh task, so yesterday's untrusted content is not in today's prompt and a small model's window never fills.
     if (i.targetTaskId && i.timing.kind !== "once") throw new Invalid("Only a one-off continues a task; a repeat runs in a task of its own each time.");
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
@@ -122,14 +126,14 @@ export function createSchedules(o: {
   }
 
   /** Records the outcome of a fire, with the task it started if it started one. */
-  const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string, taskId: string | null = null) => store.setScheduleResult(w.id, status, text, taskId);
+  const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string | null, taskId: string | null = null) => store.setScheduleResult(w.id, status, text, taskId);
 
   /**
    * Starts the work a schedule asks for and returns the task it started, if a new one. A slot fires once because `next_at` moves on
    * before it does, and each task claims `requestId` once.
    */
   function dispatch(w: Schedule, firedAt: number, items: SurfacedItem[] = []): string | null {
-    const notice = { source: "schedule" as const, ref: w.id, requestId: `schedule:${w.id}:${firedAt}`, schedule: { kind: scheduleKind(w), instruction: w.instruction } };
+    const notice = { source: "schedule" as const, ref: w.id, requestId: `schedule:${w.id}:${firedAt}`, schedule: { instruction: w.instruction } };
     // Instructions are often a bare "Check the oven", so the notice says who the reply is for and what a reminder is.
     const due = [
       `"${w.title}" is due: ${w.instruction}`,
@@ -152,7 +156,7 @@ export function createSchedules(o: {
         scheduleId: w.id,
         title: `${w.title} · ${day}`,
       });
-      // A watch with nothing to do lists its matches as the noticing pass described them, and no model runs.
+      // A schedule with nothing to do lists its matches as the noticing pass described them, and no model runs.
       if (!w.instruction) {
         const found = items.map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
         tasks.notify(t.id, { ...notice, text: [`${found.length} new.`, ...found].join("\n") }, "schedule", false);
@@ -168,7 +172,7 @@ export function createSchedules(o: {
     });
   }
 
-  // Runs in progress, so a slow watch never runs twice at once; a restart ends them all, so memory is enough.
+  // Runs in progress, so a slow one never runs twice at once; a restart ends them all, so memory is enough.
   const running = new Set<string>();
   /** Fires once at a time per schedule; a failure is recorded as its result and returned, so Run now can report it. */
   async function guarded(w: Schedule, firedAt: number): Promise<unknown> {
@@ -184,7 +188,7 @@ export function createSchedules(o: {
     }
   }
 
-  // Items are judged one at a time across watches: an item's time is spent on that item, and a burst of watches holds at most one request ahead of the reviewer, titles and compaction.
+  // Items are judged one at a time across schedules: an item's time is spent on that item, and a burst of them holds at most one request ahead of the reviewer, titles and compaction.
   const inTurn = createTurns();
 
   /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
@@ -192,7 +196,7 @@ export function createSchedules(o: {
     if (!w.source) {
       store.tx(() => {
         const started = dispatch(w, firedAt);
-        result(w, "ran", w.targetTaskId ? "Sent to its task." : "Started a run.", started);
+        result(w, "ran", null, started);
       });
       return;
     }
@@ -224,7 +228,7 @@ export function createSchedules(o: {
       let verdict: z.infer<typeof Notice>;
       let late = false;
       try {
-        const prompt = `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`;
+        const prompt = `Schedule: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`;
         verdict = await inTurn(async () => {
           const signal = AbortSignal.timeout(o.limits().noticeSeconds * 1000);
           try {
@@ -234,7 +238,7 @@ export function createSchedules(o: {
           }
         });
       } catch (e) {
-        // An item that takes too long is posted unjudged, so one item can never hold the watch in place; the rest wait for the next run.
+        // An item that takes too long is posted unjudged, so one item can never hold the schedule in place; the rest wait for the next run.
         if (late) {
           surfaced.push({ ...it, reason: `Not judged in time: ${it.text}` });
           decided.push(it);

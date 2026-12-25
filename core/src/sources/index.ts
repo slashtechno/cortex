@@ -1,4 +1,4 @@
-// What a watch reads: whether a source may be stored, and its read, run through the gate with no task of its own.
+// What a schedule reads: whether a source may be stored, and its read, run through the gate with no task of its own.
 import type { ScheduleSource, Settings } from "@cortex/shared";
 import { check } from "../gate/index.ts";
 import { resultLimit } from "../loop/cap.ts";
@@ -9,7 +9,7 @@ import { newId, type Schedule, type Store, type Task } from "../store/index.ts";
 import type { ToolServices, ToolSpec } from "../tools/index.ts";
 
 const noTasks = () => {
-  throw new Error("A watch's source cannot start tasks.");
+  throw new Error("A schedule's source cannot start tasks.");
 };
 
 export function createSources(o: {
@@ -19,7 +19,7 @@ export function createSources(o: {
   services: () => ToolServices;
   tools: (projectId: string) => Map<string, ToolSpec>;
   modelFor: (projectId: string) => Pick<Task, "providerId" | "model">;
-  /** The window in tokens of the background model that judges what a project's watches read. */
+  /** The window in tokens of the background model that judges what a project's schedules read. */
   window: (projectId: string) => Promise<number>;
 }) {
   const { store, ports } = o;
@@ -33,7 +33,7 @@ export function createSources(o: {
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
     const gate = spec.gate(args.data, at);
     if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
-      return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
+      return "A schedule's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
     return { spec, args: args.data, gate };
   }
 

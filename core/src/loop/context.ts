@@ -146,7 +146,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       if (e.seq > (compacted?.seq ?? -1)) input({ role: "user", text: stamped(e.at, `[system] ${e.data.text}`) });
     } else if (e.type === "notice") {
       // A child's notice names its task, so the model can read or continue it by id.
-      const tag = e.data.child ? `child /t/${e.data.child.id}` : (e.data.schedule?.kind ?? e.data.source);
+      const tag = e.data.child ? `child /t/${e.data.child.id}` : e.data.source;
       input({ role: "user", text: stamped(e.at, `[${tag}] ${stripHidden(e.data.text)}`) });
     } else if (e.type === "message.assistant") {
       out.push(...held);

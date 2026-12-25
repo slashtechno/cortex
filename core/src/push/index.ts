@@ -160,7 +160,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
           if (reply) sendUpdate(taskId, due?.data.ref, reply);
           return;
         }
-        // A watch with nothing to do runs no model: its list of matches is the update.
+        // A schedule with nothing to do runs no model: its list of matches is the update.
         if (e.type === "notice") {
           if (e.data.schedule && !e.data.schedule.instruction && task?.kind === "scheduled") sendUpdate(taskId, e.data.ref, e.data.text);
           return;

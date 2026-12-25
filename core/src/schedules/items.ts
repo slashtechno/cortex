@@ -1,4 +1,4 @@
-// Splits a source's output into items with stable ids, so a watch sees each one once.
+// Splits a source's output into items with stable ids, so a schedule sees each one once.
 import { createHash } from "node:crypto";
 import { clip } from "@cortex/shared";
 

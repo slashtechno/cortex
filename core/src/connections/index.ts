@@ -176,7 +176,7 @@ export function createConnections(o: {
       return api.refresh(id);
     },
 
-    /** Rules and watches name a connection's tools, so they are renamed with it: a deny must keep holding. */
+    /** Rules and schedules name a connection's tools, so they are renamed with it: a deny must keep holding. */
     rename(id: string, raw: string): ConnectionSummary {
       const c = need(id);
       if (raw.trim().toLowerCase() === c.name) return api.get(id);

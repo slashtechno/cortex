@@ -1,5 +1,5 @@
 // Request and response shapes shared by core's routes and the web client.
-import type { Delta, TaskEvent, ScheduleKind } from "./events.ts";
+import type { Delta, TaskEvent } from "./events.ts";
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
@@ -255,7 +255,6 @@ export type ScheduleSource = { tool: string; args: Record<string, unknown> };
 export type ScheduleSummary = {
   id: string;
   projectId: string;
-  kind: ScheduleKind;
   createdBy: "user" | "agent";
   originTaskId: string | null;
   originTaskTitle: string | null;
@@ -278,7 +277,7 @@ export type ScheduleSummary = {
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
-  /** The task the latest fire started (a routine's run, or a watch's run on its matches), null once deleted. */
+  /** The task the latest fire started ; null for a follow-up, which runs in its own, and once deleted. */
   lastTaskId: string | null;
 };
 
@@ -380,9 +379,9 @@ export const MAX_TITLE = 80;
 export const MAX_PROJECT_NAME = 60;
 /** Characters of a passkey's name. */
 export const MAX_PASSKEY_NAME = 100;
-/** A routine's instruction is a message it sends itself when it runs. */
+/** A schedule's instruction is a message it sends when it runs. */
 export const MAX_INSTRUCTION = MAX_MESSAGE;
-/** Characters of a watch's filter, as a person would write one. */
+/** Characters of a schedule's filter, as a person would write one. */
 export const MAX_FILTER = 1000;
 /** Minutes between a repeating schedule's runs at most: a year. */
 export const MAX_EVERY = 525_600;

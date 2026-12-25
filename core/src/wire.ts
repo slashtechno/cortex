@@ -280,7 +280,7 @@ export function wireCore(o: WireOptions) {
     await lifecycle.reconcile();
     await lifecycle.retention();
   });
-  // Not guarded: a slow watch must not hold back the others; each schedule guards its own run.
+  // Not guarded: a slow source must not hold back the others; each schedule guards its own run.
   const scheduleTick = () => void schedules.tick().catch(logError);
   const indexTick = guard(() => meaning.index());
   // Hourly: the nightly backup (once a day by its last time).

@@ -1,6 +1,6 @@
-// Schedule rows: watches, follow-ups and routines, the cursor of source items each has seen, and its last result.
+// Schedule rows, the cursor of source items each has seen, and its last result.
 import type { Database } from "bun:sqlite";
-import type { Mode, Resource, ScheduleKind, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
+import type { EventData, Mode, Resource, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Schedule = {
@@ -15,6 +15,7 @@ export type Schedule = {
   nextAt: number | null;
   source: ScheduleSource | null;
   cursor: string[];
+  /** Set on a follow-up, which runs in that task; any other schedule runs in a new task each time. */
   targetTaskId: string | null;
   notify: boolean;
   enabled: boolean;
@@ -28,9 +29,6 @@ export type Schedule = {
   lastTaskId: string | null;
   createdAt: number;
 };
-
-/** A follow-up runs in its task; a watch reads a source; a routine runs in a new task each time. */
-export const scheduleKind = (w: Pick<Schedule, "source" | "targetTaskId">): ScheduleKind => (w.targetTaskId ? "follow-up" : w.source ? "watch" : "routine");
 
 /** A scheduled run's whole reply when it found nothing worth the user's time: it posts nothing and its row reads "Nothing new". */
 export const QUIET_REPLY = "NOTHING_TO_REPORT";
@@ -171,11 +169,23 @@ export function createScheduleRows(db: Database, now: () => number, changed: (re
       return ok;
     },
 
+    /** How the run that read a schedule's latest notice ended, or null while it goes on; a run the user starts afterwards does not count. */
+    scheduleRunEnd(w: Pick<Schedule, "id" | "lastTaskId" | "targetTaskId">): EventData["run.finished"] | null {
+      const taskId = w.lastTaskId ?? w.targetTaskId;
+      const r = db
+        .query<{ data: string }, [string | null, string]>(
+          `SELECT data FROM events WHERE task_id = ?1 AND type = 'run.finished'
+             AND seq > (SELECT max(seq) FROM events WHERE task_id = ?1 AND type = 'notice' AND json_extract(data, '$.ref') = ?2) ORDER BY seq LIMIT 1`,
+        )
+        .get(taskId, w.id);
+      return r && JSON.parse(r.data);
+    },
+
     setScheduleCursor(id: string, cursor: string[]) {
       db.run("UPDATE schedules SET cursor = ? WHERE id = ?", [JSON.stringify(cursor), id]);
     },
 
-    setScheduleResult(id: string, status: NonNullable<Schedule["lastStatus"]>, result: string, taskId: string | null) {
+    setScheduleResult(id: string, status: NonNullable<Schedule["lastStatus"]>, result: string | null, taskId: string | null) {
       db.run("UPDATE schedules SET last_at = ?, last_status = ?, last_result = ?, last_task_id = ? WHERE id = ?", [now(), status, result, taskId, id]);
       changed("schedule", id);
     },

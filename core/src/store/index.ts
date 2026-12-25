@@ -32,7 +32,7 @@ export type { Connection, ConnectionTool } from "./connections.ts";
 export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
 export { readVaultHeader, type VaultHeader } from "./sealed.ts";
-export { isQuietReply, withoutQuietToken, runReply, QUIET_REPLY, scheduleKind, type Schedule } from "./schedules.ts";
+export { isQuietReply, withoutQuietToken, runReply, QUIET_REPLY, type Schedule } from "./schedules.ts";
 export type { Note } from "./notes.ts";
 export type { ChatMatch, ChatScope } from "./search.ts";
 

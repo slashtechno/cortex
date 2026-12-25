@@ -230,7 +230,7 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
             state: [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
           }),
         );
-        // Each message is its own item to a watch, keyed by its id, so only a new message counts as new.
+        // Each message is its own item to a schedule, keyed by its id, so only a new message counts as new.
         return {
           ok: true,
           output: `${mailbox}, newest first (${MAIL_LINE_FIELDS}):\n${lines.join("\n")}`,

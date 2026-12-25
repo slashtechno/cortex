@@ -19,10 +19,14 @@ export function checkTiming(s: Timing, timeZone: string): void {
   }
 }
 
-/** The first run after `after`; null when a one-off has already run. Late runs never queue up: the next one counts from `after`. */
+/** The first run after `after`; null when a one-off has already run. `last` is the time just due: a repeat counts from it, so it keeps its minutes past the hour however late a run starts. */
 export function nextAt(s: Timing, after: number, timeZone: string, last?: number | null): number | null {
   if (s.kind === "once") return last ? null : s.at;
-  if (s.kind === "every") return after + s.minutes * 60_000;
+  if (s.kind === "every") {
+    const step = s.minutes * 60_000;
+    const from = last ?? after;
+    return from + (Math.floor((after - from) / step) + 1) * step;
+  }
   return CronExpressionParser.parse(s.expr, { currentDate: new Date(after), tz: timeZone })
     .next()
     .getTime();

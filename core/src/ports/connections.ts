@@ -37,7 +37,7 @@ export type ConnectionTarget = { url: string; headers?: Record<string, string>; 
 /** An MCP server as the sign-in needs it. */
 export type SignInTarget = ConnectionTarget & { oauth: OAuthStore };
 
-/** `items`: the result as separate items with stable ids, when it is a list, for a watch to see each one once. */
+/** `items`: the result as separate items with stable ids, when it is a list, for a schedule to see each one once. */
 export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
 
 /** The server refused: the user must connect it again in Settings, and the message says with what. */

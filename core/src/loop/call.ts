@@ -31,7 +31,7 @@ export type CallDeps = {
 
 export { folderOf };
 
-/** The ports every call's context carries, from the loop or from a watch's source read. */
+/** The ports every call's context carries, from the loop or from a schedule's source read. */
 export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
 
 /** A call's context: the ports, the task's folder and owner, and the call's own fields. */

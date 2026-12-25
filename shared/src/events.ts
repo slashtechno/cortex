@@ -25,11 +25,8 @@ export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "
 
 export type NoticeSource = "job" | "schedule" | "system" | "child" | "task";
 
-/** A follow-up runs in its task, a watch reads a source, a routine runs in a new task each time. */
-export type ScheduleKind = "watch" | "follow-up" | "routine";
-
 /** What a notice keeps of its schedule, even after the row changes. */
-export type ScheduleRef = { kind: ScheduleKind; instruction: string };
+export type ScheduleRef = { instruction: string };
 
 /** A note loaded into a task's prefix. */
 export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };

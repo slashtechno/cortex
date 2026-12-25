@@ -100,7 +100,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file as plain text, a part at a time. |
 | `browser` | no | A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in). |
-| `schedule` | no | Schedule later work: a one-off follow-up continues this task; a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter, runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
+| `schedule` | no | Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
 | `schedule_edit` | no | List every schedule, or change or delete one by id. A change keeps what is left out. |
 | `remember` | no | Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. At most 300 characters; keep detail in a file. |
 | `forget` | no | Delete a kept note. Find its id with memory_search. |

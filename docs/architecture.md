@@ -32,7 +32,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/` | Background jobs and their notices; schedules and the tick that fires them. |
 | `notes/`, `skills/`, `search/` | Memory; suggested and built-in skills; task search. |
-| `sources/` | What a watch reads: whether a tool call may be a source, and its read through the gate. |
+| `sources/` | What a schedule reads: whether a tool call may be a source, and its read through the gate. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
 | `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Sealed keys and environment variables; sign-in and two-factor; typed settings; providers; connections (one port; the address picks the adapter: MCP, mail or calendar; a connected browser is a row with no adapter); Web Push; version and About. |
@@ -88,9 +88,9 @@ The settings named here are in Settings, Limits ([reference](reference.md#limits
 ## Home and schedules
 
 - **Home is derived from tasks,** never stored (`core/src/http/home.ts`), so it cannot disagree with them.
-- **A schedule is a row.** Each fire creates a `scheduled` task, except a one-off follow-up, which wakes the task it belongs to. A watch with no instruction lists its matches and runs no model.
+- **A schedule is a row.** Each fire creates a `scheduled` task, except a one-off follow-up, which wakes the task it belongs to. A schedule with a source and no instruction lists what it found and runs no model.
 - **`next_at` moves on before the work starts,** so a schedule that slept through many slots fires once.
-- **What a watch counts as new:** the items a connection tool returns, else each element of a JSON list, else the whole output. With a filter, one short model call per new item decides whether to surface it.
+- **What a schedule counts as new:** the items a connection tool returns, else each element of a JSON list, else the whole output. With a filter, one short model call per new item decides whether to surface it.
 - **Quiet runs.** A reply of only `NOTHING_TO_REPORT` is no update and no notification.
 - **Out of the way.** A scheduled task stays out of the task lists until the user writes in it, and is deleted after `runDays` if they never do.
 - **Held and asked calls settle through one path** (`runner.decide`). A user message drops the held ones, so the checklist is always the calls since the user last wrote.

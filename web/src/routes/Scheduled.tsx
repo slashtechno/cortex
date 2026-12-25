@@ -1,4 +1,4 @@
-// Scheduled: every run Cortex starts on its own (a routine, a watch, a follow-up in a task), and the forms to set and edit them.
+// Scheduled: every run Cortex starts on its own, and the forms to set and edit them.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
