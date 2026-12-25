@@ -139,9 +139,7 @@ export function Memory() {
   const keep = useMutation({
     mutationFn: (ids: string[]) => api.keepNotes(projectId, ids),
     // A kept suggestion may load in another scope than the one shown.
-    onSuccess: () => {
-      for (const key of ["memory", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
-    },
+    onSuccess: () => Promise.all(["memory", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] }))),
     onError: toast.failed("Not kept"),
   });
   const suggested = memory.data?.suggested ?? [];

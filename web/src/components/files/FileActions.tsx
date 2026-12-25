@@ -51,7 +51,9 @@ function PlaceDialog({ path, isDir, verb, onClose, onDone }: { path: string; isD
         }}
       >
         <MiddleTruncate text={name} className="-mt-3 font-mono text-1 text-ink-3" />
-        <FolderPicker value={to} onChange={(p) => (setTo(p), place.reset())} exclude={isDir ? path : undefined} />
+        <fieldset disabled={place.isPending} className="min-w-0">
+          <FolderPicker value={to} onChange={(p) => (setTo(p), place.reset())} exclude={isDir ? path : undefined} />
+        </fieldset>
         <FormError error={place.error && fileError(place.error, name)} />
         <FormActions
           submit={verb === "move" ? "Move here" : "Copy here"}

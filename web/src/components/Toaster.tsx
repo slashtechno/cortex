@@ -14,7 +14,7 @@ export function useToast() {
 }
 
 function List() {
-  const { toasts } = Toast.useToastManager();
+  const { toasts, close } = Toast.useToastManager();
   return toasts.map((t) => (
     <Toast.Root
       key={t.id}
@@ -22,7 +22,7 @@ function List() {
       className={cn(
         floatClass,
         "flex items-start gap-2 px-3 py-2.5 text-3",
-        "transition-[opacity,translate] duration-[var(--dur-toast)] ease-[var(--ease-out)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0",
+        "transition-[opacity,translate] duration-[var(--dur-toast)] ease-[var(--ease-out)] data-[ending-style]:pointer-events-none data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0",
       )}
     >
       {t.type === "error" && <CircleX size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-fail" />}
@@ -30,7 +30,9 @@ function List() {
         <Toast.Title className="text-3 text-ink" />
         <Toast.Description className="text-2 text-ink-2" />
       </div>
-      {t.actionProps && <Toast.Action className="press -my-1 inline-flex h-7 pointer-coarse:h-8 shrink-0 items-center rounded-1 bg-ink px-2.5 text-2 font-medium text-paper" />}
+      {t.actionProps && (
+        <Toast.Action onClick={() => close(t.id)} className="press -my-1 inline-flex h-7 pointer-coarse:h-8 shrink-0 items-center rounded-1 bg-ink px-2.5 text-2 font-medium text-paper" />
+      )}
       <Toast.Close aria-label="Dismiss" className={cn(iconClass("sm"), "-m-1 text-ink-3")}>
         <X size={14} strokeWidth={1.75} aria-hidden />
       </Toast.Close>

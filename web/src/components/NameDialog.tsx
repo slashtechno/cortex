@@ -26,7 +26,9 @@ export function NameDialog(o: {
     <Dialog open onOpenChange={o.onOpenChange} title={o.title}>
       <form onSubmit={submit} className="grid gap-4">
         <Field label={o.label} error={error}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={o.maxLength} invalid={!!error} />}
+          {(id, d) => (
+            <TextInput id={id} aria-describedby={d} value={name} readOnly={save.isPending} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={o.maxLength} invalid={!!error} />
+          )}
         </Field>
         <FormActions submit={o.action} pending={save.isPending} disabled={!clean || clean === o.initial} onCancel={() => o.onOpenChange(false)} />
       </form>

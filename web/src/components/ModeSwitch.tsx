@@ -16,5 +16,15 @@ export const MODES = (["strict", "auto"] as const).map((value) => ({ value, labe
 export function ModeSwitch({ value, onChange }: { value: Mode; onChange: (m: Mode) => Promise<unknown> }) {
   const toast = useToast();
   const change = useMutation({ mutationFn: onChange, onError: toast.failed("Could not change the mode") });
-  return <Select label="Approval mode" value={change.isPending ? change.variables : value} onChange={(m) => change.mutate(m as Mode)} options={MODES} quiet className="shrink-0" />;
+  return (
+    <Select
+      label="Approval mode"
+      value={change.isPending ? change.variables : value}
+      disabled={change.isPending}
+      onChange={(m) => change.mutate(m as Mode)}
+      options={MODES}
+      quiet
+      className="shrink-0"
+    />
+  );
 }

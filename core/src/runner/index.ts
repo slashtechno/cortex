@@ -77,6 +77,9 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     /** Whether a loop for this task still runs here. */
     busy: (taskId: string) => live.has(taskId),
 
+    /** Whether a compaction the user asked for is under way. */
+    compacting: (taskId: string) => compacting.has(taskId),
+
     start(run: Run) {
       if (store.claimRun(run.id, bootId)) drive(run);
     },
@@ -172,12 +175,15 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     },
 
     async compact(taskId: string): Promise<CompactResult> {
-      if (store.liveRun(taskId) || compacting.has(taskId)) throw new Busy("The task is running. Stop it or wait, then compact.");
+      if (compacting.has(taskId)) throw new Busy("The task is already being compacted.");
+      if (store.liveRun(taskId)) throw new Busy("The task is running. Stop it or wait, then compact.");
       compacting.add(taskId);
+      store.changed("task", taskId);
       try {
         return await compact(deps, taskId, AbortSignal.timeout(deps.limits().compactMinutes * 60_000));
       } finally {
         compacting.delete(taskId);
+        store.changed("task", taskId);
       }
     },
 

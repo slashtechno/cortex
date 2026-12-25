@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Busy } from "../runner/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
-import { MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
+import { MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage, type TaskSummary } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 import { HOME_PROJECT } from "../store/index.ts";
 import { exportMarkdown } from "../tasks/export.ts";
@@ -50,7 +50,9 @@ export function taskRoutes(o: ApiDeps) {
   const known = (c: Context) => !!store.task(c.req.param("id")!);
   const missing = (c: Context) => c.json({ error: "No such task" }, 404);
 
-  app.get("/tasks", (c) => c.json(store.tasks()));
+  const listed = (): TaskSummary[] => store.tasks().map((t) => (runner.compacting(t.id) ? { ...t, compacting: true } : t));
+
+  app.get("/tasks", (c) => c.json(listed()));
 
   app.post("/tasks", async (c) => {
     const b = await body(c, Create);
@@ -80,7 +82,7 @@ export function taskRoutes(o: ApiDeps) {
     if (b.mode) store.setTaskMode(id, b.mode);
     if (b.browser !== undefined) store.setTaskBrowser(id, b.browser);
     if (b.title) store.setTitle(id, b.title);
-    return c.json(store.tasks().find((t) => t.id === id) ?? null);
+    return c.json(listed().find((t) => t.id === id) ?? null);
   });
 
   // "Load earlier": items before the first one a windowed snapshot held.

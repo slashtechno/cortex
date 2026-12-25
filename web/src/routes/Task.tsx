@@ -145,7 +145,7 @@ function TaskPage({ taskId }: { taskId: string }) {
                     <ModeSwitch value={task.mode} onChange={setMode} />
                     <TaskModel task={task} running={!!view?.run} />
                     <BrowserPicker projectId={task.projectId} value={task.browser} onChange={setBrowser} quiet />
-                    {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
+                    {view && <ContextMeter view={view} compacting={!!task.compacting} onCompact={() => api.compact(taskId)} />}
                   </>
                 )
               }

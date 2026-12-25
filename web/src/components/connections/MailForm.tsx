@@ -48,40 +48,42 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
         submit.mutate();
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={edit(setProvider)} options={MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />}</Field>
-        <Field label="Name" error={errors.name}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
-        </Field>
-      </div>
-      {!preset.host && (
-        <Field label="IMAP server" hint="Host, with a port if it is not 993.">
-          {(id, d) => <TextInput id={id} aria-describedby={d} value={server} onChange={(e) => edit(setServer)(e.target.value)} mono placeholder="imap.example.com" />}
-        </Field>
-      )}
-      {!preset.host && (
-        <Field label="SMTP server" hint="For sending. Host, with a port if it is not 587.">
-          {(id, d) => <TextInput id={id} aria-describedby={d} value={smtp} onChange={(e) => edit(setSmtp)(e.target.value)} mono placeholder="smtp.example.com" />}
-        </Field>
-      )}
-      <Field label={preset.host ? "Email address" : "User name"}>
-        {(id) => (
-          <TextInput
-            id={id}
-            type={preset.host ? "email" : "text"}
-            value={user}
-            onChange={(e) => edit(setUser)(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={preset.host ? "you@example.com" : ""}
-          />
+      <fieldset disabled={submit.isPending} className="grid min-w-0 gap-4">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+          <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={edit(setProvider)} options={MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />}</Field>
+          <Field label="Name" error={errors.name}>
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
+          </Field>
+        </div>
+        {!preset.host && (
+          <Field label="IMAP server" hint="Host, with a port if it is not 993.">
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={server} onChange={(e) => edit(setServer)(e.target.value)} mono placeholder="imap.example.com" />}
+          </Field>
         )}
-      </Field>
-      <Field label="App password" hint={preset.hint}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={pass} onChange={(e) => edit(setPass)(e.target.value)} autoComplete="off" spellCheck={false} />}
-      </Field>
-      {folders && <MailboxPicker all={folders} value={chosen} onChange={setChosen} hint={preset.folders} disabled={submit.isPending} />}
-      {folders && <AddressPicker value={addresses} onChange={setAddresses} disabled={submit.isPending} />}
+        {!preset.host && (
+          <Field label="SMTP server" hint="For sending. Host, with a port if it is not 587.">
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={smtp} onChange={(e) => edit(setSmtp)(e.target.value)} mono placeholder="smtp.example.com" />}
+          </Field>
+        )}
+        <Field label={preset.host ? "Email address" : "User name"}>
+          {(id) => (
+            <TextInput
+              id={id}
+              type={preset.host ? "email" : "text"}
+              value={user}
+              onChange={(e) => edit(setUser)(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={preset.host ? "you@example.com" : ""}
+            />
+          )}
+        </Field>
+        <Field label="App password" hint={preset.hint}>
+          {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={pass} onChange={(e) => edit(setPass)(e.target.value)} autoComplete="off" spellCheck={false} />}
+        </Field>
+        {folders && <MailboxPicker all={folders} value={chosen} onChange={setChosen} hint={preset.folders} disabled={submit.isPending} />}
+        {folders && <AddressPicker value={addresses} onChange={setAddresses} disabled={submit.isPending} />}
+      </fieldset>
       <FormError error={errors.form} />
       <FormActions
         submit={folders ? "Add connection" : "Sign in and list folders"}

@@ -32,6 +32,7 @@ export function BrowserPicker(p: { id?: string; projectId: string | undefined; v
       id={p.id}
       label="Browser"
       value={chosen}
+      disabled={change.isPending}
       onChange={(v) => change.mutate(v === ISOLATED ? null : v)}
       quiet={p.quiet && <Globe size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />}
       className={p.quiet ? "shrink-0 max-sm:max-w-32" : undefined}

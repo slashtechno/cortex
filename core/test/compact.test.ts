@@ -94,6 +94,24 @@ test("compact says so when there is nothing to summarize, and refuses while a ru
   gate.resolve();
 });
 
+test("an edit-and-retry while the task is being compacted keeps the summary of what it replaced out of the log", async () => {
+  const gate = Promise.withResolvers<void>();
+  await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "- stale", gate: gate.promise }, { text: "a3" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  const first = r.store.events(t.id).find((e) => e.type === "message.user")!.seq;
+  r.send(t.id, "two");
+  await settled(r.store, t.id);
+  const compacting = r.runner.compact(t.id);
+  await asked(r.model, 3);
+  await r.runner.retry(t.id, first, "other", crypto.randomUUID());
+  gate.resolve();
+  expect(await compacting).toMatchObject({ compacted: false });
+  await settled(r.store, t.id);
+  expect(r.store.events(t.id).some((e) => e.type === "context.set" && e.data.summary)).toBe(false);
+});
+
 const autoSets = (r: ReturnType<typeof rig>, taskId: string) => r.store.events(taskId).filter((e) => e.type === "context.set" && e.data.auto);
 // Past 80% of the rig's 32768-token window.
 const FULL = { input: 27_000 };

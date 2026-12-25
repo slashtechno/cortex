@@ -101,13 +101,11 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
-  const refresh = () => {
-    for (const key of ["skillSuggestions", "skills", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
-  };
+  const refresh = () => Promise.all(["skillSuggestions", "skills", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const keep = useMutation({
     mutationFn: () => api.keepSkill(s),
-    onSuccess: () => {
-      refresh();
+    onSuccess: async () => {
+      await refresh();
       toast.add({ title: "Skill kept", description: APPLY });
     },
     onError: (e) => {
@@ -142,7 +140,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
         action="Delete"
         onConfirm={async () => {
           await api.discardSkill(s.name);
-          refresh();
+          await refresh();
         }}
       />
     </>

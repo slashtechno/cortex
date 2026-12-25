@@ -26,6 +26,8 @@ export type TaskSummary = {
   userWrote: boolean;
   /** A running child task's latest call, which its parent's line shows. */
   step?: { tool: string; subject: string };
+  /** A compaction the user asked for is under way. */
+  compacting?: true;
 };
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */

@@ -100,6 +100,8 @@ export async function compact(
   for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") summary += c.delta;
   summary = summary.trim();
   if (!summary) throw new Error("The model returned an empty summary; the context is unchanged.");
+  // Edit-and-retry replaced what was summarized, or the task was deleted.
+  if (store.task(taskId)?.epoch !== task.epoch) return { compacted: false, reason: "The conversation changed meanwhile, so it was not compacted." };
   // A cut inside the latest turn keeps the user's request word for word.
   const latest = events.findLast((e) => e.type === "message.user");
   if (latest && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;

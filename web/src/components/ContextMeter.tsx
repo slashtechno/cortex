@@ -42,8 +42,10 @@ function Line({ label, tokens, size }: { label: string; tokens: number; size: nu
   );
 }
 
-export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: () => Promise<CompactResult> }) {
+/** `compacting`: the server is at it, asked from here before a reload or from another device. */
+export function ContextMeter({ view, compacting, onCompact }: { view: TaskView; compacting: boolean; onCompact: () => Promise<CompactResult> }) {
   const compact = useMutation({ mutationFn: onCompact });
+  const busy = compact.isPending || compacting;
   const said = compact.error ? { text: errorText(compact.error), error: true } : compact.data ? { text: compact.data.compacted ? "Compacted." : (compact.data.reason ?? "Nothing compacted.") } : null;
   const compactAt = useLimit("compactAt");
   const w = view.window;
@@ -51,17 +53,17 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
   const used = w.used;
   const percent = used !== null && w.size ? Math.min(100, Math.round((used / w.size) * 100)) : 0;
   const tone = toneFor(percent);
-  const label = used === null ? "Context: measured at the next step" : w.size ? `Context: ${percent}% used` : `Context: ${formatTokens(used)} tokens`;
+  const label = busy ? "Context: compacting" : used === null ? "Context: measured at the next step" : w.size ? `Context: ${percent}% used` : `Context: ${formatTokens(used)} tokens`;
   const running = !!view.run;
 
   return (
-    <Popover.Root onOpenChange={(open) => open && compact.reset()}>
+    <Popover.Root onOpenChange={(open) => !open && !compact.isPending && compact.reset()}>
       <Popover.Trigger aria-label={label} title={label} className={cn(quietChipClass, "shrink-0")}>
         <span className={TONE[tone]}>
           <Ring percent={percent} />
         </span>
         {/* On phones the ring alone, so the model chip keeps its name. */}
-        <span className="tabular-nums max-sm:hidden">{used === null ? "Context" : w.size ? `${percent}%` : formatTokens(used)}</span>
+        <span className="tabular-nums max-sm:hidden">{busy ? "Compacting" : used === null ? "Context" : w.size ? `${percent}%` : formatTokens(used)}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="end" collisionPadding={8} className="z-40 outline-none">
@@ -89,8 +91,8 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
               This task: {formatTokens(view.usage.input + view.usage.cached)} in · {formatTokens(view.usage.output)} out
             </p>
             <div className="grid gap-1.5 border-t border-rule pt-3">
-              <Button disabled={compact.isPending || running} onClick={() => compact.mutate()}>
-                {compact.isPending ? "Compacting" : "Compact now"}
+              <Button disabled={busy || running} onClick={() => compact.mutate()}>
+                {busy ? "Compacting" : "Compact now"}
               </Button>
               {said ? (
                 <p role={said.error ? "alert" : "status"} className={cn("text-2", said.error ? "text-fail" : "text-ink-2")}>

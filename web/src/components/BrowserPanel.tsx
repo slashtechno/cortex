@@ -1,5 +1,6 @@
 // The task's browser, live: watch the agent's steps, take control to click and type (a captcha, a sign-in), and hand it back. The user's own browser is only watched.
 import { Tabs } from "@base-ui/react/tabs";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Globe, Hand, Keyboard, LoaderCircle, RotateCw, X } from "lucide-react";
 import { isBrowserTool, type LiveStep, type TaskItem, type ToolItem } from "@cortex/shared";
@@ -31,10 +32,14 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   const [editingAddress, setTyped] = useState<string | null>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [hint, setHint] = useState(false);
-  const [deciding, setDeciding] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const error = failed ?? live.error;
-  const dismiss = () => (setFailed(null), live.clearError());
+  const decision = useMutation({ mutationFn: (o: { actionId: string; d: "approve" | "deny" }) => api.decide(o.actionId, o.d) });
+  // Until the log has the decision and the hand-over leaves.
+  const deciding = !!handover && decision.variables?.actionId === handover.actionId && !decision.isError;
+  const error = decision.error ? errorText(decision.error) : live.error;
+  const dismiss = () => {
+    if (decision.isError) decision.reset();
+    live.clearError();
+  };
 
   // The stage's size: the frame fits it, and with control the page is sized to it.
   useEffect(() => {
@@ -81,18 +86,10 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
-  async function decide(d: "approve" | "deny") {
+  function decide(d: "approve" | "deny") {
     if (!handover?.actionId) return;
-    setDeciding(true);
-    setFailed(null);
-    try {
-      if (mine) giveBack();
-      await api.decide(handover.actionId, d);
-    } catch (e) {
-      setFailed(errorText(e));
-    } finally {
-      setDeciding(false);
-    }
+    if (mine) giveBack();
+    decision.mutate({ actionId: handover.actionId, d });
   }
 
   const fit = size && box.width ? Math.min(1, box.width / size.width, box.height / size.height) : 1;
@@ -191,11 +188,11 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           )}
           {handover && (
             <>
-              <Button variant="quiet" size="sm" disabled={deciding} onClick={() => void decide("deny")}>
+              <Button variant="quiet" size="sm" disabled={deciding} onClick={() => decide("deny")}>
                 Skip
               </Button>
               {(mine || theirs) && (
-                <Button variant="primary" size="sm" disabled={deciding} onClick={() => void decide("approve")}>
+                <Button variant="primary" size="sm" disabled={deciding} onClick={() => decide("approve")}>
                   {deciding ? "Handing back" : "Done"}
                 </Button>
               )}

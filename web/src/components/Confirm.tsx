@@ -23,7 +23,9 @@ export function Confirm(o: {
   return (
     <AlertDialog.Root
       {...(o.open !== undefined ? { open: o.open } : {})}
-      onOpenChange={(open) => {
+      // Closed part way, it could be opened and confirmed a second time.
+      onOpenChange={(open, details) => {
+        if (confirm.isPending) return details.cancel();
         confirm.reset();
         o.onOpenChange?.(open);
       }}
@@ -43,7 +45,9 @@ export function Confirm(o: {
           {o.children}
           <FormError error={confirm.error} className="mt-3" />
           <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Close className={buttonClass("quiet")}>Cancel</AlertDialog.Close>
+            <AlertDialog.Close disabled={confirm.isPending} className={buttonClass("quiet")}>
+              Cancel
+            </AlertDialog.Close>
             <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate()} className={cn(buttonClass("primary"), o.tone !== "primary" && "bg-fail")}>
               {o.action}
             </button>
