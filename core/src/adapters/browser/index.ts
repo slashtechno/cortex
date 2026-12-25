@@ -1,6 +1,6 @@
 // The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed by the live view once nobody uses it, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
-import { parse as parseDisposition } from "content-disposition";
+import { servedName } from "../../net/fileNames.ts";
 import { heldNote, type AgentStep, type Browser, type BrowserPage, type BrowserTab, type PageElement, type UserStep } from "../../ports/browser.ts";
 import { openAddresses, webUrl } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "../../net/egressProxy.ts";
@@ -340,11 +340,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
       );
       const requests = (r[2]?.result?.requests ?? []) as { responseHeaders?: Record<string, string> }[];
       const header = requests.map((q) => Object.entries(q.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === "content-disposition")?.[1]).findLast((h) => h !== undefined);
-      let name: string | null = null;
-      try {
-        if (header) name = String(parseDisposition(header).parameters.filename ?? "") || null;
-      } catch {}
-      return { name };
+      return { name: servedName(header) };
     },
     // The list is read first: asking a session that does not exist for its stream would start its daemon.
     async live(session) {

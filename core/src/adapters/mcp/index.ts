@@ -1,4 +1,6 @@
 // MCP servers behind the connections port: a fresh client per use over Streamable HTTP, with the guarded fetch on every request.
+import type { GivenFile } from "../../ports/box.ts";
+import { nameIn } from "../../net/fileNames.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { auth, discoverOAuthServerInfo, extractWWWAuthenticateParams, selectResourceURL, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -30,11 +32,18 @@ async function signInHint({ url, headers }: ConnectionTarget, fetchFn: typeof fe
 }
 
 type Part = { type: string; text?: string; data?: string; mimeType?: string; resource?: { text?: string; blob?: string; mimeType?: string; uri?: string } };
-/** One part of a result as text. Encoded bytes would only fill the model's window, so they are named. */
+/** The file a part carries: an image, a sound or an embedded resource. */
+function fileOf(p: Part): GivenFile | null {
+  const encoded = p.data ?? p.resource?.blob;
+  if (encoded === undefined) return null;
+  const uri = p.resource?.uri;
+  return { name: uri ? nameIn(uri) : p.type, type: p.mimeType ?? p.resource?.mimeType ?? "", data: Uint8Array.from(Buffer.from(encoded, "base64")) };
+}
+/** One part of a result as text. Encoded bytes would only fill the model's window, so a file is named. */
 function said(p: Part): string {
   if (p.type === "text") return p.text ?? "";
-  if (p.data !== undefined) return `[${p.type}, ${p.mimeType ?? "unknown type"}, not shown]`;
-  if (p.resource?.blob !== undefined) return `[${p.resource.uri ?? "file"}, ${p.resource.mimeType ?? "unknown type"}, not shown]`;
+  const file = fileOf(p);
+  if (file) return `[${p.resource?.uri ?? p.type}, ${file.type || "unknown type"}, ${file.data.length} bytes]`;
   return p.resource?.text ?? JSON.stringify(p);
 }
 
@@ -127,7 +136,8 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
           const parts = Array.isArray(r.content) ? r.content : [];
           const text = parts.map(said).join("\n") || (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
           // The loop caps the result and saves the rest to a file.
-          return { ok: !r.isError, output: text };
+          const files = parts.map(fileOf).filter((f) => f !== null);
+          return { ok: !r.isError, output: text, ...(files.length ? { files } : {}) };
         },
         signal,
       );

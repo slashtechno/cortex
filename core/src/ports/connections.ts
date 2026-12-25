@@ -1,5 +1,6 @@
 // The connections port: a service's tools, calling one, and the OAuth flow that authorizes it.
 // An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
+import type { GivenFile } from "./box.ts";
 import type { ConnectionKind, InAuto, MailboxInfo } from "@cortex/shared";
 
 /** `readOnly`: runs in Strict too, and a schedule may read it. `inAuto`: what Auto does unless the user set the tool. */
@@ -37,8 +38,8 @@ export type ConnectionTarget = { url: string; headers?: Record<string, string>; 
 /** An MCP server as the sign-in needs it. */
 export type SignInTarget = ConnectionTarget & { oauth: OAuthStore };
 
-/** `items`: the result as separate items with stable ids, when it is a list, for a schedule to see each one once. */
-export type CallResult = { ok: boolean; output: string; items?: { id: string; text: string }[] };
+/** `files`: files the result carries. `items`: the result as separate items with stable ids, when it is a list, for a schedule to see each one once. */
+export type CallResult = { ok: boolean; output: string; files?: GivenFile[]; items?: { id: string; text: string }[] };
 
 /** The server refused: the user must connect it again in Settings, and the message says with what. */
 export class NeedsAuth extends Error {}

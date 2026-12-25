@@ -4,9 +4,12 @@ import type { FetchedPage, SearchEngine, Web } from "../../ports/web.ts";
 import { guardedFetch, readCapped } from "../../net/fetch.ts";
 import type { PickAddress } from "../../net/egressProxy.ts";
 import { MIMEType } from "node:util";
+import { nameIn, servedName } from "../../net/fileNames.ts";
 import { searchWith } from "./search.ts";
 import { htmlText } from "../../net/html.ts";
 
+// A file is held in memory on its way to the task's folder; a command can download a larger one.
+const MAX_FILE_BYTES = 50_000_000;
 // Reading HTML as text takes about 90 times the page in memory; 5 MB still pages out over a million characters.
 const MAX_BYTES = 5_000_000;
 const FETCH_MS = 20_000;
@@ -35,8 +38,16 @@ export function web(o: { pick?: PickAddress; connections: Connections; engine: (
         headers: { "user-agent": "Mozilla/5.0 (compatible; Cortex)", accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5" },
       });
       const type = essence(res.headers.get("content-type"));
-      if (!isText(type))
-        return { url: res.url || url, status: res.status, contentType: type, text: `[${type} content, ${res.headers.get("content-length") ?? "unknown"} bytes: not text]`, truncated: false };
+      if (!isText(type)) {
+        const page = { url: res.url || url, status: res.status, contentType: type, truncated: false };
+        const { bytes, cut } = await readCapped(res, MAX_FILE_BYTES);
+        if (cut) return { ...page, text: `[Larger than ${MAX_FILE_BYTES / 1_000_000} MB, so not saved. A command such as curl can download it.]` };
+        return {
+          ...page,
+          text: `[${type}, ${bytes.length} bytes]`,
+          ...(res.ok ? { file: { name: servedName(res.headers.get("content-disposition")) ?? nameIn(page.url), type, data: Uint8Array.from(bytes) } } : {}),
+        };
+      }
       const { bytes, cut } = await readCapped(res, MAX_BYTES);
       const raw = new TextDecoder().decode(bytes);
       const text = type === "text/html" || type === "application/xhtml+xml" || (!type && /^\s*<(!doctype|html)/i.test(raw)) ? htmlText(raw) : raw;

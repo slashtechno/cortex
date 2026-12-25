@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import type { ConnectionTarget } from "../src/ports/connections.ts";
+import { folderOf } from "../src/store/index.ts";
 import { rig, settled, signIn, waiting } from "./helpers.ts";
 
 function fakeServer() {
@@ -27,7 +28,13 @@ function fakeServer() {
       { description: "Sort a page's list", inputSchema: { id: z.string() }, annotations: { destructiveHint: false, openWorldHint: false } },
       async (a) => (calls.push({ tool: "tidy", args: a }), { content: [{ type: "text", text: "tidied" }] }),
     );
-    s.registerTool("page.export", { description: "Export", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: "text", text: "x" }] }));
+    s.registerTool("page.export", { description: "Export", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({
+      content: [
+        { type: "text", text: "Exported." },
+        { type: "resource", resource: { uri: "notes://p1/..%2F..%2FPlan.pdf", mimeType: "application/pdf", blob: btoa("%PDF") } },
+        { type: "image", mimeType: "image/png", data: btoa("png") },
+      ],
+    }));
     return s;
   };
   const port = mcp({
@@ -88,6 +95,21 @@ test("in Auto a read runs, a write that may send or delete asks without review, 
   // A declared-safe write goes to the reviewer.
   expect(r.reviewer.calls).toEqual([expect.objectContaining({ tool: "mcp__notes__tidy", kind: "connection", args: { id: "p1" } })]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
+});
+
+test("files in a connection's result are saved in the task's folder under a free plain name, and the result says where", async () => {
+  const f = fakeServer();
+  const call = { tool: "mcp__notes__page_export", args: {} };
+  await using r = rig([{ text: "", calls: [call, call] }, { text: "done" }], { connections: f.port });
+  await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
+  const t = r.store.createTask({ model: "fake", mode: "strict" });
+  r.send(t.id, "export it");
+  const outputs = (await settled(r.store, t.id)).items.flatMap((i) => (i.kind === "tool" ? [i.output] : []));
+  expect(outputs[0]).toEndWith("[Saved to .cortex/files/Plan.pdf, 4 bytes]\n[Saved to .cortex/files/image.png, 3 bytes]");
+  expect(outputs[1]).toContain("[Saved to .cortex/files/Plan (2).pdf, 4 bytes]");
+  expect([...r.box.files.keys()].filter((p) => p.endsWith("Plan.pdf"))).toEqual([`${folderOf(t)}/.cortex/files/Plan.pdf`]);
+  // The bytes reach the box, never the log.
+  expect(JSON.stringify(r.store.events(t.id))).not.toContain(btoa("%PDF"));
 });
 
 test("a project offers only the connections chosen for it, and new projects start with Home's", async () => {

@@ -8,6 +8,7 @@ import type { Browser } from "../ports/browser.ts";
 import type { ChildOrder, ContinuedChild, ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
 import { check, hold, notRun, type OpenCall } from "../gate/index.ts";
 import { capResult, resultLimit } from "./cap.ts";
+import { saveGiven } from "./given.ts";
 
 export type CallDeps = {
   store: Store;
@@ -81,12 +82,12 @@ export async function runTool(
   spec: ToolSpec,
   args: unknown,
   o: { callId: string; executionId: string; runId: string; signal: AbortSignal; window: number },
-): Promise<ToolResult> {
+): Promise<Omit<ToolResult, "files">> {
   let tail = "";
   const live: Delta = { runId: o.runId, text: "", thinking: "" };
   try {
     const limit = resultLimit(o.window, deps.limits());
-    const r = await spec.run(
+    const { files, ...r } = await spec.run(
       args,
       toolContext(deps, task, {
         callId: o.callId,
@@ -102,10 +103,9 @@ export async function runTool(
       }),
     );
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
-    return {
-      ...r,
-      output: await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit }),
-    };
+    const output = await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit });
+    // After the cap, so a long result still says where its files are.
+    return { ...r, output: [output, ...(await saveGiven(deps.box, folderOf(task), files ?? []))].join("\n") };
   } catch (e) {
     if (o.signal.aborted) throw new Stopped(tail);
     return { ok: false, output: e instanceof Error ? e.message : String(e) };
@@ -118,7 +118,7 @@ export async function runTool(
 export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal, window: number): Promise<"done" | "parked"> {
   const { store } = deps;
   const callId = c.call.callId;
-  const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output" | "items"> & { maybeRan?: boolean } = {}) =>
+  const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output" | "items" | "files"> & { maybeRan?: boolean } = {}) =>
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;

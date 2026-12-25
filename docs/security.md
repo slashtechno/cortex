@@ -84,6 +84,8 @@ Each task is in Strict or Auto mode, with a default per project.
 | Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
 
+A file that `web_fetch` or a connection returns is saved under `.cortex/files/` in the task's folder without asking, in Strict too: it never replaces a file, and opening or running it goes through the rows above.
+
 **Strict is a guarantee:** nothing it asks about runs without a tap. **Auto is a filter** that saves taps on routine work. Use Strict where a wrong call would matter.
 
 ### Your rules and settings

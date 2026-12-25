@@ -72,15 +72,19 @@ test("web_search and web_fetch run without asking, even in Strict, and return te
   expect(tools[2]).toMatchObject({ output: expect.stringContaining("3456789") });
 });
 
-test("the web adapter turns HTML into text without scripts or styles, and refuses blocked addresses", async () => {
+test("the web adapter turns HTML into text without scripts or styles, gives any other file whole under its name, and refuses blocked addresses", async () => {
   const { web } = await import("../src/adapters/web/index.ts");
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () =>
-      new Response(`<html><head><title>Docs</title><style>p{}</style><script>alert(1)</script></head><body><nav>x</nav><main><h1>Hello</h1><p>World <b>bold</b></p></main></body></html>`, {
-        headers: { "content-type": "text/html" },
-      }),
+    fetch: (req) =>
+      new URL(req.url).pathname === "/get"
+        ? new Response("%PDF", { headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="Q1 report.pdf"' } })
+        : new URL(req.url).pathname === "/gone.pdf"
+          ? new Response("%PDF", { status: 404, headers: { "content-type": "application/pdf" } })
+          : new Response(`<html><head><title>Docs</title><style>p{}</style><script>alert(1)</script></head><body><nav>x</nav><main><h1>Hello</h1><p>World <b>bold</b></p></main></body></html>`, {
+              headers: { "content-type": "text/html" },
+            }),
   });
   try {
     const w = web({
@@ -93,6 +97,9 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
     expect(page.text).toContain("Hello");
     expect(page.text).toContain("World bold");
     expect(page.text).not.toContain("alert");
+    const get = (path: string) => w.fetch(`http://127.0.0.1:${server.port}${path}`, { maxChars: 100, signal: AbortSignal.timeout(5000) });
+    expect((await get("/get")).file).toEqual({ name: "Q1 report.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF") });
+    expect((await get("/gone.pdf")).file).toBeUndefined();
     const blocked = web({
       connections: noConnections,
       engine: () => ({ engine: "exa", key: null }),

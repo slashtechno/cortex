@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
-import { BoxError, numbered } from "../ports/box.ts";
 import { heldNote, type AgentStep, type Browser, type BrowserPage, type BrowserTab } from "../ports/browser.ts";
+import { fileName, saveFree } from "./saveFile.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
 
 const ACTIONS = [
@@ -299,7 +299,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
         const { name } = await ctx.browser.download(s, target, local, ctx.signal);
         const f = Bun.file(local);
         if (f.size > ctx.fileBytes) throw tooBig(ctx);
-        const saved = await saveFree(ctx, fileName(name), f);
+        const saved = await saveFree(ctx.box, ctx.cwd, fileName(name), f);
         return { ok: true, output: `Downloaded to ${posix.relative(ctx.cwd, saved.path)} (${saved.size} bytes).`, filesChanged: [saved.path] };
       });
     }
@@ -314,25 +314,5 @@ async function inTemp<T>(f: (dir: string) => Promise<T>): Promise<T> {
     return await f(dir);
   } finally {
     await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/** The server's name as one plain file name, or "download". */
-const fileName = (name: string | null) =>
-  posix
-    .basename((name ?? "").replaceAll("\\", "/"))
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
-    .replace(/[\x00-\x1f\x7f]/g, "")
-    .replace(/^\.+/, "")
-    .trim() || "download";
-
-/** Saves into the task's folder under the first free name: "report.pdf", then "report (2).pdf" and on. */
-async function saveFree(ctx: ToolContext, name: string, file: Blob) {
-  for (let n = 1; ; n++) {
-    try {
-      return await ctx.box.put(numbered(posix.join(ctx.cwd, name), n), file.stream(), { overwrite: false });
-    } catch (e) {
-      if (!(e instanceof BoxError && e.code === "exists")) throw e;
-    }
   }
 }

@@ -21,7 +21,7 @@ export const webSearch = defineTool({
 
 export const webFetch = defineTool({
   name: "web_fetch",
-  description: "Fetch one web page or text file as plain text, a part at a time.",
+  description: "Fetch one web page or text file as plain text, a part at a time. Any other file is saved in the task's folder.",
   schema: z.object({
     url: z.string().min(1).describe("An http or https address"),
     offset: z.number().int().min(0).optional().describe("Characters to skip, to read past the first part"),
@@ -41,6 +41,6 @@ export const webFetch = defineTool({
         : page.cutAt
           ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
           : "";
-    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}`, items: itemsOf(text) };
+    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}`, items: itemsOf(text), ...(page.file ? { files: [page.file] } : {}) };
   },
 });

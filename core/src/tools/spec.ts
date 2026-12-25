@@ -1,7 +1,7 @@
 // What a built-in tool declares: its schema, what the gate should see, whether a rerun after a crash is harmless, and how it runs.
 import { z } from "zod";
 import type { ChildStatus, JobStatus, Owner, ToolDef } from "@cortex/shared";
-import type { Box } from "../ports/box.ts";
+import type { Box, GivenFile } from "../ports/box.ts";
 import type { Task } from "../store/index.ts";
 import type { Jobs } from "../jobs/index.ts";
 import type { Web } from "../ports/web.ts";
@@ -53,8 +53,18 @@ export type ToolContext = {
   services: ToolServices;
 };
 
-/** `image`: an image the model is shown after the result, relative to the task's folder. `items`: what a schedule reads in place of splitting the output; never logged. */
-export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; items?: { id: string; text: string }[] };
+/** `image`: an image the model is shown after the result, relative to the task's folder. `files`: saved in the task's folder by the loop, which names them in the output. `items`: what a schedule reads in place of splitting the output; never logged. */
+export type ToolResult = {
+  ok: boolean;
+  output: string;
+  filesChanged?: string[];
+  job?: JobStatus;
+  jobs?: JobStatus[];
+  child?: ChildStatus;
+  image?: string;
+  files?: GivenFile[];
+  items?: { id: string; text: string }[];
+};
 
 /** What a tool may look at to say what its call is. */
 export type GateAt = { task: Pick<Task, "id">; browser: Browser; schedule?: Schedules["get"] };
