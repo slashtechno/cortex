@@ -54,12 +54,12 @@ async function socketPids(): Promise<Map<string, number>> {
   return out;
 }
 
-const ownerOf = async (pid: number) => ownerIn(await readFile(`/proc/${pid}/environ`, "utf8").catch(() => ""));
+const ownerOf = async (pid: number, root: string) => ownerIn(await readFile(`/proc/${pid}/environ`, "utf8").catch(() => ""), root);
 
 /** The user's ports: never the daemon's own, nor a loopback one no task started, such as Docker's resolver on 127.0.0.11. */
 export const shown = (l: Listener, selfPid: number) => l.pid !== selfPid && !(loopback(l.address) && !l.owner);
 
-export async function listeners(): Promise<Listener[]> {
+export async function listeners(root: string): Promise<Listener[]> {
   if (process.platform !== "linux") return [];
   const all = [...(await sockets("/proc/net/tcp")), ...(await sockets("/proc/net/tcp6"))];
   const pids = await socketPids();
@@ -70,7 +70,7 @@ export async function listeners(): Promise<Listener[]> {
     if (seen.has(key)) continue;
     seen.add(key);
     const pid = pids.get(s.inode) ?? null;
-    const l: Listener = { port: s.port, address: s.address, pid, owner: pid ? await ownerOf(pid) : null };
+    const l: Listener = { port: s.port, address: s.address, pid, owner: pid ? await ownerOf(pid, root) : null };
     if (shown(l, process.pid)) out.push(l);
   }
   return out.sort((a, b) => a.port - b.port);

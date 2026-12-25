@@ -162,7 +162,7 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   app.get("/procs", async (c) => c.json(await procs(root)));
   app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).tasks) }));
 
-  app.get("/listeners", async (c) => c.json(await listeners()));
+  app.get("/listeners", async (c) => c.json(await listeners(root)));
 
   app.get("/usage", async (c) => {
     const s = await statfs(root);

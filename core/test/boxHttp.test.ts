@@ -60,7 +60,7 @@ test("Strict end to end: the command runs in the real box only after approval", 
 });
 
 test("in the real box, a command past the promotion time becomes a job whose end is told once", async () => {
-  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo begin; sleep 0.6; echo end" } }] }, { text: "running" }, { text: "finished" }], { box, promoteAfterMs: 150 });
+  await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo begin; sleep 1.6; echo end" } }] }, { text: "running" }, { text: "finished" }], { box, promoteAfterMs: 1000 });
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "go", requestId: "req-box-2" });
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");

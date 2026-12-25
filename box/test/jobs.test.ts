@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { BoxJob, TrashEntry, Proc } from "@cortex/shared";
+import { createBoxApp } from "../src/app.ts";
 import { headers, lives, testBox } from "./helpers.ts";
 
 const { root, app, exec, pidIn } = testBox();
@@ -51,7 +52,7 @@ test("stop ends the job's whole group; the exit file records the signal", async 
 });
 
 test("a foreground command still running at promoteAfterMs keeps running as a job", async () => {
-  const { result } = await exec({ id: "x1", command: "echo started; sleep 0.6; echo finished", cwd: "t4", owner, promoteAfterMs: 200 });
+  const { result } = await exec({ id: "x1", command: "echo started; sleep 1.6; echo finished", cwd: "t4", owner, promoteAfterMs: 1000 });
   expect(result).toMatchObject({ promoted: true, exitCode: null });
   expect(result!.output).toBe("started\n");
   const j = await until(async () => ((await job("x1"))?.running === false ? job("x1") : false));
@@ -74,6 +75,9 @@ test("procs lists running jobs, and kill stops every process of the named tasks 
   await post("/jobs", { id: "j5", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_kept" } });
   const procs = await get("/procs");
   expect(procs.map((p: Proc) => p.owner.taskId).sort()).toEqual(expect.arrayContaining(["t_gone", "t_kept"]));
+  // Another box on the machine, as in tests run side by side, must not see them, or its sweep stops them.
+  const other = createBoxApp({ root: join(root, "other"), token: () => "secret-token" });
+  expect(await (await other.request("/procs", { headers })).json()).toEqual([]);
   const killed = await post("/kill", { tasks: ["t_gone"] });
   expect(killed.pids).toHaveLength(1);
   await until(async () => (await job("j4"))?.running === false);

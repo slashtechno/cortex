@@ -77,22 +77,22 @@ const stopping = new Map<string, ReturnType<typeof setTimeout>>();
 const settle = (id: string) => (clearTimeout(stopping.get(id)), stopping.delete(id));
 
 /** Processes carrying a job's tag, including ones that left its group with setsid. */
-const tagged = (id: string) => taggedProcs().filter((p) => p.owner.jobId === id);
+const tagged = (root: string, id: string) => taggedProcs(root).filter((p) => p.owner.jobId === id);
 
 /** Signals everything a job started, each process once. */
-function signalJob(id: string, pid: number, signal: NodeJS.Signals) {
+function signalJob(root: string, id: string, pid: number, signal: NodeJS.Signals) {
   signalTo(-pid, signal);
-  for (const p of tagged(id)) if (p.pgid !== pid) signalTo(p.pid, signal);
+  for (const p of tagged(root, id)) if (p.pgid !== pid) signalTo(p.pid, signal);
 }
 
 /** TERM to all of a job, then KILL after a grace period. Returns false when the job was not running. */
 export function stopProcess(root: string, id: string): boolean {
   const m = readMeta(root, id);
   if (!m || !alive(commandLines(), m)) return false;
-  signalJob(id, m.pid, "SIGTERM");
+  signalJob(root, id, m.pid, "SIGTERM");
   clearTimeout(stopping.get(id));
   const kill = setTimeout(() => {
-    if (alive(commandLines(), m)) signalJob(id, m.pid, "SIGKILL");
+    if (alive(commandLines(), m)) signalJob(root, id, m.pid, "SIGKILL");
   }, KILL_GRACE_MS);
   kill.unref();
   stopping.set(id, kill);
@@ -100,9 +100,9 @@ export function stopProcess(root: string, id: string): boolean {
 }
 
 /** Stops what an ended command left running (`server &`, setsid). False when nothing was left, or when the job was told to stop, which kills it all in time. */
-async function stopLeftovers(id: string, pid: number): Promise<boolean> {
+async function stopLeftovers(root: string, id: string, pid: number): Promise<boolean> {
   // Both, since a process shows no tag while it is starting and one that used setsid is not in the group.
-  const left = () => signalTo(-pid, 0) || tagged(id).length > 0;
+  const left = () => signalTo(-pid, 0) || tagged(root, id).length > 0;
   const gone = async (ms: number) => {
     for (const end = Date.now() + ms; left(); await Bun.sleep(25)) if (Date.now() >= end) return false;
     return true;
@@ -113,7 +113,7 @@ async function stopLeftovers(id: string, pid: number): Promise<boolean> {
   }
   if (await gone(LEFT_WAIT_MS)) return false;
   for (const signal of ["SIGTERM", "SIGKILL"] as const) {
-    signalJob(id, pid, signal);
+    signalJob(root, id, pid, signal);
     if (await gone(LEFT_GRACE_MS)) break;
   }
   return true;
@@ -147,7 +147,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   const owner = { ...req.owner, jobId: req.id };
   const proc = Bun.spawn([...sandboxed(root), "bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
     cwd,
-    env: commandEnv({ ...req.env, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
+    env: commandEnv({ ...req.env, CORTEX_ROOT: root, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
     stdio: ["ignore", "ignore", "ignore"],
     detached: true,
   });
@@ -166,7 +166,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
         .then(() => rename(`${paths.exit}.part`, paths.exit))
         .catch(() => {});
     }
-    if (await stopLeftovers(req.id, proc.pid)) await appendFile(paths.log, "\n[Stopped what this command left running]\n").catch(() => {});
+    if (await stopLeftovers(root, req.id, proc.pid)) await appendFile(paths.log, "\n[Stopped what this command left running]\n").catch(() => {});
     settle(req.id);
     unsettled.delete(req.id);
   });
@@ -264,13 +264,13 @@ export async function forgetJobs(root: string, ids: string[]): Promise<string[]>
   return gone;
 }
 
-// On Linux, any process whose environment carries an owner tag, including ones that left their job's group.
-function taggedProcs(): Proc[] {
+// On Linux, any process whose environment carries this box's owner tag, including ones that left their job's group.
+function taggedProcs(root: string): Proc[] {
   if (process.platform !== "linux") return [];
   const out: Proc[] = [];
   for (const d of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
-      const owner = ownerIn(readFileSync(`/proc/${d}/environ`, "utf8"));
+      const owner = ownerIn(readFileSync(`/proc/${d}/environ`, "utf8"), root);
       if (!owner || Number(d) === process.pid) continue;
       // Field 5 of stat is the process group, after the command name in parentheses, which may hold any character.
       const stat = readFileSync(`/proc/${d}/stat`, "utf8");
@@ -284,7 +284,7 @@ function taggedProcs(): Proc[] {
 export async function procs(root: string): Promise<Proc[]> {
   const seen = new Map<number, Proc>();
   for (const j of await listJobs(root)) if (j.running) seen.set(j.pid, { pid: j.pid, pgid: j.pid, owner: j.owner });
-  for (const p of taggedProcs()) if (!seen.has(p.pid)) seen.set(p.pid, p);
+  for (const p of taggedProcs(root)) if (!seen.has(p.pid)) seen.set(p.pid, p);
   return [...seen.values()];
 }
 
@@ -295,14 +295,14 @@ export async function killOwners(root: string, taskIds: string[]): Promise<numbe
   for (const j of await listJobs(root)) if (j.running && doomed.has(j.owner.taskId) && stopProcess(root, j.id)) hit.push(j.pid);
   // A job's group was signalled whole above, so only strays outside those groups remain.
   const groups = new Set(hit);
-  for (const p of taggedProcs()) {
+  for (const p of taggedProcs(root)) {
     if (!doomed.has(p.owner.taskId) || hit.includes(p.pid) || groups.has(p.pgid)) continue;
     signalTo(-p.pgid, "SIGTERM");
     signalTo(p.pid, "SIGTERM");
     hit.push(p.pid);
     setTimeout(() => {
       try {
-        if (readFileSync(`/proc/${p.pid}/environ`, "utf8").includes(`CORTEX_TASK_ID=${p.owner.taskId}\0`)) process.kill(p.pid, "SIGKILL");
+        if (ownerIn(readFileSync(`/proc/${p.pid}/environ`, "utf8"), root)?.taskId === p.owner.taskId) process.kill(p.pid, "SIGKILL");
       } catch {}
     }, KILL_GRACE_MS).unref();
   }
