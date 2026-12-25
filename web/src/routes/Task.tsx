@@ -112,7 +112,14 @@ function TaskPage({ taskId }: { taskId: string }) {
                 <>
                   {/* Only once the reader leaves the bottom: the first frame, before the thread scrolls down, shows the top. */}
                   <LoadEarlier earlier={view.earlier} load={() => keepPlace(loadEarlier)} auto={!isAtBottom} want={linkedEarlier} className="md:pl-[var(--margin)]" />
-                  <Log view={view} zen={zen} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} folder={folder} onLoaded={() => setLoaded(true)} />
+                  <Log
+                    view={view}
+                    zen={zen}
+                    onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())}
+                    onResume={() => api.resume(taskId)}
+                    folder={folder}
+                    onLoaded={() => setLoaded(true)}
+                  />
                 </>
               ) : (
                 <Loading className="py-10 text-center" />
@@ -136,7 +143,10 @@ function TaskPage({ taskId }: { taskId: string }) {
               draft={taskId}
               running={!!view?.run}
               attach={!!folder}
-              onSend={(text, files) => sendAttached(taskId, folder ?? null, text, files)}
+              onSend={async (text, files) => {
+                await sendAttached(taskId, folder ?? null, text, files);
+                void scrollToBottom("instant");
+              }}
               onStop={() => stop.mutate()}
               stopping={stop.isPending}
               controls={

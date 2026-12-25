@@ -1,4 +1,4 @@
-// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and export.
+// Tasks, messages, approvals, stop, resume, edit-and-retry, compaction, move and export.
 import { Hono, type Context } from "hono";
 import { attachment } from "./attachment.ts";
 import { z } from "zod";
@@ -143,6 +143,12 @@ export function taskRoutes(o: ApiDeps) {
   app.post("/tasks/:id/stop", (c) => {
     if (!known(c)) return missing(c);
     runner.stop(c.req.param("id"));
+    return c.body(null, 202);
+  });
+
+  app.post("/tasks/:id/resume", (c) => {
+    if (!known(c)) return missing(c);
+    tasks.resume(c.req.param("id"));
     return c.body(null, 202);
   });
 

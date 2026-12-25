@@ -1,10 +1,22 @@
 // A task's log: its turns down one column, each ending with the files it wrote, and the live line while a run goes.
 import type { TaskView } from "@cortex/shared";
+import { duration } from "../../lib/format.ts";
+import { useNow } from "../../lib/hooks.ts";
 import { dayBreak, useZone } from "../../lib/time.ts";
 import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../Entry.tsx";
 import { Markdown } from "../Markdown.tsx";
 import { Outputs } from "../Outputs.tsx";
 import { rows, turns, type RowOptions } from "./rows.tsx";
+
+function Retrying({ error, at }: { error: string; at: number }) {
+  const left = Math.ceil((at - useNow(true)) / 1000) * 1000;
+  return (
+    <div className="text-2 wrap-anywhere text-ink-2">
+      <p className="tabular-nums">Trying again{left > 0 && ` in ${duration(left)}`}</p>
+      <p className="text-ink-3">{error}</p>
+    </div>
+  );
+}
 
 export function Log({ view, ...o }: { view: TaskView } & RowOptions) {
   const zone = useZone();
@@ -18,6 +30,8 @@ export function Log({ view, ...o }: { view: TaskView } & RowOptions) {
         <Entry state="running">
           {view.live?.text ? (
             <Markdown text={view.live.text} streaming />
+          ) : view.live?.retrying ? (
+            <Retrying {...view.live.retrying} />
           ) : (
             <p className="text-2 text-ink-2">
               {view.live?.thinking ? "Thinking" : "Running"} <Measure>{view.run.model}</Measure>

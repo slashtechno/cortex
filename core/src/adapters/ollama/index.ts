@@ -192,7 +192,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
         if (r.signal.aborted) throw new Error("Stopped");
         throw failed(e);
       }
-      throw new Error("Ollama ended the stream early");
+      throw new ServerError("Ollama ended the stream early", undefined);
     },
   };
 }

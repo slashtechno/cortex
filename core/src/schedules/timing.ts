@@ -1,6 +1,6 @@
 // Schedule schedules: validation, the next run after a moment, and a short description. Cron uses the saved time zone.
 import { CronExpressionParser } from "cron-parser";
-import { instant, MAX_EVERY, zoneOffset, type Timing } from "@cortex/shared";
+import { MAX_EVERY, zoneOffset, type Timing } from "@cortex/shared";
 
 /** A schedule that cannot be set, with why. */
 export class Invalid extends Error {}
@@ -44,17 +44,8 @@ export function upcoming(s: Timing, from: number, timeZone: string, n = 3): numb
   return out;
 }
 
-/** "Sunday 6 December 2026, 12:29 (Europe/Berlin, UTC+01:00)": a moment as the user's clock shows it, with the offset an ISO time needs; `utc` adds the instant, to place it against an event stamp. */
-function moment(at: number, timeZone: string, utc: boolean): string {
-  const parts = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...o }).formatToParts(at);
-  const day = parts({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .map((p) => p.value)
-    .join("");
-  return `${day} (${timeZone}, ${zoneOffset(timeZone, at)}${utc ? `; ${instant(at)}` : ""})`;
+/** "Sunday, 6 December 2026 at 19:41 (Europe/Berlin, UTC+01:00)": a moment as the user's clock shows it, with the offset an ISO time needs. */
+export function localTime(at: number, timeZone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return `${day} (${timeZone}, ${zoneOffset(timeZone, at)})`;
 }
-
-/** A moment as the user's clock shows it, with the offset an ISO time needs. */
-export const localTime = (at: number, timeZone: string) => moment(at, timeZone, false);
-
-/** The time now for a model: the user's clock, then the instant, so it reads both an event's stamp and its target. */
-export const clockText = (at: number, timeZone: string) => moment(at, timeZone, true);

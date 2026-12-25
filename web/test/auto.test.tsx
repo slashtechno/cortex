@@ -103,43 +103,31 @@ test("a held email shows every recipient, the subject, its files and the whole b
   r.unmount();
 });
 
-test("a run that ended on reasoning alone shows Reasoning, No reply text and a Retry of the last message", async () => {
-  const retried: [number, string][] = [];
-  const view: TaskView = {
-    seq: 3,
-    epoch: 0,
-    status: "idle",
-    run: null,
-    live: null,
-    usage: { input: 0, cached: 0, output: 0 },
-    asks: [],
-    context: null,
-    earlier: 0,
-    items: [
-      { kind: "user", seq: 1, at: Date.now(), text: "why?" },
-      { kind: "assistant", seq: 2, at: Date.now(), text: "", thinking: "hmm" },
-    ],
-  };
-  const r = rtl.render(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));
-  expect(r.getByText("Reasoning")).toBeTruthy();
-  expect(r.getByText("No reply text")).toBeTruthy();
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Retry")));
-  expect(retried).toEqual([[1, "why?"]]);
-  r.unmount();
+test("Resume is offered once a run failed, was stopped or only reasoned, and not after a reply or while one goes", async () => {
+  let resumed = 0;
+  const user = { kind: "user" as const, seq: 1, at: Date.now(), text: "why?" };
+  const thought = { kind: "assistant" as const, seq: 2, at: Date.now(), text: "", thinking: "hmm" };
+  const log = (v: Partial<TaskView>) => rtl.render(React.createElement(Log, { view: { ...emptyView(), ...v }, onResume: async () => void resumed++ }));
 
-  const answered = rtl.render(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, at: Date.now(), text: "Because.", thinking: "" }] } }));
-  expect(answered.queryByText("No reply text")).toBeNull();
+  const silent = log({ items: [user, thought] });
+  expect(silent.getByText("Reasoning")).toBeTruthy();
+  expect(silent.getByText("No reply text")).toBeTruthy();
+  await rtl.act(async () => void rtl.fireEvent.click(silent.getByText("Resume")));
+  expect(resumed).toBe(1);
+  silent.unmount();
+
+  // A child that ended after the stop reports below it, which must not take the button away.
+  const stopped = log({
+    unfinished: true,
+    items: [user, { kind: "notice", seq: 3, at: 3, source: "system", text: "Stopped." }, { kind: "notice", seq: 4, at: 4, source: "child", text: "Child task stopped" }],
+  });
+  expect(stopped.queryByText("Resume")).not.toBeNull();
+  stopped.unmount();
+
+  const answered = log({ items: [user, { ...thought, text: "Because." }] });
+  expect(answered.queryByText("Resume")).toBeNull();
   answered.unmount();
-});
-
-test("a failed run the user's message started offers Retry; one a notice started does not, as a retry would drop everything since that message", () => {
-  const user = { kind: "user" as const, seq: 1, at: 1, text: "Check the build" };
-  const error = { kind: "error" as const, seq: 9, text: "The operation timed out." };
-  const log = (items: TaskView["items"]) => rtl.render(React.createElement(Log, { view: { ...emptyView(), status: "error", items }, onRetry: async () => {} }));
-  const own = log([user, error]);
-  expect(own.queryByText("Retry")).not.toBeNull();
-  own.unmount();
-  const woken = log([user, { kind: "assistant", seq: 2, at: 2, text: "Green." }, { kind: "notice", seq: 3, at: 3, source: "schedule", text: "Follow-up: check again" }, error]);
-  expect(woken.queryByText("Retry")).toBeNull();
-  woken.unmount();
+  const running = log({ items: [user, thought], run: { id: "r", trigger: "message", model: "m" }, status: "running" });
+  expect(running.queryByText("Resume")).toBeNull();
+  running.unmount();
 });

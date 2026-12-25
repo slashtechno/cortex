@@ -30,6 +30,7 @@ import { createProjects } from "./projects/index.ts";
 import { createWebSearch } from "./models/webSearch.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
 import { createVariables, type Vault } from "./vault/index.ts";
+import { RETRY, type RetryPolicy } from "./loop/retry.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createLink } from "./link/index.ts";
@@ -38,7 +39,6 @@ import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
 import { createMeaning } from "./search/meaning.ts";
 import { createSchedules } from "./schedules/index.ts";
-import { clockText } from "./schedules/timing.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { createSources } from "./sources/index.ts";
@@ -72,6 +72,8 @@ export type WireOptions = {
   now?: () => number;
   /** The wait between asks of a device sign-in; tests skip it. */
   sleep?: (ms: number) => Promise<void>;
+  /** How a failed model request is tried again; tests shorten it. */
+  retry?: RetryPolicy;
   /** How long a task waits for the user's browser before its first page there; tests shorten it. */
   browserGraceMs?: number;
   tailnet: Tailnet;
@@ -93,8 +95,6 @@ export function wireCore(o: WireOptions) {
   const { store, box, vault } = o;
   const now = o.now ?? Date.now;
   const settings = createSettings(store);
-  // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
-  const clockNow = () => clockText(now(), settings.timeZone());
   const variables = createVariables({ store, vault });
   const models = createModels({
     store,
@@ -224,7 +224,8 @@ export function wireCore(o: WireOptions) {
       void titler(taskId);
     },
     services,
-    clockNow,
+    clock: schedules.clock,
+    retry: o.retry ?? RETRY,
     prefix: async (task) => ({
       notes: notes.render(task.projectId),
       skills: await builtinSkills.forTasks(),

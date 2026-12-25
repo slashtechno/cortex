@@ -53,7 +53,7 @@ const ENV: Env[] = [
   {
     name: "TZ",
     where: ".env",
-    does: "The time zone schedules, Home and the clock line a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC.",
+    does: "The time zone schedules, Home and the times a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC.",
   },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link." },

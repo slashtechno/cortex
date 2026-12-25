@@ -37,7 +37,7 @@ test("the picker searches zones with their offsets, and one tap saves the device
   const tokyo = await view.findByRole("option", { name: /Asia\/Tokyo/ });
   expect(tokyo.textContent).toContain("UTC+09:00");
   rtl.fireEvent.click(tokyo);
-  await view.findByText("Schedules, the model's clock and every time shown use it.");
+  await view.findByText("Schedules, the times a model reads and every time shown use it.");
   expect(puts).toEqual(["Asia/Tokyo"]);
 
   rtl.fireEvent.click(view.getByRole("button", { name: `Use this device's zone (${browserZone()})` }));

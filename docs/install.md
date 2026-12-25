@@ -25,7 +25,7 @@ Push notifications and installing Cortex as an app need HTTPS.
 
 Install Docker Desktop or OrbStack, and Ollama if models run locally (`ollama pull gemma4:e2b`). Run the commands above, open `http://localhost:8791` and sign in; setup offers the Ollama it finds at `host.docker.internal:11434`.
 
-Core is published on `127.0.0.1` only; `CORTEX_PORT` changes the port. Sleep needs nothing: the containers pause with the machine. A run whose model call broke off while asleep ends as Failed, with a Retry button.
+Core is published on `127.0.0.1` only; `CORTEX_PORT` changes the port. Sleep needs nothing: the containers pause with the machine. A model call that broke off is sent again, with longer and longer waits, for about four minutes; a run that still fails shows Resume, which continues where it ended.
 
 ## LAN or home server
 

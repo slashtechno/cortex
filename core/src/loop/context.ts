@@ -1,5 +1,5 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
-import { estimateTokens, instant, stripHidden, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
+import { estimateTokens, stripHidden, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
 import { BUILTIN_DIR } from "../ports/skills.ts";
 import { staged } from "../gate/index.ts";
@@ -35,7 +35,7 @@ const skillsText = (skills: SkillInfo[]) =>
 
 /** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
 export function systemText(o: PrefixParts): string {
-  // No time here: the system text is kept byte for byte, so the time now travels with each request instead.
+  // No time here: the system text is kept byte for byte, so a time in it would be read as the time now.
   return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.notes, skillsText(o.skills)].filter(Boolean).join("\n\n");
 }
 
@@ -76,8 +76,8 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 // Images are named by path only; `withImages` reads them in before a request is sent.
 
-/** An input from the log says when its event happened, in UTC, so it renders the same bytes however old it is. Replies and results go unstamped, or models copy the stamp into replies. */
-const stamped = (at: number, text: string) => (text ? `[${instant(at)}]\n${text}` : "");
+/** A moment as the user's clock shows it, with its offset. */
+export type Clock = (at: number) => string;
 
 /** The images an event brings: a user message's attachments or an image a tool read. */
 export const imagesOf = (e: TaskEvent) => (e.type === "message.user" ? (e.data.attachments ?? []).filter(isImageName) : e.type === "tool.finished" && e.data.image ? [e.data.image] : []);
@@ -112,13 +112,15 @@ export function attachedImages(events: TaskEvent[]): number {
   return events.reduce((n, e) => n + (attached(e) ? imagesOf(e).length : 0), 0);
 }
 
-export function toMessages(events: TaskEvent[]): ChatMessage[] {
+export function toMessages(events: TaskEvent[], clock: Clock): ChatMessage[] {
+  // An input starts with its event's time, the only clock a model gets. Replies and results go unstamped, or models copy the stamp into replies and read it as part of a file.
+  const stamped = (at: number, text: string) => (text ? `[${clock(at)}]\n${text}` : "");
   const ctx = events.findLast((e) => e.type === "context.set");
   const compacted = latestSummary(events);
   const out: ChatMessage[] = ctx ? [{ role: "system", text: ctx.data.system }] : [];
   let from = 0;
   if (compacted) {
-    out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
+    out.push({ role: "user", text: stamped(compacted.at, `Summary of the earlier conversation:\n${compacted.data.summary}`) });
     from = compacted.data.keepFrom ?? compacted.seq + 1;
   }
   const callOf = new Map<string, ToolCall>();

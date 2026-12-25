@@ -2,15 +2,16 @@
 import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import { runReply, type Run } from "../store/index.ts";
-import { clockLine, isTooLarge, withClock, type ModelChunk, type ModelProvider } from "../ports/model.ts";
+import { isTooLarge, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { attachedImages, givenSystem, messagesTokens, readUpTo, systemText, toMessages, updateText } from "./context.ts";
+import { attachedImages, givenSystem, readUpTo, systemText, toMessages, updateText, type Clock } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
-import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
+import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, nextRequestTokens } from "./compact.ts";
+import { isContextError, retried, type RetryPolicy } from "./retry.ts";
 
 export { folderOf, runTool, toolContext, MAYBE_RAN, type ToolPorts } from "./call.ts";
 export { compact } from "./compact.ts";
@@ -32,13 +33,14 @@ export function repeating(events: TaskEvent[], runId: string): boolean {
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
 /** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and its project. */
 type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string; browser?: string | undefined; variables: string[] }>;
-/** `vision`: whether a task's model can view images, as its server reports; `clockNow`: the time now on the user's clock. */
+/** `vision`: whether a task's model can view images, as its server reports; `retry`: how a failed model request is tried again. */
 export type LoopDeps = CallDeps & {
   model: ModelFor;
   background: ModelFor;
   prefix: Prefix;
   vision: (task: Task) => Promise<boolean>;
-  clockNow: () => string;
+  clock: Clock;
+  retry: RetryPolicy;
   backgroundWindow: (task: Task) => Promise<number>;
 };
 
@@ -136,13 +138,19 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   let window = await deps.contextWindow(task);
   store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended, contextWindow: window }, run.id);
 
+  const onWait = (retrying: Delta["retrying"]) => deps.onDelta(task.id, { runId: run.id, text: "", thinking: "", retrying });
+
   // Decided from the log alone, so a run taken over after a crash compacts at most once before its next step.
   const autoCompact = async () => {
+    const within = AbortSignal.any([signal, AbortSignal.timeout(deps.limits().compactMinutes * 60_000)]);
     try {
-      return (await compact(deps, task.id, AbortSignal.any([signal, AbortSignal.timeout(deps.limits().compactMinutes * 60_000)]), { runId: run.id, keep: Math.floor(KEEP_AT * window) })).compacted;
+      const once = () => compact(deps, task.id, within, { runId: run.id, keep: Math.floor(KEEP_AT * window) });
+      return (await retried(once, { ...deps.retry, signal: within, onWait })).compacted;
     } catch (e) {
       if (signal.aborted) throw new Stopped();
-      throw new Error(`Compacting the context failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`Compacting the context failed: ${plainError(e)}`);
+    } finally {
+      deps.onDelta(task.id, null);
     }
   };
 
@@ -170,9 +178,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         continue;
       }
       if (!needsModel(events)) return void finish("done");
-      // The clock travels with the request rather than the fixed prefix, so it counts against the window it could push past.
-      const clock = deps.clockNow();
-      const estimate = nextRequestTokens(events, tools) + messagesTokens([{ role: "user", text: clockLine(clock) }]);
+      const estimate = nextRequestTokens(events, tools, deps.clock);
       if (estimate >= (deps.limits().compactAt / 100) * window) {
         if (!compactedSinceStep(events) && (await autoCompact())) continue;
         // Ollama cuts a prompt past num_ctx without an error, so a request that cannot fit is never sent.
@@ -183,18 +189,24 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       steps++;
       if (repeating(events, run.id)) return void finish("error", `Stopped: the same calls returned the same results ${REPEATS} times in a row.`);
 
-      const messages = withClock(await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) }), clock);
+      const messages = await withImages(toMessages(events, deps.clock), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       const readSeq = events.at(-1)?.seq ?? 0;
       step = { live, readSeq };
-      let done: Extract<ModelChunk, { type: "done" }> | undefined;
-      try {
+      const ask = async () => {
+        live.text = live.thinking = "";
+        let done: Extract<ModelChunk, { type: "done" }> | undefined;
         for await (const c of target.provider.stream({ model: target.model, messages, tools, signal })) {
           if (c.type === "text") live.text += c.delta;
           else if (c.type === "thinking") live.thinking += c.delta;
           else done = c;
           if (c.type !== "done") deps.onDelta(task.id, { ...live });
         }
+        return done;
+      };
+      let done: Awaited<ReturnType<typeof ask>>;
+      try {
+        done = await retried(ask, { ...deps.retry, signal, onWait });
       } catch (e) {
         if (signal.aborted) throw e;
         // Too many bytes: send the step once more with its images named, and say so in the task.

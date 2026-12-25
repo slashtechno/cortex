@@ -208,6 +208,7 @@ export const api = {
   saveSettings: (patch: Partial<Settings>) => call<SettingsState>("PATCH", "/settings", patch),
   send: (id: string, text: string, requestId: string, attachments: string[] = []) => call<void>("POST", `/tasks/${id}/messages`, { text, requestId, ...(attachments.length ? { attachments } : {}) }),
   stop: (id: string) => call<void>("POST", `/tasks/${id}/stop`),
+  resume: (id: string) => call<void>("POST", `/tasks/${id}/resume`),
   retry: (id: string, seq: number, text: string, requestId: string) => call<void>("POST", `/tasks/${id}/retry`, { seq, text, requestId }),
   compact: (id: string) => call<CompactResult>("POST", `/tasks/${id}/compact`),
   needs: () => call<NeedsYou>("GET", "/needs"),

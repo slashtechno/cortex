@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensurePassword } from "../src/auth/index.ts";
-import { replay, type TaskView } from "@cortex/shared";
+import { replay, type Delta, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
 import { createApi } from "../src/http/index.ts";
 import { wireCore } from "../src/wire.ts";
@@ -50,6 +50,9 @@ type RigOptions<B> = {
   /** The user's own browser, once one is paired. */
   makeUserBrowser?: MakeUserBrowser;
   now?: () => number;
+  onDelta?: (taskId: string, d: Delta | null) => void;
+  /** How a failed model request is tried again; not at all by default. */
+  retry?: { retries: number; minTimeout: number };
   /** No provider or model choices, as on a first run. */
   bare?: boolean;
   /** Answers the model's structured calls (the noticing pass). */
@@ -97,7 +100,8 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     guard: o.guard ?? (async (u) => new URL(u)),
     vault: openVault(store, "test vault password", 1000),
     bootId: Bun.randomUUIDv7(),
-    onDelta: () => {},
+    onDelta: o.onDelta ?? (() => {}),
+    retry: o.retry ?? { retries: 0, minTimeout: 0 },
     tailnet,
     dataDir: dir,
     skillsDir: join(dir, "skills"),
@@ -168,17 +172,14 @@ export async function until(store: Store, taskId: string, ok: (v: TaskView) => b
   throw new Error(`Timed out waiting for ${what}: ${JSON.stringify(view(store, taskId).items.map((i) => i.kind + ("state" in i ? `:${i.state}` : "")))}`);
 }
 
-/** A request's messages without the clock line that ends the last one: the history a test reads. */
-export const sent = (r: { messages: ChatMessage[] }) => r.messages.map((m) => ("text" in m ? { ...m, text: m.text.replace(/\n\n\[clock\] [^\n]*$/, "") } : m));
+/** A request's last message. */
+export const lastSent = (r: { messages: ChatMessage[] }) => r.messages.at(-1)!;
 
-/** A request's last message before its clock line. */
-export const lastSent = (r: { messages: ChatMessage[] }) => sent(r).at(-1)!;
-
-/** A request's messages without the clock line and without the UTC stamp on each: the content a test reads. */
-export const texts = (r: { messages: ChatMessage[] }) => sent(r).map((m) => m.text.replace(/^\[[^\]]*\]\n/, ""));
+/** A request's messages without the time on each: the content a test reads. */
+export const texts = (r: { messages: ChatMessage[] }) => r.messages.map((m) => m.text.replace(/^\[[^\]]*\]\n/, ""));
 
 /** A request's user messages, without the stamp on each. */
-export const users = (r: { messages: ChatMessage[] }) => sent(r).flatMap((m) => (m.role === "user" ? [m.text.replace(/^\[[^\]]*\]\n/, "")] : []));
+export const users = (r: { messages: ChatMessage[] }) => r.messages.flatMap((m) => (m.role === "user" ? [m.text.replace(/^\[[^\]]*\]\n/, "")] : []));
 
 /** Waits until the model has been asked `n` times: the loop has reached that step, however busy the machine is. */
 export async function asked(model: { requests: unknown[] }, n: number): Promise<void> {

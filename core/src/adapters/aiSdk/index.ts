@@ -40,7 +40,7 @@ const failed = (e: unknown) => {
 const refusesReasoning = (e: unknown) =>
   e instanceof ServerError && (e.status === 400 || e.status === 422) && APICallError.isInstance(e.cause) && !!e.cause.responseBody?.includes("reasoning_content");
 
-// The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
+// The SDK's own retry with backoff, for calls that do not stream; the loop retries a stream (loop/retry.ts).
 const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
@@ -53,7 +53,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       ...toModelMessages(r.messages),
       tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
       abortSignal: r.signal,
-      maxRetries: RETRIES,
+      maxRetries: 0,
       // Thrown below; the SDK would also print it.
       onError: () => {},
     });
@@ -80,7 +80,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       if (r.signal.aborted) throw new Error("Stopped");
       throw failed(e);
     }
-    throw new Error("The server ended the stream early");
+    throw new ServerError("The server ended the stream early", undefined);
   }
 
   return {

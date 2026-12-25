@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
 import { fakeBox } from "../src/adapters/fake/box.ts";
-import { lastSent, pendingAction, rig, sent, settled, until, view, waiting, recentRuns } from "./helpers.ts";
+import { lastSent, pendingAction, rig, settled, until, view, waiting, recentRuns } from "./helpers.ts";
 
 const notices = (events: TaskEvent[]) => events.flatMap((e) => (e.type === "notice" ? [e.data] : []));
 const bash = (args: Record<string, unknown>) => ({ tool: "bash", args });
@@ -141,10 +141,6 @@ test("a notice that reaches a parked task waits for the decision, and the model 
   expect(view(r.store, t.id).status).toBe("waiting");
   r.runner.decide(pendingAction(v), "approve");
   await settled(r.store, t.id);
-  expect(
-    sent(r.model.requests[1]!)
-      .slice(-3)
-      .map((m) => m.role),
-  ).toEqual(["assistant", "tool", "user"]);
+  expect(r.model.requests[1]!.messages.slice(-3).map((m) => m.role)).toEqual(["assistant", "tool", "user"]);
   expect(lastSent(r.model.requests[1]!).text).toContain("[job] Job j_park0001 finished");
 });

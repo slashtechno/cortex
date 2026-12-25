@@ -23,7 +23,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision` (the reviewer, through Ollama's decision endpoint), `boxHttp`, `mcp`, `mail`, `calendar`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
 | `net/` | The address check, the egress proxy, guarded fetch and HTML read as text, shared by adapters that reach user-chosen addresses. |
 | `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
-| `runner/` | Claims queued runs and drives the loop; stop, resume, approve and deny, edit-and-retry, compaction. |
+| `runner/` | Claims queued runs and drives the loop; stop, takeover after a restart, approve and deny, edit-and-retry, compaction. |
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
 | `link/` | The connection a program on another device keeps to core: its first message, reconnects, requests. Knows nothing of what is asked. |
 | `userBrowser/` | The user's own browser: which one a task uses, the sites that wait for the user, its tool. |

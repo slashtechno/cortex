@@ -1,7 +1,7 @@
 // Compaction: everything before the latest turn becomes one summary; the latest turn is sent as it was.
 import { expect, test } from "bun:test";
 import { resultLimit } from "../src/loop/cap.ts";
-import { asked, lastSent, rig, sent, settled, texts, view } from "./helpers.ts";
+import { asked, lastSent, rig, settled, texts, view } from "./helpers.ts";
 
 test("compact summarizes earlier turns into a context.set and keeps the latest turn", async () => {
   await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
@@ -26,7 +26,7 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   r.send(t.id, "three");
   const v = await settled(r.store, t.id);
   const asked3 = r.model.requests[3]!;
-  expect(sent(asked3).map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "user"]);
+  expect(asked3.messages.map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "user"]);
   expect(texts(asked3)[1]).toContain("asked one");
   expect(texts(asked3).slice(2)).toEqual(["two", "a2", "three"]);
   expect(v.items.some((i) => i.kind === "compact")).toBe(true);
@@ -190,7 +190,7 @@ test("a long turn is compacted inside itself, keeping the user's request word fo
   const [set] = autoSets(r, t.id);
   expect(set?.type === "context.set" && set.data.summary).toStartWith("- tried nope twice\n\nThe user's latest message:\n\ndo the long thing\n\n");
   // The cut falls at the first step: everything from it fits in what a compaction keeps.
-  expect(sent(r.model.requests[3]!).map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
+  expect(r.model.requests[3]!.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
   expect(texts(r.model.requests[2]!).slice(1)).toEqual(["do the long thing", expect.stringContaining("Summarize")]);
 });
 

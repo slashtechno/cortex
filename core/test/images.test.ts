@@ -7,7 +7,7 @@ import { compact } from "../src/loop/index.ts";
 import { attachedImages, toMessages } from "../src/loop/context.ts";
 import { TOO_LARGE } from "../src/ports/model.ts";
 import { shownImage } from "../src/tools/image.ts";
-import { rig, sent, settled } from "./helpers.ts";
+import { rig, settled } from "./helpers.ts";
 
 const DOT = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const png = (w: number, h: number) => new Bun.Image(DOT).resize(w, h).png().bytes() as Promise<Uint8Array<ArrayBuffer>>;
@@ -20,7 +20,7 @@ function setup(replies: Parameters<typeof rig>[0], vision: boolean) {
   return { r, task, folder: `projects/home/${task.id}` };
 }
 
-const lastUser = (r: ReturnType<typeof rig>) => sent(r.model.requests.at(-1)!).findLast((m) => m.role === "user");
+const lastUser = (r: ReturnType<typeof rig>) => r.model.requests.at(-1)!.messages.findLast((m) => m.role === "user");
 const base64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 test("an attached image reaches a vision model scaled to fit, and the log holds only its name", async () => {
@@ -81,7 +81,7 @@ test("an image that is gone or not an image becomes a line, and a binary file st
   r.box.blobs.set(`${folder}/blob.png`, new Uint8Array([0, 1, 2, 3]));
   r.tasks.submit(task.id, { text: "see gone.png", requestId: crypto.randomUUID(), attachments: ["gone.png", "notes.txt"] });
   await settled(r.store, task.id);
-  const first = sent(r.model.requests[0]!).findLast((m) => m.role === "user");
+  const first = r.model.requests[0]!.messages.findLast((m) => m.role === "user");
   expect(first).toEqual({ role: "user", text: expect.stringMatching(/\n\[image: gone\.png could not be read: .*gone\.png does not exist\.\]$/) });
   expect(r.store.events(task.id).find((e) => e.type === "tool.finished")?.data).toMatchObject({ ok: false, output: "blob.png is a binary file (4 bytes)." });
 });
@@ -97,7 +97,13 @@ test("an image stays attached into the next turn, and compaction names it in the
   expect(r.model.requests[1]!.messages.some((m) => m.role === "user" && m.images?.length)).toBe(true);
   const summaryRequest =
     (await compact(
-      { store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now", backgroundWindow: (t) => r.models.backgroundWindow(t), limits: () => r.settings.get() },
+      {
+        store: r.store,
+        background: () => ({ provider: r.model, model: "fake" }),
+        clock: () => "now",
+        backgroundWindow: (t) => r.models.backgroundWindow(t),
+        limits: () => r.settings.get(),
+      },
       task.id,
       new AbortController().signal,
     ),
@@ -138,7 +144,7 @@ const reads = (paths: string[]) =>
     ev(2 + i * 2, "message.assistant", { text: "", toolCalls: [{ callId: `c${i}`, tool: "read", args: {} }], readSeq: 1 + i * 2 }),
     ev(3 + i * 2, "tool.finished", { callId: `c${i}`, ok: true, output: "", image }),
   ]);
-const shownIn = (events: TaskEvent[]) => toMessages(events).flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : []));
+const shownIn = (events: TaskEvent[]) => toMessages(events, () => "now").flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : []));
 
 test("pages read one step at a time are all still attached when the reply is written", () => {
   expect(shownIn([ev(1, "message.user", { text: "go" }), ...reads(["1.png", "2.png", "3.png"])])).toEqual(["1.png", "2.png", "3.png"]);

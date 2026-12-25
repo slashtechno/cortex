@@ -1,4 +1,4 @@
-// Settings, General: the time zone schedules, Home and the model's clock line use, searchable, with the device's zone one tap away.
+// Settings, General: the time zone schedules, Home and the times a model reads use, searchable, with the device's zone one tap away.
 import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zoneOffset } from "@cortex/shared";
@@ -8,7 +8,7 @@ import { Button, Row, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { Select, type Option } from "../../components/Select.tsx";
 
-const USES = "Schedules, the model's clock and every time shown use it.";
+const USES = "Schedules, the times a model reads and every time shown use it.";
 const SOURCE = { saved: USES, server: "The server's zone until one is chosen.", default: "UTC until one is chosen." } as const;
 
 /** Every zone this browser knows, with its offset now; `keep` stays listed even when the browser does not know it (UTC in Chromium). */

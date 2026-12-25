@@ -137,7 +137,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
     } catch (e) {
       if (!(e instanceof Stopped)) throw e;
-      finish(false, e.tail ? `${e.tail.trimEnd()}\n[Stopped]` : "Stopped.");
+      finish(false, `${e.tail ? `${e.tail.trimEnd()}\n` : ""}[Stopped while running, so it may have run in part]`);
       throw e;
     }
     return "done" as const;

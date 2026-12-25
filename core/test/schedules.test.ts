@@ -10,7 +10,7 @@ import { NeedsAuth } from "../src/ports/connections.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
-import { pendingAction, rig, settled, signIn, texts, unattended, waiting } from "./helpers.ts";
+import { rig, settled, signIn, texts, unattended, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
@@ -131,7 +131,7 @@ test("a schedule with a source and nothing to do lists its matches in a task of 
   expect(r.model.objects).toHaveLength(2);
   expect(r.model.objects[0]!.model).toBe("fake");
   // The noticing pass reads "today" against the time now.
-  expect(r.model.objects[0]!.prompt).toMatch(/\n\n\[clock\] The user's clock now: [^\n]+\.$/);
+  expect(r.model.objects[0]!.prompt).toMatch(/\n\nIt is now [^\n]+\.$/);
   expect(runsOf(r, w.id)).toHaveLength(0);
   expect(r.schedules.get(w.id)).toMatchObject({ lastStatus: "quiet", lastResult: "2 new, none matched the filter." });
 

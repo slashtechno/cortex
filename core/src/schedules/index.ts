@@ -19,9 +19,8 @@ import {
 import { relative } from "node:path";
 import { HOME_PROJECT, QUIET_REPLY, folderOf, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { checkTiming, clockText, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
+import { checkTiming, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import type { SourceItem } from "./items.ts";
-import { clockLine } from "../ports/model.ts";
 
 export { Invalid } from "./timing.ts";
 export type Schedules = ReturnType<typeof createSchedules>;
@@ -232,7 +231,7 @@ export function createSchedules(o: {
         verdict = await inTurn(async () => {
           const signal = AbortSignal.timeout(o.limits().noticeSeconds * 1000);
           try {
-            return await o.notice(w, { system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal });
+            return await o.notice(w, { system: NOTICE_SYSTEM, prompt: `${prompt}\n\nIt is now ${localTime(now(), o.timeZone())}.`, schema: Notice, signal });
           } finally {
             late = timedOut(signal);
           }

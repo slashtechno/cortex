@@ -11,11 +11,12 @@ test("tag characters, bidi controls and zero-width characters are stripped", () 
 
 test("tool output and notices reach the model without invisible characters; the user's own words are kept", () => {
   const at = 0;
-  const msgs = toMessages([
+  const events = [
     { seq: 1, at, type: "message.user", data: { text: "hi‍", requestId: "r" } },
     { seq: 2, at, type: "message.assistant", data: { text: "", thinking: "", toolCalls: [{ callId: "c", tool: "web_fetch", args: {} }] } },
     { seq: 3, at, type: "tool.finished", data: { callId: "c", ok: true, output: "page\u{E0041}‮" } },
     { seq: 4, at, type: "notice", data: { source: "job", text: "done​" } },
-  ] as never);
-  expect(msgs.map((m) => m.text)).toEqual(["[1970-01-01T00:00:00Z]\nhi‍", "", "page", "[1970-01-01T00:00:00Z]\n[job] done"]);
+  ] as never;
+  const msgs = toMessages(events, () => "now");
+  expect(msgs.map((m) => m.text)).toEqual(["[now]\nhi‍", "", "page", "[now]\n[job] done"]);
 });

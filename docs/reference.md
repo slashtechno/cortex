@@ -18,7 +18,7 @@
 | `CORTEX_PROXY_NETWORK` | .env | With `compose.proxy.yml`: the reverse proxy's Docker network, where core is `<project>-core:8792`. |
 | `CORTEX_IMAGE` | .env | A published image to run in place of building one, such as `ghcr.io/slashtechno/cortex:0.8.0`; `docker compose pull` fetches it. |
 | `CORTEX_SECRETS_KEY` | .env | The key saved keys and tokens are sealed with, kept out of the data volume and its backups. Unset, core generates `secrets-key` in the data volume. Never both: at the next start the variable replaces the file ([operations, Secrets key](operations.md#secrets-key)). |
-| `TZ` | .env | The time zone schedules, Home and the clock line a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
+| `TZ` | .env | The time zone schedules, Home and the times a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
 | `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the `secrets-key` file, backups). Unset, a named volume. |

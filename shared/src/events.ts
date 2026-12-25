@@ -85,5 +85,5 @@ export type RunTrigger = "message" | "schedule" | "job" | "child" | "task";
 
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 
-/** A live frame that is never stored: the model step in progress, or the tail of a running tool's output. */
-export type Delta = { runId: string; text: string; thinking: string; tool?: { callId: string; output: string } };
+/** A live frame that is never stored: the model step in progress, or the tail of a running tool's output. `retrying`: why the last try failed and when the next one is. */
+export type Delta = { runId: string; text: string; thinking: string; retrying?: { error: string; at: number } | undefined; tool?: { callId: string; output: string } };

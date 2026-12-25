@@ -50,6 +50,8 @@ export type TaskView = {
   epoch: number;
   status: TaskStatus;
   run: { id: string; trigger: RunTrigger; model: string } | null;
+  /** The latest run failed or was stopped, so Resume can take it up. */
+  unfinished?: boolean;
   items: TaskItem[];
   /** Every model step so far, including the steps of a run still going or parked. */
   usage: Usage;
@@ -125,6 +127,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "run.started":
       v.run = { id: e.data.runId, trigger: e.data.trigger, model: e.data.model };
+      v.unfinished = false;
       if (e.data.contextWindow) v.window = { used: null, system: 0, tools: 0, ...v.window, size: e.data.contextWindow };
       v.status = settledStatus(v);
       break;
@@ -178,6 +181,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
     }
     case "run.finished":
       v.run = null;
+      v.unfinished = e.data.status !== "done";
       v.asks = [];
       v.live = null;
       v.status = e.data.status === "error" ? "error" : "idle";

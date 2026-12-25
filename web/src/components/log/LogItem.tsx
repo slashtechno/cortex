@@ -1,6 +1,6 @@
 // One item of the log that is not a tool call: a message, a reply, a notice, a compaction or an error.
 import { useMutation } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
+import { Play } from "lucide-react";
 import type { TaskItem, ToolItem } from "@cortex/shared";
 import { cn, HOVER_REVEAL } from "../../lib/cn.ts";
 import { CopyButton } from "../CopyButton.tsx";
@@ -14,15 +14,16 @@ import { CompactEntry, NoticeEntry } from "./Notices.tsx";
 
 export type Retry = (seq: number, text: string) => Promise<void>;
 
-function RetryButton({ onRetry }: { onRetry: () => Promise<void> }) {
-  const retry = useMutation({ mutationFn: onRetry });
+/** Under a run that failed, was stopped or said nothing. */
+export function ResumeEntry({ onResume }: { onResume: () => Promise<void> }) {
+  const resume = useMutation({ mutationFn: onResume });
   return (
-    <>
-      <Button size="sm" title="Sends your last message again; replaces everything after it" disabled={retry.isPending} onClick={() => retry.mutate()}>
-        <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> {retry.isPending ? "Retrying" : "Retry"}
+    <Entry>
+      <Button size="sm" disabled={resume.isPending} onClick={() => resume.mutate()}>
+        <Play size={14} strokeWidth={1.75} aria-hidden /> {resume.isPending ? "Resuming" : "Resume"}
       </Button>
-      <FormError error={retry.error} />
-    </>
+      <FormError error={resume.error} />
+    </Entry>
   );
 }
 
@@ -35,7 +36,6 @@ const COPY_REPLY = cn(
 export function LogItem({
   item,
   onRetry,
-  retry,
   noReply,
   folder,
   hideReasoning,
@@ -45,8 +45,6 @@ export function LogItem({
   item: Exclude<TaskItem, ToolItem>;
   /** Sends an edited message in place of the one shown. */
   onRetry?: Retry;
-  /** Sends the last message again, after a run that failed or said nothing. */
-  retry?: () => Promise<void>;
   /** The run ended on this step, which only reasoned. */
   noReply?: boolean;
   folder?: string;
@@ -71,12 +69,7 @@ export function LogItem({
               {final && <CopyButton text={item.text} label="Copy reply" className={COPY_REPLY} />}
             </div>
           )}
-          {noReply && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="text-2 text-ink-3">No reply text</p>
-              {retry && <RetryButton onRetry={retry} />}
-            </div>
-          )}
+          {noReply && <p className="text-2 text-ink-3">No reply text</p>}
         </Entry>
       );
     case "notice":
@@ -98,11 +91,6 @@ export function LogItem({
             <StatusGlyph state="failed" className="mt-0.5 shrink-0" />
             <span className="min-w-0 wrap-anywhere">{item.text}</span>
           </p>
-          {retry && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <RetryButton onRetry={retry} />
-            </div>
-          )}
         </Entry>
       );
   }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Text } from "../src/adapters/fake/model.ts";
-import { asked, pendingAction, rig, sent, settled, texts, until, view, waiting } from "./helpers.ts";
+import { asked, pendingAction, rig, settled, texts, until, view, waiting } from "./helpers.ts";
 
 test("a message gets one reply, and a resent request id is ignored", async () => {
   await using r = rig([{ text: "hello there" }]);
@@ -12,10 +12,9 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
     { kind: "user", text: "hi" },
     { kind: "assistant", text: "hello there" },
   ]);
-  expect(sent(r.model.requests[0]!).map((m) => m.role)).toEqual(["system", "user"]);
+  expect(r.model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(texts(r.model.requests[0]!)[1]).toBe("hi");
-  // The time now ends the last message, so the prefix a provider caches holds no clock, and no message of its own asks a small model to answer it.
-  expect(r.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: expect.stringMatching(/\nhi\n\n\[clock\] /) });
+  expect(r.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: expect.stringMatching(/^\[.*UTC[+-]\d\d:\d\d\)\]\nhi$/) });
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
 });
 
@@ -59,7 +58,7 @@ test("stop during a command kills it and closes the call", async () => {
   await until(r.store, t.id, (v) => v.items.some((i) => i.kind === "tool" && i.state === "running"));
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "Stopped." });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringContaining("may have run in part") });
   // What it said before the call is there once.
   expect(v.items.filter((i) => i.kind === "assistant")).toHaveLength(1);
   expect(v.items.at(-1)).toMatchObject({ kind: "notice", text: "Stopped." });
@@ -115,7 +114,7 @@ test("stop keeps the output a command printed before it was stopped", async () =
   await until(r.store, t.id, (v) => v.items.some((i) => i.kind === "tool" && i.state === "running"));
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "tick 1\n[Stopped]" });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringMatching(/^tick 1\n\[Stopped/) });
 });
 
 test("a chat is titled from its first exchange by the background model's answer tool; a title the user set stays", async () => {

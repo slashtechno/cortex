@@ -80,7 +80,7 @@ export function fakeModel(
       if (words[0]) yield { type: "text", delta: words[0] };
       if (reply.gate) await Promise.race([reply.gate, new Promise((_, no) => r.signal.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);
       for (const w of words.slice(1)) yield { type: "text", delta: w };
-      if (reply.dropped) throw new Error("The connection dropped");
+      if (reply.dropped) throw new ServerError("The connection dropped", undefined);
       const toolCalls = (reply.calls ?? []).map((c) => ({ callId: `call_${Bun.randomUUIDv7()}`, tool: c.tool, args: c.args }));
       yield { type: "done", toolCalls, usage: { input: 10, cached: 0, output: words.length, ...reply.usage }, ...(reply.cut ? { cut: true } : {}) };
     },

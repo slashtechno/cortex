@@ -1,6 +1,6 @@
 // Strict mode: every command and write asks, reads run, and an approval runs the stored call exactly once.
 import { expect, test } from "bun:test";
-import { lastSent, pendingAction, rig, sent, settled, unattended, until, view, waiting } from "./helpers.ts";
+import { lastSent, pendingAction, rig, settled, unattended, until, view, waiting } from "./helpers.ts";
 
 const bash = (command: string) => ({ tool: "bash", args: { command } });
 const runStatus = (r: ReturnType<typeof rig>, taskId: string) => r.store.liveRun(taskId)?.status ?? "none";
@@ -114,11 +114,7 @@ test("a reply while parked supersedes the pending calls and is answered", async 
     expect.stringContaining("NOT RUN: bash (two)"),
   ]);
   // Tool results stay right after their calls, before the new message.
-  expect(
-    sent(r.model.requests[1]!)
-      .slice(-4)
-      .map((m) => m.role),
-  ).toEqual(["assistant", "tool", "tool", "user"]);
+  expect(r.model.requests[1]!.messages.slice(-4).map((m) => m.role)).toEqual(["assistant", "tool", "tool", "user"]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "ok, doing that instead" });
 });
 

@@ -1,5 +1,5 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import { MAX_TITLE, clip, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
+import { MAX_TITLE, clip, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type RunTrigger, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen, settle } from "../gate/index.ts";
 
@@ -53,7 +53,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; max
      * a parked one keeps waiting and reads it after the decision. With `run` false it only appends.
      * A scheduled run is unattended: what would ask is staged for later.
      */
-    notify(taskId: string, n: Notice, trigger: "job" | "child" | "task" | "schedule", run = true): boolean {
+    notify(taskId: string, n: Notice, trigger: RunTrigger, run = true): boolean {
       let queued: Run | null = null;
       const fresh = store.tx(() => {
         if (!store.task(taskId) || !store.claimRequest(taskId, n.requestId)) return false;
@@ -68,6 +68,11 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; max
         store.afterCommit(() => o.onQueued(run));
       }
       return fresh;
+    },
+
+    /** Goes on from where a failed or stopped run ended, keeping everything in the log; a task already at work is left alone. */
+    resume(taskId: string) {
+      if (!store.liveRun(taskId)) tasks.notify(taskId, { source: "system", text: "Resumed by the user. Continue from where this stopped.", requestId: crypto.randomUUID() }, "message");
     },
 
     /**
