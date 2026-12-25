@@ -37,12 +37,11 @@ function fileOf(p: Part): GivenFile | null {
   const encoded = p.data ?? p.resource?.blob;
   if (encoded === undefined) return null;
   const uri = p.resource?.uri;
-  return { name: uri ? nameIn(uri) : p.type, type: p.mimeType ?? p.resource?.mimeType ?? "", data: Uint8Array.from(Buffer.from(encoded, "base64")) };
+  return { name: uri ? nameIn(uri) : p.type, type: p.mimeType ?? p.resource?.mimeType ?? "", data: new Uint8Array(Buffer.from(encoded, "base64")) };
 }
 /** One part of a result as text. Encoded bytes would only fill the model's window, so a file is named. */
-function said(p: Part): string {
+function said(p: Part, file: GivenFile | null): string {
   if (p.type === "text") return p.text ?? "";
-  const file = fileOf(p);
   if (file) return `[${p.resource?.uri ?? p.type}, ${file.type || "unknown type"}, ${file.data.length} bytes]`;
   return p.resource?.text ?? JSON.stringify(p);
 }
@@ -134,9 +133,10 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
             throw e;
           });
           const parts = Array.isArray(r.content) ? r.content : [];
-          const text = parts.map(said).join("\n") || (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
+          const carried = parts.map(fileOf);
+          const text = parts.map((p, i) => said(p, carried[i]!)).join("\n") || (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
           // The loop caps the result and saves the rest to a file.
-          const files = parts.map(fileOf).filter((f) => f !== null);
+          const files = carried.filter((f) => f !== null);
           return { ok: !r.isError, output: text, ...(files.length ? { files } : {}) };
         },
         signal,

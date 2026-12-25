@@ -34,8 +34,8 @@ export function messageChange(t: Pick<ToolItem, "tool" | "args">): MessageChange
   if (!words) return null;
   // Any argument the title does not name could change what the call does.
   const named = c.tool === "move" ? ["to"] : Object.keys(FLAGS);
-  return { title: `${words} in ${c.connection}`, connection: c.connection, ids, whole: Object.keys(rest).every((k) => named.includes(k)) };
+  return { title: `${words} in ${c.connection}`, connection: c.connection, ids: [...new Set(ids)], whole: Object.keys(rest).every((k) => named.includes(k)) };
 }
 
 /** "Ann · Lunch? · 12@INBOX", or the id alone when no search in the task listed it. */
-export const nameOf = (m: MessageChange, id: string, names?: MessageNames) => [names?.get(`${m.connection}:${id}`), id].filter(Boolean).join(" · ");
+export const nameOf = (connection: string | undefined, id: string, names?: MessageNames) => [names?.get(`${connection}:${id}`), id].filter(Boolean).join(" · ");

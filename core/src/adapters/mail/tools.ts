@@ -1,4 +1,5 @@
 // The mail tools: each one's definition beside what it does. `visible` decides which messages and folders any of them may touch.
+import type { GivenFile } from "../../ports/box.ts";
 import type { CallOptions, CallResult, RemoteTool } from "../../ports/connections.ts";
 import { addressLiteral, count, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, type Parsed } from "./message.ts";
@@ -137,13 +138,15 @@ async function written(tool: string, { visible, readFile }: MailContext, args: A
   const paths = args.attach ?? [];
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new Refused("attach takes a list of file paths.");
   if (paths.length && !readFile) throw new Refused("Files can only be attached from a task.");
-  const files = await Promise.all(
-    paths.map((p) =>
-      readFile!(p).catch((e) => {
+  const files: GivenFile[] = [];
+  // One at a time, so the reader's limit stops before the next is in memory.
+  for (const p of paths) {
+    files.push(
+      await readFile!(p).catch((e) => {
         throw new Refused(`${p} could not be attached: ${e instanceof Error ? e.message : e}`);
       }),
-    ),
-  );
+    );
+  }
   const parent = args.reply_to === undefined ? undefined : await visible.message(args.reply_to);
   return { parent, mail: { to, ...(cc ? { cc } : {}), subject, text, files, ...(parent ? { replyTo: parent.message } : {}) } };
 }

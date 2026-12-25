@@ -1,7 +1,7 @@
 // A call's arguments as a preview for its kind (a command, a file, a change, a message, a schedule), and as sent on demand.
 import { Fragment, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
+import { connectionTool, continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { count } from "../../lib/format.ts";
 import { messageChange, nameOf, type MessageNames } from "../../lib/messages.ts";
@@ -23,14 +23,14 @@ export function ToolArgs({ item, names }: { item: ToolItem; names?: MessageNames
       </CodeBlock>
     );
   const mail = mailCall(item);
-  if (mail) return <MailArgs mail={mail} />;
+  if (mail) return <MailArgs mail={mail} nameOf={(id) => nameOf(connectionTool(item.tool)?.connection, id, names)} />;
   const messages = messageChange(item);
   if (messages)
     return (
       <ul className="mt-2 max-h-72 overflow-y-auto">
         {messages.ids.map((id) => (
           <li key={id} className="py-0.5 text-2 break-words text-ink">
-            {nameOf(messages, id, names)}
+            {nameOf(messages.connection, id, names)}
           </li>
         ))}
       </ul>
@@ -83,14 +83,14 @@ export function RawArgs({ item }: { item: ToolItem }) {
 }
 
 /** A message as it will go out: every recipient, the subject, the files and the whole body. */
-function MailArgs({ mail }: { mail: MailCall }) {
+function MailArgs({ mail, nameOf }: { mail: MailCall; nameOf: (id: string) => string }) {
   const rows: [string, string | undefined][] = [
     ["to", mail.verb === "deliver_to_self" ? "your Inbox" : mail.to],
     ["cc", mail.cc],
     ["bcc", mail.bcc],
     ["subject", mail.subject],
-    ["replies to", mail.replyTo],
-    ["forwards", mail.forward && `${mail.forward}, with its text and attachments`],
+    ["replies to", mail.replyTo && nameOf(mail.replyTo)],
+    ["forwards", mail.forward && `${nameOf(mail.forward)}, with its text and attachments`],
     ["attached", mail.attach?.join(", ")],
   ];
   return (

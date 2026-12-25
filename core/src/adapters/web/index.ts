@@ -1,4 +1,5 @@
 // Web search through the engine the user picked, and page fetches through the guarded fetch with HTML read as text.
+import { MAX_HELD_BYTES } from "../../ports/box.ts";
 import type { Connections } from "../../ports/connections.ts";
 import type { FetchedPage, SearchEngine, Web } from "../../ports/web.ts";
 import { guardedFetch, readCapped } from "../../net/fetch.ts";
@@ -8,8 +9,6 @@ import { nameIn, servedName } from "../../net/fileNames.ts";
 import { searchWith } from "./search.ts";
 import { htmlText } from "../../net/html.ts";
 
-// A file is held in memory on its way to the task's folder; a command can download a larger one.
-const MAX_FILE_BYTES = 50_000_000;
 // Reading HTML as text takes about 90 times the page in memory; 5 MB still pages out over a million characters.
 const MAX_BYTES = 5_000_000;
 const FETCH_MS = 20_000;
@@ -40,12 +39,19 @@ export function web(o: { pick?: PickAddress; connections: Connections; engine: (
       const type = essence(res.headers.get("content-type"));
       if (!isText(type)) {
         const page = { url: res.url || url, status: res.status, contentType: type, truncated: false };
-        const { bytes, cut } = await readCapped(res, MAX_FILE_BYTES);
-        if (cut) return { ...page, text: `[Larger than ${MAX_FILE_BYTES / 1_000_000} MB, so not saved. A command such as curl can download it.]` };
+        const read = await readCapped(res, MAX_HELD_BYTES).catch((e) => {
+          if (signal.aborted) throw e;
+          return null;
+        });
+        if (!read || read.cut) {
+          const why = read ? `larger than ${MAX_HELD_BYTES / 1_000_000} MB` : "the download did not finish";
+          return { ...page, text: `[${type}, not saved: ${why}. A command such as curl can download it.]` };
+        }
+        const { bytes } = read;
         return {
           ...page,
           text: `[${type}, ${bytes.length} bytes]`,
-          ...(res.ok ? { file: { name: servedName(res.headers.get("content-disposition")) ?? nameIn(page.url), type, data: Uint8Array.from(bytes) } } : {}),
+          ...(res.ok ? { file: { name: servedName(res.headers.get("content-disposition")) ?? nameIn(page.url), type, data: new Uint8Array(bytes) } } : {}),
         };
       }
       const { bytes, cut } = await readCapped(res, MAX_BYTES);

@@ -10,5 +10,5 @@ export function waitingLine(t: ToolItem, names: MessageNames): { action: string;
   const m = messageChange(t);
   if (!m) return { action, subject: toolSubject(t), whole: false };
   const one = m.ids.length === 1;
-  return { action, subject: one ? nameOf(m, m.ids[0]!, names) : count(m.ids.length, "message"), whole: one && m.whole };
+  return { action, subject: one ? nameOf(m.connection, m.ids[0]!, names) : count(m.ids.length, "message"), whole: one && m.whole };
 }

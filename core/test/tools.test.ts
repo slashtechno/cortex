@@ -125,7 +125,7 @@ test("read gives a PDF's text and where it is kept, and says why when there is n
   const { run, cwd, r } = setup(box);
   await using _ = r;
   box.blobs.set(`${cwd}/invoice.pdf`, new Uint8Array([37, 80, 68, 70, 0]));
-  expect(await run("read", { path: "invoice.pdf" })).toEqual({ ok: true, output: "[The text of invoice.pdf, also in .cortex/out/x_1.txt]\nInvoice 12\nTotal 40" });
+  expect(await run("read", { path: "invoice.pdf" })).toEqual({ ok: true, output: expect.stringMatching(/^\[The text of invoice\.pdf, also in \.cortex\/out\/\S+\.txt\]\nInvoice 12\nTotal 40$/) });
   made = "\f\n\f";
   expect(await run("read", { path: "invoice.pdf" })).toMatchObject({ ok: false, output: expect.stringContaining("scanned images") });
   made = null;

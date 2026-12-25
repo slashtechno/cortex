@@ -14,6 +14,9 @@ export class BoxError extends Error {
 /** A file a tool was given, which the loop saves in the task's folder; `name` as its sender gave it. */
 export type GivenFile = { name: string | null; type: string; data: Uint8Array<ArrayBuffer> };
 
+/** What one call may hold of such files in memory; a command moves larger ones. */
+export const MAX_HELD_BYTES = 50_000_000;
+
 export interface Box {
   /** Runs a command; aborting `signal` before a promotion kills its process group. */
   exec(req: ExecRequest, o: { signal: AbortSignal; onOutput?: (text: string) => void }): Promise<ExecResult>;

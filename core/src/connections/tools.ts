@@ -5,7 +5,7 @@ import type { Store } from "../store/index.ts";
 import { NeedsAuth, type Connections as Port } from "../ports/connections.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
 import type { Access } from "./access.ts";
-import { readGiven } from "../tools/saveFile.ts";
+import { givenReader } from "../tools/saveFile.ts";
 
 const DESCRIPTION_MAX = 1000;
 
@@ -30,7 +30,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
         const c = store.connection(connectionId);
         if (!c) return { ok: false, output: `The ${service} connection was removed.` };
         try {
-          const r = await port.call(access.target(c), tool, args, { signal: ctx.signal, timeoutMs: o.callMs(), readFile: (path) => readGiven(ctx.box, ctx.cwd, path) });
+          const r = await port.call(access.target(c), tool, args, { signal: ctx.signal, timeoutMs: o.callMs(), readFile: givenReader(ctx.box, ctx.cwd, ctx.fileBytes) });
           // Listing tools failed earlier, as at a start without a network; the call shows the server answers again.
           if (c.status === "error") store.setConnection(connectionId, { status: "ready", error: null });
           return r;

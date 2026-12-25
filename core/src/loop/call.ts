@@ -105,7 +105,7 @@ export async function runTool(
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
     const output = await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit });
     // After the cap, so a long result still says where its files are.
-    return { ...r, output: [output, ...(await saveGiven(deps.box, folderOf(task), files ?? []))].join("\n") };
+    return { ...r, output: [output, ...(await saveGiven(deps.box, folderOf(task), files ?? [], deps.limits().uploadMb * 1024 ** 2))].join("\n") };
   } catch (e) {
     if (o.signal.aborted) throw new Stopped(tail);
     return { ok: false, output: e instanceof Error ? e.message : String(e) };

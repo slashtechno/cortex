@@ -13,7 +13,7 @@ export const mailLine = (m: MailLine) => [m.id, m.date, m.from, m.subject, m.sta
 /** Null for any line that is not a result, such as the heading. */
 export function parseMailLine(line: string): MailLine | null {
   const parts = line.split(SEP);
-  if (parts.length !== 5 || !/^\S+@\S+$/.test(parts[0]!)) return null;
+  if (parts.length !== 5 || !/^\d+@.+$/.test(parts[0]!)) return null;
   const [id, date, from, subject, state] = parts as [string, string, string, string, string];
   return { id, date, from, subject, state };
 }

@@ -20,16 +20,18 @@ export const read = defineTool({
   gate: () => null,
   async run(a, ctx) {
     // The page ends on a whole line inside what a result may hold, so the note that names the next offset is never cut off.
-    const maxBytes = Math.max(WRAP_CHARS, Math.min(MAX_BYTES, ctx.resultChars) - PAGE_NOTE_CHARS);
     const from = (a.offset ?? 1) - 1;
-    const lines = (path: string) => ctx.box.fs({ op: "lines", cwd: ctx.cwd, path, offset: from + 1, limit: a.limit ?? MAX_LINES, maxBytes, wrapBytes: WRAP_CHARS }, ctx.signal);
+    const lines = (path: string, used = 0) => {
+      const maxBytes = Math.max(WRAP_CHARS, Math.min(MAX_BYTES, ctx.resultChars) - PAGE_NOTE_CHARS - used);
+      return ctx.box.fs({ op: "lines", cwd: ctx.cwd, path, offset: from + 1, limit: a.limit ?? MAX_LINES, maxBytes, wrapBytes: WRAP_CHARS }, ctx.signal);
+    };
     let r = await lines(a.path);
     let source = "";
     if (isPdfName(a.path)) {
       const text = await pdfText(ctx, r.path);
-      r = await lines(text);
-      if (r.lines.length === r.total && !r.lines.join("").trim()) return { ok: false, output: `${a.path} has no text: its pages are probably scanned images.` };
       source = `[The text of ${a.path}, also in ${text}]\n`;
+      r = await lines(text, source.length);
+      if (r.lines.length === r.total && !r.lines.join("").trim()) return { ok: false, output: `${a.path} has no text: its pages are probably scanned images.` };
     }
     if (r.binary || isImageName(a.path)) {
       const about = await describeImage(ctx.box, r.path);
