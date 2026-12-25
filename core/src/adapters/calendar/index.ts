@@ -23,6 +23,7 @@ const TOOLS: RemoteTool[] = [
         from: { type: "string", description: "A date or time on the user's clock, such as 2026-03-01." },
         to: { type: "string", description: "A date or time on the user's clock; at most a year after from." },
         text: { type: "string", description: "Only events whose title, place or notes have these words." },
+        details: { type: "boolean", description: "Also give each event's notes." },
       },
     },
     readOnly: true,
@@ -40,7 +41,13 @@ const instantOf = (d: Date, fullDay: boolean, zone: string) =>
         .toDate()
         .getTime()
     : d.getTime();
-const when = (d: Date, fullDay: boolean, zone: string) => (fullDay ? day(d) : wallClock(zone, d.getTime()));
+/** "2026-03-03 09:00 to 2026-03-03 09:30", or for whole days the first and last, as a calendar shows them; the file's end is the day after. */
+function span(i: { start: Date; end: Date; isFullDay: boolean }, zone: string): string {
+  if (!i.isFullDay) return `${wallClock(zone, i.start.getTime())} to ${wallClock(zone, i.end.getTime())}`;
+  const first = day(i.start);
+  const last = day(new Date(i.end.getFullYear(), i.end.getMonth(), i.end.getDate() - 1));
+  return last > first ? `${first} to ${last}` : first;
+}
 
 const attempt = <T>(f: () => T): T | null => {
   try {
@@ -98,8 +105,9 @@ export function calendar(o: { pick?: PickAddress; timeZone: () => string }): Con
       const data = await load(t, signal);
       const found = Object.values(data)
         .filter((e) => e?.type === "VEVENT")
+        // `i.event` is the occurrence's own version when it was changed apart from its series.
         // A day either side, since a whole day is expanded on the process's clock; the window is then applied on the user's, its end exclusive.
-        .flatMap((e) => ical.expandRecurringEvent(e, { from: new Date(from.getTime() - DAY_MS), to: new Date(to.getTime() + DAY_MS), expandOngoing: true }).map((i) => ({ i, e })))
+        .flatMap((e) => ical.expandRecurringEvent(e, { from: new Date(from.getTime() - DAY_MS), to: new Date(to.getTime() + DAY_MS), expandOngoing: true }).map((i) => ({ i, e: i.event })))
         .map((x) => ({ ...x, start: instantOf(x.i.start, x.i.isFullDay, zone), end: instantOf(x.i.end, x.i.isFullDay, zone) }))
         .filter(({ start, end }) => start <= to.getTime() && Math.max(end, start + 1) > from.getTime())
         .filter(({ e, i }) => !words || [i.summary, e.location, e.description].some((v) => plain(v).toLowerCase().includes(words)))
@@ -107,7 +115,9 @@ export function calendar(o: { pick?: PickAddress; timeZone: () => string }): Con
       if (!found.length) return { ok: true, output: "No events in that range." };
       const shown = found.slice(0, MAX_EVENTS).map(({ i, e, start }) => {
         const place = plain(e.location);
-        const text = `${when(i.start, i.isFullDay, zone)} to ${when(i.end, i.isFullDay, zone)} | ${plain(i.summary) || "(no title)"}${place ? ` | ${place}` : ""}`;
+        const title = `${plain(i.summary) || "(no title)"}${e.status === "CANCELLED" ? " (cancelled)" : ""}`;
+        const notes = args.details === true ? plain(e.description).trim() : "";
+        const text = `${[span(i, zone), title, ...(place ? [place] : [])].join(" | ")}${notes ? `\n${notes.replace(/^/gm, "  ")}` : ""}`;
         // Each occurrence is its own item to a schedule, so a new or moved event counts as new.
         return { id: `id:${plain(e.uid)}@${start}`, text };
       });

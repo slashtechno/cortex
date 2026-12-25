@@ -429,6 +429,24 @@ SUMMARY:Standup
 LOCATION:Room 2
 END:VEVENT
 BEGIN:VEVENT
+UID:1@example.com
+DTSTAMP:20260101T000000Z
+RECURRENCE-ID:20260304T090000Z
+DTSTART:20260304T100000Z
+DTEND:20260304T103000Z
+SUMMARY:Standup
+LOCATION:Room 9
+STATUS:CANCELLED
+DESCRIPTION:Ann is away.\\nBack Friday.
+END:VEVENT
+BEGIN:VEVENT
+UID:3@example.com
+DTSTAMP:20260101T000000Z
+DTSTART;VALUE=DATE:20260310
+DTEND;VALUE=DATE:20260313
+SUMMARY:Trip
+END:VEVENT
+BEGIN:VEVENT
 UID:2@example.com
 DTSTAMP:20260101T000000Z
 DTSTART;VALUE=DATE:20260303
@@ -461,18 +479,21 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
       [
         "4 events (start to end | title | place), times in America/Chicago:",
         "2026-03-02 03:00 to 2026-03-02 03:30 | Standup | Room 2",
-        "2026-03-03 to 2026-03-04 | Dentist",
+        "2026-03-03 | Dentist",
         "2026-03-03 03:00 to 2026-03-03 03:30 | Standup | Room 2",
-        "2026-03-04 03:00 to 2026-03-04 03:30 | Standup | Room 2",
+        "2026-03-04 04:00 to 2026-03-04 04:30 | Standup (cancelled) | Room 9",
       ].join("\n"),
     );
+    // Whole days end on their last day, and an occurrence's notes are its own.
+    expect((await port.call(t, "events", { from: "2026-03-12", to: "2026-03-12" }, none)).output).toEndWith(":\n2026-03-10 to 2026-03-12 | Trip");
+    expect((await port.call(t, "events", { from: "2026-03-04", to: "2026-03-04", details: true }, none)).output).toEndWith("Room 9\n  Ann is away.\n  Back Friday.");
     // A bare date is a day on the user's clock: in Honolulu, 2 March holds the standup at 09:00 UTC on 3 March, and each occurrence is its own item.
     zone = "Pacific/Honolulu";
     const day = await port.call(t, "events", { from: "2026-03-02", to: "2026-03-02", text: "standup" }, none);
     expect(day.output).toEndWith(":\n2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2");
     // A whole day is its date on the user's clock, whatever the server's zone, and an event's end is not part of it.
     zone = "Asia/Tokyo";
-    expect((await port.call(t, "events", { from: "2026-03-03", to: "2026-03-03", text: "dentist" }, none)).output).toContain("2026-03-03 to 2026-03-04 | Dentist");
+    expect((await port.call(t, "events", { from: "2026-03-03", to: "2026-03-03", text: "dentist" }, none)).output).toContain(":\n2026-03-03 | Dentist");
     expect((await port.call(t, "events", { from: "2026-03-04", to: "2026-03-04", text: "dentist" }, none)).output).toBe("No events in that range.");
     zone = "Pacific/Honolulu";
     expect(day.items).toEqual([{ id: `id:1@example.com@${Date.parse("2026-03-03T09:00:00Z")}`, text: "2026-03-02 23:00 to 2026-03-02 23:30 | Standup | Room 2" }]);
