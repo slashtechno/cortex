@@ -148,12 +148,9 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return ok;
     },
 
-    /** Ready connections a project offers. */
+    /** Connections a project offers, whatever their status. */
     projectConnections(projectId: string): Connection[] {
-      return db
-        .query<Row, [string]>("SELECT c.* FROM connections c JOIN project_connections pc ON pc.connection_id = c.id WHERE pc.project_id = ? AND c.status = 'ready' ORDER BY c.name")
-        .all(projectId)
-        .map(toConnection);
+      return db.query<Row, [string]>("SELECT c.* FROM connections c JOIN project_connections pc ON pc.connection_id = c.id WHERE pc.project_id = ? ORDER BY c.name").all(projectId).map(toConnection);
     },
   };
 }

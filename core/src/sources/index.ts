@@ -28,12 +28,7 @@ export function createSources(o: {
   /** A source's tool and arguments, or why it cannot be one: it must exist in the project and read without asking. */
   function resolve(projectId: string, src: ScheduleSource) {
     const spec = o.tools(projectId).get(src.tool);
-    if (!spec) {
-      const down = store.connections().find((c) => c.status !== "ready" && src.tool.startsWith(`mcp__${c.name}__`));
-      return down
-        ? `The connection ${down.name} is not connected (${down.status === "needs_auth" ? "it needs signing in again" : (down.error ?? down.status)}). Fix it in Settings, Connections.`
-        : `There is no tool named ${src.tool} in this project.`;
-    }
+    if (!spec) return `There is no tool named ${src.tool} in this project.`;
     const args = spec.schema.safeParse(src.args);
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
     const gate = spec.gate(args.data, at);

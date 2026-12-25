@@ -3,7 +3,7 @@ import { HOUR_MS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
-import type { Connections as ConnectionsPort } from "./ports/connections.ts";
+import { kindOf, type Connections as ConnectionsPort } from "./ports/connections.ts";
 import type { Web } from "./ports/web.ts";
 import type { Browser } from "./ports/browser.ts";
 import { createBrowserLive } from "./browser/live.ts";
@@ -331,6 +331,8 @@ export function wireCore(o: WireOptions) {
       // First, since a run taken over may read one.
       await builtinSkills.ship().catch(logError);
       runner.resume();
+      // Mail and calendar tools are Cortex's own, so a new version may have changed them. Not awaited: a server may be slow or away.
+      for (const c of store.connections()) if (["mail", "calendar"].includes(kindOf(c.url))) void connections.refresh(c.id).catch(logError);
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});

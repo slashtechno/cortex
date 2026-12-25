@@ -6,6 +6,7 @@ import { scheduleState, type Timing, type Update } from "@cortex/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
+import { NeedsAuth } from "../src/ports/connections.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { localTime, nextAt } from "../src/schedules/timing.ts";
 import { describeTiming } from "@cortex/shared";
@@ -524,10 +525,15 @@ test("a noticing pass that fails keeps what it decided and shows in Needs you un
   expect(r.model.objects).toHaveLength(6);
   expect((await updatesOf(call)).map((u) => u.text)).toEqual([expect.stringContaining("Not judged in time")]);
 
-  // A signed-out connection is named, not reported as a missing tool.
-  r.store.setConnection(r.store.connections()[0]!.id, { status: "needs_auth" });
-  await r.schedules.runNow(w.id);
-  expect(r.schedules.get(w.id)!.lastResult).toContain("The connection mail is not connected (it needs signing in again)");
+  // A lapsed sign-in says so each time, and does not turn into a missing tool.
+  f.port.call = async () => {
+    throw new NeedsAuth("Connect it again in Settings, Connections.");
+  };
+  for (let i = 0; i < 2; i++) {
+    await r.schedules.runNow(w.id);
+    expect(r.schedules.get(w.id)!.lastResult).toContain("Connect it again");
+  }
+  expect(r.store.connections()[0]!.status).toBe("needs_auth");
 });
 
 test("watches due together read side by side but judge one item at a time, so a queued item's time starts with its turn", async () => {

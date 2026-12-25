@@ -104,7 +104,12 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
           <>
             <span className={cn("text-2", status.className)}>{status.word}</span>
             {c.kind === "mcp" && c.status !== "ready" && (
-              <Button size="sm" variant={c.device?.waiting ? "quiet" : "primary"} disabled={!!busy} onClick={() => run("connect", async () => signIn(await api.refreshConnection(c.id)))}>
+              <Button
+                size="sm"
+                variant={c.device?.waiting ? "quiet" : "primary"}
+                disabled={!!busy}
+                onClick={() => run("connect", async () => signIn(c.status === "needs_auth" ? c : await api.refreshConnection(c.id)))}
+              >
                 {busy === "connect" ? "Connecting" : c.device ? "Start again" : "Connect"}
               </Button>
             )}

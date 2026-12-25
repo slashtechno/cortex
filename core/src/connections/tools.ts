@@ -45,7 +45,10 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
         const c = store.connection(connectionId);
         if (!c) return { ok: false, output: `The ${service} connection was removed.` };
         try {
-          return await port.call(access.target(c), tool, args, ctx.signal, o.callMs());
+          const r = await port.call(access.target(c), tool, args, ctx.signal, o.callMs());
+          // Listing tools failed earlier, as at a start without a network; the call shows the server answers again.
+          if (c.status === "error") store.setConnection(connectionId, { status: "ready", error: null });
+          return r;
         } catch (e) {
           if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });
           throw e;
@@ -57,7 +60,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
   return {
     spec,
 
-    /** The tools a project's tasks are offered: every tool of each ready connection it offers, except denied ones. */
+    /** The tools a project's tasks are offered: every tool of each connection it offers, except denied ones. One whose sign-in lapsed keeps them, and a call says to sign in again. */
     toolsFor(projectId: string): ToolSpec[] {
       const out: ToolSpec[] = [];
       const seen = new Set<string>();
