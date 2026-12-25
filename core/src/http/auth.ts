@@ -47,7 +47,7 @@ export function authRoutes(o: ApiDeps) {
   const token = (c: Context) => getCookie(c, cookieName(c));
 
   /** The signed-in device of a request that passed the session check. */
-  const device = (c: Context) => sessions.verify(token(c), days());
+  const device = (c: Context) => sessions.verify(token(c));
 
   /** A new device session after a sign-in. */
   const openSession = (c: Context, how: "own" | "proxy") => {
@@ -56,7 +56,7 @@ export function authRoutes(o: ApiDeps) {
     if (how === "own" && o.passwordFile) rmSync(o.passwordFile, { force: true });
     const secure = secureRequests.has(c.req.raw);
     setCookie(c, cookieName(c), token, { httpOnly: true, sameSite: "Lax", path: "/", secure, maxAge: days() * 86_400 });
-    return sessions.verify(token, days())!.id;
+    return sessions.verify(token)!.id;
   };
   const startSession = (c: Context) => (openSession(c, "own"), c.body(null, 204));
 
@@ -160,7 +160,7 @@ export function authRoutes(o: ApiDeps) {
     if (!body.success) return c.json({ error: body.error.issues[0]?.message ?? "Invalid request." }, 400);
     const refused = await limited(c, passwordCheck(body.data.current, "The current password is not right.", "current"));
     if (refused) return refused;
-    const device = sessions.verify(token(c), days());
+    const device = sessions.verify(token(c));
     await setPassword(o.store, body.data.password, { ...(device ? { keep: device.id } : {}), ...(o.passwordFile ? { file: o.passwordFile } : {}) });
     return c.body(null, 204);
   });

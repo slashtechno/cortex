@@ -73,6 +73,7 @@ export const RECOMMENDED_LIMITS = {
   runDays: 30,
   backupsKept: 7,
   volumeWarnPct: 80,
+  sessionDays: 30,
   // ChatGPT takes 512 MB a file and Claude 500 MB; a self-hosted disk can take more.
   uploadMb: 2048,
   // Codex allows a tool 5 minutes; a dead server otherwise holds the task.
@@ -105,6 +106,7 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   trashDays: { group: "Storage", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
   backupsKept: { group: "Storage", label: "Nightly backups kept", unit: "backups" },
   volumeWarnPct: { group: "Storage", label: "Warn when the disk is past", unit: "% full" },
+  sessionDays: { group: "Sign-in", label: "Stay signed in for", unit: "days", detail: "From the next sign-in." },
 };
 
 /** `bounds`: the lowest and highest value each limit accepts. */

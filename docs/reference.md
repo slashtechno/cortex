@@ -82,8 +82,7 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | Keep Trash for | `trashDays` | 30 | 1 to 36500 days | Older items are removed for good. |
 | Nightly backups kept | `backupsKept` | 7 | 1 to 365 backups |  |
 | Warn when the disk is past | `volumeWarnPct` | 80 | 1 to 100 % full |  |
-
-`sessionDays` is not on the page. Days a sign-in lasts on one device (default 30).
+| Stay signed in for | `sessionDays` | 30 | 1 to 365 days | From the next sign-in. |
 
 ## Built-in tools
 

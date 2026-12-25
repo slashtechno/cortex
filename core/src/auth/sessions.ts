@@ -17,13 +17,8 @@ export function createSessions(store: Store, now: () => number = Date.now) {
       return { token, expiresAt };
     },
 
-    /** The device for a cookie value; its expiry slides forward once half the lifetime has passed. */
-    verify(token: string | undefined, days: number): Device | null {
-      if (!token) return null;
-      const d = store.device(hash(token));
-      if (d && d.expiresAt - now() < (days * DAY_MS) / 2) store.touchDevice(d.id, now() + days * DAY_MS);
-      return d;
-    },
+    /** The device for a cookie value, until its sign-in expires. */
+    verify: (token: string | undefined): Device | null => (token ? store.device(hash(token)) : null),
 
     revoke(token: string | undefined) {
       if (token) store.deleteDevice(hash(token));

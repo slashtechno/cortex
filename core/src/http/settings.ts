@@ -1,11 +1,11 @@
-// The settings the UI edits: limits for background work and Trash retention.
+// The settings the UI edits: the limits.
 import { Hono } from "hono";
 import type { z } from "zod";
 import { Settings } from "../settings/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
-const Patch = Settings.omit({ sessionDays: true }).partial();
+const Patch = Settings.partial();
 
 export function settingsRoutes(o: ApiDeps) {
   const app = new Hono();

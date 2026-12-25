@@ -2,12 +2,12 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { count, type AboutState, type Check } from "@cortex/shared";
-import type { Store } from "../store/index.ts";
+import type { Backups } from "../lifecycle/backup.ts";
 import type { Box } from "../ports/box.ts";
 import type { Models } from "../models/index.ts";
 import type { Access } from "../access/index.ts";
 
-export function aboutState(o: { store: Store; box: Box; models: Models; access: Access; dataDir: string; version: string }) {
+export function aboutState(o: { backups: Backups; box: Box; models: Models; access: Access; dataDir: string; version: string }) {
   const size = (f: string) => statSync(join(o.dataDir, f), { throwIfNoEntry: false })?.size ?? 0;
   return async (): Promise<AboutState> => {
     const box: Check = await o.box.health().then(
@@ -35,7 +35,7 @@ export function aboutState(o: { store: Store; box: Box; models: Models; access: 
       version: o.version,
       checks: [box, ...providers, ...(tailscale ? [tailscale] : [])],
       databases: [{ name: "cortex.db", bytes: size("cortex.db") }],
-      lastBackupAt: o.store.home().lastBackupAt,
+      lastBackupAt: (await o.backups.last())?.createdAt ?? null,
     };
   };
 }

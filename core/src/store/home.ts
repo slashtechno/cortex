@@ -28,7 +28,6 @@ export type Home = Settings & {
   totpSecret: string | null;
   totpOn: number;
   recoveryCodes: string;
-  lastBackupAt: number | null;
   backupError: string | null;
   builtinSkills: string;
 };
@@ -62,7 +61,6 @@ const COLUMNS: Record<keyof Home, string> = {
   totpSecret: "totp_secret",
   totpOn: "totp_on",
   recoveryCodes: "recovery_codes",
-  lastBackupAt: "last_backup_at",
   backupError: "backup_error",
   builtinSkills: "builtin_skills",
 };
@@ -108,10 +106,6 @@ export function createHomeRows(db: Database, now: () => number) {
     deviceById(id: string): Device | null {
       const r = db.query<{ id: string; label: string; expires_at: number }, [string, number]>("SELECT id, label, expires_at FROM devices WHERE id = ? AND expires_at > ?").get(id, now());
       return r ? { id: r.id, label: r.label, expiresAt: r.expires_at } : null;
-    },
-
-    touchDevice(id: string, expiresAt: number) {
-      db.run("UPDATE devices SET expires_at = ? WHERE id = ?", [expiresAt, id]);
     },
 
     /** Signs out every device, or every one but `keep`. */

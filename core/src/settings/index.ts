@@ -6,7 +6,6 @@ import type { Store } from "../store/index.ts";
 const n = (min: number, max: number) => z.number().int().min(min).max(max);
 
 export const Settings = z.object({
-  sessionDays: n(1, 365).describe("Days a sign-in lasts on one device (default 30)"),
   maxSteps: n(0, 10_000),
   taskMessages: n(0, 10_000),
   commandSeconds: n(5, 3600),
@@ -25,7 +24,8 @@ export const Settings = z.object({
   browserIdleMinutes: n(5, 240),
   noticeSeconds: n(10, 600),
   compactMinutes: n(2, 60),
-} satisfies Record<keyof Limits | "sessionDays", z.ZodNumber>);
+  sessionDays: n(1, 365),
+} satisfies Record<keyof Limits, z.ZodNumber>);
 export type Settings = z.infer<typeof Settings>;
 
 const LIMIT_KEYS = Object.keys(RECOMMENDED_LIMITS) as (keyof Limits)[];
@@ -53,12 +53,9 @@ const machineZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function createSettings(store: Store) {
   const get = (): Settings => {
     const h = store.home();
-    return { sessionDays: h.sessionDays, ...(Object.fromEntries(LIMIT_KEYS.map((k) => [k, h[k]])) as Limits) };
+    return Object.fromEntries(LIMIT_KEYS.map((k) => [k, h[k]])) as Limits;
   };
-  const state = (): SettingsState => {
-    const s = get();
-    return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, bounds: BOUNDS };
-  };
+  const state = (): SettingsState => ({ values: get(), bounds: BOUNDS });
   /** The saved zone, else the server's when it names one other than UTC, else UTC. */
   const zoneState = (): TimeZoneState => {
     const saved = store.home().timeZone;
