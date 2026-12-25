@@ -30,8 +30,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
         // A tool the connection no longer lists is treated as one that may write.
         return {
           kind: "connection",
-          service,
-          tool,
+          summary: `${service}: ${tool}`,
           readOnly: t?.readOnly ?? false,
           destructive: t?.destructive ?? true,
           openWorld: t?.openWorld ?? true,

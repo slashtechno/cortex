@@ -11,7 +11,7 @@ export const messageTask = defineTool({
     text: z.string().min(1).max(MAX_MESSAGE),
   }),
   kinds: ["chat"],
-  gate: (a) => ({ kind: "message", summary: `message to /t/${taskRef(a.task)}: ${a.text}` }),
+  gate: () => ({ kind: "message" }),
   async run(a, ctx) {
     return ctx.services.tasks.message(ctx.task, taskRef(a.task), a.text, ctx.callId);
   },

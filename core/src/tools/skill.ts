@@ -14,7 +14,7 @@ export const skillWrite = defineTool({
     body: z.string().min(1).max(MAX_SKILL_TEXT).describe("The instructions, in Markdown"),
     files: z.record(z.string(), z.string().max(MAX_SKILL_TEXT)).optional().describe("Other text files by path in the skill's folder, such as scripts/report.sh"),
   }),
-  gate: (a) => ({ kind: "suggest", summary: `skill_write: ${a.name}` }),
+  gate: () => ({ kind: "suggest" }),
   async run(a, ctx) {
     try {
       ctx.services.skills.suggest(a, ctx.task.id);

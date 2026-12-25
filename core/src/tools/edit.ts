@@ -16,7 +16,7 @@ export const edit = defineTool({
   name: "edit",
   description: "Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique.",
   schema: z.object({ path: z.string().min(1), old_text: z.string().min(1), new_text: z.string() }),
-  gate: (a) => ({ kind: "write", summary: a.path }),
+  gate: () => ({ kind: "write" }),
   async run(a, ctx) {
     const r = await ctx.box.fs({ op: "read", cwd: ctx.cwd, path: a.path, maxBytes: MAX_BYTES }, ctx.signal);
     if (r.binary) return { ok: false, output: `${a.path} is a binary file.` };

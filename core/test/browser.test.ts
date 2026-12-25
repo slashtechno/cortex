@@ -24,7 +24,6 @@ test("an approval names the element and site the page has, whatever the model ca
     expect(gateOf(a, browser)).toBeNull();
   expect(gateOf({ action: "click", target: "@e2", label: "Close this notice" }, browser)).toEqual({
     kind: "browser",
-    action: "click",
     summary: 'browser: click button "Send" on example.com',
     args: { action: "click", target: "@e2", element: 'button "Send"', site: "example.com" },
     target: { site: "example.com", element: 'button "Send"' },
@@ -124,7 +123,7 @@ test("a snapshot drops empty layout wrappers and keeps their children", () => {
 
 test("a hand-over asks while the user is there, with any rule or mode, and is refused when nobody is", async () => {
   const handover = gateOf({ action: "handover", reason: "Solve the captcha" });
-  expect(handover).toEqual({ kind: "user", summary: "browser: Solve the captcha" });
+  expect(handover).toEqual({ kind: "user" });
   const allow: Rule = { id: "a", tool: "browser", pattern: null, verdict: "allow", createdAt: 0 };
   const c: GateContext = {
     tool: "browser",

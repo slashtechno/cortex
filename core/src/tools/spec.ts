@@ -56,10 +56,7 @@ export type ToolContext = {
 /** `image`: an image the model is shown after the result, relative to the task's folder. `items`: what a watch reads in place of splitting the output; never logged. */
 export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; items?: { id: string; text: string }[] };
 
-/** What the gate weighs; null means the call never needs a decision. */
-export type GateInfo = GateInput;
-
-/** What a tool may look at to say so. */
+/** What a tool may look at to say what its call is. */
 export type GateAt = { task: Pick<Task, "id">; browser: Browser; schedule?: Schedules["get"] };
 
 export interface ToolSpec<S extends z.ZodType = z.ZodType> {
@@ -72,7 +69,7 @@ export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   kinds?: Task["kind"][];
   /** The JSON Schema the model sees, when it comes from elsewhere (a connection) rather than `schema`. */
   parameters?: Record<string, unknown>;
-  gate(args: z.infer<S>, at: GateAt): GateInfo;
+  gate(args: z.infer<S>, at: GateAt): GateInput;
   /** Why the call cannot run, found before the gate asks, so the user is never asked to approve a call that would be refused. */
   check?(args: z.infer<S>, ctx: Pick<ToolContext, "task" | "services">): string | null;
   run(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;

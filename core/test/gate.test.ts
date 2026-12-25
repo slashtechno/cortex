@@ -8,8 +8,7 @@ const rule = (tool: string, pattern: string | null, verdict: Rule["verdict"]): R
 const shell = (command: string): GateInput => ({ kind: "shell", command });
 const conn = (o: Partial<Extract<GateInput, { kind: "connection" }>> = {}): GateInput => ({
   kind: "connection",
-  service: "notes",
-  tool: "update",
+  summary: "notes: update",
   readOnly: false,
   destructive: true,
   openWorld: true,
@@ -71,7 +70,7 @@ test("each Auto layer decides in order", async () => {
 
   // File changes in Auto run.
   ({ c } = ctx({ tool: "write" }));
-  expect(await check({ kind: "write", summary: "a.txt" }, c)).toMatchObject({ verdict: "run", by: "mode" });
+  expect(await check({ kind: "write" }, c)).toMatchObject({ verdict: "run", by: "mode" });
 });
 
 test("a missing, failing or slow reviewer asks", async () => {
@@ -89,7 +88,7 @@ test("Strict ignores Auto's layers but keeps denials, and unattended runs stage"
   const { c, reviewer } = ctx({ mode: "strict", rules: [rule("bash", null, "allow"), rule("bash", "shutdown*", "deny")] });
   expect(await check(shell("ls"), c)).toMatchObject({ verdict: "ask", by: "mode" });
   expect(await check(shell("shutdown now"), c)).toMatchObject({ verdict: "deny", by: "rule" });
-  expect(await check({ kind: "write", summary: "a" }, { ...c, tool: "write" })).toMatchObject({ verdict: "ask", by: "mode" });
+  expect(await check({ kind: "write" }, { ...c, tool: "write" })).toMatchObject({ verdict: "ask", by: "mode" });
   expect(await check(conn({ policy: "allow" }), c)).toMatchObject({ verdict: "ask", by: "mode" });
   expect(await check(conn({ readOnly: true }), c)).toMatchObject({ verdict: "run", by: "connection" });
   expect(await check(conn({ readOnly: true, policy: "deny" }), c)).toMatchObject({ verdict: "deny", by: "rule" });

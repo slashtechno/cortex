@@ -58,9 +58,6 @@ function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): Sc
   };
 }
 
-const when = (a: z.infer<typeof Schema>) =>
-  a.every_minutes !== undefined ? `every ${a.every_minutes} min` : a.cron !== undefined ? `cron ${a.cron}` : a.in_minutes !== undefined ? `in ${a.in_minutes} min` : String(a.at);
-
 export const schedule = defineTool({
   name: "schedule",
   description:
@@ -69,7 +66,7 @@ export const schedule = defineTool({
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],
   // A follow-up only wakes this task, whose gate still weighs everything the woken run does; the rest are suggestions.
-  gate: (a) => ({ kind: "suggest", summary: `schedule: ${a.title} (${when(a)})` }),
+  gate: () => ({ kind: "suggest" }),
   check(a, ctx) {
     const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
     return typeof i === "string" ? i : ctx.services.schedules.check(i);
@@ -123,7 +120,7 @@ export const scheduleEdit = defineTool({
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
     const own = w?.createdBy === "agent" && w.originTaskId === at.task.id && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
-    return { kind: own ? "suggest" : "always", summary: `${a.action} schedule: ${a.title ?? a.id}` };
+    return { kind: own ? "suggest" : "always" };
   },
   check(a, ctx) {
     const c = a.action === "list" ? null : changeOf(a, ctx.services.schedules);

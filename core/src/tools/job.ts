@@ -21,7 +21,7 @@ export const job = defineTool({
   }),
   replay: "safe",
   // An app is changed by name only, so the change goes through the gate; the task's own jobs by id do not.
-  gate: (a) => (a.app && CHANGES.includes(a.action) ? { kind: "app", summary: `${a.action} app ${a.app}` } : null),
+  gate: (a) => (a.app && CHANGES.includes(a.action) ? { kind: "app" } : null),
   async run(a, ctx) {
     const { jobs, task } = ctx;
     if (a.action === "list") {

@@ -13,7 +13,7 @@ export const remember = defineTool({
     // Everywhere by default: most notes are about the person, and a project note missed elsewhere looks like memory not working.
     scope: z.enum(["project", "everywhere"]).default("everywhere").describe("everywhere: every task; project: only tasks in this project, for notes about its work"),
   }),
-  gate: (a) => ({ kind: "suggest", summary: `remember${a.scope === "project" ? " for this project" : ""}: ${a.text}` }),
+  gate: () => ({ kind: "suggest" }),
   async run(a, ctx) {
     const projectId = a.scope === "everywhere" ? HOME_PROJECT : ctx.task.projectId;
     const n = ctx.services.notes.create({ projectId, kind: a.kind, text: a.text, origin: "agent", kept: false, sourceTaskId: ctx.task.id, sourceCallId: ctx.callId });
@@ -28,7 +28,7 @@ export const forget = defineTool({
   name: "forget",
   description: "Delete a kept note. Find its id with memory_search.",
   schema: z.object({ id: z.string().min(1).describe("The note's id, such as n_..."), text: z.string().max(NOTE_CHARS).optional().describe("The note's text, shown to the user") }),
-  gate: (a) => ({ kind: "always", summary: `forget: ${a.text ?? a.id}` }),
+  gate: () => ({ kind: "always" }),
   async run(a, ctx) {
     return ctx.services.notes.remove(a.id) ? { ok: true, output: `Deleted note ${a.id}.` } : { ok: false, output: `No note ${a.id}.` };
   },

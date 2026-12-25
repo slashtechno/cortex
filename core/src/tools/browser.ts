@@ -112,12 +112,11 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       return s.allowed || a.action === "open" ? null : `${s.site} is no longer allowed. Open the page again to ask the user.`;
     },
     gate(a, at) {
-      if (a.action === "handover") return { kind: "user", summary: `${o.name}: ${a.reason ?? "take over"}` };
+      if (a.action === "handover") return { kind: "user" };
       const browser = other?.browser ?? at.browser;
       if (a.action === "open" && a.url) {
         const s = other?.site(at.task.id, a.url);
-        if (s && "site" in s)
-          return s.allowed ? { kind: "look", target: { browser: s.name } } : { kind: "site", summary: `${o.name}: use ${s.site} in ${s.name}`, target: { browser: s.name, site: s.site, grant: true } };
+        if (s && "site" in s) return s.allowed ? { kind: "look", target: { browser: s.name } } : { kind: "site", target: { browser: s.name, site: s.site, grant: true } };
         return null;
       }
       const name = other?.name(at.task.id);
@@ -131,7 +130,6 @@ function browserTool(o: { name: string; description: string; actions: readonly A
       const args = Object.fromEntries(Object.entries({ ...rest, element, site }).filter(([, v]) => v !== undefined));
       return {
         kind: "browser",
-        action: a.action,
         summary: `${o.name}: ${describe(a, element ?? a.target ?? "").trim()}${site ? ` on ${site}` : ""}`,
         args,
         ...(other && (TYPES.has(a.action) || (a.action === "click" && el?.role === "link") || (a.action === "press" && MOVES.test(a.key ?? ""))) ? { light: true } : {}),
