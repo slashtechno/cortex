@@ -409,8 +409,9 @@ test("a task pauses, resumes and runs a schedule; starting its own suggestion go
 
   await say({ action: "pause", id: idea.id, title: "Idea" });
   expect(r.reviewer.calls).toHaveLength(0);
-  await say({ action: "resume", id: idea.id, title: "Idea" });
-  expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has" }]);
+  await say({ action: "resume", id: idea.id, title: "Idea", instruction: "Say hello." });
+  // The reviewer reads what the schedule does, not what the call says of it.
+  expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has", args: { instruction: daily.instruction } }]);
   expect(scheduleState(r.schedules.get(idea.id)!)).toBe("active");
   const ran = await say({ action: "run", id: idea.id, title: "Idea" });
   const run = runsOf(r, idea.id)[0]!;

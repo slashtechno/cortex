@@ -1,6 +1,8 @@
 // A call's arguments as a preview for its kind (a command, a file, a change, a message, a schedule), and as sent on demand.
 import { Fragment, useId, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
+import { api } from "../../lib/api.ts";
 import { count } from "../../lib/format.ts";
 import { useZone } from "../../lib/time.ts";
 import { Code } from "../code/Code.tsx";
@@ -27,7 +29,7 @@ export function ToolArgs({ item }: { item: ToolItem }) {
       </CodeBlock>
     );
   if (item.tool === "schedule") return <ScheduleArgs a={a} />;
-  if (item.tool === "schedule_edit") return <ScheduleEditArgs a={a} />;
+  if (item.tool === "schedule_edit") return <ScheduleEditArgs a={a} waiting={item.state === "waiting" || item.state === "staged"} />;
   if (item.tool === "edit")
     return (
       <CodeBlock label={`change · ${String(a.path ?? "")}`} copy={String(a.new_text ?? "")}>
@@ -113,9 +115,14 @@ function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
   );
 }
 
-/** A change to a schedule: only what will differ; the schedule's title is the card's own. */
-function ScheduleEditArgs({ a }: { a: Record<string, unknown> }) {
+/** A change to a schedule: only what will differ; for any other action that waits, what the schedule does. Its title is the card's own. */
+function ScheduleEditArgs({ a, waiting }: { a: Record<string, unknown>; waiting: boolean }) {
   const zone = useZone();
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: waiting && a.action !== "change" });
+  if (a.action !== "change") {
+    const w = waiting && schedules.data?.find((x) => x.id === a.id);
+    return w ? <Block label={w.timingText}>{w.instruction || "(no instruction)"}</Block> : null;
+  }
   const timed = [a.every_minutes, a.cron, a.in_minutes, a.at].some((v) => v != null);
   const changes = [
     ["New title", a.new_title],
@@ -124,6 +131,6 @@ function ScheduleEditArgs({ a }: { a: Record<string, unknown> }) {
     ["Filter", a.filter],
     ["Source", a.source && JSON.stringify(a.source)],
   ].filter(([, v]) => v !== undefined);
-  if (a.action !== "change" || !changes.length) return null;
+  if (!changes.length) return null;
   return <Block label="changes to">{changes.map(([k, v]) => `${k}: ${v || "(none)"}`).join("\n\n")}</Block>;
 }

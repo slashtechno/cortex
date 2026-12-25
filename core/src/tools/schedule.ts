@@ -125,7 +125,9 @@ export const scheduleEdit = defineTool({
     const starts = a.action === "resume" || a.action === "run";
     const own = w?.createdBy === "agent" && w.originTaskId === at.task.id && (w.targetTaskId === at.task.id || (scheduleState(w) === "suggested" && !starts));
     if (own) return { kind: "suggest" };
-    const { action, ...args } = a;
+    const { action, ...change } = a;
+    // Anything but a change is judged by what the schedule does, never by what the call says of it.
+    const args = action === "change" || !w ? change : { title: w.title, when: w.timingText, instruction: w.instruction, source: w.source };
     return { kind: "kept", summary: `${VERB[action]} a schedule the user has`, args };
   },
   check(a, ctx) {
