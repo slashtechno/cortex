@@ -173,6 +173,7 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   app.get("/archive", () => streamed(["tar", "-cz", "--exclude", "./skills", "."], root, "application/gzip"));
 
   // A folder as a zip, without the tool output kept in .cortex. Links stay links (-y), so nothing outside the folder is read.
+  // Debian's zip can stream a link; Ubuntu's and Apple's fail on one, so outside the image a folder with links gives a broken zip.
   app.get("/zip", async (c) => {
     const p = resolveIn(root, ".", c.req.query("path") ?? "");
     if (!(await lstat(p)).isDirectory()) throw new BoxError("not_directory", `${c.req.query("path")} is not a folder`);

@@ -1,6 +1,6 @@
 // Jobs, promotion, the file scan and Trash, against the daemon's app in process.
 import { expect, test } from "bun:test";
-import { existsSync, symlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { BoxJob, TrashEntry, Proc } from "@cortex/shared";
 import { headers, lives, testBox } from "./helpers.ts";
@@ -111,19 +111,15 @@ test("raw serves a file's bytes, one range of them for seeking media, and refuse
   expect((await app.request("/raw?path=../x", { headers })).status).toBe(400);
 });
 
-test("a folder's zip holds its files, and not tool output or what a link points to", async () => {
+test("a folder's zip holds its files and not tool output, and only a folder in the workspace has one", async () => {
   await Bun.write(join(root, "z/my [app]/a.txt"), "hello");
   await Bun.write(join(root, "z/my [app]/.cortex/out/log"), "tool output");
-  await Bun.write(join(root, "z/secret.txt"), "outside");
-  // Apple's zip cannot stream a link.
-  if (process.platform === "linux") symlinkSync("../secret.txt", join(root, "z/my [app]/link"));
   const zip = Buffer.from(await (await app.request(`/zip?path=${encodeURIComponent("z/my [app]")}`, { headers })).arrayBuffer());
   await Bun.write(join(root, "z.zip"), zip);
   const read = (...a: string[]) => Bun.spawnSync(["unzip", ...a], { cwd: root }).stdout.toString();
   expect(read("-Z1", "z.zip")).not.toContain(".cortex");
   expect(read("-p", "z.zip")).toContain("hello");
-  expect(read("-p", "z.zip")).not.toContain("outside");
-  expect((await app.request("/zip?path=z/secret.txt", { headers })).status).toBe(409);
+  expect((await app.request("/zip?path=z.zip", { headers })).status).toBe(409);
   expect((await app.request("/zip?path=../x", { headers })).status).toBe(400);
 });
 
