@@ -87,7 +87,7 @@ export function calendar(o: { pick?: PickAddress; timeZone: () => string }): Con
       await load(t, signal);
       return TOOLS;
     },
-    async call(t, tool, args, signal): Promise<CallResult> {
+    async call(t, tool, args, { signal }): Promise<CallResult> {
       if (tool !== "events") return { ok: false, output: `The calendar connection has no ${tool} tool.` };
       const zone = o.timeZone();
       const from = new Date(typeof args.from === "string" ? momentOf(args.from, zone, false) : Date.now());

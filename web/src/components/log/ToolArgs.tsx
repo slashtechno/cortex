@@ -82,7 +82,7 @@ export function RawArgs({ item }: { item: ToolItem }) {
   );
 }
 
-/** A message as it will go out: every recipient, the subject and the whole body. */
+/** A message as it will go out: every recipient, the subject, the files and the whole body. */
 function MailArgs({ mail }: { mail: MailCall }) {
   const rows: [string, string | undefined][] = [
     ["to", mail.verb === "deliver_to_self" ? "your Inbox" : mail.to],
@@ -90,7 +90,8 @@ function MailArgs({ mail }: { mail: MailCall }) {
     ["bcc", mail.bcc],
     ["subject", mail.subject],
     ["replies to", mail.replyTo],
-    ["forwards", mail.forward && `${mail.forward}, its text quoted below`],
+    ["forwards", mail.forward && `${mail.forward}, with its text and attachments`],
+    ["attached", mail.attach?.join(", ")],
   ];
   return (
     <>

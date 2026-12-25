@@ -105,7 +105,7 @@ async function account() {
 }
 
 const target = (mailboxes: string[], addresses: string[] = []): ConnectionTarget => ({ url: "imaps://me%40example.com@imap.example.com:993", secret: "app-pw", mailboxes, addresses });
-const none = new AbortController().signal;
+const none = { signal: new AbortController().signal };
 
 test("search and read reach only the allowed folders, by name and by id", async () => {
   const a = await account();
@@ -217,6 +217,32 @@ test("send goes out over SMTP at the checked address; a reply keeps the thread a
   expect(await a.port.call(t, "send", { to: "x@refused.example", subject: "S", body: "B" }, none)).toEqual({ ok: false, output: "smtp.example.com said: Message failed: 550 No such user" });
 });
 
+test("a task saves a message's attachments, sends its own files, and forwards the original's; a missing file stops the send", async () => {
+  const a = await account();
+  const to = { to: "ann@example.com", subject: "Report", body: "Here." };
+  const raw = await compose({ from: "bob@example.com", ...to, text: "Attached.", files: [{ name: "q1.csv", type: "text/csv", data: new TextEncoder().encode("a,b") }] });
+  a.boxes.get("Cortex")!.push({ uid: 50, raw, from: "bob@example.com", subject: "Q1", flags: new Set() });
+  const send = (args: object) => ({ text: "", calls: [{ tool: "mcp__mail__send", args: { ...to, ...args } }] });
+  await using r = rig(
+    [
+      { text: "", calls: [{ tool: "mcp__mail__read", args: { id: "50@Cortex", attachments: true } }] },
+      send({ attach: [".cortex/files/q1.csv"] }),
+      send({ forward: "50@Cortex" }),
+      send({ attach: ["gone.pdf"] }),
+      { text: "done" },
+    ],
+    { connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }) },
+  );
+  const c = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["Cortex"] });
+  r.connections.setPolicy(c.id, "send", "allow");
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "send it on");
+  const tools = (await settled(r.store, t.id)).items.filter((i) => i.kind === "tool");
+  expect(tools[0]!.output).toContain("[Saved to .cortex/files/q1.csv, 3 bytes]");
+  expect(await Promise.all(a.sent.map(async (s) => (await parse(s.raw)).attachments.map((f) => [f.name, new TextDecoder().decode(f.data)])))).toEqual([[["q1.csv", "a,b"]], [["q1.csv", "a,b"]]]);
+  expect(tools[3]).toMatchObject({ state: "error", output: expect.stringContaining("gone.pdf could not be attached") });
+});
+
 test("the SMTP server comes from ?smtp= on the address, with TLS from the start on 465, or is refused when it cannot be known", async () => {
   const a = await account();
   const at = (url: string) => ({ ...target(["Cortex"]), url });
@@ -317,7 +343,7 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
 
   const inPrivate = await a.put("Private", "bank@example.com", "Statement", "y");
   const spec = r.connections.toolsFor(r.store.projects().find((p) => p.isHome)!.id).find((t) => t.name === "mcp__mail__read")!;
-  const ctx = { signal: none } as Parameters<typeof spec.run>[1];
+  const ctx = { ...none } as Parameters<typeof spec.run>[1];
   expect(await spec.run({ id: inPrivate }, ctx)).toMatchObject({ ok: false });
 
   // Choosing everything replaces the list.
@@ -535,7 +561,7 @@ test("a draft goes to the folder the server marks as Drafts, whatever its name, 
   const g = gmailClient();
   const port = mail({ timeZone: () => "UTC", open: async () => imapSession(g.client), resolve: async () => "203.0.113.5" });
   const t: ConnectionTarget = { url: "imaps://me%40gmail.com@imap.gmail.com", secret: "app password", mailboxes: ["INBOX", "[Gmail]/Alle Nachrichten"] };
-  const none = new AbortController().signal;
+  const none = { signal: new AbortController().signal };
   expect(await port.call(t, "draft", { to: "a@example.com", subject: "Hallo", body: "Text" }, none)).toEqual({ ok: true, output: expect.stringContaining("Saved to [Gmail]/Entwürfe.") });
   expect(g.appended).toEqual([{ path: "[Gmail]/Entwürfe", flags: ["\\Draft", "\\Seen"] }]);
   expect(await port.call(t, "move", { ids: ["99@INBOX"], to: "[Gmail]/Alle Nachrichten" }, none)).toEqual({ ok: false, output: "Not changed:\n99@INBOX: no such message" });

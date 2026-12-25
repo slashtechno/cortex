@@ -271,7 +271,7 @@ A mail connection reads over IMAP and sends over SMTP with one app password, sea
 | `search`, `read` | Visible messages only. An id names its folder, so an id from another folder is checked again. |
 | `move`, `flag` | Visible messages only, and `move` only into listed folders. If one message is not visible, none is changed. |
 | `draft`, `deliver_to_self` | Add a message to Drafts or the user's own Inbox. Neither makes that folder readable. |
-| `send` | Asks, unless you allow it for Auto. The card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original as `read` does. |
+| `send` | Asks, unless you allow it for Auto. The card shows every recipient, Bcc included, the subject, the path of each attached file and the whole body. A file is read when the message goes out, so a change made while the card waits is sent. A reply or forward reads its original as `read` does. |
 
 - **Folders:** Gmail labels are folders over IMAP. `[Gmail]/All Mail` is outside the list unless chosen. **All mail** admits every message and shows a warning.
 - **Addresses:** `*` matches any run of characters, as in `*@example.com`. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that matches nearly every address is refused.

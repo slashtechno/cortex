@@ -4,7 +4,7 @@ import { mail } from "../../src/adapters/mail/index.ts";
 
 // imaps://user@host:port, or imap:// for a server without TLS at a local network address (loopback is refused); IMAP_PASS is its password.
 const url = process.env.CORTEX_LIVE_IMAP ?? "";
-const none = new AbortController().signal;
+const none = { signal: new AbortController().signal };
 
 test.skipIf(!url)(
   "signs in, lists folders, and searches, reads, flags and moves within the allowlist only",

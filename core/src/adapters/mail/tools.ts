@@ -1,5 +1,5 @@
 // The mail tools: each one's definition beside what it does. `visible` decides which messages and folders any of them may touch.
-import type { CallResult, RemoteTool } from "../../ports/connections.ts";
+import type { CallOptions, CallResult, RemoteTool } from "../../ports/connections.ts";
 import { addressLiteral, count, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, type Parsed } from "./message.ts";
 import { serverText, type MailSession } from "./session.ts";
@@ -18,6 +18,7 @@ export type MailContext = {
   clock: (at: number) => string;
   /** Sends a built message from the account, over SMTP. */
   deliver: (raw: Uint8Array, to: string[]) => Promise<void>;
+  readFile?: CallOptions["readFile"];
 };
 type MailTool = { define: (scope: Scope) => RemoteTool; run: (c: MailContext, args: Args) => Promise<CallResult> };
 
@@ -107,7 +108,7 @@ const read: MailTool = {
   define: () => ({
     name: "read",
     description: "Reads one message: who it is from and to, its date, subject, text and attachment names.",
-    schema: { type: "object", properties: { id: ID }, required: ["id"] },
+    schema: { type: "object", properties: { id: ID, attachments: { type: "boolean", description: "Also save its attachments in the task's folder." } }, required: ["id"] },
     ...READ,
   }),
   async run({ visible, clock }, args) {
@@ -118,21 +119,33 @@ const read: MailTool = {
       ...(m.cc ? [`Cc: ${m.cc}`] : []),
       `Date: ${Number.isNaN(Date.parse(m.date)) ? m.date : clock(Date.parse(m.date))}`,
       `Subject: ${m.subject}`,
-      ...(m.attachments.length ? [`Attachments: ${m.attachments.join(", ")}`] : []),
+      ...(m.attachments.length ? [`Attachments: ${m.attachments.map((a) => a.name ?? "(unnamed)").join(", ")}`] : []),
     ];
-    return done(`${head.join("\n")}\n\n${m.text}`);
+    return { ...done(`${head.join("\n")}\n\n${m.text}`), ...(args.attachments === true ? { files: m.attachments } : {}) };
   },
 };
 
+const ATTACH = { type: "array", items: { type: "string" }, description: "Paths of files to attach, from the task's folder." };
+
 /** What draft and send both take, checked, with the message it answers. */
-async function written(tool: string, { visible }: MailContext, args: Args) {
+async function written(tool: string, { visible, readFile }: MailContext, args: Args) {
   const to = str(args.to);
   const subject = str(args.subject);
   const text = str(args.body);
   if (!to || !subject || !text) throw new Refused(`${tool} needs to, subject and body.`);
   const cc = str(args.cc);
+  const paths = args.attach ?? [];
+  if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new Refused("attach takes a list of file paths.");
+  if (paths.length && !readFile) throw new Refused("Files can only be attached from a task.");
+  const files = await Promise.all(
+    paths.map((p) =>
+      readFile!(p).catch((e) => {
+        throw new Refused(`${p} could not be attached: ${e instanceof Error ? e.message : e}`);
+      }),
+    ),
+  );
   const parent = args.reply_to === undefined ? undefined : await visible.message(args.reply_to);
-  return { parent, mail: { to, ...(cc ? { cc } : {}), subject, text, ...(parent ? { replyTo: parent.message } : {}) } };
+  return { parent, mail: { to, ...(cc ? { cc } : {}), subject, text, files, ...(parent ? { replyTo: parent.message } : {}) } };
 }
 
 const draft: MailTool = {
@@ -141,7 +154,14 @@ const draft: MailTool = {
     description: "Saves a message to the account's Drafts folder for the user to review and send. Nothing is sent.",
     schema: {
       type: "object",
-      properties: { to: { type: "string" }, cc: { type: "string" }, subject: { type: "string" }, body: { type: "string" }, reply_to: { ...ID, description: "The id of the message this answers." } },
+      properties: {
+        to: { type: "string" },
+        cc: { type: "string" },
+        subject: { type: "string" },
+        body: { type: "string" },
+        attach: ATTACH,
+        reply_to: { ...ID, description: "The id of the message this answers." },
+      },
       required: ["to", "subject", "body"],
     },
     ...OWN,
@@ -172,8 +192,9 @@ const send: MailTool = {
         bcc: { type: "string" },
         subject: { type: "string" },
         body: { type: "string" },
+        attach: ATTACH,
         reply_to: { ...ID, description: "The id of the message this answers; the reply stays in its thread." },
-        forward: { ...ID, description: "The id of a message to forward; its text is quoted below the body, without its attachments." },
+        forward: { ...ID, description: "The id of a message to forward; its text is quoted below the body and its attachments go along." },
       },
       required: ["to", "subject", "body"],
     },
@@ -187,8 +208,8 @@ const send: MailTool = {
     const recipients = envelopeOf(mail.to, mail.cc, bcc);
     if (!recipients.length) throw new Refused("send needs at least one address in to, cc or bcc.");
     const source = args.forward === undefined ? undefined : await c.visible.message(args.forward);
-    const text = source ? `${mail.text}\n\n${forwarded(source.message)}` : mail.text;
-    await c.deliver(await compose({ from: c.me, ...mail, ...(bcc ? { bcc } : {}), text }), recipients);
+    const whole = source ? { text: `${mail.text}\n\n${forwarded(source.message)}`, files: [...mail.files, ...source.message.attachments] } : {};
+    await c.deliver(await compose({ from: c.me, ...mail, ...(bcc ? { bcc } : {}), ...whole }), recipients);
     // Marking the original answered is a courtesy; the message is already sent.
     if (parent) await c.session.flag(parent.mailbox, [parent.uid], ["\\Answered"], []).catch(() => {});
     return done(`Sent to ${recipients.join(", ")}.`);

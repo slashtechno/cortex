@@ -92,12 +92,12 @@ test("an open tool line says who decided and why", () => {
   r.unmount();
 });
 
-test("a held email shows every recipient, the subject and the whole body", () => {
+test("a held email shows every recipient, the subject, its files and the whole body", () => {
   const body = "Line one.\nLine two.";
-  const item = { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } };
+  const item = { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body, attach: ["out/q1.csv"] } };
   const r = rtl.render(React.createElement(WaitingList, { items: [item], names: new Map() }));
   // Its recipients and body show without a tap.
-  for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getAllByText(text).length).toBeGreaterThan(0);
+  for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch", "out/q1.csv"]) expect(r.getAllByText(text).length).toBeGreaterThan(0);
   expect(r.container.querySelector("pre")?.textContent).toBe(body);
   expect(r.getByText("Approve")).toBeTruthy();
   r.unmount();

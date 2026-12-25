@@ -4,7 +4,7 @@ import type { ToolItem } from "./view.ts";
 
 const VERBS = ["send", "draft", "deliver_to_self"] as const;
 export type MailVerb = (typeof VERBS)[number];
-export type MailCall = { verb: MailVerb; to?: string; cc?: string; bcc?: string; subject: string; body: string; replyTo?: string; forward?: string };
+export type MailCall = { verb: MailVerb; to?: string; cc?: string; bcc?: string; subject: string; body: string; replyTo?: string; forward?: string; attach?: string[] };
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 
@@ -17,8 +17,9 @@ export function mailCall(t: Pick<ToolItem, "tool" | "args">): MailCall | null {
   const body = text(a.body);
   const to = text(a.to);
   if (!verb || !subject || !body || (verb !== "deliver_to_self" && !to)) return null;
+  const attach = Array.isArray(a.attach) && a.attach.length ? { attach: a.attach.map(str) } : {};
   const opt = (k: keyof MailCall, v: unknown) => (text(v) ? { [k]: text(v) } : {});
-  return { verb, subject, body, ...opt("to", to), ...opt("cc", a.cc), ...opt("bcc", a.bcc), ...opt("replyTo", a.reply_to), ...opt("forward", a.forward) };
+  return { verb, subject, body, ...opt("to", to), ...opt("cc", a.cc), ...opt("bcc", a.bcc), ...opt("replyTo", a.reply_to), ...opt("forward", a.forward), ...attach };
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v));

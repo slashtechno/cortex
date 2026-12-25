@@ -125,7 +125,7 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
       );
     },
 
-    call(t, tool, args, signal, timeout): Promise<CallResult> {
+    call(t, tool, args, { signal, timeoutMs: timeout }): Promise<CallResult> {
       return withClient(
         t,
         async (c) => {

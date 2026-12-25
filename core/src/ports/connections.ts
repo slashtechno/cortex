@@ -44,10 +44,13 @@ export type CallResult = { ok: boolean; output: string; files?: GivenFile[]; ite
 /** The server refused: the user must connect it again in Settings, and the message says with what. */
 export class NeedsAuth extends Error {}
 
+/** `readFile`: a file in the calling task's folder, for a tool that sends one; absent where no task is calling. */
+export type CallOptions = { signal: AbortSignal; timeoutMs?: number; readFile?: (path: string) => Promise<GivenFile> };
+
 /** What every kind of connection does. */
 export interface ConnectionAdapter {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
-  call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal, timeoutMs?: number): Promise<CallResult>;
+  call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, o: CallOptions): Promise<CallResult>;
   /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
   mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<MailboxInfo[]>;
 }
@@ -75,7 +78,7 @@ export function byKind(adapters: { mcp: Connections; mail: ConnectionAdapter; ca
   return {
     ...adapters.mcp,
     listTools: (t, signal) => of(t).listTools(t, signal),
-    call: (t, tool, args, signal, ms) => of(t).call(t, tool, args, signal, ms),
+    call: (t, tool, args, o) => of(t).call(t, tool, args, o),
     mailboxes: async (t, signal) => (await of(t).mailboxes?.(t, signal)) ?? [],
   };
 }

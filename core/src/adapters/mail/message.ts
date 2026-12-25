@@ -2,10 +2,11 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime, { addressParser } from "postal-mime";
 import type { Recipients } from "@cortex/shared";
+import type { GivenFile } from "../../ports/box.ts";
 import { textOfHtml } from "../../net/html.ts";
 
 /** `replyTo`: the message this answers, whose Message-ID and References keep the thread. Bcc never appears in the built message. */
-export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; replyTo?: Pick<Parsed, "messageId" | "references"> };
+export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; files?: GivenFile[]; replyTo?: Pick<Parsed, "messageId" | "references"> };
 
 export const compose = (d: Draft): Promise<Buffer> => {
   const parent = d.replyTo?.messageId;
@@ -16,6 +17,7 @@ export const compose = (d: Draft): Promise<Buffer> => {
     ...(d.bcc ? { bcc: d.bcc } : {}),
     subject: d.subject,
     text: d.text,
+    attachments: (d.files ?? []).map((f) => ({ filename: f.name ?? "attachment", contentType: f.type, content: Buffer.from(f.data) })),
     ...(parent ? { inReplyTo: parent, references: [...(d.replyTo?.references ?? []), parent] } : {}),
   })
     .compile()
@@ -35,7 +37,7 @@ export type Parsed = {
   messageId: string;
   references: string[];
   text: string;
-  attachments: string[];
+  attachments: GivenFile[];
   recipients: Recipients;
 };
 export type { Recipients };
@@ -69,6 +71,6 @@ export async function parse(source: Uint8Array): Promise<Parsed> {
     references: (m.references ?? "").split(/\s+/).filter(Boolean),
     // A message with no plain part is read from its HTML.
     text: (m.text ?? (m.html ? textOfHtml(m.html) : "")).trim(),
-    attachments: m.attachments.map((a) => a.filename ?? "(unnamed)"),
+    attachments: m.attachments.map((a) => ({ name: a.filename, type: a.mimeType, data: typeof a.content === "string" ? new TextEncoder().encode(a.content) : new Uint8Array(a.content) })),
   };
 }

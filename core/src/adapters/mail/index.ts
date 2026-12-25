@@ -71,12 +71,16 @@ export function mail(o: { timeZone: () => string; open?: OpenMail; send?: SendMa
 
   return {
     listTools: (t, signal) => withSession(t, async (s) => defineMailTools(await scopeOf(t, s)), signal),
-    call: (t, tool, args, signal) =>
+    call: (t, tool, args, { signal, readFile }) =>
       withSession(
         t,
         async (session, a): Promise<CallResult> => {
           try {
-            return await runMailTool(tool, { session, visible: visibleTo(t, session), me: addressOf(a), clock: (at) => wallClock(o.timeZone(), at), deliver: deliverer(t, a) }, args);
+            return await runMailTool(
+              tool,
+              { session, visible: visibleTo(t, session), me: addressOf(a), clock: (at) => wallClock(o.timeZone(), at), deliver: deliverer(t, a), ...(readFile ? { readFile } : {}) },
+              args,
+            );
           } catch (e) {
             return { ok: false, output: e instanceof Refused ? e.message : `${a.host} said: ${serverText(e)}` };
           }

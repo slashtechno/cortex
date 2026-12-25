@@ -17,7 +17,7 @@ type Search = Web["search"];
 const exa =
   (connections: Connections, key: string | null): Search =>
   async (query, { count, signal }) => {
-    const r = await connections.call({ url: EXA_MCP, ...(key ? { headers: { "x-api-key": key } } : {}) }, "web_search_exa", { query, objective: query, numResults: count }, signal);
+    const r = await connections.call({ url: EXA_MCP, ...(key ? { headers: { "x-api-key": key } } : {}) }, "web_search_exa", { query, objective: query, numResults: count }, { signal });
     if (!r.ok) throw new Error(r.output);
     return r.output;
   };
