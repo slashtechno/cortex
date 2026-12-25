@@ -106,7 +106,7 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   trashDays: { group: "Storage", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
   backupsKept: { group: "Storage", label: "Nightly backups kept", unit: "backups" },
   volumeWarnPct: { group: "Storage", label: "Warn when the disk is past", unit: "% full" },
-  sessionDays: { group: "Sign-in", label: "Stay signed in for", unit: "days", detail: "From the next sign-in." },
+  sessionDays: { group: "Sign-in", label: "Stay signed in for", unit: "days", detail: "From the next sign-in. Notifications on that device stop with it." },
 };
 
 /** `bounds`: the lowest and highest value each limit accepts. */

@@ -99,7 +99,7 @@ Each task is in Strict or Auto mode, with a default per project.
 - **Connection tools.** The marks (read-only, destructive, reaching outside its service) are the server's own claims. A tool with none counts as risky.
 - **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks. For a note or schedule you kept, it answers one question instead: did your own messages ask for this?
   - It must be a model Ollama lists as a decision model, such as `tev1` or `clef`. A chat model's bare yes or no missed too many dangerous calls.
-  - It sees the call, the folder and your last few messages. It never sees tool output, replies or variables' values, so those cannot talk it round.
+  - It sees the call, the folder and your last few messages, and for a schedule being paused, resumed, run or deleted, what that schedule does. It never sees tool output, replies or variables' values, so those cannot talk it round.
   - With no reviewer, an error or a late answer, Auto asks.
 
 The reviewer can be wrong in both directions. It judges the command it is shown, not what a script holds: Auto writes files without review, so `bash run.sh` is judged by that line alone.
