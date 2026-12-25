@@ -34,6 +34,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 # The box: everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image. tini as PID 1 reaps orphaned processes.
 # LibreOffice opens and renders Office files; Carlito and Caladea have the widths of Calibri and Cambria, so a render shows the real line breaks.
+# zip marks file names as UTF-8, so they open right elsewhere, only when the en_US.UTF-8 locale exists.
 # What chromium needs is here too, since it changes far less often than chromium: the weekly build then replaces a small layer, not all of it.
 FROM oven/bun:${BUN_VERSION} AS tools
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
@@ -41,7 +42,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       fonts-liberation tini \
       git curl wget ca-certificates gnupg openssh-client build-essential procps \
       ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 python-is-python3 \
-      libreoffice-impress-nogui libreoffice-writer-nogui libreoffice-calc-nogui fonts-crosextra-carlito fonts-crosextra-caladea \
+      libreoffice-impress-nogui libreoffice-writer-nogui libreoffice-calc-nogui fonts-crosextra-carlito fonts-crosextra-caladea locales \
+    && localedef -i en_US -f UTF-8 en_US.UTF-8 \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 

@@ -4,11 +4,12 @@ import { readStored, writeStored, type StoredKey } from "../../lib/stored.ts";
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Link } from "react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUpRight, Folder, FolderOpen } from "lucide-react";
+import { ArrowUpRight, Download, Folder, FolderOpen } from "lucide-react";
 import { Chevron } from "../Fold.tsx";
 import { fileIcon } from "../../lib/fileKind.ts";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { cn, HOVER_REVEAL } from "../../lib/cn.ts";
+import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
 import { holder, movable, type Row } from "../../lib/files.ts";
 import { FileMenu } from "./FileActions.tsx";
@@ -115,11 +116,15 @@ function TreeRow({
         {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : note && <span className="shrink-0 text-1 text-ink-3">{note}</span>}
       </button>
       {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}
-      {movable(row) && (
-        <span className={cn("shrink-0", HOVER_REVEAL, "group-focus-within:opacity-100 has-[[data-popup-open]]:opacity-100")}>
+      <span className={cn("shrink-0", HOVER_REVEAL, "group-focus-within:opacity-100 has-[[data-popup-open]]:opacity-100")}>
+        {movable(row) ? (
           <FileMenu path={row.path} isDir={row.type === "dir"} projects={projects} tasks={tasks} onMoved={onMoved} />
-        </span>
-      )}
+        ) : (
+          <a href={api.zipUrl(row.path)} download aria-label={`Download ${row.label}`} title="Download" className={cn(iconClass("sm"), "text-ink-3")}>
+            <Download size={16} strokeWidth={1.75} aria-hidden />
+          </a>
+        )}
+      </span>
       {row.kind === "task" && row.taskId && (
         <Link to={`/t/${row.taskId}`} aria-label={`Open task ${row.label}`} title="Open task" className={cn(iconClass("sm"), "text-ink-3")}>
           <ArrowUpRight size={16} strokeWidth={1.75} aria-hidden />

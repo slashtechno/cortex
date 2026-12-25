@@ -194,6 +194,7 @@ export const api = {
   stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),
   files: (path: string) => call<FileListing>("GET", `/files?path=${encodeURIComponent(path)}`),
   preview: (path: string) => call<FilePreview>("GET", `/files/preview?path=${encodeURIComponent(path)}`),
+  zipUrl: (path: string) => `/api/files/zip?path=${encodeURIComponent(path)}`,
   rawUrl: (path: string, download = false) => `/api/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`,
   makeFolder: (path: string) => call<{ path: string }>("POST", "/files/folder", { path }),
   moveFile: (from: string, to: string) => call<{ from: string; to: string }>("POST", "/files/move", { from, to }),

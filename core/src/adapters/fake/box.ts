@@ -240,6 +240,9 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     async usage() {
       return { total: 100_000_000_000, used: 40_000_000_000, free: 60_000_000_000 };
     },
+    async zip(path) {
+      return new Response(JSON.stringify([...files.keys()].filter((f) => f.startsWith(`${path}/`)))).body!;
+    },
     async archive() {
       return new Response(JSON.stringify(Object.fromEntries(files))).body!;
     },

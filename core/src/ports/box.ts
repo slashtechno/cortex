@@ -17,6 +17,8 @@ export interface Box {
   fs<R extends FsRequest>(req: R, signal?: AbortSignal): Promise<FsResponse[R["op"]]>;
   /** A file's bytes as a streaming body; `range` is a Range header, answered with 206 when it names one satisfiable range. */
   raw(path: string, range?: string): Promise<Response>;
+  /** A folder as a zip stream. */
+  zip(path: string): Promise<ReadableStream<Uint8Array>>;
   /** Writes a file from a stream; an existing file is refused unless `overwrite`. */
   put(path: string, body: ReadableStream<Uint8Array>, o: { overwrite: boolean }): Promise<{ path: string; size: number; created: boolean }>;
   startJob(req: JobStart): Promise<void>;

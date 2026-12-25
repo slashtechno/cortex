@@ -4,6 +4,7 @@ import rangeParser from "range-parser";
 import { streamSSE } from "hono/streaming";
 import { timingSafeEqual } from "node:crypto";
 import { lstat, statfs } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { z } from "zod";
 import type { BoxHealth, BoxUsage, ExecResult, FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";
@@ -64,6 +65,15 @@ const same = (a: string, b: string) => {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
+
+/** A command's output as the answer, sent as it is made. The status has gone out by then, so a failure is only logged. */
+function streamed(command: string[], cwd: string, type: string): Response {
+  const p = Bun.spawn(command, { cwd, stdout: "pipe", stderr: "pipe" });
+  void Promise.all([p.exited, new Response(p.stderr).text()]).then(([code, err]) => {
+    if (code !== 0) console.warn(`box: ${command[0]} exited ${code}: ${err.trim().slice(0, 500)}`);
+  });
+  return new Response(p.stdout, { headers: { "content-type": type } });
+}
 
 /** `token` is read per request, so the daemon can serve /health before core has written it. */
 export function createBoxApp(o: { root: string; token: () => string | null }) {
@@ -160,12 +170,13 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   });
 
   // The workspace as a gzipped tar, streamed; skills come from core's own copy, so they are left out.
-  app.get("/archive", () => {
-    const tar = Bun.spawn(["tar", "-cz", "--exclude", "./skills", "-C", root, "."], { stdout: "pipe", stderr: "pipe" });
-    void tar.exited.then(async (code) => {
-      if (code !== 0) console.warn(`box: archive tar exited ${code}: ${(await new Response(tar.stderr).text()).trim().slice(0, 500)}`);
-    });
-    return new Response(tar.stdout, { headers: { "content-type": "application/gzip" } });
+  app.get("/archive", () => streamed(["tar", "-cz", "--exclude", "./skills", "."], root, "application/gzip"));
+
+  // A folder as a zip, without the tool output kept in .cortex. Links stay links (-y), so nothing outside the folder is read.
+  app.get("/zip", async (c) => {
+    const p = resolveIn(root, ".", c.req.query("path") ?? "");
+    if (!(await lstat(p)).isDirectory()) throw new BoxError("not_directory", `${c.req.query("path")} is not a folder`);
+    return streamed(["zip", "-rqy", "-", `./${basename(p)}`, "-x", "*/.cortex/*"], dirname(p), "application/zip");
   });
 
   return app;

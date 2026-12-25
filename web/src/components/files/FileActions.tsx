@@ -77,11 +77,9 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
   return (
     <>
       <MenuButton label={`${name} menu`} size="sm">
-        {!isDir && (
-          <MenuItem className={menuItem} render={<a href={api.rawUrl(path, true)} download />}>
-            <Download size={16} strokeWidth={1.75} aria-hidden /> Download
-          </MenuItem>
-        )}
+        <MenuItem className={menuItem} render={<a href={isDir ? api.zipUrl(path) : api.rawUrl(path, true)} download />}>
+          <Download size={16} strokeWidth={1.75} aria-hidden /> Download
+        </MenuItem>
         <MenuItem className={menuItem} onClick={() => setOpen("rename")}>
           <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
         </MenuItem>

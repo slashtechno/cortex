@@ -1,6 +1,6 @@
 // Tasks, messages, approvals, stop, edit-and-retry, compaction, move and export.
 import { Hono, type Context } from "hono";
-import { create as contentDisposition } from "content-disposition";
+import { attachment } from "./attachment.ts";
 import { z } from "zod";
 import { Busy } from "../runner/index.ts";
 import type { ApiDeps } from "./deps.ts";
@@ -118,7 +118,7 @@ export function taskRoutes(o: ApiDeps) {
         : exportMarkdown(task.title, replay(store.events(task.id)).items, { reasoning: !!reasoning, tools: !!tools }, o.settings.timeZone());
     return c.body(text, 200, {
       "content-type": format === "json" ? "application/json" : "text/markdown; charset=utf-8",
-      "content-disposition": contentDisposition(`${task.title.replace(/[\\/]/g, "-") || "task"}.${format}`),
+      "content-disposition": attachment(`${task.title || "task"}.${format}`),
       "cache-control": "no-store",
     });
   });

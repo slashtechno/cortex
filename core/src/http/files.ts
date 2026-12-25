@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { BoxError } from "../ports/box.ts";
 import { confine } from "../lifecycle/index.ts";
+import { attachment } from "./attachment.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
@@ -67,6 +68,14 @@ export function fileRoutes(o: ApiDeps) {
       if (v) headers.set(h, v);
     }
     return new Response(res.body, { status: res.status, headers });
+  });
+
+  app.get("/files/zip", async (c) => {
+    const p = path(c);
+    const folder = p.split("/").at(-1)!;
+    // A task's folder is named by its id.
+    const name = o.store.task(folder)?.title || folder;
+    return c.body(await box.zip(p), 200, { "content-type": "application/zip", "content-disposition": attachment(`${name}.zip`), "cache-control": "private, no-store" });
   });
 
   // An upload: the body streams through to the box and is never held here; its bytes are counted as they pass, since a chunked body names no length.
