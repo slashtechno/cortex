@@ -50,7 +50,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args" | "target">): stri
   if (t.tool === "read_task") return str(t.args.task);
   if (t.tool === "skill_write") return str(t.args.name);
   if (isBrowserTool(t.tool)) return browserSubject(t);
-  if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");
+  if (t.tool === "job") return [t.args.action, t.args.app ?? t.args.id].filter(Boolean).map(str).join(" ");
   if (typeof t.args.path === "string") return t.args.path;
   // Any other tool, MCP ones included: its query, address or name, else its first text argument, before raw JSON.
   const key = NAMING.find((k) => typeof t.args[k] === "string") ?? Object.keys(t.args).find((k) => typeof t.args[k] === "string");

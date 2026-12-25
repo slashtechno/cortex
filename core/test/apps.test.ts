@@ -45,6 +45,16 @@ test("an app its own task stops by name no longer shows as running", async () =>
   expect(v.items.find((i) => i.kind === "tool" && i.tool === "bash")).toMatchObject({ job: { state: "stopped" } });
 });
 
+test("an app is not stopped by its job id, which would go around the approval Strict asks for", async () => {
+  await using r = rig([{ text: "", calls: [{ tool: "job", args: { action: "stop", id: "j_app00001" } }] }, { text: "ok" }]);
+  const t = r.store.createTask({ model: "fake", mode: "strict" });
+  r.store.createJob({ id: "j_app00001", projectId: t.projectId, taskId: t.id, command: "bun serve", app: { name: "site", port: 9000 } });
+  r.send(t.id, "stop the site");
+  const v = await settled(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringContaining("site") });
+  expect(r.store.job("j_app00001")?.state).toBe("running");
+});
+
 test("another task stops and starts an app by name: Strict asks, Auto runs, and the app's own task gets a notice but no run", async () => {
   const app = (action: string) => ({ text: "", calls: [{ tool: "job", args: { action, app: "notes" } }] });
   const { r, call, job, t } = await withApp({}, [app("stop"), { text: "stopped" }, app("read"), app("start"), { text: "started" }]);

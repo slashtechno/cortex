@@ -20,7 +20,7 @@ export const job = defineTool({
     timeout: z.number().positive().max(600).optional().describe(`wait: seconds to wait (default ${WAIT_DEFAULT})`),
   }),
   replay: "safe",
-  // Changing an app by name may reach another task's, so it goes through the gate; the task's own jobs by id do not.
+  // An app is changed by name only, so the change goes through the gate; the task's own jobs by id do not.
   gate: (a) => (a.app && CHANGES.includes(a.action) ? { kind: "app", summary: `${a.action} app ${a.app}` } : null),
   async run(a, ctx) {
     const { jobs, task } = ctx;
@@ -67,6 +67,8 @@ export const job = defineTool({
       const r = await jobs.read(task, a.id);
       return { ok: true, output: `${jobs.describe(j)}\n${r.text.trimEnd() || "(no new output)"}`, jobs: [jobs.status(j)] };
     }
+    const app = jobs.apps().find((x) => x.id === a.id);
+    if (app) return { ok: false, output: `Job ${a.id} is the app ${app.name}: give app with its name instead of id.` };
     const j = await jobs.stop(a.id, "model", task);
     if (!j) return { ok: false, output: `No job ${a.id}.` };
     return { ok: j.state !== "running", output: jobs.describe(j), ...(j.state !== "running" ? { jobs: [jobs.status(j)] } : {}) };
