@@ -1,6 +1,6 @@
 // Core's front: Cortex's names get the web app and /api, a port's name goes to the box without Cortex's session cookie, and every other name gets nothing.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CSP } from "@cortex/shared";
@@ -95,6 +95,7 @@ beforeAll(() => {
 afterAll(() => {
   app.stop(true);
   for (const s of core) s.stop(true);
+  rmSync(webRoot, { recursive: true, force: true });
 });
 
 function start(o: Partial<FrontDeps> = {}) {

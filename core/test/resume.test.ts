@@ -28,8 +28,6 @@ test("two resumers racing for the same orphan: exactly one claims it", async () 
   const v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(1);
   expect(v.items.filter((i) => i.kind === "assistant")).toHaveLength(1);
-  await r.close();
-  cleanup(first.dir);
 });
 
 test("a second core cannot open data another core holds", () => {

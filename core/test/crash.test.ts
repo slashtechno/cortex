@@ -1,7 +1,7 @@
 // A real kill -9 between tool.started and tool.finished: a safe tool reruns, anything else is reported as maybe run.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { cleanup, lastSent, rig, settled, tempDir } from "./helpers.ts";
+import { lastSent, rig, settled, tempDir } from "./helpers.ts";
 import { MAYBE_RAN } from "../src/loop/call.ts";
 
 async function crashMidCall(scenario: "safe" | "unsafe"): Promise<{ dir: string; taskId: string }> {
@@ -30,8 +30,6 @@ test("a safe tool cut off by kill -9 runs again after restart", async () => {
   expect(v.items.find((i) => i.kind === "tool" && i.maybeRan)).toBeUndefined();
   expect(r.store.events(taskId).filter((e) => e.type === "tool.started")).toHaveLength(2);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "recovered" });
-  await r.close();
-  cleanup(dir);
 }, 20_000);
 
 test("an approved command cut off by kill -9 is not run again; it is marked as maybe run", async () => {
@@ -43,6 +41,4 @@ test("an approved command cut off by kill -9 is not run again; it is marked as m
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", maybeRan: true, output: MAYBE_RAN, decision: "approved" });
   expect(lastSent(r.model.requests[0]!)).toMatchObject({ role: "tool", text: expect.stringContaining(MAYBE_RAN) });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "recovered" });
-  await r.close();
-  cleanup(dir);
 }, 20_000);

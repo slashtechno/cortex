@@ -36,6 +36,7 @@ export const tempDir = () => mkdtempSync(join(tmpdir(), "cortex-test-"));
 export const cleanup = (dir: string) => rmSync(dir, { recursive: true, force: true });
 
 type RigOptions<B> = {
+  /** The data folder of a core that stopped, to start again on; closing this one deletes it. */
   dir?: string;
   exec?: FakeExec;
   box?: B;
@@ -131,7 +132,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     for (const end = Date.now() + DRAIN_MS; !core.runner.quiet() && Date.now() < end; ) await Promise.race([core.runner.idle(), Bun.sleep(DRAIN_MS)]);
     core.link.stop();
     store.close();
-    if (!o.dir) cleanup(dir);
+    cleanup(dir);
   };
   return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, reach, api, send, close, [Symbol.asyncDispose]: close };
 }
