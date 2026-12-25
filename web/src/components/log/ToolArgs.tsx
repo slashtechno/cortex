@@ -4,13 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { count } from "../../lib/format.ts";
+import { messageChange, nameOf, type MessageNames } from "../../lib/messages.ts";
 import { useZone } from "../../lib/time.ts";
 import { Code } from "../code/Code.tsx";
 import { Words } from "../CopyButton.tsx";
 import { Disclosure, FoldButton } from "../Fold.tsx";
 import { Block, CodeBlock, codeBox, Pre } from "./CodeBlock.tsx";
 
-export function ToolArgs({ item }: { item: ToolItem }) {
+/** `names`: what the user knows mail messages by, where the task's searches are at hand. */
+export function ToolArgs({ item, names }: { item: ToolItem; names?: MessageNames }) {
   const a = item.args;
   if (item.tool === "bash")
     return (
@@ -22,6 +24,17 @@ export function ToolArgs({ item }: { item: ToolItem }) {
     );
   const mail = mailCall(item);
   if (mail) return <MailArgs mail={mail} />;
+  const messages = messageChange(item);
+  if (messages)
+    return (
+      <ul className="mt-2 max-h-72 overflow-y-auto">
+        {messages.ids.map((id) => (
+          <li key={id} className="py-0.5 text-2 break-words text-ink">
+            {nameOf(messages, id, names)}
+          </li>
+        ))}
+      </ul>
+    );
   if (item.tool === "write")
     return (
       <CodeBlock label={`content · ${String(a.path ?? "")}`} copy={String(a.content ?? "")}>
@@ -52,7 +65,8 @@ export function RawArgs({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const shown = SHOWN[item.tool];
-  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : !item.tool.startsWith("schedule") && !mailCall(item)) return null;
+  const reformatted = item.tool.startsWith("schedule") || !!mailCall(item) || messageChange(item)?.whole === false;
+  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : !reformatted) return null;
   return (
     <div className="mt-2">
       {/* The box around it has no margin for the chevron to hang in. */}

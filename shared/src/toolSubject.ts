@@ -52,6 +52,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args" | "target">): stri
   if (isBrowserTool(t.tool)) return browserSubject(t);
   if (t.tool === "job") return [t.args.action, t.args.app ?? t.args.id].filter(Boolean).map(str).join(" ");
   if (typeof t.args.path === "string") return t.args.path;
+  if (Array.isArray(t.args.ids) && t.args.ids.length) return [t.args.ids.map(str).join(", "), t.args.to].filter(Boolean).map(str).join(" to ");
   // Any other tool, MCP ones included: its query, address or name, else its first text argument, before raw JSON.
   const key = NAMING.find((k) => typeof t.args[k] === "string") ?? Object.keys(t.args).find((k) => typeof t.args[k] === "string");
   return key ? str(t.args[key]) : str(t.args);

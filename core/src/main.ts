@@ -87,7 +87,7 @@ const makeModel: ModelFactory = (p) =>
 const settings = createSettings(store);
 const connections = byKind({
   mcp: mcp(),
-  mail: mail(),
+  mail: mail({ timeZone: () => settings.timeZone() }),
   calendar: calendar({ timeZone: () => settings.timeZone() }),
 });
 let searchEngine = (): SearchEngine => ({ engine: "exa", key: null });

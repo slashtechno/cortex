@@ -1,8 +1,8 @@
 // The mail tools: each one's definition beside what it does. `visible` decides which messages and folders any of them may touch.
 import type { CallResult, RemoteTool } from "../../ports/connections.ts";
-import { addressLiteral, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
+import { addressLiteral, count, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
 import { compose, envelopeOf, type Parsed } from "./message.ts";
-import type { MailSession } from "./session.ts";
+import { serverText, type MailSession } from "./session.ts";
 import { idOf, Refused, type Scope, type Visible } from "./visible.ts";
 
 const DEFAULT_LIMIT = 20;
@@ -14,6 +14,8 @@ export type MailContext = {
   visible: Visible;
   /** The account's own address. */
   me: string;
+  /** An instant as the user's clock shows it. */
+  clock: (at: number) => string;
   /** Sends a built message from the account, over SMTP. */
   deliver: (raw: Uint8Array, to: string[]) => Promise<void>;
 };
@@ -43,16 +45,18 @@ const search: MailTool = {
         mailbox: { ...folderField(scope), description: "Defaults to the first folder." },
         text: { type: "string", description: "Words anywhere in the message." },
         from: { type: "string" },
+        to: { type: "string" },
         subject: { type: "string" },
         since: { type: "string", description: "On or after this date, YYYY-MM-DD." },
         before: { type: "string", description: "Before this date, YYYY-MM-DD, to reach older mail than the newest matches." },
         unread: { type: "boolean", description: "Only unread messages." },
+        starred: { type: "boolean", description: "Only starred messages." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
       },
     },
     ...READ,
   }),
-  async run({ session, visible }, args) {
+  async run({ session, visible, clock }, args) {
     const { mailbox, only, shows } = await visible.searchable(str(args.mailbox));
     const since = str(args.since);
     const before = str(args.before);
@@ -60,34 +64,39 @@ const search: MailTool = {
     const limit = Math.min(MAX_LIMIT, Math.max(1, Number(args.limit) || DEFAULT_LIMIT));
     const text = str(args.text);
     const from = str(args.from);
+    const to = str(args.to);
     const subject = str(args.subject);
-    const all = await session.search(
+    const { total, listed } = await session.search(
       mailbox,
       {
         // Outside the allowed folders the server narrows by recipient, and each result is checked again before it is listed.
         ...(only ? { anyRecipient: only.map(addressLiteral) } : {}),
         ...(text ? { text } : {}),
         ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
         ...(subject ? { subject } : {}),
         ...(since ? { since: new Date(since) } : {}),
         ...(before ? { before: new Date(before) } : {}),
         ...(args.unread === true ? { unread: true } : {}),
+        ...(args.starred === true ? { starred: true } : {}),
       },
       limit,
     );
-    const found = all.filter((m) => shows(m.recipients));
+    const found = listed.filter((m) => shows(m.recipients));
     if (!found.length) return done(`No messages match in ${mailbox}.`);
     const lines = found.map((m) =>
       mailLine({
         id: idOf(mailbox, m.uid),
-        date: m.date ? m.date.toISOString().slice(0, 16).replace("T", " ") : "",
+        date: m.date ? clock(m.date.getTime()) : "",
         from: m.from,
         subject: m.subject,
         state: [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
       }),
     );
+    // In a folder that is not itself allowed, the count would include messages this connection may not see.
+    const more = !only && total > found.length ? `, ${found.length} of ${total}` : "";
     return {
-      ...done(`${mailbox}, newest first (${MAIL_LINE_FIELDS}):\n${lines.join("\n")}`),
+      ...done(`${mailbox}, newest first${more} (${MAIL_LINE_FIELDS}):\n${lines.join("\n")}`),
       // Each message is its own item to a schedule, keyed by its id, so only a new message counts as new.
       items: found.map((m, i) => ({ id: `id:${idOf(mailbox, m.uid)}`, text: lines[i]! })),
     };
@@ -101,13 +110,13 @@ const read: MailTool = {
     schema: { type: "object", properties: { id: ID }, required: ["id"] },
     ...READ,
   }),
-  async run({ visible }, args) {
+  async run({ visible, clock }, args) {
     const { message: m } = await visible.message(args.id);
     const head = [
       `From: ${m.from}`,
       `To: ${m.to}`,
       ...(m.cc ? [`Cc: ${m.cc}`] : []),
-      `Date: ${m.date}`,
+      `Date: ${Number.isNaN(Date.parse(m.date)) ? m.date : clock(Date.parse(m.date))}`,
       `Subject: ${m.subject}`,
       ...(m.attachments.length ? [`Attachments: ${m.attachments.join(", ")}`] : []),
     ];
@@ -181,7 +190,7 @@ const send: MailTool = {
     const text = source ? `${mail.text}\n\n${forwarded(source.message)}` : mail.text;
     await c.deliver(await compose({ from: c.me, ...mail, ...(bcc ? { bcc } : {}), text }), recipients);
     // Marking the original answered is a courtesy; the message is already sent.
-    if (parent) await c.session.flag(parent.mailbox, parent.uid, ["\\Answered"], []).catch(() => {});
+    if (parent) await c.session.flag(parent.mailbox, [parent.uid], ["\\Answered"], []).catch(() => {});
     return done(`Sent to ${recipients.join(", ")}.`);
   },
 };
@@ -202,40 +211,61 @@ const deliverToSelf: MailTool = {
   },
 };
 
+const IDS = { type: "array", items: { type: "string" }, minItems: 1, description: "Message ids from search, such as 12@INBOX." };
+
+/** Changes the messages `ids` names, a folder at a time, once every one is known to be visible; says which were changed and which were not. */
+async function changeEach(ids: unknown, visible: Visible, done: string, change: (mailbox: string, uids: number[]) => Promise<number[]>): Promise<CallResult> {
+  if (!Array.isArray(ids) || !ids.length) throw new Refused("ids needs at least one message id from search.");
+  const folders = new Map<string, Set<number>>();
+  for (const id of ids) {
+    const { mailbox, uid } = await visible.find(id);
+    folders.set(mailbox, (folders.get(mailbox) ?? new Set()).add(uid));
+  }
+  const changed: string[] = [];
+  const failed: string[] = [];
+  for (const [mailbox, set] of folders) {
+    const uids = [...set];
+    try {
+      const did = new Set(await change(mailbox, uids));
+      for (const uid of uids) did.has(uid) ? changed.push(idOf(mailbox, uid)) : failed.push(`${idOf(mailbox, uid)}: no such message`);
+    } catch (e) {
+      failed.push(...uids.map((uid) => `${idOf(mailbox, uid)}: ${serverText(e)}`));
+    }
+  }
+  const lines = [...(changed.length ? [`${count(changed.length, "message")} ${done}`] : []), ...(failed.length ? ["Not changed:", ...failed] : [])];
+  return { ok: !failed.length, output: lines.join("\n") };
+}
+
 const move: MailTool = {
   define: (scope) => ({
     name: "move",
-    description: `Moves a message to one of the folders. ${foldersText(scope)}`,
-    schema: { type: "object", properties: { id: ID, to: folderField(scope) }, required: ["id", "to"] },
+    description: `Moves messages to one of the folders. ${foldersText(scope)}`,
+    schema: { type: "object", properties: { ids: IDS, to: folderField(scope) }, required: ["ids", "to"] },
     readOnly: false,
     inAuto: "review",
   }),
   async run({ session, visible }, args) {
-    const at = await visible.find(args.id);
     const name = str(args.to);
     if (!name) throw new Refused("move needs the folder to move to.");
     const to = visible.folder(name);
-    if (!(await session.move(at.mailbox, at.uid, to))) throw new Refused(`No message ${args.id}.`);
-    return done(`Moved ${args.id} to ${to}. It has a new id there.`);
+    return changeEach(args.ids, visible, `moved to ${to}, with new ids there.`, (mailbox, uids) => session.move(mailbox, uids, to));
   },
 };
 
 const flag: MailTool = {
   define: () => ({
     name: "flag",
-    description: "Marks a message read or unread, or stars or unstars it.",
-    schema: { type: "object", properties: { id: ID, read: { type: "boolean" }, starred: { type: "boolean" } }, required: ["id"] },
+    description: "Marks messages read or unread, or stars or unstars them.",
+    schema: { type: "object", properties: { ids: IDS, read: { type: "boolean" }, starred: { type: "boolean" } }, required: ["ids"] },
     ...OWN,
   }),
   async run({ session, visible }, args) {
-    const at = await visible.find(args.id);
     const add: string[] = [];
     const remove: string[] = [];
     if (typeof args.read === "boolean") (args.read ? add : remove).push("\\Seen");
     if (typeof args.starred === "boolean") (args.starred ? add : remove).push("\\Flagged");
     if (!add.length && !remove.length) throw new Refused("flag needs read or starred.");
-    if (!(await session.flag(at.mailbox, at.uid, add, remove))) throw new Refused(`No message ${args.id}.`);
-    return done(`Updated ${args.id}.`);
+    return changeEach(args.ids, visible, "updated.", (mailbox, uids) => session.flag(mailbox, uids, add, remove));
   },
 };
 

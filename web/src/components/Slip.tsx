@@ -7,6 +7,7 @@ import { connectionTool, toolNameOf, type ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer, toolOffer } from "../lib/asks.ts";
+import type { MessageNames } from "../lib/messages.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
@@ -37,7 +38,7 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
 };
 
 /** A tool call with an action: a slip while it waits (and while it resolves in view), a plain tool line otherwise. `taskId`: outside the task page, where a hand-over links to the task's browser. */
-export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
+export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: { item: ToolItem; live?: string; names?: MessageNames; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
   const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
@@ -123,7 +124,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
               </p>
               {/* Strict's own reason ("asks before every command") says nothing the mode does not; a rule's or the reviewer's does. */}
               {item.gate && item.gate.by !== "mode" && <p className="mt-0.5 text-2 text-ink-2">{item.gate.reason}</p>}
-              <ToolArgs item={item} />
+              <ToolArgs item={item} names={names} />
               <RawArgs item={item} />
             </>
           )}

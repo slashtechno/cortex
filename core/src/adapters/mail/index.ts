@@ -1,5 +1,6 @@
 // A mail account behind the connections port: signs in over IMAP for each call, sends over SMTP, and runs the tools in tools.ts.
 import type { CallResult, ConnectionAdapter, ConnectionTarget } from "../../ports/connections.ts";
+import { wallClock } from "@cortex/shared";
 import { localAddress, openAddresses } from "../../net/ssrf.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
 import { sendSmtp, type SendMail } from "./smtp.ts";
@@ -30,8 +31,8 @@ function smtpOf(t: ConnectionTarget, imapHost: string): { host: string; port: nu
   return /^imap\./i.test(imapHost) ? { host: imapHost.replace(/^imap\./i, "smtp."), port: SMTP_PORT } : null;
 }
 
-/** `open`, `send` and `resolve` are replaced in tests. */
-export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> } = {}): ConnectionAdapter {
+/** `timeZone`: the user's, which times are written in. `open`, `send` and `resolve` are replaced in tests. */
+export function mail(o: { timeZone: () => string; open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> }): ConnectionAdapter {
   const open = o.open ?? openImap;
   const send = o.send ?? sendSmtp;
   const resolve = o.resolve ?? (async (host: string) => (await openAddresses(host))[0]!);
@@ -75,7 +76,7 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         t,
         async (session, a): Promise<CallResult> => {
           try {
-            return await runMailTool(tool, { session, visible: visibleTo(t, session), me: addressOf(a), deliver: deliverer(t, a) }, args);
+            return await runMailTool(tool, { session, visible: visibleTo(t, session), me: addressOf(a), clock: (at) => wallClock(o.timeZone(), at), deliver: deliverer(t, a) }, args);
           } catch (e) {
             return { ok: false, output: e instanceof Refused ? e.message : `${a.host} said: ${serverText(e)}` };
           }

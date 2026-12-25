@@ -9,7 +9,7 @@ const none = new AbortController().signal;
 test.skipIf(!url)(
   "signs in, lists folders, and searches, reads, flags and moves within the allowlist only",
   async () => {
-    const port = mail();
+    const port = mail({ timeZone: () => "UTC" });
     const t = { url, secret: process.env.IMAP_PASS ?? "", mailboxes: ["INBOX"] };
     expect((await port.mailboxes!(t)).map((m) => m.path)).toContain("INBOX");
     expect((await port.listTools(t)).map((x) => x.name)).toEqual(["search", "read", "draft", "send", "deliver_to_self", "move", "flag"]);
@@ -20,9 +20,9 @@ test.skipIf(!url)(
     const id = /^(\d+@INBOX) /m.exec(found.output)?.[1];
     expect(id).toBeDefined();
     expect((await port.call(t, "read", { id }, none)).output).toContain(`Subject: ${subject}\n\nThe body.`);
-    expect(await port.call(t, "flag", { id, read: true }, none)).toMatchObject({ ok: true });
+    expect(await port.call(t, "flag", { ids: [id], read: true }, none)).toMatchObject({ ok: true });
     expect((await port.call(t, "search", { subject, unread: true }, none)).output).toContain("No messages match");
-    expect((await port.call(t, "move", { id, to: "Drafts" }, none)).ok).toBe(false);
+    expect((await port.call(t, "move", { ids: [id], to: "Drafts" }, none)).ok).toBe(false);
     // By address alone: the server narrows by recipient, and a rule that matches nobody lists nothing.
     const mine = { ...t, mailboxes: [], addresses: [`${new URL(url).username}@*`] };
     expect((await port.call(mine, "search", { mailbox: "INBOX", subject }, none)).output).toContain(subject);

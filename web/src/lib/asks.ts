@@ -1,5 +1,6 @@
 // What an approval card asks and the verb on its button, by the kind of call, and the rule it may offer.
 import { connectionTool, mailCall, type MailVerb, type ToolItem } from "@cortex/shared";
+import { messageChange } from "./messages.ts";
 
 export type Ask = { title: string; verb: string };
 
@@ -25,6 +26,8 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
   if (t.target?.grant) return { title: `Use ${t.target.site} in ${t.target.browser ?? "your browser"}`, verb: "Allow" };
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
+  const messages = messageChange(t);
+  if (messages) return { title: messages.title, verb: "Approve" };
   // An app outlives the run and restarts if it exits, which the command alone does not say.
   if (t.tool === "bash" && t.args.name && t.args.port) return { title: `Start the app ${t.args.name} on port ${t.args.port}`, verb: "Start" };
   if (t.tool === "bash" && t.args.background) return { title: "Run this in the background", verb: "Run" };

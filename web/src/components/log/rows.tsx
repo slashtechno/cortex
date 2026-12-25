@@ -1,7 +1,7 @@
 // A task's items as rows: finished calls fold into one line, children that end together read as one entry, and rows group into turns.
 import type { ReactNode } from "react";
 import { startsTurn, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
-import { messageNames } from "../../lib/waiting.ts";
+import { messageNames } from "../../lib/messages.ts";
 import { Entry } from "../Entry.tsx";
 import { ChildGroup } from "../ChildGroup.tsx";
 import { ApprovalItem } from "../Slip.tsx";
@@ -33,6 +33,7 @@ export type RowOptions = {
 export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOptions): Row[] {
   const out: Row[] = [];
   const items = view.items;
+  const names = messageNames(items);
   // Replies whose reasoning is shown in the steps before them.
   const folded = new Set<number>();
   for (let i = 0; i < items.length; ) {
@@ -108,7 +109,7 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
         continue;
       }
       const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
-      out.push({ key: t.callId, node: t.actionId && t.state !== "staged" ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
+      out.push({ key: t.callId, node: t.actionId && t.state !== "staged" ? <ApprovalItem item={t} live={live} names={names} /> : <ToolLine item={t} live={live} /> });
       k++;
     }
     i = j;
@@ -125,7 +126,7 @@ export function rows(view: TaskView, { onRetry, folder, zen, onLoaded }: RowOpti
     });
   // Every call still held is from since the user last wrote, as a message expires the rest, so they make one list.
   const held = view.items.filter((t): t is ToolItem => t.kind === "tool" && t.state === "staged" && !t.decision && !!t.actionId);
-  if (held.length) out.push({ key: `held:${held[0]!.callId}`, node: <WaitingList items={held} names={messageNames(view.items)} /> });
+  if (held.length) out.push({ key: `held:${held[0]!.callId}`, node: <WaitingList items={held} names={names} /> });
   return out;
 }
 

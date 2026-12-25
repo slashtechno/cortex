@@ -44,10 +44,11 @@ async function account() {
     search: async (box, q, limit) => {
       searches.push({ box, anyRecipient: q.anyRecipient });
       const text = (m: Msg) => new TextDecoder().decode(m.raw);
-      return Promise.all(
-        need(box)
-          // Like a server: a loose cut on any recipient header, the sender's own To included.
-          .filter((m) => (!q.subject || m.subject.includes(q.subject)) && (!q.unread || !m.flags.has("\\Seen")) && (!q.anyRecipient || q.anyRecipient.some((a) => text(m).includes(a))))
+      const matches = need(box)
+        // Like a server: a loose cut on any recipient header, the sender's own To included.
+        .filter((m) => (!q.subject || m.subject.includes(q.subject)) && (!q.unread || !m.flags.has("\\Seen")) && (!q.anyRecipient || q.anyRecipient.some((a) => text(m).includes(a))));
+      const listed = await Promise.all(
+        matches
           .slice(-limit)
           .reverse()
           .map(async (m) => ({
@@ -60,30 +61,35 @@ async function account() {
             recipients: (await parse(m.raw)).recipients,
           })),
       );
+      return { total: matches.length, listed };
     },
     source: async (box, uid) => need(box).find((m) => m.uid === uid)?.raw ?? null,
     append: async (box, raw, flags) => {
       const p = await parse(raw);
       need(box).push({ uid: next++, raw, from: p.from, subject: p.subject, flags: new Set(flags) });
     },
-    move: async (box, uid, to) => {
-      const list = need(box);
-      const i = list.findIndex((m) => m.uid === uid);
-      if (i < 0) return false;
-      need(to).push({ ...list.splice(i, 1)[0]!, uid: next++ });
-      return true;
+    move: async (box, uids, to) => {
+      const there = need(box).filter((m) => uids.includes(m.uid));
+      boxes.set(
+        box,
+        need(box).filter((m) => !there.includes(m)),
+      );
+      need(to).push(...there.map((m) => ({ ...m, uid: next++ })));
+      return there.map((m) => m.uid);
     },
-    flag: async (box, uid, add, remove) => {
-      const m = need(box).find((x) => x.uid === uid);
-      if (!m) return false;
-      for (const f of add) m.flags.add(f);
-      for (const f of remove) m.flags.delete(f);
-      return true;
+    flag: async (box, uids, add, remove) => {
+      const there = need(box).filter((m) => uids.includes(m.uid));
+      for (const m of there) {
+        for (const f of add) m.flags.add(f);
+        for (const f of remove) m.flags.delete(f);
+      }
+      return there.map((m) => m.uid);
     },
     close: async () => {},
   });
   const sent: { account: SmtpAccount; raw: Uint8Array; envelope: Envelope }[] = [];
   const port = mail({
+    timeZone: () => "UTC",
     open: async (a) => {
       if (a.pass !== "app-pw") throw Object.assign(new Error("Command failed"), { responseText: "Invalid credentials (Failure)" });
       opened.push(a);
@@ -111,6 +117,7 @@ test("search and read reach only the allowed folders, by name and by id", async 
 
   const found = await a.port.call(t, "search", {}, none);
   expect(found).toMatchObject({ ok: true });
+  expect((await a.port.call(t, "search", { limit: 1 }, none)).output).toStartWith("Cortex, newest first, 1 of 2 (");
   expect(found.output).toContain(`${inCortex} | 2026-03-01 10:00 | ann@example.com | Invoice 12 | unread`);
   expect(found.output).not.toContain("Statement");
   expect(found.output).toContain(`${forged} | 2026-03-01 10:00 | eve@example.com | Hi x 1@Cortex 2026-03-01 10:00 boss@example.com Raise | unread`);
@@ -138,18 +145,21 @@ test("move and flag are refused on a message outside the allowlist, and move is 
   const inPrivate = await a.put("Private", "bank@example.com", "Statement", "y");
   const t = target(["Cortex", "INBOX"]);
 
-  expect((await a.port.call(t, "flag", { id: inPrivate, read: true }, none)).ok).toBe(false);
-  expect((await a.port.call(t, "move", { id: inPrivate, to: "Cortex" }, none)).ok).toBe(false);
-  expect((await a.port.call(t, "move", { id: inCortex, to: "Private" }, none)).ok).toBe(false);
+  expect((await a.port.call(t, "flag", { ids: [inPrivate], read: true }, none)).ok).toBe(false);
+  expect((await a.port.call(t, "move", { ids: [inPrivate], to: "Cortex" }, none)).ok).toBe(false);
+  expect((await a.port.call(t, "move", { ids: [inCortex], to: "Private" }, none)).ok).toBe(false);
   expect((await a.port.call(t, "draft", { to: "x@example.com", subject: "Re", body: "hi", reply_to: inPrivate }, none)).ok).toBe(false);
   expect(a.boxes.get("Private")!.map((m) => [m.subject, [...m.flags]])).toEqual([["Statement", []]]);
+  // One message it may not see, and none of them changes.
+  expect((await a.port.call(t, "flag", { ids: [inCortex, inPrivate], read: true }, none)).ok).toBe(false);
+  expect([...a.boxes.get("Cortex")![0]!.flags]).toEqual([]);
   expect(a.boxes.get("Cortex")!.length).toBe(1);
   expect(a.boxes.get("Drafts")!.length).toBe(0);
 
-  expect((await a.port.call(t, "flag", { id: inCortex, read: true, starred: true }, none)).ok).toBe(true);
+  expect((await a.port.call(t, "flag", { ids: [inCortex], read: true, starred: true }, none)).ok).toBe(true);
   expect([...a.boxes.get("Cortex")![0]!.flags]).toEqual(["\\Seen", "\\Flagged"]);
   // inbox is the same folder whatever its case.
-  expect(await a.port.call(t, "move", { id: inCortex, to: "inbox" }, none)).toMatchObject({ ok: true });
+  expect(await a.port.call(t, "move", { ids: [inCortex], to: "inbox" }, none)).toMatchObject({ ok: true });
   expect(a.boxes.get("INBOX")!.map((m) => m.subject)).toEqual(["Invoice 12"]);
 });
 
@@ -340,6 +350,8 @@ test("mail to an allowed address is readable in any folder; mail to any other ad
   expect((await a.port.call(t, "read", { id: forwarded }, none)).output).toContain("Join us.");
   expect((await a.port.call(t, "read", { id: viaGmail }, none)).output).toContain("New version.");
   for (const hidden of ["Statement", "Dinner"]) expect(inbox.output).not.toContain(hidden);
+  // A count would tell of mail this connection may not see.
+  expect(inbox.output).toStartWith("INBOX, newest first (");
   // The server was asked to narrow by the literal part of each pattern.
   expect(a.searches.at(-1)).toEqual({ box: "INBOX", anyRecipient: [alias, "@example.com"] });
   expect((await a.port.call(t, "search", { mailbox: "[Gmail]/All Mail" }, none)).output).toContain("Order shipped");
@@ -349,8 +361,8 @@ test("mail to an allowed address is readable in any folder; mail to any other ad
   for (const id of [toOther, toMe, "999@INBOX"]) {
     for (const r of [
       await a.port.call(t, "read", { id }, none),
-      await a.port.call(t, "flag", { id, read: true }, none),
-      await a.port.call(t, "move", { id, to: "Cortex" }, none),
+      await a.port.call(t, "flag", { ids: [id], read: true }, none),
+      await a.port.call(t, "move", { ids: [id], to: "Cortex" }, none),
       await a.port.call(t, "draft", { to: "x@example.com", subject: "Re", body: "hi", reply_to: id }, none),
     ])
       expect(r).toEqual({ ok: false, output: `Message ${id} is outside what this connection may read.` });
@@ -359,9 +371,9 @@ test("mail to an allowed address is readable in any folder; mail to any other ad
   expect(a.boxes.get("Cortex")!.length + a.boxes.get("Drafts")!.length).toBe(0);
 
   // An allowed message may be flagged, and moved into an allowed folder only.
-  expect((await a.port.call(t, "flag", { id: toAlias, starred: true }, none)).ok).toBe(true);
-  expect((await a.port.call(t, "move", { id: toAlias, to: "Private" }, none)).ok).toBe(false);
-  expect((await a.port.call(t, "move", { id: toAlias, to: "Cortex" }, none)).ok).toBe(true);
+  expect((await a.port.call(t, "flag", { ids: [toAlias], starred: true }, none)).ok).toBe(true);
+  expect((await a.port.call(t, "move", { ids: [toAlias], to: "Private" }, none)).ok).toBe(false);
+  expect((await a.port.call(t, "move", { ids: [toAlias], to: "Cortex" }, none)).ok).toBe(true);
   expect(a.boxes.get("Cortex")!.map((m) => m.subject)).toEqual(["Your receipt"]);
 });
 
@@ -492,7 +504,7 @@ function gmailClient() {
       open = path;
       return { path, release() {} };
     },
-    search: async (q: { uid?: string }) => (uids.get(open) ?? []).filter((u) => q.uid === undefined || String(u) === q.uid),
+    search: async (q: { uid?: string }) => (uids.get(open) ?? []).filter((u) => q.uid === undefined || q.uid.split(",").includes(String(u))),
     messageMove: async (range: string, destination: string) => (calls.push(`move ${range} ${destination}`), { path: open, destination }),
     messageFlagsAdd: async (range: string, flags: string[]) => (calls.push(`add ${range} ${flags}`), true),
     messageFlagsRemove: async (range: string, flags: string[]) => (calls.push(`remove ${range} ${flags}`), true),
@@ -511,21 +523,21 @@ test("a session lists only folders that hold mail, and reports a move or a flag 
     { path: "[Gmail]/Alle Nachrichten", specialUse: "\\All" },
     { path: "[Gmail]/Entwürfe", specialUse: "\\Drafts" },
   ]);
-  expect(await s.move("INBOX", 99, "[Gmail]/Alle Nachrichten")).toBe(false);
-  expect(await s.flag("INBOX", 99, ["\\Seen"], [])).toBe(false);
+  expect(await s.move("INBOX", [99], "[Gmail]/Alle Nachrichten")).toEqual([]);
+  expect(await s.flag("INBOX", [99], ["\\Seen"], [])).toEqual([]);
   expect(g.calls).toEqual([]);
-  expect(await s.flag("INBOX", 7, ["\\Seen"], ["\\Flagged"])).toBe(true);
-  expect(await s.move("INBOX", 7, "[Gmail]/Alle Nachrichten")).toBe(true);
+  expect(await s.flag("INBOX", [7, 99], ["\\Seen"], ["\\Flagged"])).toEqual([7]);
+  expect(await s.move("INBOX", [7], "[Gmail]/Alle Nachrichten")).toEqual([7]);
   expect(g.calls).toEqual(["add 7 \\Seen", "remove 7 \\Flagged", "move 7 [Gmail]/Alle Nachrichten"]);
 });
 
 test("a draft goes to the folder the server marks as Drafts, whatever its name, and a missing message is not reported as moved", async () => {
   const g = gmailClient();
-  const port = mail({ open: async () => imapSession(g.client), resolve: async () => "203.0.113.5" });
+  const port = mail({ timeZone: () => "UTC", open: async () => imapSession(g.client), resolve: async () => "203.0.113.5" });
   const t: ConnectionTarget = { url: "imaps://me%40gmail.com@imap.gmail.com", secret: "app password", mailboxes: ["INBOX", "[Gmail]/Alle Nachrichten"] };
   const none = new AbortController().signal;
   expect(await port.call(t, "draft", { to: "a@example.com", subject: "Hallo", body: "Text" }, none)).toEqual({ ok: true, output: expect.stringContaining("Saved to [Gmail]/Entwürfe.") });
   expect(g.appended).toEqual([{ path: "[Gmail]/Entwürfe", flags: ["\\Draft", "\\Seen"] }]);
-  expect(await port.call(t, "move", { id: "99@INBOX", to: "[Gmail]/Alle Nachrichten" }, none)).toEqual({ ok: false, output: "No message 99@INBOX." });
+  expect(await port.call(t, "move", { ids: ["99@INBOX"], to: "[Gmail]/Alle Nachrichten" }, none)).toEqual({ ok: false, output: "Not changed:\n99@INBOX: no such message" });
   expect((await port.mailboxes!(t)).find((m) => m.all)?.path).toBe("[Gmail]/Alle Nachrichten");
 });

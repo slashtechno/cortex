@@ -267,7 +267,7 @@ A mail connection reads over IMAP and sends over SMTP with one app password, sea
 | Tool | Limits |
 |---|---|
 | `search`, `read` | Visible messages only. An id names its folder, so an id from another folder is checked again. |
-| `move`, `flag` | Visible messages only, and `move` only into listed folders. |
+| `move`, `flag` | Visible messages only, and `move` only into listed folders. If one message is not visible, none is changed. |
 | `draft`, `deliver_to_self` | Add a message to Drafts or the user's own Inbox. Neither makes that folder readable. |
 | `send` | Asks, unless you allow it for Auto. The card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original as `read` does. |
 
