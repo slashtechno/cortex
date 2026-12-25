@@ -4,7 +4,14 @@ import { extension, lookup } from "mime-types";
 import { BoxError, numbered, MAX_HELD_BYTES, type Box, type GivenFile } from "../ports/box.ts";
 
 // A file system takes 255; the box writes through a longer temporary name, and "(2)" may follow.
-const NAME_BYTES = 180;
+const NAME_BYTES = 150;
+const ENDING_CHARS = 10;
+
+/** The start of a text that fits in `max` bytes, never half a character; one pass, since the sender picks the length. */
+function clipBytes(text: string, max: number): string {
+  const bytes = new Uint8Array(max);
+  return new TextDecoder().decode(bytes.subarray(0, new TextEncoder().encodeInto(text, bytes).written));
+}
 
 /** A name from outside as one plain file name, or "download"; one without an ending gets its type's. */
 export function fileName(name: string | null, type = ""): string {
@@ -15,11 +22,11 @@ export function fileName(name: string | null, type = ""): string {
       .replace(/[\x00-\x1f\x7f]/g, "")
       .replace(/^\.+/, "")
       .trim() || "download";
-  const { name: stem, ext } = posix.parse(plain);
-  const ending = ext || (extension(type) ? `.${extension(type)}` : "");
-  const letters = [...stem];
-  while (Buffer.byteLength(letters.join("") + ending) > NAME_BYTES && letters.length > 1) letters.pop();
-  return letters.join("") + ending;
+  const ext = posix.extname(plain);
+  // A longer one is part of the name, not a type.
+  const kept = ext.length <= ENDING_CHARS ? ext : "";
+  const ending = kept || (extension(type) ? `.${extension(type)}` : "");
+  return clipBytes(plain.slice(0, plain.length - kept.length), NAME_BYTES) + ending;
 }
 
 /** Saves under the first free name: "report.pdf", then "report (2).pdf" and on. */
