@@ -5,7 +5,7 @@ import type { Store } from "../store/index.ts";
 import { checkSkill, SkillRefused, type SkillFiles } from "../ports/skills.ts";
 
 /** Each one's folder in builtin/, and whether it is on until the user chooses. */
-const DEFAULTS: Record<string, boolean> = { "app-design": true };
+const DEFAULTS: Record<string, boolean> = { "app-design": true, "video-transcripts": true };
 const SHIPPED = Object.keys(DEFAULTS).map((name) => checkSkill(readFileSync(new URL(`builtin/${name}/SKILL.md`, import.meta.url), "utf8")));
 
 export type BuiltinSkills = ReturnType<typeof createBuiltinSkills>;

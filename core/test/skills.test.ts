@@ -117,13 +117,13 @@ test("a built-in skill is listed to tasks from its own folder until turned off, 
   expect(await (await call("GET", "/skills")).json()).toEqual([]);
   expect((await (await call("GET", "/needs")).json()).suggested.skills).toBe(0);
 
-  expect(await (await call("PUT", "/builtin-skills/app-design", { enabled: false })).json()).toMatchObject([{ name: "app-design", enabled: false }]);
+  expect(await (await call("PUT", "/builtin-skills/app-design", { enabled: false })).json()).toContainEqual(expect.objectContaining({ name: "app-design", enabled: false }));
   expect(await told()).toBeUndefined();
   expect((await call("DELETE", "/skills/.cortex")).status).toBe(400);
   expect((await call("PUT", "/builtin-skills/other", { enabled: true })).status).toBe(404);
 
   await call("PUT", "/builtin-skills/app-design", { enabled: true });
   await call("POST", "/skills", { text: md("app-design", "Mine") });
-  expect(await (await call("GET", "/builtin-skills")).json()).toMatchObject([{ replaced: true }]);
+  expect(await (await call("GET", "/builtin-skills")).json()).toContainEqual(expect.objectContaining({ name: "app-design", replaced: true }));
   expect(await told()).toBe("../../../skills/app-design/SKILL.md");
 });
