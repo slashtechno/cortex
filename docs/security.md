@@ -97,7 +97,7 @@ Each task is in Strict or Auto mode, with a default per project.
 
 - **Commands.** One runs without review only when every part is on a short list of read-only commands. Expansion, substitution and redirection go to the reviewer, and so do tools such as `git` and `find`, which a config file in the workspace can make run programs.
 - **Connection tools.** The marks (read-only, destructive, reaching outside its service) are the server's own claims. A tool with none counts as risky.
-- **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks.
+- **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks. For a note or schedule you kept, it answers one question instead: did your own messages ask for this?
   - It must be a model Ollama lists as a decision model, such as `tev1` or `clef`. A chat model's bare yes or no missed too many dangerous calls.
   - It sees the call, the folder and your last few messages. It never sees tool output, replies or variables' values, so those cannot talk it round.
   - With no reviewer, an error or a late answer, Auto asks.
@@ -107,6 +107,8 @@ The reviewer can be wrong in both directions. It judges the command it is shown,
 ### Suggestions
 
 What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested note or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
+
+In Auto, a task can also change a schedule you already started, or forget a note, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
 
 ### When nobody is watching
 
@@ -267,7 +269,7 @@ A mail connection reads over IMAP and sends over SMTP with one app password, sea
 | `search`, `read` | Visible messages only. An id names its folder, so an id from another folder is checked again. |
 | `move`, `flag` | Visible messages only, and `move` only into listed folders. |
 | `draft`, `deliver_to_self` | Add a message to Drafts or the user's own Inbox. Neither makes that folder readable. |
-| `send` | Always asks. The card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original as `read` does. |
+| `send` | Asks, unless you allow it for Auto. The card shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original as `read` does. |
 
 - **Folders:** Gmail labels are folders over IMAP. `[Gmail]/All Mail` is outside the list unless chosen. **All mail** admits every message and shows a warning.
 - **Addresses:** `*` matches any run of characters, as in `*@example.com`. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that matches nearly every address is refused.

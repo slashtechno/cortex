@@ -1,4 +1,4 @@
-// The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
+// The verdict for one call. Strict asks before every change.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
 import { timedOut, type GateBy, type GateTarget, type InAuto, type Rule, type RuleVerdict, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
@@ -18,7 +18,7 @@ export type GateInput =
   /** Saved as a suggestion that does nothing until the user keeps it, or the task's own follow-up. */
   | { kind: "suggest" }
   /** Forgetting a note, or changing a schedule that is not the task's own. */
-  | { kind: "saved"; summary: string; args: Record<string, unknown> }
+  | { kind: "kept"; summary: string; args: Record<string, unknown> }
   /** Only the user can do it, such as a captcha or a sign-in in the browser. */
   | { kind: "user" }
   /** Looking at a page in the user's own browser on a site they allowed; the log keeps where. */
@@ -48,14 +48,14 @@ export type GateContext = {
 
 const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verdict, by, reason });
 
-const STRICT_ASKS = {
+const CHANGE_NAMES = {
   shell: "command",
   write: "file change",
   message: "message to another task",
   app: "change to an app",
   browser: "browser step that may change a site",
   connection: "change through a connection",
-  saved: "change to a saved note or schedule",
+  kept: "change to a kept note or schedule",
 };
 const SETTING = "this tool's setting in Settings, Connections";
 
@@ -92,7 +92,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
   if (input.kind === "connection" && input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
 
-  if (ctx.mode === "strict") return v("ask", "mode", `Strict asks before every ${STRICT_ASKS[input.kind]}.`);
+  if (ctx.mode === "strict") return v("ask", "mode", `Strict asks before every ${CHANGE_NAMES[input.kind]}.`);
 
   // Auto from here on.
   const allowing = allowingRule(ctx.rules, ctx.tool, command);
@@ -103,7 +103,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
     case "write":
     case "message":
     case "app":
-      return v("run", "mode", `Auto does not ask before a ${STRICT_ASKS[input.kind]}.`);
+      return v("run", "mode", `Auto does not ask before a ${CHANGE_NAMES[input.kind]}.`);
     case "shell":
       if (readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
       return review({ tool: ctx.tool, kind: "shell", summary: input.command, args: {}, ...(ctx.folder ? { folder: ctx.folder } : {}) }, ctx);
@@ -114,8 +114,8 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
       if (input.inAuto === "run") return v("run", "connection", "Auto runs this tool without asking.");
       if (input.inAuto === "ask") return v("ask", "connection", "Auto asks before this tool unless you set it to Allow.");
       return review({ tool: ctx.tool, kind: "connection", summary: input.summary, args: input.args }, ctx);
-    case "saved":
-      return review({ tool: ctx.tool, kind: "saved", summary: input.summary, args: input.args }, ctx);
+    case "kept":
+      return review({ tool: ctx.tool, kind: "kept", summary: input.summary, args: input.args }, ctx);
   }
 }
 

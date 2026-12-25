@@ -83,6 +83,7 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
 
     keep: (ids: string[]) => store.keepNotes(ids),
 
+    get: (id: string) => store.note(id),
     remove: (id: string) => store.deleteNote(id),
 
     search: (query: string, projectId: string, limit?: number) => store.searchNotes(query, scope(projectId), limit),

@@ -5,7 +5,7 @@ import { Select } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
 
 const WHAT: Record<Mode, string> = {
-  strict: "Asks before every command, file change, connection write, app change, browser step and message to another task.",
+  strict: "Asks before every command, file change, connection write, app change, browser step, message to another task, and change to a note or schedule you kept.",
   auto: "Rules, read-only commands and the reviewer decide; anything doubtful asks.",
 };
 

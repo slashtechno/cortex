@@ -27,8 +27,14 @@ export const remember = defineTool({
 export const forget = defineTool({
   name: "forget",
   description: "Delete a kept note. Find its id with memory_search.",
-  schema: z.object({ id: z.string().min(1).describe("The note's id, such as n_..."), text: z.string().max(NOTE_CHARS).optional().describe("The note's text, shown to the user") }),
-  gate: (a) => ({ kind: "saved", summary: "Delete a note the user kept", args: a }),
+  schema: z.object({ id: z.string().min(1).describe("The note's id, such as n_..."), text: z.string().max(NOTE_CHARS).describe("The note's exact text") }),
+  gate: (a) => ({ kind: "kept", summary: "Delete a note the user kept", args: a }),
+  // The approval and the reviewer go by the text, so it must be this note's own.
+  check(a, ctx) {
+    const note = ctx.services.notes.get(a.id);
+    if (!note) return `No note ${a.id}.`;
+    return note.text === a.text ? null : `${a.id} says "${note.text}". Give that as text if it is the one you mean.`;
+  },
   async run(a, ctx) {
     return ctx.services.notes.remove(a.id) ? { ok: true, output: `Deleted note ${a.id}.` } : { ok: false, output: `No note ${a.id}.` };
   },

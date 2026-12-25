@@ -91,7 +91,7 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
         pending={submit.isPending}
         disabled={!name || !url || !pass}
         onCancel={onCancel}
-        note="Sending asks you before every message."
+        note="Sending asks first unless you allow it."
       />
     </form>
   );

@@ -69,8 +69,8 @@ test("each Auto layer decides in order", async () => {
 
   // Forgetting a note or changing the user's schedule is the reviewer's to judge, told what the call does.
   ({ c, reviewer } = ctx({ tool: "forget" }));
-  expect(await check({ kind: "saved", summary: "Delete a note the user kept", args: { id: "n_1" } }, c)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(reviewer.calls).toEqual([{ tool: "forget", kind: "saved", summary: "Delete a note the user kept", args: { id: "n_1" } }]);
+  expect(await check({ kind: "kept", summary: "Delete a note the user kept", args: { id: "n_1" } }, c)).toMatchObject({ verdict: "run", by: "reviewer" });
+  expect(reviewer.calls).toEqual([{ tool: "forget", kind: "kept", summary: "Delete a note the user kept", args: { id: "n_1" } }]);
 
   // File changes in Auto run.
   ({ c } = ctx({ tool: "write" }));

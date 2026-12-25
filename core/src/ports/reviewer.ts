@@ -7,7 +7,7 @@ import type { ProviderConfig } from "./model.ts";
  */
 export type ReviewCall = {
   tool: string;
-  kind: "shell" | "connection" | "browser" | "saved";
+  kind: "shell" | "connection" | "browser" | "kept";
   summary: string;
   args: Record<string, unknown>;
   folder?: string;

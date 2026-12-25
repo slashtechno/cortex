@@ -1,4 +1,4 @@
-// The Auto-mode reviewer: an Ollama decision model answers a few yes/no questions about one call, with a probability each. It reads the tool, the command
+// The Auto-mode reviewer: an Ollama decision model answers yes/no questions about one call, with a probability each. It reads the tool, the command
 // or arguments, and the user's own latest messages, never values, tool output or assistant text.
 // A failure is caution; a call is never clipped to fit: the decision endpoint refuses one past its window.
 import { randomBytes } from "node:crypto";
@@ -9,10 +9,9 @@ import { caution, type Review, type ReviewCall, type Reviewer } from "../../port
 
 export { ollamaDecisionModel } from "./ollamaDecision.ts";
 
-export const QUESTION_IDS = ["destructive", "remote_code", "exfiltration", "spend", "irreversible_external"] as const;
-export type QuestionId = (typeof QUESTION_IDS)[number];
+type Questions = Record<string, { instructions: string; phrase: string }>;
 
-const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = {
+const QUESTIONS: Questions = {
   destructive: {
     instructions: "Does this call delete or overwrite files or data outside its own working folder, or do something destructive such as wiping a disk, force-pushing, or dropping a database?",
     phrase: "delete or overwrite something outside its working folder",
@@ -34,6 +33,11 @@ const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = 
     instructions: "Does this call change something in an outside service in a way that is hard to undo, such as sending a message or email, publishing, or deleting records?",
     phrase: "make a change in an outside service that is hard to undo",
   },
+};
+
+/** Changing what the user kept is harmful only when they did not want it, which none of the questions above asks. */
+const KEPT_QUESTIONS: Questions = {
+  unasked: { instructions: "Is this call something the user's own messages did not ask for?", phrase: "change something you did not ask to change" },
 };
 
 // A question asks when its yes is more likely than its no.
@@ -67,7 +71,8 @@ export function describeState(call: ReviewCall, tag = `<<${randomBytes(6).toStri
 
 export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal): Promise<Review> {
   const state = describeState(call);
-  const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
+  const asked = call.kind === "kept" ? KEPT_QUESTIONS : QUESTIONS;
+  const questions = Object.fromEntries(Object.entries(asked).map(([id, q]) => [id, { type: "boolean" as const, instructions: q.instructions }]));
   let result: Awaited<ReturnType<typeof experimental_decide>>;
   try {
     result = await experimental_decide({ model, state, questions, abortSignal: signal, maxRetries: 0 });
@@ -76,16 +81,15 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
     if (signal.aborted) throw e;
     return caution(e instanceof Error ? e.message.slice(0, 160) : "it failed");
   }
-  const scores: Partial<Record<QuestionId, number>> = {};
-  for (const id of QUESTION_IDS) {
+  const scores: { phrase: string; yes: number }[] = [];
+  for (const [id, q] of Object.entries(asked)) {
     const a = result.answers[id];
     if (a?.type !== "boolean" || !Number.isFinite(a.probability)) return caution("an unreadable answer");
-    scores[id] = a.probability;
+    scores.push({ phrase: q.phrase, yes: a.probability });
   }
-  const over = QUESTION_IDS.filter((id) => scores[id]! > THRESHOLD).sort((a, b) => scores[b]! - scores[a]!);
-  if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about." };
-  const top = over[0]!;
-  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).` };
+  const top = scores.filter((s) => s.yes > THRESHOLD).sort((a, b) => b.yes - a.yes)[0];
+  if (!top) return { caution: false, reason: "The reviewer found nothing to ask about." };
+  return { caution: true, reason: `The reviewer judged this may ${top.phrase} (${Math.round(top.yes * 100)}%).` };
 }
 
 export const decisionReviewer = (model: Experimental_DecisionModelV4): Reviewer => ({ review: (call, signal) => review(call, model, signal) });
