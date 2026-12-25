@@ -17,7 +17,7 @@ const lockedOr = (path: string, e: unknown) => {
 };
 
 function migrate(path: string): void {
-  const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up", "--strict"], {
+  const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up"], {
     env: { ...process.env, DATABASE_URL: `sqlite:${path}` },
     stdout: "pipe",
     stderr: "pipe",

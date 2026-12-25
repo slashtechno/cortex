@@ -11,7 +11,7 @@ import { SelectionBar, SelectToggle } from "./SelectionBar.tsx";
 const live = (a: AppSummary) => a.state !== "stopped";
 const idsOf = (apps: AppSummary[]) => apps.map((a) => a.id);
 
-export function AppList({ apps, pathOf, linked }: { apps: AppSummary[]; pathOf: (a: AppSummary) => string; linked: string }) {
+export function AppList({ apps, pathOf }: { apps: AppSummary[]; pathOf: (a: AppSummary) => string }) {
   const ids = idsOf(apps);
   const selection = useSelection(ids);
   const bulk = useBulk({ noun: "app", keys: ["apps"], selection });
@@ -37,7 +37,7 @@ export function AppList({ apps, pathOf, linked }: { apps: AppSummary[]; pathOf: 
       </SelectionBar>
       <ul>
         {apps.map((a) => (
-          <AppRow key={a.id} app={a} path={pathOf(a)} initiallyOpen={linked === `#${a.id}`} selection={selection} />
+          <AppRow key={a.id} app={a} path={pathOf(a)} selection={selection} />
         ))}
       </ul>
     </section>

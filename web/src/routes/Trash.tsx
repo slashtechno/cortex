@@ -83,7 +83,9 @@ export function Trash() {
         </SectionTitle>
       )}
       <LoadState of={trash} />
-      {trash.data && entries.length === 0 && <Empty title="Trash is empty" detail={`Deleted files, tasks and projects land here${days === undefined ? "" : ` and are removed after ${days} days`}.`} />}
+      {trash.data && entries.length === 0 && (
+        <Empty title="Trash is empty" detail={`Files you delete, and the files of deleted tasks and projects, land here${days === undefined ? "" : ` and are removed after ${days} days`}.`} />
+      )}
       <ul>
         {entries.map((e) => (
           <TrashRow key={e.id} e={e} shown={(path) => filePath(path, projects.data ?? [], tasks.data ?? [])} />

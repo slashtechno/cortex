@@ -40,7 +40,7 @@ const TOOLS: Record<string, Spec> = {
   user_browser: { icon: Globe, verb: ["Your browser", "Your browser"], noun: "step in your browser", sum: (n) => `${count(n, "step")} in your browser` },
   browser: { icon: AppWindow, verb: ["Isolated browser", "Isolated browser"], noun: "browser step", sum: (n) => count(n, "browser step") },
   agent: { icon: Split, verb: ["Start", "Started"], noun: "child task" },
-  remember: { icon: BookmarkPlus, verb: ["Remember", "Noted"], noun: "note", sum: (n) => `suggested ${count(n, "note")}` },
+  remember: { icon: BookmarkPlus, verb: ["Suggest note", "Suggested note"], noun: "note", sum: (n) => `suggested ${count(n, "note")}` },
   forget: { icon: BookmarkMinus, verb: ["Forget", "Forgot"], noun: "note" },
   memory_search: { icon: BookOpen, verb: ["Search notes", "Searched notes"], noun: "note search", sum: times("searched notes") },
   schedule: { icon: CalendarClock, verb: ["Suggest schedule", "Suggested schedule"], noun: "schedule", sum: (n) => `suggested ${count(n, "schedule")}` },

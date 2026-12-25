@@ -28,10 +28,10 @@ const STATE = {
 } satisfies Record<AppState, unknown>;
 
 /** `path`: the project and task the app belongs to. `from`: where it was started. */
-export function AppRow({ app, path, from = startedAt(app), initiallyOpen = false, selection }: { app: AppSummary; path: string; from?: To; initiallyOpen?: boolean; selection?: Selection }) {
+export function AppRow({ app, path, from = startedAt(app), selection }: { app: AppSummary; path: string; from?: To; selection?: Selection }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [open, setOpen] = useState(initiallyOpen);
+  const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const live = app.state !== "stopped";
   const now = useNow(live);

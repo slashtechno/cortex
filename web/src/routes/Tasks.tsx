@@ -1,7 +1,7 @@
 // Tasks: every task by state (with every app, and the commands each task runs) or by project.
 import { cn } from "../lib/cn.ts";
-import { Link, useLocation, useSearchParams } from "react-router";
-import { useEffect, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
 import { runState, STATE_WORD, type JobSummary, type State, type TaskSummary } from "@cortex/shared";
@@ -98,10 +98,6 @@ function ByState({ schedule, children }: { schedule: string | null; children: Re
   const apps = useApps();
   const waitingIds = useWaiting();
   const pathOf = useOwnership();
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (hash && apps.data) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
-  }, [hash, apps.data]);
 
   const all = tasks.data ?? [];
   // Children show under their parent, so their commands and waiting calls count on the parent's row.
@@ -129,7 +125,7 @@ function ByState({ schedule, children }: { schedule: string | null; children: Re
       <TaskSelectionBar selection={selection} tasks={rows.map((r) => r.task)} all={rows.map((r) => r.task.id)} picks={groups.map((g) => ({ label: g.title, ids: g.rows.map((r) => r.task.id) }))} />
       <LoadState of={tasks} />
       <FormError error={loadError(commands) ?? loadError(apps)} className="mb-4" />
-      {!!apps.data?.length && <AppList apps={apps.data} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId })} linked={hash} />}
+      {!!apps.data?.length && <AppList apps={apps.data} pathOf={(x) => pathOf({ projectId: x.projectId, taskId: x.taskId })} />}
       {tasks.data && !rows.length && (schedule ? <Empty title="No runs" detail="Its runs show here once it has run." /> : <Empty title="No tasks yet" detail="Start one from Home or New task." />)}
       {groups.map(({ state, title, rows: group }) => (
         <section key={state} aria-label={title}>

@@ -1,4 +1,4 @@
-// A confirmation that names exactly what it acts on: by default a destructive one, by its ownership path.
+// A confirmation of something destructive that names exactly what it acts on, by its ownership path.
 import { useMutation } from "@tanstack/react-query";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { ReactElement, ReactNode } from "react";
@@ -14,8 +14,6 @@ export function Confirm(o: {
   path: string;
   detail: string;
   action: string;
-  /** `primary` for a confirmation that runs something rather than removes it. */
-  tone?: "danger" | "primary";
   onConfirm: () => Promise<void>;
   children?: ReactNode;
 }) {
@@ -48,7 +46,7 @@ export function Confirm(o: {
             <AlertDialog.Close disabled={confirm.isPending} className={buttonClass("quiet")}>
               Cancel
             </AlertDialog.Close>
-            <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate()} className={cn(buttonClass("primary"), o.tone !== "primary" && "bg-fail")}>
+            <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate()} className={cn(buttonClass("primary"), "bg-fail")}>
               {o.action}
             </button>
           </div>

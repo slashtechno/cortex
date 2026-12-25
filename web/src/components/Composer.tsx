@@ -84,7 +84,6 @@ export function Composer(o: {
   onSend: (text: string, files: File[]) => Promise<void>;
   onStop?: () => void;
   stopping?: boolean;
-  autoFocus?: boolean;
   focusKey?: string;
   fill?: { text: string; key: number };
   attach?: boolean;
@@ -213,7 +212,6 @@ export function Composer(o: {
         onKeyDown={onKey}
         onPaste={onPaste}
         placeholder={o.placeholder}
-        autoFocus={o.autoFocus}
         rows={1}
         aria-label="Message"
         readOnly={busy}

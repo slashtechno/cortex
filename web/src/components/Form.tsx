@@ -57,10 +57,9 @@ export function TextArea({ className, invalid, ...p }: ComponentProps<"textarea"
   return <textarea aria-invalid={invalid || undefined} className={cn(area, className)} {...p} />;
 }
 
-export function Switch({ checked, onChange, label, disabled, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; id?: string }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <BaseSwitch.Root
-      id={id}
       aria-label={label}
       checked={checked}
       disabled={disabled}
