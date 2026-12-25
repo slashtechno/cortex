@@ -22,7 +22,7 @@ export type ContinuedChild = { ok: true; task: Task } | { ok: false; output: str
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
-  schedules: Pick<Schedules, "list" | "get" | "create" | "update" | "remove" | "check" | "clock">;
+  schedules: Pick<Schedules, "list" | "get" | "create" | "update" | "setEnabled" | "runNow" | "remove" | "check" | "missed" | "clock">;
   skills: Pick<SkillSuggestions, "suggest">;
   search: Search;
   /** Sends text to another task as a notice from `from`; the output says whether it went. */

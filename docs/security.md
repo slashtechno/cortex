@@ -72,7 +72,7 @@ Each task is in Strict or Auto mode, with a default per project.
 |---|---|---|
 | Reads files, notes and other tasks; searches or fetches from the web; looks at a page | runs | runs |
 | Uses a connection tool marked read-only | runs | runs |
-| Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes either of its own | runs | runs |
+| Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule or follow-up | runs | runs |
 | Writes or edits a file | asks | runs |
 | Messages another task; restarts, stops or deletes an app it already made | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
@@ -80,7 +80,7 @@ Each task is in Strict or Auto mode, with a default per project.
 | Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
-| Forgets a note; changes or deletes any other schedule | asks | reviewer |
+| Forgets a note; changes, pauses, runs or deletes any other schedule; starts one it suggested | asks | reviewer |
 | Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
 

@@ -14,6 +14,7 @@ const ASKS: Record<string, Ask> = {
   browser: { title: "Take this browser step", verb: "Allow" },
   user_browser: { title: "Take this step in your browser", verb: "Allow" },
 };
+const SCHEDULE_VERB: Record<string, string> = { pause: "Pause", resume: "Resume", run: "Run", delete: "Delete" };
 const MAIL: Record<MailVerb, Ask> = {
   send: { title: "Send this email", verb: "Send" },
   draft: { title: "Save this draft", verb: "Save draft" },
@@ -40,7 +41,10 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
     const op = c.tool.replace(/[_-]+/g, " ");
     return { title: `${op[0]!.toUpperCase()}${op.slice(1)} in ${c.connection}`, verb: "Approve" };
   }
-  if (t.tool === "schedule_edit") return t.args.action === "delete" ? { title: "Delete this schedule", verb: "Delete" } : { title: "Change this schedule", verb: "Change" };
+  if (t.tool === "schedule_edit") {
+    const verb = SCHEDULE_VERB[String(t.args.action)] ?? "Change";
+    return { title: verb === "Run" ? "Run this schedule now" : `${verb} this schedule`, verb };
+  }
   return ASKS[t.tool] ?? { title: `Use ${t.tool}`, verb: "Approve" };
 }
 

@@ -68,8 +68,10 @@ function needsModel(events: TaskEvent[]): boolean {
  * project, browser or variables are sent after the conversation as a context.updated, and tools, which are code, get a context.set with the same system text.
  */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
-  const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef);
   const events = deps.store.events(task.id);
+  // A scheduled run's task becomes a chat once the user writes in it.
+  const kind = task.kind === "scheduled" && events.some((e) => e.type === "message.user") ? "chat" : task.kind;
+  const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(kind)).map(toToolDef);
   const last = events.findLast((e) => e.type === "context.set");
   let prefix: Awaited<ReturnType<Prefix>> | null = null;
   try {

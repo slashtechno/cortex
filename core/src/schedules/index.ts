@@ -263,6 +263,9 @@ export function createSchedules(o: {
     });
   }
 
+  /** Why a schedule cannot be started again, or null. */
+  const missed = (w: { timing: Timing }): string | null => (w.timing.kind === "once" && w.timing.at <= now() ? "Its time has passed. Set a new one." : null);
+
   /** Resuming counts the next run from now, so a long pause does not fire at once. */
   const enable = (w: { id: string; timing: Timing }, enabled: boolean) => store.updateSchedule(w.id, { enabled, ...(enabled ? { nextAt: nextAt(w.timing, now(), o.timeZone()) } : {}) });
 
@@ -272,6 +275,7 @@ export function createSchedules(o: {
     rezone() {
       for (const w of store.schedules()) if (w.enabled && w.timing.kind === "cron") store.updateSchedule(w.id, { nextAt: nextAt(w.timing, now(), o.timeZone()) });
     },
+    missed,
     get: (id: string): ScheduleSummary | null => {
       const w = store.schedule(id);
       return w ? summary(w) : null;
@@ -332,6 +336,8 @@ export function createSchedules(o: {
     setEnabled(id: string, enabled: boolean): ScheduleSummary {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
+      const why = enabled && missed(w);
+      if (why) throw new Invalid(why);
       enable(w, enabled);
       return summary(store.schedule(id)!);
     },
@@ -346,7 +352,7 @@ export function createSchedules(o: {
             const w = store.schedule(id);
             if (!w) return false;
             if (action === "delete") return store.deleteSchedule(id);
-            if (w.enabled === (action === "resume")) return false;
+            if (w.enabled === (action === "resume") || (action === "resume" && missed(w))) return false;
             enable(w, action === "resume");
             return true;
           }).length,

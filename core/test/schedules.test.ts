@@ -388,6 +388,40 @@ test("a task changes or deletes a schedule only by its real title; one it did no
   expect(r.schedules.get(theirs.id)).not.toBeNull();
 });
 
+test("a task pauses, resumes and runs a schedule; starting its own suggestion goes to the reviewer, and a one-off whose time passed is not resumed", async () => {
+  let next: Record<string, unknown> | null = null;
+  await using r = rig((q) => {
+    const args = texts(q).at(-1) === "go" ? next : null;
+    if (args) next = null;
+    return args ? { text: "", calls: [{ tool: "schedule_edit", args }] } : { text: "ok" };
+  });
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  /** Has the task make one call and returns its line in the log. */
+  const say = async (args: Record<string, unknown>) => {
+    next = args;
+    r.send(t.id, "go");
+    return (await settled(r.store, t.id)).items.findLast((i) => i.kind === "tool");
+  };
+  const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
+  const idea = r.schedules.create({ title: "Idea", ...daily }, { createdBy: "agent", originTaskId: t.id });
+  const old = r.schedules.create({ title: "Old", instruction: "Check it.", timing: { kind: "once", at: Date.now() - HOUR } }, { createdBy: "user" });
+  r.schedules.setEnabled(old.id, false);
+
+  await say({ action: "pause", id: idea.id, title: "Idea" });
+  expect(r.reviewer.calls).toHaveLength(0);
+  await say({ action: "resume", id: idea.id, title: "Idea" });
+  expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has" }]);
+  expect(scheduleState(r.schedules.get(idea.id)!)).toBe("active");
+  const ran = await say({ action: "run", id: idea.id, title: "Idea" });
+  const run = runsOf(r, idea.id)[0]!;
+  expect(ran).toMatchObject({ state: "ok", output: `Ran "Idea": ran, in /t/${run.id}.` });
+  await settled(r.store, run.id);
+
+  const late = await say({ action: "resume", id: old.id, title: "Old" });
+  expect(late).toMatchObject({ state: "error", output: "NOT RUN: Its time has passed. Set a new one." });
+  expect(r.schedules.bulk("resume", [old.id])).toBe(0);
+});
+
 test("a schedule with a cron that does not parse is refused before it asks", async () => {
   await using r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", cron: "99 * * * *" } }] }, { text: "No." }]);
   const t = r.store.createTask({ model: "fake", mode: "strict" });
@@ -440,16 +474,16 @@ test("source items: a JSON list gives one item per element by id; a page is one 
   expect(describeTiming({ kind: "every", minutes: 120 }, "UTC")).toBe("Every 2 hours");
 });
 
-test("a scheduled run is not offered the tool that makes schedules", async () => {
-  await using r = rig([{ text: "ok" }, { text: "ok" }]);
-  const offered = async (kind: "chat" | "scheduled") => {
-    const t = r.store.createTask({ model: "fake", kind });
-    r.send(t.id, "go");
-    await settled(r.store, t.id);
-    return r.model.requests.at(-1)!.tools.map((x) => x.name);
-  };
-  expect(await offered("chat")).toContain("schedule");
-  expect(await offered("scheduled")).not.toContain("schedule");
+test("a scheduled run is not offered the tool that makes schedules until the user writes in its task", async () => {
+  await using r = rig(() => ({ text: "ok" }));
+  const t = r.store.createTask({ model: "fake", kind: "scheduled" });
+  const offered = () => r.model.requests.at(-1)!.tools.map((x) => x.name);
+  r.tasks.notify(t.id, { source: "schedule", text: "Nightly is due.", requestId: "n1" }, "schedule");
+  await settled(r.store, t.id);
+  expect(offered()).not.toContain("schedule");
+  r.send(t.id, "do this every week");
+  await settled(r.store, t.id);
+  expect(offered()).toContain("schedule");
 });
 
 test("the user's clock reads as a day, a time and the zone with its offset", () => {

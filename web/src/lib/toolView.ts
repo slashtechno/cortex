@@ -53,7 +53,14 @@ const TOOLS: Record<string, Spec> = {
 
 /** A one-off follow-up in its own task starts at once; every other schedule waits for the user. */
 const FOLLOW_UP: Spec = { icon: CalendarClock, verb: ["Schedule", "Scheduled"], noun: "follow-up" };
-const SCHEDULE_EDIT: Record<string, [string, string]> = { list: ["List", "Listed"], change: ["Change", "Changed"], delete: ["Delete", "Deleted"] };
+const SCHEDULE_EDIT: Record<string, [string, string]> = {
+  list: ["List", "Listed"],
+  change: ["Change", "Changed"],
+  pause: ["Pause", "Paused"],
+  resume: ["Resume", "Resumed"],
+  run: ["Run", "Ran"],
+  delete: ["Delete", "Deleted"],
+};
 const scheduleEditSpec = (action: unknown): Spec => {
   const [now, done] = SCHEDULE_EDIT[String(action)] ?? SCHEDULE_EDIT.list!;
   const all = done === "Listed";
