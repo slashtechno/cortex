@@ -56,6 +56,9 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     const spec = deps.toolsFor(task).get(a.tool);
     const parsed = spec?.schema.safeParse(a.args);
     if (!spec || !parsed?.success) return void record(false, spec ? "The stored arguments are no longer valid for this tool." : `There is no tool named ${a.tool} now.`);
+    // What it acts on may have changed while it waited.
+    const refused = spec.check?.(parsed.data, { task, services: deps.services });
+    if (refused) return void record(false, refused);
     try {
       const out = await runTool(deps, task, spec, parsed.data, {
         callId: a.callId,

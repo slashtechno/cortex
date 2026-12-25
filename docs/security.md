@@ -80,7 +80,7 @@ Each task is in Strict or Auto mode, with a default per project.
 | Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
-| Forgets a note; changes, pauses, runs or deletes any other schedule; starts one it suggested | asks | reviewer |
+| Forgets a note; changes, pauses, resumes, runs or deletes any other schedule | asks | reviewer |
 | Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
 
@@ -108,7 +108,7 @@ The reviewer can be wrong in both directions. It judges the command it is shown,
 
 What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested note or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
 
-In Auto, a task can also change a schedule you already started, or forget a note, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
+In Auto, a task can also change, pause, resume or run a schedule you already started, or forget a note, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
 
 ### When nobody is watching
 

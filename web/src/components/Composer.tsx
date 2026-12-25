@@ -74,9 +74,12 @@ const PASTE_AS_FILE = 10_000;
 /** "pasted-153012.txt": named by the time, so two pastes in one message stay apart. */
 const pastedName = () => `pasted-${new Date().toTimeString().slice(0, 8).replaceAll(":", "")}.txt`;
 
+/** Files attached to unsent messages, by draft: in memory only, so a reload clears them and nothing is left behind. */
+const unsent = new Map<string, File[]>();
+
 /**
- * `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
- * `taskId`: the task the box writes to, which @ does not offer. `draft`: unsent text is kept for this tab under this name until it is sent.
+ * `focusKey`: focuses the box each time it changes. `fill`: adds its text to what the box holds each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
+ * `taskId`: the task the box writes to, which @ does not offer. `draft`: unsent text and files are kept for this tab under this name until sent; a reload keeps only the text.
  */
 export function Composer(o: {
   placeholder: string;
@@ -98,7 +101,11 @@ export function Composer(o: {
     setTextState(t);
     if (draft) writeStored(draft, t);
   };
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFilesState] = useState(() => unsent.get(o.draft ?? "") ?? []);
+  const setFiles = (list: File[]) => {
+    setFilesState(list);
+    if (o.draft !== undefined) unsent.set(o.draft, list);
+  };
   const picker = useRef<HTMLInputElement>(null);
   const send = useMutation({
     mutationFn: ({ value, files }: { value: string; files: File[] }) => o.onSend(value, files),
@@ -125,19 +132,18 @@ export function Composer(o: {
     requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(next.caret, next.caret)));
   };
   const nav = useListNav(hits.length, (i) => pick(hits[i]!), `${search.q}|${search.dataUpdatedAt}`);
-  // Copied now: the browser empties a picker's FileList when its value is reset, before a queued update runs.
   const add = (list: FileList | File[]) => {
     if (busy) return;
-    const picked = [...list];
-    setFiles((l) => [...l, ...picked]);
+    setFiles([...files, ...list]);
   };
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();
   }, [o.focusKey]);
   useEffect(() => {
     if (!o.fill) return;
-    setText(o.fill.text);
-    const n = o.fill.text.length;
+    const next = text.trim() ? `${text.trimEnd()}\n\n${o.fill.text}` : o.fill.text;
+    setText(next);
+    const n = next.length;
     // After the new text renders, so the caret lands at its end, ready to finish the sentence.
     requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(n, n)));
     // The key says when to fill; the text alone may repeat.
@@ -220,7 +226,7 @@ export function Composer(o: {
       {files.length > 0 && (
         <ul aria-label="Attached files" className="flex min-w-0 flex-wrap gap-1.5 px-2 pb-1.5">
           {files.map((f, i) => (
-            <FileChip key={`${f.name}:${f.size}:${f.lastModified}:${i}`} file={f} onRemove={() => !busy && setFiles((l) => l.filter((_, j) => j !== i))} />
+            <FileChip key={`${f.name}:${f.size}:${f.lastModified}:${i}`} file={f} onRemove={() => !busy && setFiles(files.filter((_, j) => j !== i))} />
           ))}
         </ul>
       )}

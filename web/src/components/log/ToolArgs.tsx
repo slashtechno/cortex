@@ -121,7 +121,7 @@ function ScheduleEditArgs({ a, waiting }: { a: Record<string, unknown>; waiting:
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: waiting && a.action !== "change" });
   if (a.action !== "change") {
     const w = waiting && schedules.data?.find((x) => x.id === a.id);
-    return w ? <Block label={w.timingText}>{w.instruction || "(no instruction)"}</Block> : null;
+    return w ? <Block label={w.timingText}>{[w.instruction, w.filter && `Filter: ${w.filter}`, w.source && `Source: ${JSON.stringify(w.source)}`].filter(Boolean).join("\n\n")}</Block> : null;
   }
   const timed = [a.every_minutes, a.cron, a.in_minutes, a.at].some((v) => v != null);
   const changes = [

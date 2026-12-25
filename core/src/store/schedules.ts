@@ -169,13 +169,13 @@ export function createScheduleRows(db: Database, now: () => number, changed: (re
       return ok;
     },
 
-    /** How the run that read a schedule's latest notice ended, or null while it goes on; a run the user starts afterwards does not count. */
+    /** How the run that read a schedule's latest notice ended, or null while it goes on or when none read it; a run the user starts afterwards does not count. */
     scheduleRunEnd(w: Pick<Schedule, "id" | "lastTaskId" | "targetTaskId">): EventData["run.finished"] | null {
       const taskId = w.lastTaskId ?? w.targetTaskId;
       const r = db
         .query<{ data: string }, [string | null, string]>(
           `SELECT data FROM events WHERE task_id = ?1 AND type = 'run.finished'
-             AND seq > (SELECT max(seq) FROM events WHERE task_id = ?1 AND type = 'notice' AND json_extract(data, '$.ref') = ?2) ORDER BY seq LIMIT 1`,
+             AND seq > (SELECT max(seq) FROM events WHERE task_id = ?1 AND type = 'notice' AND json_extract(data, '$.ref') = ?2 AND json_extract(data, '$.schedule.instruction') != '') ORDER BY seq LIMIT 1`,
         )
         .get(taskId, w.id);
       return r && JSON.parse(r.data);

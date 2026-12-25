@@ -336,6 +336,7 @@ export function createSchedules(o: {
     setEnabled(id: string, enabled: boolean): ScheduleSummary {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
+      if (w.enabled === enabled) return summary(w);
       const why = enabled && missed(w);
       if (why) throw new Invalid(why);
       enable(w, enabled);

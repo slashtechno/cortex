@@ -1,14 +1,14 @@
-// The composer that starts a task, with its model and project in its bar; a project in the address preselects it.
+// The composer that starts a task, with its mode, model, browser and project in its bar; a project in the address preselects it.
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ModelRef } from "@cortex/shared";
+import type { Mode, ModelRef } from "@cortex/shared";
 import { api, loadError } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
-import { MODE_WORD } from "./ModeSwitch.tsx";
+import { MODE_WORD, ModeSwitch } from "./ModeSwitch.tsx";
 import { BrowserPicker } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { Folder } from "lucide-react";
@@ -28,14 +28,17 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const project = projects.data?.find((p) => p.id === wanted) ?? projects.data?.find((p) => p.isHome);
   const [chosen, setChosen] = useState<ModelRef | null>(null);
   const [browser, setBrowser] = useState<string | null>(null);
-  // Each visit starts from the defaults: a model or project picked here is for the one task.
+  const [pickedMode, setPickedMode] = useState<Mode | null>(null);
+  // Each visit starts from the defaults: what is picked here is for the one task.
   useEffect(() => {
     setPicked(null);
     setChosen(null);
     setBrowser(null);
+    setPickedMode(null);
   }, [location.key]);
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
+  const mode = pickedMode ?? project?.mode;
   // The chosen model's server failing its listing: said here, where another can be picked, before a task fails on it.
   const down = lists.data?.find((l) => l.providerId === model?.providerId && l.error);
 
@@ -43,8 +46,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const made = useRef<{ id: string; key: string } | null>(null);
   async function start(text: string, files: File[]) {
     if (!model || !project) throw new Error("Choose a model first.");
-    const key = `${project.id}:${model.providerId}:${model.model}:${browser}`;
-    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, projectId: project.id })).id, key };
+    const key = `${project.id}:${model.providerId}:${model.model}:${browser}:${mode}`;
+    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, mode, projectId: project.id })).id, key };
     const { id } = made.current;
     await sendAttached(id, `projects/${project.slug}/${id}`, text, files);
     made.current = null;
@@ -63,6 +66,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         focusKey={(location.state as { compose?: boolean } | null)?.compose ? location.key : undefined}
         controls={
           <>
+            {mode && <ModeSwitch value={mode} onChange={async (m) => setPickedMode(m)} />}
             <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet />
             <BrowserPicker projectId={project?.id} value={browser} onChange={setBrowser} quiet />
             {(projects.data?.length ?? 0) > 1 && (

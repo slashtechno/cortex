@@ -181,7 +181,7 @@ export const api = {
   /** Projects and tasks in one go. */
   delete: (what: Owned, deleteNotes = false) => call<void>("POST", "/delete", { ...named(what), deleteNotes }),
   impact: (what: Owned) => call<Impact>("POST", "/delete/impact", named(what)),
-  createTask: ({ model, ...o }: { model?: ModelRef; projectId?: string; browser?: string | null }) => call<TaskSummary>("POST", "/tasks", { ...model, ...o }),
+  createTask: ({ model, ...o }: { model?: ModelRef; projectId?: string; browser?: string | null; mode?: Mode }) => call<TaskSummary>("POST", "/tasks", { ...model, ...o }),
   renameTask: (id: string, title: string) => call<TaskSummary>("PATCH", `/tasks/${id}`, { title }),
   setTaskMode: (id: string, mode: Mode) => call<TaskSummary>("PATCH", `/tasks/${id}`, { mode }),
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),

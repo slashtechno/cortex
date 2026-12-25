@@ -105,7 +105,11 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
 /** A scheduled run that found nothing worth the user's time is recorded as quiet on its schedule; Home and push leave it out. */
 function recordQuiet(deps: LoopDeps, task: Task, run: Run) {
   if (task.kind !== "scheduled" || run.trigger !== "schedule" || !task.scheduleId) return;
-  if (runReply(deps.store.events(task.id), run.id) === null) deps.store.setScheduleResult(task.scheduleId, "quiet", "Nothing to report.", task.id);
+  const events = deps.store.events(task.id);
+  // A follow-up set in this task is another schedule's run.
+  const due = events.findLast((e) => e.type === "notice" && e.data.source === "schedule");
+  if (due?.type !== "notice" || due.data.ref !== task.scheduleId) return;
+  if (runReply(events, run.id) === null) deps.store.setScheduleResult(task.scheduleId, "quiet", "Nothing to report.", task.id);
 }
 
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {

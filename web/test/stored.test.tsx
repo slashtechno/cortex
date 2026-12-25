@@ -62,18 +62,25 @@ test("when storage throws, the value lives in memory for the page", () => {
   Object.defineProperty(globalThis, "sessionStorage", { value: real, configurable: true, writable: true });
 });
 
-test("the composer keeps an unsent draft per task across a remount and clears it once sent", async () => {
-  const sent: string[] = [];
-  const render = () => rtl.render(React.createElement(Composer, { placeholder: "Reply", draft: "t_draft", onSend: async (t: string) => void sent.push(t) }), new QueryClient());
+test("the composer keeps an unsent draft and its files per task across a remount, adds shared text to it, and clears both once sent", async () => {
+  const sent: unknown[] = [];
+  const send = async (t: string, files: File[]) => void sent.push([t, files.map((f) => f.name)]);
+  const render = (fill?: { text: string; key: number }) =>
+    rtl.render(
+      React.createElement(React.StrictMode, null, React.createElement(Composer, { placeholder: "Reply", draft: "t_draft", attach: true, onSend: send, ...(fill ? { fill } : {}) })),
+      new QueryClient(),
+    );
   let view = render();
   rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "half a thought" } });
+  rtl.fireEvent.change(view.container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.pdf")] } });
   view.unmount();
 
-  view = render();
+  view = render({ text: "https://example.com", key: 1 });
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
-  expect(box.value).toBe("half a thought");
+  expect(box.value).toBe("half a thought\n\nhttps://example.com");
   await rtl.act(async () => void rtl.fireEvent.keyDown(box, { key: "Enter", metaKey: true }));
-  expect(sent).toEqual(["half a thought"]);
+  expect(sent).toEqual([["half a thought\n\nhttps://example.com", ["a.pdf"]]]);
+  expect(view.queryByLabelText("Attached files")).toBeNull();
   expect(box.value).toBe("");
   expect(sessionStorage.getItem(stored.STORED.draft("t_draft").name)).toBeNull();
   view.unmount();

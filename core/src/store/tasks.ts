@@ -254,14 +254,14 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
 
     /**
      * Scheduled tasks before the `before` cursor (created_at, then id), newest first, with what their scheduled runs last said:
-     * "The run failed." when the latest did, the latest reply, NO_REPLY for runs with none, or the notice of a run that asked no model; null while a scheduled run is going. `scheduleId` only while the schedule exists.
+     * "The run failed." when the first did, the latest reply, NO_REPLY for runs with none, or the notice of a run that asked no model; null while a scheduled run is going. `scheduleId` only while the schedule exists.
      */
     updates(limit: number, before: { at: number; id: string } = { at: Number.MAX_SAFE_INTEGER, id: "" }): { id: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
       return db
         .query<{ id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [string, number, number, string, number]>(
           // A conversation the user had in the task since is not the update.
           `SELECT t.id, t.title, s.id AS schedule_id, t.created_at, CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' AND r.status IN ('queued','running')) THEN NULL
-             WHEN (SELECT r.status FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' ORDER BY r.created_at DESC LIMIT 1) = 'error' THEN 'The run failed.' ELSE COALESCE(
+             WHEN (SELECT r.status FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' ORDER BY r.created_at LIMIT 1) = 'error' THEN 'The run failed.' ELSE COALESCE(
              (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'message.assistant' AND json_extract(e.data, '$.text') != ''
                 AND json_extract(e.data, '$.runId') IN (SELECT r.id FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') ORDER BY e.seq DESC LIMIT 1),
              CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') THEN ?1 END,

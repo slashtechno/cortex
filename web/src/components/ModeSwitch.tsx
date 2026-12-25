@@ -1,4 +1,4 @@
-// Strict or Auto for one task, in the composer's bar. A change applies to the next call.
+// Strict or Auto, in the composer's bar: for a task about to start, or one under way, from its next call.
 import { useMutation } from "@tanstack/react-query";
 import type { Mode } from "@cortex/shared";
 import { Select } from "./Form.tsx";

@@ -10,7 +10,7 @@ const FAILED_FOR_MS = 3 * DAY_MS;
 const PAGE = 20;
 
 export function homeRoutes(o: ApiDeps) {
-  const { store, schedules: scheduled } = o;
+  const { store } = o;
   const app = new Hono();
 
   app.get("/needs", async (c) => {
@@ -26,7 +26,7 @@ export function homeRoutes(o: ApiDeps) {
       .schedules()
       .filter((w) => w.enabled && w.lastStatus === "failed" && !(w.lastTaskId && runs.has(w.lastTaskId)))
       .map((w) => ({ id: w.id, title: w.title, error: w.lastResult ?? "The last run failed.", at: w.lastAt ?? w.createdAt }));
-    const suggested = { notes: store.suggestedNotes().length, skills: store.skillSuggestions().length, schedules: scheduled.list().filter((w) => scheduleState(w) === "suggested").length };
+    const suggested = { notes: store.suggestedNotes().length, skills: store.skillSuggestions().length, schedules: store.schedules().filter((w) => scheduleState(w) === "suggested").length };
     return c.json({ tasks, failed, schedules, suggested } satisfies NeedsYou);
   });
 

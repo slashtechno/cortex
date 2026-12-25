@@ -279,7 +279,7 @@ export type ScheduleSummary = {
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
-  /** The task the latest fire started ; null for a follow-up, which runs in its own, and once deleted. */
+  /** The task the latest fire started; null for a follow-up, which runs in its own, and once deleted. */
   lastTaskId: string | null;
 };
 

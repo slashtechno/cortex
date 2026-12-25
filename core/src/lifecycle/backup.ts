@@ -85,8 +85,8 @@ export function createBackups(o: {
   const backups = {
     dir,
     list,
-    /** The newest backup, leaving out the copies a restore makes first. */
-    last: async () => (await list()).find((b) => b.kind !== "pre-restore"),
+    /** When the newest backup was made, leaving out the copies a restore makes first. */
+    lastAt: async () => (await list()).find((b) => b.kind !== "pre-restore")?.createdAt ?? null,
     busy: () => !!busy,
     secretsKeyInData: () => existsSync(keyFile),
 
@@ -120,8 +120,8 @@ export function createBackups(o: {
 
     /** Once a day by the last backup's time, so a laptop asleep at night still gets one; keeps the newest nightly ones, as many as Settings, Limits says. */
     async nightly(): Promise<BackupSummary | null> {
-      const last = await backups.last();
-      if (last && now() - last.createdAt < DAY_MS) return null;
+      const last = await backups.lastAt();
+      if (last !== null && now() - last < DAY_MS) return null;
       // Before the copy, so it holds nothing of what was deleted either.
       o.store.tidySearch();
       const b = await backups.create("nightly");

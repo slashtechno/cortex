@@ -115,7 +115,8 @@ test("a schedule with a source and nothing to do lists its matches in a task of 
     { id: "m2", from: "boss", subject: "Q3 numbers today?" },
   ]);
   let surface = new Set<string>();
-  await using r = rig(() => ({ text: "" }), {
+  let down = false;
+  await using r = rig(() => (down ? { text: "", error: "offline", status: 400 } : { text: "" }), {
     connections: f.port,
     object: (q) => ({ decision: [...surface].some((s) => q.prompt.includes(s)) ? "surface" : "skip", reason: "The landlord wrote about rent." }),
   });
@@ -145,6 +146,11 @@ test("a schedule with a source and nothing to do lists its matches in a task of 
   expect(r.store.events(run.id).some((e) => e.type === "run.started")).toBe(false);
   // Until the user writes in it, a run is one of Home's updates, not a task in the list.
   expect(r.store.tasks().find((t) => t.id === run.id)?.userWrote).toBe(false);
+  // The user's own failed run there is not the schedule's.
+  down = true;
+  r.send(run.id, "summarise");
+  await settled(r.store, run.id);
+  expect(r.schedules.get(w.id)).toMatchObject({ lastStatus: "surfaced" });
 });
 
 test("a list longer than one tool result is still read item by item: a run takes what fits the window, the next the rest", async () => {
@@ -388,7 +394,7 @@ test("a task changes or deletes a schedule only by its real title; one it did no
   expect(r.schedules.get(theirs.id)).not.toBeNull();
 });
 
-test("a task pauses, resumes and runs a schedule; starting its own suggestion goes to the reviewer, and a one-off whose time passed is not resumed", async () => {
+test("a task pauses, resumes and runs a schedule by what it does, not what the call says; it cannot start a suggestion, and a one-off whose time passed is not resumed", async () => {
   let next: Record<string, unknown> | null = null;
   await using r = rig((q) => {
     const args = texts(q).at(-1) === "go" ? next : null;
@@ -407,16 +413,18 @@ test("a task pauses, resumes and runs a schedule; starting its own suggestion go
   const old = r.schedules.create({ title: "Old", instruction: "Check it.", timing: { kind: "once", at: Date.now() - HOUR } }, { createdBy: "user" });
   r.schedules.setEnabled(old.id, false);
 
-  await say({ action: "pause", id: idea.id, title: "Idea" });
+  for (const action of ["resume", "run"]) expect(await say({ action, id: idea.id, title: "Idea" })).toMatchObject({ output: expect.stringContaining("the user starts it") });
   expect(r.reviewer.calls).toHaveLength(0);
-  await say({ action: "resume", id: idea.id, title: "Idea", instruction: "Say hello." });
-  // The reviewer reads what the schedule does, not what the call says of it.
-  expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has", args: { instruction: daily.instruction } }]);
-  expect(scheduleState(r.schedules.get(idea.id)!)).toBe("active");
+  r.schedules.setEnabled(idea.id, true);
   const ran = await say({ action: "run", id: idea.id, title: "Idea" });
   const run = runsOf(r, idea.id)[0]!;
   expect(ran).toMatchObject({ state: "ok", output: `Ran "Idea": ran, in /t/${run.id}.` });
   await settled(r.store, run.id);
+  await say({ action: "pause", id: idea.id, title: "Idea" });
+  r.reviewer.calls.length = 0;
+  await say({ action: "resume", id: idea.id, title: "Idea", instruction: "Say hello." });
+  expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has", args: { instruction: daily.instruction } }]);
+  expect(scheduleState(r.schedules.get(idea.id)!)).toBe("active");
 
   const late = await say({ action: "resume", id: old.id, title: "Old" });
   expect(late).toMatchObject({ state: "error", output: "NOT RUN: Its time has passed. Set a new one." });

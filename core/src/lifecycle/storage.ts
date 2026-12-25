@@ -31,7 +31,7 @@ export function storageState(o: { store: Store; box: Box; backups: Backups; tras
       ...(volumeError ? { volumeError } : {}),
       warnPct: h.volumeWarnPct,
       backups: await o.backups.list(),
-      lastBackupAt: (await o.backups.last())?.createdAt ?? null,
+      lastBackupAt: await o.backups.lastAt(),
       backupError: h.backupError,
       secretsKeyInData: o.backups.secretsKeyInData(),
       backingUp: o.backups.busy(),

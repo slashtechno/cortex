@@ -31,6 +31,7 @@ const Create = z.object({
   model: z.string().min(1).max(300).optional(),
   projectId: z.string().optional(),
   browser: z.string().max(100).nullable().optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
 });
 const Patch = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE).optional(),
@@ -63,7 +64,10 @@ export function taskRoutes(o: ApiDeps) {
     if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);
     if (b.browser && !o.connections.isBrowser(b.browser)) return c.json({ error: "No such browser" }, 404);
-    return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model, browser: b.browser ?? null }), 201);
+    return c.json(
+      store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), ...(b.mode ? { mode: b.mode } : {}), providerId: ref.providerId, model: ref.model, browser: b.browser ?? null }),
+      201,
+    );
   });
 
   // The title, mode and browser may change at any time (they apply to the next call; a browser added is offered from the next run); the model only while nothing runs.
