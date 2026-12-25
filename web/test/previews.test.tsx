@@ -42,10 +42,11 @@ test("a sheet's time and a date with a time are shown whole", () => {
   expect(["1899-12-31T09:30:00Z", "2025-12-09T09:30:00Z", "2025-12-09T00:00:00Z"].map((t) => cell(new Date(t)))).toEqual(["09:30", "2025-12-09 09:30", "2025-12-09"]);
 });
 
-test("a reference-style link to a file beside the document opens that file", async () => {
-  file = { text: "See the [guide][g].\n\n[g]: ./guide.md" };
+test("a reference-style or raw HTML link to a file beside the document opens that file, at the heading it names", async () => {
+  file = { text: 'See the [guide][g] or <a href="./b.md#part-two">part two</a>.\n\n[g]: ./guide.md' };
   const { view } = show("projects/home/t_1/index.md");
   const link = (await view.findByText("guide")).closest("a")!;
   expect(decodeURIComponent(link.href)).toContain("projects/home/t_1/guide.md");
   expect(link.target).toBe("");
+  expect(new URL(view.getByText("part two").closest("a")!.href).searchParams.get("at")).toBe("part-two");
 });

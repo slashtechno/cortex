@@ -62,12 +62,12 @@ test("when storage throws, the value lives in memory for the page", () => {
   Object.defineProperty(globalThis, "sessionStorage", { value: real, configurable: true, writable: true });
 });
 
-test("the composer keeps an unsent draft and its files per task across a remount, adds shared text to it, and clears both once sent", async () => {
+test("the composer keeps an unsent draft and its files per task across a remount and clears both once sent", async () => {
   const sent: unknown[] = [];
   const send = async (t: string, files: File[]) => void sent.push([t, files.map((f) => f.name)]);
-  const render = (fill?: { text: string; key: number }) =>
+  const render = () =>
     rtl.render(
-      React.createElement(React.StrictMode, null, React.createElement(Composer, { placeholder: "Reply", draft: "t_draft", attach: true, onSend: send, ...(fill ? { fill } : {}) })),
+      React.createElement(React.StrictMode, null, React.createElement(Composer, { placeholder: "Reply", draft: stored.STORED.draft("t_draft"), attach: true, onSend: send })),
       new QueryClient(),
     );
   let view = render();
@@ -75,13 +75,47 @@ test("the composer keeps an unsent draft and its files per task across a remount
   rtl.fireEvent.change(view.container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.pdf")] } });
   view.unmount();
 
-  view = render({ text: "https://example.com", key: 1 });
+  view = render();
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
-  expect(box.value).toBe("half a thought\n\nhttps://example.com");
+  expect(box.value).toBe("half a thought");
   await rtl.act(async () => void rtl.fireEvent.keyDown(box, { key: "Enter", metaKey: true }));
-  expect(sent).toEqual([["half a thought\n\nhttps://example.com", ["a.pdf"]]]);
+  expect(sent).toEqual([["half a thought", ["a.pdf"]]]);
   expect(view.queryByLabelText("Attached files")).toBeNull();
   expect(box.value).toBe("");
   expect(sessionStorage.getItem(stored.STORED.draft("t_draft").name)).toBeNull();
   view.unmount();
+});
+
+test("a task opened again while its message is still sending shows it as sending, then empty, and shows why it failed", async () => {
+  let settle!: { ok: () => void; fail: (e: Error) => void };
+  let sends = 0;
+  const qc = new QueryClient();
+  const render = () =>
+    rtl.render(
+      React.createElement(Composer, { placeholder: "Reply", draft: stored.STORED.draft("t_leave"), attach: true, onSend: () => (sends++, new Promise<void>((ok, fail) => (settle = { ok, fail }))) }),
+      qc,
+    );
+  const sendAndLeave = async () => {
+    const view = render();
+    rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "with a big file" } });
+    rtl.fireEvent.change(view.container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.pdf")] } });
+    await rtl.act(async () => void rtl.fireEvent.submit(view.container.querySelector("form")!));
+    view.unmount();
+    const back = render();
+    const box = back.getByLabelText("Message") as HTMLTextAreaElement;
+    expect(box.readOnly).toBe(true);
+    await rtl.act(async () => void rtl.fireEvent.submit(back.container.querySelector("form")!));
+    return { back, box };
+  };
+  let { back, box } = await sendAndLeave();
+  await rtl.act(async () => settle.fail(new Error("The upload was cut off.")));
+  expect(back.getByText("The upload was cut off.")).toBeTruthy();
+  expect(box.value).toBe("with a big file");
+  back.unmount();
+  ({ back, box } = await sendAndLeave());
+  await rtl.act(async () => settle.ok());
+  expect(box.value).toBe("");
+  expect(back.queryByLabelText("Attached files")).toBeNull();
+  expect(sends).toBe(2);
+  back.unmount();
 });

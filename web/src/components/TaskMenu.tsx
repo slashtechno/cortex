@@ -27,11 +27,8 @@ export function TaskMenu(o: {
   /** Opens the notes and skills the task loaded. */
   onLoaded: () => void;
 }) {
-  const [confirm, setConfirm] = useState(false);
-  const [followUp, setFollowUp] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [moving, setMoving] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [open, setOpen] = useState<"rename" | "follow-up" | "export" | "move" | "delete" | null>(null);
+  const close = (o: boolean) => !o && setOpen(null);
   const stop = useStop({ ids: [o.taskId] });
 
   return (
@@ -47,11 +44,11 @@ export function TaskMenu(o: {
           {o.zen.on && <Check size={16} strokeWidth={1.75} aria-label="On" />}
         </MenuItem>
         {o.rename && (
-          <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+          <MenuItem className={menuItem} onClick={() => setOpen("rename")}>
             <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
           </MenuItem>
         )}
-        <MenuItem className={menuItem} onClick={() => setFollowUp(true)}>
+        <MenuItem className={menuItem} onClick={() => setOpen("follow-up")}>
           <CalendarClock size={16} strokeWidth={1.75} aria-hidden /> Follow up later
         </MenuItem>
         {o.onFiles && (
@@ -65,28 +62,28 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} onClick={o.onLoaded}>
           <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
         </MenuItem>
-        <MenuItem className={menuItem} onClick={() => setExporting(true)}>
+        <MenuItem className={menuItem} onClick={() => setOpen("export")}>
           <Download size={16} strokeWidth={1.75} aria-hidden /> Export
         </MenuItem>
         {o.moveFrom && (
-          <MenuItem className={menuItem} onClick={() => setMoving(true)}>
+          <MenuItem className={menuItem} onClick={() => setOpen("move")}>
             <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
           </MenuItem>
         )}
         <MenuSeparator />
-        <MenuItem className={menuDanger} onClick={() => setConfirm(true)}>
+        <MenuItem className={menuDanger} onClick={() => setOpen("delete")}>
           <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
         </MenuItem>
       </MenuButton>
-      {renaming && o.rename && (
-        <NameDialog onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={MAX_TITLE} onSave={o.rename.onRename} />
+      {open === "rename" && o.rename && (
+        <NameDialog onOpenChange={close} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={MAX_TITLE} onSave={o.rename.onRename} />
       )}
-      {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={moving} onOpenChange={setMoving} />}
-      <ExportDialog taskId={o.taskId} open={exporting} onOpenChange={setExporting} />
-      <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
-        {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
+      {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={open === "move"} onOpenChange={close} />}
+      <ExportDialog taskId={o.taskId} open={open === "export"} onOpenChange={close} />
+      <Dialog open={open === "follow-up"} onOpenChange={close} title="Follow up later">
+        {open === "follow-up" && <FollowUpForm taskId={o.taskId} onDone={() => setOpen(null)} />}
       </Dialog>
-      <DeleteConfirm what={{ tasks: [o.taskId] }} path={o.path} open={confirm} onOpenChange={setConfirm} onDeleted={o.onDeleted} />
+      <DeleteConfirm what={{ tasks: [o.taskId] }} path={o.path} open={open === "delete"} onOpenChange={close} onDeleted={o.onDeleted} />
     </>
   );
 }

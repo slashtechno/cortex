@@ -27,7 +27,8 @@ export function Refs({ item }: { item: ToolItem }) {
   const own = toolView(item, links?.folder).path;
   const files = useMemo(() => (item.filesChanged ?? []).filter((f) => f !== own), [item.filesChanged, own]);
   const [allFiles, setAllFiles] = useState(false);
-  const names = useMemo(() => shortNames(files), [files]);
+  const folder = useFileLinks()?.folder;
+  const names = useMemo(() => shortNames(files, folder), [files, folder]);
   const tasks = useTasks();
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const watch = links && item.tool === "browser" && item.state === "running";

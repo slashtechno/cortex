@@ -68,9 +68,8 @@ function ProjectSection({
     },
     onError: toast.failed("Could not change the default mode"),
   });
-  const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [model, setModel] = useState(false);
+  const [dialog, setDialog] = useState<"rename" | "model" | "delete" | null>(null);
+  const close = (o: boolean) => !o && setDialog(null);
   const [folded, setFolded] = useStored(STORED.foldedProjects);
   const open = !folded.includes(p.id);
   const mine = tasks.filter((t) => t.projectId === p.id && listed(t));
@@ -123,17 +122,17 @@ function ProjectSection({
                 </MenuItem>
               ))}
               <MenuSeparator />
-              <MenuItem className={menuItem} onClick={() => setModel(true)}>
+              <MenuItem className={menuItem} onClick={() => setDialog("model")}>
                 <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
               </MenuItem>
               {!p.isHome && (
                 <>
                   <MenuSeparator />
-                  <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+                  <MenuItem className={menuItem} onClick={() => setDialog("rename")}>
                     <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
                   </MenuItem>
                   <MenuSeparator />
-                  <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+                  <MenuItem className={menuDanger} onClick={() => setDialog("delete")}>
                     <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
                   </MenuItem>
                 </>
@@ -158,9 +157,9 @@ function ProjectSection({
           </div>
         ))}
       </div>
-      {renaming && (
+      {dialog === "rename" && (
         <NameDialog
-          onOpenChange={setRenaming}
+          onOpenChange={close}
           title="Rename project"
           label="Project name"
           initial={p.name}
@@ -172,8 +171,8 @@ function ProjectSection({
           }}
         />
       )}
-      {model && <ProjectModel project={p} onOpenChange={setModel} />}
-      {!p.isHome && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={deleting} onOpenChange={setDeleting} />}
+      {dialog === "model" && <ProjectModel project={p} onOpenChange={close} />}
+      {!p.isHome && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={dialog === "delete"} onOpenChange={close} />}
     </section>
   );
 }

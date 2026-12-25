@@ -7,7 +7,7 @@ import { useProjects, useTasks } from "../lib/ownership.ts";
 import type { TaskItem, ToolItem } from "@cortex/shared";
 import { toolView } from "../lib/toolView.ts";
 import { hm, useZone } from "../lib/time.ts";
-import type { Panel } from "../lib/panel.ts";
+import type { Panel, usePanel } from "../lib/panel.ts";
 import { BrowserPanel } from "./BrowserPanel.tsx";
 import { RunningPanel } from "./RunningPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
@@ -35,9 +35,9 @@ function WrittenBy({ item, covering }: { item: ToolItem; covering: boolean }) {
 const NAME = { file: "File", folder: "Files", browser: "Browser", running: "Running" } satisfies Record<Panel["kind"], string>;
 
 /** `covering`: it lies over the conversation, so it takes the focus and Escape closes it. */
-type Props = { covering: boolean; taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onUp: (path: string) => void; onClose: () => void };
+type Props = { covering: boolean; taskId: string; items: TaskItem[]; panel: Panel; side: Omit<ReturnType<typeof usePanel>, "panel"> };
 
-export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClose }: Props) {
+export function TaskPanel({ covering, taskId, items, panel, side }: Props) {
   const projects = useProjects();
   const tasks = useTasks();
   const path = "path" in panel ? panel.path : "";
@@ -61,23 +61,24 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
       tabIndex={-1}
       onKeyDown={(e) => {
         // The browser's page takes Escape itself; a dialog opened from here is outside the aside.
-        if (covering && e.key === "Escape" && !e.defaultPrevented && panel.kind !== "browser" && e.currentTarget.contains(e.target as Node)) onClose();
+        if (covering && e.key === "Escape" && !e.defaultPrevented && panel.kind !== "browser" && e.currentTarget.contains(e.target as Node)) side.close();
       }}
       aria-label={NAME[panel.kind]}
       className="absolute inset-0 z-20 flex min-h-0 flex-col overflow-clip bg-paper outline-none pb-[var(--safe-bottom)] xl:static xl:pb-0 xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
       {panel.kind === "browser" ? (
-        <BrowserPanel key={tasks.data?.find((t) => t.id === taskId)?.browser} taskId={taskId} items={items} onClose={onClose} />
+        <BrowserPanel key={tasks.data?.find((t) => t.id === taskId)?.browser} taskId={taskId} items={items} onClose={side.close} />
       ) : panel.kind === "file" ? (
         <FilePreview
-          key={`${panel.path}:${panel.line ?? ""}`}
+          key={`${panel.path}#${panel.at ?? ""}`}
           path={panel.path}
-          line={panel.line}
+          at={panel.at}
           projects={projects.data ?? []}
           tasks={tasks.data ?? []}
-          onClose={onClose}
-          onBack={() => onUp(panel.path)}
-          onMoved={(to) => (to ? onOpen({ kind: "file", path: to }) : onClose())}
+          onClose={side.close}
+          onBack={() => side.up(panel.path)}
+          onFolder={() => side.replace({ kind: "folder", path: panel.path })}
+          onMoved={(to) => (to ? side.replace({ kind: "file", path: to }) : side.close())}
           origin={writer && <WrittenBy item={writer} covering={covering} />}
         />
       ) : (
@@ -89,9 +90,9 @@ export function TaskPanel({ covering, taskId, items, panel, onOpen, onUp, onClos
                 <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
               </Link>
             )}
-            <IconButton icon={X} label="Close" size="lg" onClick={onClose} className="-mr-2" />
+            <IconButton icon={X} label="Close" size="lg" onClick={side.close} className="-mr-2" />
           </div>
-          {panel.kind === "running" ? <RunningPanel taskId={taskId} covering={covering} /> : <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} />}
+          {panel.kind === "running" ? <RunningPanel taskId={taskId} covering={covering} /> : <FileTree selected={null} onSelect={(path) => side.open({ kind: "file", path })} initial={initial} />}
         </>
       )}
     </aside>

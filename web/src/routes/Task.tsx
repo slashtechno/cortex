@@ -23,7 +23,7 @@ import { TaskModel } from "../components/TaskModel.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
 import { api } from "../lib/api.ts";
 import { sendAttached } from "../lib/attach.ts";
-import { useMedia, useTaskGone } from "../lib/hooks.ts";
+import { useMedia } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import { FileLinks, useKnownFiles, usePanel } from "../lib/panel.ts";
@@ -65,8 +65,7 @@ export function Task() {
 }
 
 function TaskPage({ taskId }: { taskId: string }) {
-  const { view, loadEarlier } = useLiveView();
-  const gone = useTaskGone(taskId);
+  const { view, loadEarlier, gone } = useLiveView();
   const qc = useQueryClient();
   const task = useTasks().data?.find((t) => t.id === taskId);
   const slug = useProjects().data?.find((p) => p.id === task?.projectId)?.slug;
@@ -95,7 +94,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   // A child task works in its parent's folder.
   const folder = task && slug ? `projects/${slug}/${task.parentId ?? task.id}` : undefined;
   const known = useKnownFiles(view?.items, folder);
-  const links = folder ? { folder, known, open: (path: string, line?: number) => side.open({ kind: "file", path, line }), browser: () => side.open({ kind: "browser" }) } : null;
+  const links = folder ? { folder, known, open: (path: string, at?: string) => side.open({ kind: "file", path, at }), browser: () => side.open({ kind: "browser" }) } : null;
 
   if (gone) return <TaskGone />;
 
@@ -140,7 +139,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             <Composer
               placeholder={view?.run ? "Add to this run" : "Reply"}
               taskId={taskId}
-              draft={taskId}
+              draft={STORED.draft(taskId)}
               running={!!view?.run}
               attach={!!folder}
               onSend={async (text, files) => {
@@ -162,7 +161,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             />
           </div>
         </div>
-        {side.panel && <TaskPanel covering={covered} taskId={taskId} items={view?.items ?? []} panel={side.panel} onOpen={side.open} onUp={side.up} onClose={side.close} />}
+        {side.panel && <TaskPanel covering={covered} taskId={taskId} items={view?.items ?? []} panel={side.panel} side={side} />}
       </div>
     </FileLinks.Provider>
   );

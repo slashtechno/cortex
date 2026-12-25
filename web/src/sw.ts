@@ -26,16 +26,25 @@ sw.addEventListener("push", (e) => {
 
 sw.addEventListener("notificationclose", (e) => e.waitUntil(badge()));
 
+/** Asks an open window to go to `url` itself, which keeps its unsent message and files. False when it does not answer, such as a page from before this worker. */
+const goTo = (w: WindowClient, url: string) =>
+  new Promise<boolean>((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => done(true);
+    setTimeout(() => done(false), 2000);
+    w.postMessage({ goTo: url }, [port2]);
+  });
+
 sw.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(badge());
-  const url = new URL((e.notification.data as { url?: string } | null)?.url ?? "/", sw.location.origin).href;
+  const url = (e.notification.data as { url?: string } | null)?.url ?? "/";
   e.waitUntil(
     sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
       const open = windows.find((w) => new URL(w.url).origin === sw.location.origin);
       if (!open) return void (await sw.clients.openWindow(url));
       await open.focus();
-      await open.navigate(url).catch(() => {});
+      if (!(await goTo(open, url))) await open.navigate(url).catch(() => {});
     }),
   );
 });

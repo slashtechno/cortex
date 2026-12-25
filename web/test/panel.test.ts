@@ -1,6 +1,6 @@
 // Links in a reply read as workspace files: relative to the task's folder, absolute under /work, and never outside projects/.
 import { expect, test } from "bun:test";
-import { fileHref, fileOf, fileTarget, linkLine, parsePanel, workspacePath } from "../src/lib/panel.ts";
+import { fileHref, fileOf, fileTarget, linkPart, lineOf, parsePanel, workspacePath } from "../src/lib/panel.ts";
 import type { Nodes, Paragraph } from "mdast";
 import { linkMentions } from "../src/lib/autoLinks.ts";
 
@@ -21,10 +21,9 @@ test("the panel parameter names a file or a folder", () => {
   expect(parsePanel("running")).toEqual({ kind: "running" });
   expect(parsePanel("job:j_1")).toBeNull();
   expect(parsePanel(null)).toBeNull();
-  expect(parsePanel("file:projects/home/t_1/a.py", "12")).toEqual({ kind: "file", path: "projects/home/t_1/a.py", line: 12 });
-  expect(parsePanel("file:projects/home/t_1/a.py", "0")).toEqual({ kind: "file", path: "projects/home/t_1/a.py" });
-  expect([linkLine("a.py#L12"), linkLine("a.py#L3-L9"), linkLine("a.py#top")]).toEqual([12, 3, undefined]);
-  expect(fileTarget(fileHref("projects/home/t_1/a.py", 7))).toEqual({ path: "projects/home/t_1/a.py", line: 7 });
+  expect(parsePanel("file:projects/home/t_1/a.py", "L12")).toEqual({ kind: "file", path: "projects/home/t_1/a.py", at: "L12" });
+  expect(["a.py#L12", "a.py#L3-L9", "a.py#top", "a.py#L0", "a.py"].map((h) => lineOf(linkPart(h)))).toEqual([12, 3, undefined, undefined, undefined]);
+  expect(fileTarget(fileHref("projects/home/t_1/a.py", "L7"))).toEqual({ path: "projects/home/t_1/a.py", at: "L7" });
 });
 
 test("a marked link reads back only as a path under projects/, and a malformed one is ignored", () => {
@@ -53,8 +52,8 @@ test("a reply's mentions of the task's files link however they are written; an u
   expect(linked).toEqual([
     [{ path: `${folder}/app.py` }, "app.py"],
     [{ path: `${folder}/data/water.json` }, "data/water.json"],
-    [{ path: `${folder}/app.py`, line: 12 }, "app.py:12"],
-    [{ path: `${folder}/web/index.html`, line: 3 }, "./web/index.html:3"],
+    [{ path: `${folder}/app.py`, at: "L12" }, "app.py:12"],
+    [{ path: `${folder}/web/index.html`, at: "L3" }, "./web/index.html:3"],
   ]);
   expect(kids.map((k) => ("value" in k ? k.value : "")).join("")).toContain(" see app.py.bak or index.html or notes.md. Done with ");
 });

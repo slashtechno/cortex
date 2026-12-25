@@ -1,5 +1,5 @@
 // Two-factor sign-in in Settings, Account: set up with a QR code or the key, confirm with a code, keep the recovery codes; new codes and turning off need the password and a code.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { ShieldCheck } from "lucide-react";
@@ -10,19 +10,10 @@ import { Command, CopyText } from "./CopyButton.tsx";
 import { LoadState } from "./Page.tsx";
 import { ReauthForm } from "./ReauthForm.tsx";
 
-function useQr(text: string | null) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!text) return setSrc(null);
-    let live = true;
-    QRCode.toDataURL(text, { margin: 1, width: 192, errorCorrectionLevel: "M" }).then(
-      (d) => live && setSrc(d),
-      () => live && setSrc(null),
-    );
-    return () => void (live = false);
-  }, [text]);
-  return src;
-}
+/** The QR code's picture; dropped with the screen, as it holds the key. */
+const useQr = (text: string | undefined) =>
+  useQuery({ queryKey: ["qr", text], enabled: !!text, gcTime: 0, staleTime: Number.POSITIVE_INFINITY, queryFn: () => QRCode.toDataURL(text!, { margin: 1, width: 192, errorCorrectionLevel: "M" }) })
+    .data;
 
 /** Recovery codes shown once, with what they replace and Done. */
 function CodesShown({ lead, codes, onDone }: { lead: string; codes: string[]; onDone: () => void }) {
@@ -60,7 +51,7 @@ function Setup({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
-  const qr = useQr(setup?.uri ?? null);
+  const qr = useQr(setup?.uri);
   const enable = useMutation({
     mutationFn: async () => {
       const { codes } = await api.enableTotp(code);

@@ -34,6 +34,18 @@ export function servedType(name: string, render: boolean): string {
   return "text/plain; charset=utf-8";
 }
 
+/** Points a rendered page's links to other sites at a new tab, since the preview's frame may show only Cortex. */
+function outwardLinks(page: Response, address: string): Response {
+  const home = new URL(address).origin;
+  const rewriter = new HTMLRewriter().on("a[href]", {
+    element(a) {
+      const to = URL.parse(a.getAttribute("href")!, address);
+      if (to && to.origin !== home) a.setAttribute("target", "_blank").setAttribute("rel", "noreferrer");
+    },
+  });
+  return rewriter.transform(page);
+}
+
 export function fileRoutes(o: ApiDeps) {
   const { box, lifecycle } = o;
   const app = new Hono();
@@ -55,11 +67,13 @@ export function fileRoutes(o: ApiDeps) {
     const p = path(c);
     const res = await box.raw(p, c.req.header("range"));
     const name = p.split("/").at(-1) ?? "file";
+    const type = c.req.query("download") ? "application/octet-stream" : servedType(name, c.req.query("render") === "1");
+    const page = type.startsWith("text/html");
     const headers = new Headers({
       "x-content-type-options": "nosniff",
-      // Sandboxed: an opaque origin with no scripts, framed only by the app, so an HTML or SVG file never acts as Cortex.
-      "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'",
-      "content-type": c.req.query("download") ? "application/octet-stream" : servedType(name, c.req.query("render") === "1"),
+      // Sandboxed: an opaque origin with no scripts, framed only by the app, so an HTML or SVG file never acts as Cortex. A rendered page may open its links in a new tab, which only a tap does.
+      "content-security-policy": `sandbox${page ? " allow-popups allow-popups-to-escape-sandbox" : ""}; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'`,
+      "content-type": type,
       "content-disposition": contentDisposition(name, { type: c.req.query("download") ? "attachment" : "inline" }),
       "cache-control": "private, no-store",
     });
@@ -67,7 +81,10 @@ export function fileRoutes(o: ApiDeps) {
       const v = res.headers.get(h);
       if (v) headers.set(h, v);
     }
-    return new Response(res.body, { status: res.status, headers });
+    if (!page) return new Response(res.body, { status: res.status, headers });
+    // Its links are rewritten as it passes, so its length is not the file's.
+    headers.delete("content-length");
+    return outwardLinks(new Response(res.body, { status: res.status, headers }), c.req.url);
   });
 
   app.get("/files/zip", async (c) => {

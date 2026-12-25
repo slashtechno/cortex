@@ -4,11 +4,12 @@ import DOMPurify from "dompurify";
 import mammoth from "mammoth";
 import { Loading } from "../../Page.tsx";
 import { FormError } from "../../Form.tsx";
+import { scrollToLink } from "../../../lib/anchors.ts";
 
-/** Clean HTML whose web links open in a new tab, as in Markdown. */
+/** Clean HTML whose web links open in a new tab and whose ids are prefixed, as in Markdown. */
 async function toHtml(data: ArrayBuffer): Promise<string> {
   const { value } = await mammoth.convertToHtml({ arrayBuffer: data });
-  const { body } = new DOMParser().parseFromString(DOMPurify.sanitize(value), "text/html");
+  const { body } = new DOMParser().parseFromString(DOMPurify.sanitize(value, { SANITIZE_NAMED_PROPS: true }), "text/html");
   for (const a of body.querySelectorAll<HTMLAnchorElement>('a[href]:not([href^="#"])')) Object.assign(a, { target: "_blank", rel: "noreferrer" });
   return body.innerHTML;
 }
@@ -21,5 +22,5 @@ export default function Docx({ path, data, version }: { path: string; data: Arra
   });
   if (html.error) return <FormError error={html.error} />;
   if (!html.data) return <Loading />;
-  return <div className="prose-log max-w-[var(--measure)] text-3" dangerouslySetInnerHTML={{ __html: html.data }} />;
+  return <div className="prose-log max-w-[var(--measure)] text-3" onClickCapture={scrollToLink} dangerouslySetInnerHTML={{ __html: html.data }} />;
 }

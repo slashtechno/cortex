@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
 import type { ScheduleSummary, ToolItem } from "@cortex/shared";
+import { STORED } from "../src/lib/stored.ts";
 import { useDom } from "./dom.ts";
 
 const rtl = useDom();
@@ -80,7 +81,7 @@ test("the delete confirmation counts what goes", () => {
 });
 
 test("files picked in a second batch attach even though the browser empties the picker's list when its value is reset", () => {
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", draft: STORED.edit(crypto.randomUUID(), ""), attach: true, onSend: async () => {} }));
   const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
   const pick = (names: string[]) => {
     const list = names.map((n) => new File(["x"], n));
@@ -96,7 +97,7 @@ test("files picked in a second batch attach even though the browser empties the 
 });
 
 test("a long paste attaches as a text file, a short one stays text, and a message over the limit says so", () => {
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", draft: STORED.edit(crypto.randomUUID(), ""), attach: true, onSend: async () => {} }));
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
   const paste = (text: string) => rtl.fireEvent.paste(box, { clipboardData: { getData: () => text, files: [], types: ["text/plain"] } });
   paste("short");
@@ -109,7 +110,7 @@ test("a long paste attaches as a text file, a short one stays text, and a messag
 });
 
 test("typing before the first pick does not lose the picked files", () => {
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", draft: STORED.edit(crypto.randomUUID(), ""), attach: true, onSend: async () => {} }));
   const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
   rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "hi" } });
   const list = [new File(["x"], "a.pdf"), new File(["x"], "b.pdf")];
@@ -121,7 +122,7 @@ test("typing before the first pick does not lose the picked files", () => {
 
 test("while a send is running the box is read-only and takes no files, and what was sent is then cleared", async () => {
   let finish!: () => void;
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: () => new Promise<void>((ok) => (finish = ok)) }));
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Message", draft: STORED.edit(crypto.randomUUID(), ""), attach: true, onSend: () => new Promise<void>((ok) => (finish = ok)) }));
   const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
   const text = view.getByLabelText("Message") as HTMLTextAreaElement;
   rtl.fireEvent.change(text, { target: { value: "hi" } });
@@ -249,7 +250,7 @@ test("moving a follow-up to another time keeps the title it was given", async ()
 
 test("a double click on Send during a run sends once and does not land on Stop", async () => {
   let stops = 0;
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Reply", running: true, onStop: () => void stops++, onSend: async () => {} }));
+  const view = rtl.render(React.createElement(Composer, { placeholder: "Reply", draft: STORED.edit(crypto.randomUUID(), ""), running: true, onStop: () => void stops++, onSend: async () => {} }));
   rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "also this" } });
   rtl.fireEvent.click(view.getByLabelText("Send"), { detail: 1 });
   const stop = await view.findByLabelText("Stop run");

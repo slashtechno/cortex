@@ -16,7 +16,8 @@ import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { SEARCH_KEY } from "../lib/keys.ts";
 
-const LiveContext = createContext<ReturnType<typeof useLive>>({ view: null, connected: false, dropped: false, loadEarlier: async () => false });
+/** The open task's live view, and whether it is `gone`. */
+const LiveContext = createContext<ReturnType<typeof useLive> & { gone: boolean }>({ view: null, connected: false, dropped: false, loadEarlier: async () => false, gone: false });
 export const useLiveView = () => useContext(LiveContext);
 
 const SearchContext = createContext<() => void>(() => {});
@@ -163,7 +164,7 @@ export function Shell() {
     if (taskId) void closeRun(taskId).catch(() => {});
   }, [taskId]);
   return (
-    <LiveContext value={live}>
+    <LiveContext value={{ ...live, gone }}>
       <ZoneContext value={zone.data?.zone ?? null}>
         <SearchHost taskId={taskId}>
           <div className="flex h-[var(--screen)]">

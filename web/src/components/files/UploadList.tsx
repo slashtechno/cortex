@@ -1,11 +1,12 @@
 // Uploads under way: each file with its progress, and the choice to make when the name is taken.
 import { X } from "lucide-react";
-import { dismissUpload, sendUpload, useUploads } from "../../lib/uploads.ts";
+import { STORED, useStored } from "../../lib/stored.ts";
+import { dismissUpload, sendUpload } from "../../lib/uploads.ts";
 import { Button, IconButton } from "../Form.tsx";
 import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
 export function UploadList() {
-  const uploads = useUploads();
+  const [uploads] = useStored(STORED.uploads);
   if (!uploads.length) return null;
   return (
     <ul aria-label="Uploads" className="max-h-60 shrink-0 overflow-y-auto border-b border-rule px-[var(--gutter)] py-1.5">

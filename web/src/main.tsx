@@ -79,7 +79,7 @@ const router = createBrowserRouter([
   },
 ]);
 
-registerWorker();
+registerWorker((url) => void router.navigate(url));
 window.addEventListener("vite:preloadError", (e) => reloadForMissingChunk(e));
 
 // A pending mutation renders before the next click or key press, so a busy button cannot be pressed twice.

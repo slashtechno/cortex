@@ -1,5 +1,5 @@
 // A file beside the tree (in place of it on narrow screens): its header and actions over the preview its kind gets.
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ChevronLeft, Download, X } from "lucide-react";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api, ApiError } from "../../lib/api.ts";
@@ -12,7 +12,7 @@ import { Preview, usePreviewText } from "./Preview.tsx";
 import { FileMenu } from "./FileActions.tsx";
 import { MiddleTruncate } from "../MiddleTruncate.tsx";
 
-/** `onMoved`: the file was renamed or moved (its new path), or trashed (null). */
+/** `onMoved`: the file was renamed or moved (its new path), or trashed (null). `onFolder`: the path is a folder's, which a link does not say. */
 export function FilePreview({
   path,
   projects,
@@ -20,11 +20,12 @@ export function FilePreview({
   onClose,
   onBack,
   onMoved,
+  onFolder,
   origin,
-  line,
+  at,
 }: {
-  /** A line to show, from a link such as app.py:12. */
-  line?: number;
+  /** The part to show, as in Panel. */
+  at?: string;
   /** In the task's panel: back to the folder view that holds the file, with Close beside it at every width. */
   onBack?: () => void;
   path: string;
@@ -34,10 +35,18 @@ export function FilePreview({
   tasks: TaskSummary[];
   onClose: () => void;
   onMoved: (to: string | null) => void;
+  onFolder: () => void;
 }) {
   const name = baseName(path);
   const preview = usePreviewText(path);
   const gone = preview.error instanceof ApiError && preview.error.status === 404;
+  const isFolder = preview.error instanceof ApiError && preview.error.data.code === "is_directory";
+  useEffect(() => {
+    if (isFolder) onFolder();
+    // Once per path; the callback is a new one each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFolder]);
+  if (isFolder) return null;
   return (
     <section aria-label={`Preview of ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
@@ -59,7 +68,7 @@ export function FilePreview({
       </div>
       {origin && <div className="shrink-0 border-b border-rule px-[var(--gutter)] py-1.5 text-2 text-ink-3">{origin}</div>}
       <div className="min-h-0 flex-1 overflow-auto px-[var(--gutter)] py-4">
-        {gone ? <Empty title="File not found" detail="It may have been moved or deleted." /> : <Preview path={path} line={line} />}
+        {gone ? <Empty title="File not found" detail="It may have been moved or deleted." /> : <Preview path={path} at={at} />}
       </div>
     </section>
   );

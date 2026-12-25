@@ -1,11 +1,12 @@
 // The composer that starts a task, with its mode, model, browser and project in its bar; a project in the address preselects it.
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Mode, ModelRef } from "@cortex/shared";
-import { api, loadError } from "../lib/api.ts";
+import { api, ApiError, loadError } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
+import { STORED } from "../lib/stored.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { MODE_WORD, ModeSwitch } from "./ModeSwitch.tsx";
@@ -14,7 +15,11 @@ import { ProjectPicker } from "./ProjectPicker.tsx";
 import { Folder } from "lucide-react";
 import { FormError } from "./Form.tsx";
 
-export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
+/** A task made here is kept across a failed upload or send, and across leaving the page, so a retry does not make a second one. */
+let made: { id: string; key: string } | null = null;
+
+/** Keyed by visit on Home: the project, model, browser and mode picked here are for the one task. */
+export function StartTask() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const lists = useModelLists();
@@ -29,30 +34,26 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const [chosen, setChosen] = useState<ModelRef | null>(null);
   const [browser, setBrowser] = useState<string | null>(null);
   const [pickedMode, setPickedMode] = useState<Mode | null>(null);
-  // Each visit starts from the defaults: what is picked here is for the one task.
-  useEffect(() => {
-    setPicked(null);
-    setChosen(null);
-    setBrowser(null);
-    setPickedMode(null);
-  }, [location.key]);
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
   const mode = pickedMode ?? project?.mode;
   // The chosen model's server failing its listing: said here, where another can be picked, before a task fails on it.
   const down = lists.data?.find((l) => l.providerId === model?.providerId && l.error);
 
-  // A task made here is kept across a failed upload or send, so a retry does not make a second one.
-  const made = useRef<{ id: string; key: string } | null>(null);
   async function start(text: string, files: File[]) {
     if (!model || !project) throw new Error("Choose a model first.");
     const key = `${project.id}:${model.providerId}:${model.model}:${browser}:${mode}`;
-    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, browser, mode, projectId: project.id })).id, key };
-    const { id } = made.current;
-    await sendAttached(id, `projects/${project.slug}/${id}`, text, files);
-    made.current = null;
+    if (made?.key !== key) made = { id: (await api.createTask({ model, browser, mode, projectId: project.id })).id, key };
+    const { id } = made;
+    await sendAttached(id, `projects/${project.slug}/${id}`, text, files).catch((e) => {
+      // The task was deleted since: the next try makes another.
+      if (e instanceof ApiError && e.status === 404) made = null;
+      throw e;
+    });
+    made = null;
     await qc.invalidateQueries({ queryKey: ["tasks"] });
-    navigate(`/t/${id}`);
+    // Someone who went elsewhere while it was sending stays there.
+    if (window.location.pathname === location.pathname) navigate(`/t/${id}`);
   }
 
   return (
@@ -60,9 +61,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
       <Composer
         placeholder="Start a task: research, write, or work through something"
         onSend={start}
-        draft="new"
+        draft={STORED.draft("new")}
         attach
-        fill={fill}
         focusKey={(location.state as { compose?: boolean } | null)?.compose ? location.key : undefined}
         controls={
           <>

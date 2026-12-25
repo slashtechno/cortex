@@ -1,12 +1,12 @@
-// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser` or `running`): Back closes it, reload keeps it.
+// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser` or `running`): Back shows what it showed before, reload keeps it.
 import { createContext, useContext, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { TaskItem } from "@cortex/shared";
 import { marker } from "./marker.ts";
 import { parent } from "./files.ts";
 
-/** `line`: a file's line to show, from a link such as app.py:12. */
-export type Panel = { kind: "file"; path: string; line?: number } | { kind: "folder"; path: string } | { kind: "browser" } | { kind: "running" };
+/** `at`: the part of a file to show, as a link names it after #: a line (L12) or a heading. */
+export type Panel = { kind: "file"; path: string; at?: string } | { kind: "folder"; path: string } | { kind: "browser" } | { kind: "running" };
 
 /** A positive line number from text, or undefined. */
 export const lineNumber = (v: string | null | undefined) => {
@@ -14,25 +14,27 @@ export const lineNumber = (v: string | null | undefined) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-export function parsePanel(v: string | null, line?: string | null): Panel | null {
+/** The line an `at` names: L12, or L12-L20 for its first. */
+export const lineOf = (at: string | undefined) => (at?.startsWith("L") ? lineNumber(at.slice(1).split("-")[0]) : undefined);
+
+export function parsePanel(v: string | null, at?: string | null): Panel | null {
   if (v === "browser" || v === "running") return { kind: v };
-  const at = v ? v.indexOf(":") : -1;
-  const kind = at > 0 ? v!.slice(0, at) : "";
-  const path = at > 0 ? v!.slice(at + 1) : "";
+  const colon = v ? v.indexOf(":") : -1;
+  const kind = colon > 0 ? v!.slice(0, colon) : "";
+  const path = colon > 0 ? v!.slice(colon + 1) : "";
   if (!path) return null;
-  const n = lineNumber(line);
-  if (kind === "file") return n ? { kind, path, line: n } : { kind, path };
+  if (kind === "file") return at ? { kind, path, at } : { kind, path };
   return kind === "folder" ? { kind, path } : null;
 }
 
 const panelParam = (p: Panel) => ("path" in p ? `${p.kind}:${p.path}` : p.kind);
 
-/** The panel and its controls. A file opened from the folder view is its own history entry, so Back returns to the tree; any other change replaces the entry, and Close goes back past every entry the panel added. */
+/** The panel and its controls. Each thing opened is its own history entry, as a link is, and Close goes back past every entry the panel added. */
 export function usePanel() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const panel = parsePanel(params.get("panel"), params.get("line"));
+  const panel = parsePanel(params.get("panel"), params.get("at"));
   // How many history entries this page's panel added (a panel that arrived in a link added none), and whether the entry before is the tree.
   const state = location.state as { panel?: number; fromTree?: boolean } | null;
   const depth = state?.panel ?? 0;
@@ -40,26 +42,28 @@ export function usePanel() {
     const next = new URLSearchParams(params);
     if (p) next.set("panel", panelParam(p));
     else next.delete("panel");
-    if (p?.kind === "file" && p.line) next.set("line", String(p.line));
-    else next.delete("line");
+    if (p?.kind === "file" && p.at) next.set("at", p.at);
+    else next.delete("at");
     const q = next.toString();
     return `${location.pathname}${q ? `?${q}` : ""}`;
   };
-  const go = (p: Panel, push: boolean, fromTree = false) => navigate(withPanel(p), { replace: !push, state: { panel: depth + (push ? 1 : 0), fromTree } });
+  /** Shows another thing in place of this one: a file under its new name, or the folder a link turned out to name. */
+  const replace = (p: Panel) => navigate(withPanel(p), { replace: true, state: { panel: depth } });
   return {
     panel,
     open: (p: Panel) => {
-      const fromTree = panel?.kind === "folder" && p.kind === "file";
-      go(p, !panel || fromTree, fromTree);
+      const to = withPanel(p);
+      if (to !== location.pathname + location.search) navigate(to, { state: { panel: depth + 1, fromTree: panel?.kind === "folder" && p.kind === "file" } });
     },
+    replace,
     /** From a file to the folder that holds it: back when the tree is the entry before, else the tree in place. */
-    up: (path: string) => (state?.fromTree ? navigate(-1) : go({ kind: "folder", path: parent(path) }, false)),
+    up: (path: string) => (state?.fromTree ? navigate(-1) : replace({ kind: "folder", path: parent(path) })),
     close: () => (depth ? navigate(-depth) : navigate(withPanel(null), { replace: true })),
   };
 }
 
 /** Inside a task: its folder, the files its log names, and opening a workspace path or the live browser in the panel. Outside one, file links go to Files. */
-export const FileLinks = createContext<{ folder: string; known: ReadonlySet<string>; open: (path: string, line?: number) => void; browser: () => void } | null>(null);
+export const FileLinks = createContext<{ folder: string; known: ReadonlySet<string>; open: (path: string, at?: string) => void; browser: () => void } | null>(null);
 
 /** Every workspace file a task's log names: what its calls changed, read or wrote, and what its messages attached. */
 function knownFiles(items: readonly TaskItem[], folder: string): Set<string> {
@@ -88,26 +92,23 @@ export const useFileLinks = () => useContext(FileLinks);
 
 const FILE = marker("file");
 
-/** A marked link to a workspace file, and to one of its lines. */
-export const fileHref = (path: string, line?: number) => FILE.mark(new URLSearchParams(line ? { path, line: String(line) } : { path }).toString());
+/** A marked link to a workspace file, and to a part of it. */
+export const fileHref = (path: string, at?: string) => FILE.mark(new URLSearchParams(at ? { path, at } : { path }).toString());
 
-/** The workspace file and line a marked link names; a malformed or hand-written one that leaves projects/ is null. */
-export function fileTarget(href: unknown): { path: string; line?: number } | null {
+/** The workspace file and part a marked link names; a malformed or hand-written one that leaves projects/ is null. */
+export function fileTarget(href: unknown): { path: string; at?: string } | null {
   const value = FILE.read(href);
   const q = value === null ? null : new URLSearchParams(value);
   const path = q?.get("path");
   if (!path || workspacePath(path, "") !== path) return null;
-  const line = lineNumber(q!.get("line"));
-  return line ? { path, line } : { path };
+  const at = q!.get("at");
+  return at ? { path, at } : { path };
 }
 
 export const fileOf = (href: unknown) => fileTarget(href)?.path ?? null;
 
-/** The line a hand-written link names after its path: app.py#L12, or #L12-L20 for its first line. */
-export function linkLine(href: string): number | undefined {
-  const hash = href.includes("#") ? href.slice(href.indexOf("#") + 1) : "";
-  return hash.startsWith("L") ? lineNumber(hash.slice(1).split("-")[0]) : undefined;
-}
+/** What a link names after its path: L12 in app.py#L12. */
+export const linkPart = (href: string): string | undefined => (href.includes("#") ? href.slice(href.indexOf("#") + 1) : undefined);
 
 /** A link in a reply as a workspace path: relative to the task's folder, or absolute under /work. Null for web links and anchors. */
 export function workspacePath(href: string, folder: string): string | null {

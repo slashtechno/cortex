@@ -1,5 +1,4 @@
 // Files: one tree per project and task with a preview beside it (in place of it on narrow screens), uploads and new folders, and Trash.
-import { lineNumber } from "../lib/panel.ts";
 import { STORED, useStored, writeStored } from "../lib/stored.ts";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -28,7 +27,7 @@ export function Files() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "trash" ? "trash" : "files";
   const selected = params.get("file");
-  const line = lineNumber(params.get("line"));
+  const at = params.get("at") ?? undefined;
   // `open` names a folder to show expanded, such as a task's.
   const open = params.get("open");
   const projects = useProjects();
@@ -43,6 +42,8 @@ export function Files() {
   const [naming, setNaming] = useState(false);
   const initial = useMemo(() => [...(selected ? ancestors(selected) : []), ...ancestors(folder), folder], [selected, folder]);
   const select = (file: string | null) => setParams(file ? { file } : {});
+  // The open file under its new name, in place of an entry that no longer leads anywhere.
+  const moved = (to: string | null) => setParams(to ? { file: to } : {}, { replace: true });
   const where = filePath(folder, projects.data ?? [], tasks.data ?? []);
 
   const drops: Drops = {
@@ -51,7 +52,7 @@ export function Files() {
       const to = `${into}/${baseName(from)}`;
       if (to === from || into === from || into.startsWith(`${from}/`)) return;
       void api.moveFile(from, to).then(
-        () => (changed(), from === selected && select(to)),
+        () => (changed(), from === selected && moved(to)),
         (e) => toast.add({ title: "Could not move it", description: fileError(e, baseName(from)), type: "error" }),
       );
     },
@@ -106,13 +107,22 @@ export function Files() {
               remember={STORED.filesOpen}
               drops={drops}
               onMoved={(from, to) => {
-                if (from === selected) select(to);
+                if (from === selected) moved(to);
                 if (folder === from || folder.startsWith(`${from}/`)) setFolder(to && folder === from ? to : HOME_SHARED);
               }}
             />
           </div>
           {selected ? (
-            <FilePreview key={`${selected}:${line ?? ""}`} path={selected} line={line} projects={projects.data ?? []} tasks={tasks.data ?? []} onClose={() => select(null)} onMoved={select} />
+            <FilePreview
+              key={`${selected}#${at ?? ""}`}
+              path={selected}
+              at={at}
+              projects={projects.data ?? []}
+              tasks={tasks.data ?? []}
+              onClose={() => select(null)}
+              onMoved={moved}
+              onFolder={() => (setFolder(selected), moved(null))}
+            />
           ) : (
             <div className="hidden flex-1 lg:flex">
               <Empty title="Choose a file" detail="Its contents show here." />

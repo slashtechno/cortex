@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
 import { QueryClient } from "@tanstack/react-query";
 import { MARK, type TaskHit, type SearchResult } from "@cortex/shared";
+import { STORED } from "../src/lib/stored.ts";
 import { useDom } from "./dom.ts";
 
 const rtl = useDom();
@@ -133,7 +134,10 @@ test("typing @ in the composer finds tasks other than this one, and Enter insert
     return Response.json(body);
   }) as never;
   const sent: string[] = [];
-  const view = rtl.render(React.createElement(Composer, { placeholder: "Reply", taskId: "t_self", onSend: async (t: string) => void sent.push(t) }), new QueryClient());
+  const view = rtl.render(
+    React.createElement(Composer, { placeholder: "Reply", draft: STORED.edit(crypto.randomUUID(), ""), taskId: "t_self", onSend: async (t: string) => void sent.push(t) }),
+    new QueryClient(),
+  );
   const box = view.getByLabelText("Message") as HTMLTextAreaElement;
   rtl.fireEvent.change(box, { target: { value: "like @", selectionStart: 6 } });
   expect(view.getByText("Type to find a task to reference")).toBeTruthy();

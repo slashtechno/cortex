@@ -62,16 +62,17 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
 export const parent = (path: string) => path.split("/").slice(0, -1).join("/");
 export const baseName = (path: string) => path.split("/").at(-1) ?? path;
 
-/** Each path's shortest ending of whole folders that no other path in the list shares, so two index.html files read apart. */
-export function shortNames(paths: string[]): Map<string, string> {
+/** Each path's shortest ending of whole folders that no other path in the list shares, so two index.html files read apart. A path in `folder`, the open task's, counts from there, since the folder's own name is an id. */
+export function shortNames(paths: string[], folder?: string): Map<string, string> {
+  const local = (path: string) => (folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path);
   const endings = (path: string) =>
     path
       .split("/")
       .map((_, i, p) => p.slice(i).join("/"))
       .reverse();
   const uses = new Map<string, number>();
-  for (const path of new Set(paths)) for (const e of endings(path)) uses.set(e, (uses.get(e) ?? 0) + 1);
-  return new Map(paths.map((path) => [path, endings(path).find((e) => uses.get(e) === 1) ?? path]));
+  for (const path of new Set(paths)) for (const e of endings(local(path))) uses.set(e, (uses.get(e) ?? 0) + 1);
+  return new Map(paths.map((path) => [path, endings(local(path)).find((e) => uses.get(e) === 1) ?? local(path)]));
 }
 
 /** Where a file may be put: inside shared, a task's folder or another folder of a project. A project stands for its shared folder. */

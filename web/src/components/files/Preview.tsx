@@ -1,5 +1,5 @@
 // A file's contents by kind: media and documents from their bytes, everything else from core's text preview, with Source beside a rendered view.
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Papa from "papaparse";
 import type { FilePreview as PreviewData } from "@cortex/shared";
@@ -7,6 +7,8 @@ import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
 import { baseName, parent } from "../../lib/files.ts";
 import { fileKind, fromBytes, type FileKind } from "../../lib/fileKind.ts";
+import { lineOf } from "../../lib/panel.ts";
+import { scrollToId } from "../../lib/anchors.ts";
 import { Markdown } from "../Markdown.tsx";
 import { Empty, Loading } from "../Page.tsx";
 import { FormError } from "../Form.tsx";
@@ -46,22 +48,33 @@ function useBytes(path: string, version: number, enabled: boolean) {
   });
 }
 
-function Rendered({ kind, path, data: { text, mtime } }: { kind: FileKind; path: string; data: PreviewData }) {
-  if (kind === "markdown")
-    return (
-      <div className="max-w-[var(--measure)] text-3">
-        <Markdown text={text} folder={parent(path)} />
-      </div>
-    );
+/** A Markdown file, opened at the heading its link names. */
+function Prose({ path, text, at }: { path: string; text: string; at?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (at) scrollToId(box.current!, at);
+  }, [at]);
+  return (
+    <div ref={box} className="max-w-[var(--measure)] text-3">
+      <Markdown text={text} folder={parent(path)} />
+    </div>
+  );
+}
+
+function Rendered({ kind, path, data: { text, mtime }, at }: { kind: FileKind; path: string; data: PreviewData; at?: string }) {
+  if (kind === "markdown") return <Prose path={path} text={text} at={at} />;
   if (kind === "table") {
     const rows = Papa.parse<string[]>(text.trimEnd(), { skipEmptyLines: true }).data;
     return <Table sheets={[{ name: baseName(path), rows }]} />;
   }
-  // No scripts and an opaque origin, from the response's sandbox CSP and this attribute alike.
-  return <iframe title={baseName(path)} src={`${rawSrc(path, mtime)}&render=1`} sandbox="" className="h-[70dvh] w-full rounded-1 border border-rule bg-white" />;
+  // No scripts and an opaque origin, from the response's sandbox CSP and this attribute alike; only a tapped link leaves it, in a new tab.
+  return (
+    <iframe title={baseName(path)} src={`${rawSrc(path, mtime)}&render=1`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[70dvh] w-full rounded-1 border border-rule bg-white" />
+  );
 }
 
-function FromText({ kind, path, data, line }: { kind: FileKind; path: string; data: PreviewData; line?: number }) {
+function FromText({ kind, path, data, at }: { kind: FileKind; path: string; data: PreviewData; at?: string }) {
+  const line = lineOf(at);
   // A link to a line shows the source, where lines are.
   const [view, setView] = useState<"rendered" | "source">(line ? "source" : "rendered");
   const name = baseName(path);
@@ -81,7 +94,7 @@ function FromText({ kind, path, data, line }: { kind: FileKind; path: string; da
           className="mb-3 w-fit"
         />
       )}
-      {RENDERED.includes(kind) && view === "rendered" ? <Rendered kind={kind} path={path} data={data} /> : source}
+      {RENDERED.includes(kind) && view === "rendered" ? <Rendered kind={kind} path={path} data={data} at={at} /> : source}
       {data.truncated && <p className="mt-3 text-2 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
     </>
   );
@@ -118,12 +131,12 @@ function FromBytes({ kind, path, version }: { kind: FileKind; path: string; vers
   return <Suspense fallback={<Loading />}>{view}</Suspense>;
 }
 
-/** `line`: a line of a text file to show, from a link such as app.py:12. */
-export function Preview({ path, line }: { path: string; line?: number }) {
+/** `at`: the part to show, as in Panel. */
+export function Preview({ path, at }: { path: string; at?: string }) {
   const kind = fileKind(path);
   const text = usePreviewText(path);
   if (text.error) return <FormError error={text.error} />;
   if (!text.data) return <Loading />;
   if (fromBytes(kind)) return <FromBytes key={text.data.mtime} kind={kind} path={path} version={text.data.mtime} />;
-  return <FromText kind={kind} path={path} data={text.data} line={line} />;
+  return <FromText kind={kind} path={path} data={text.data} at={at} />;
 }

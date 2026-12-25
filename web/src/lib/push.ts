@@ -8,8 +8,13 @@ export const pushSupported = () => "serviceWorker" in navigator && "PushManager"
 /** iOS and iPadOS offer push only to a page added to the Home Screen: Safari there has navigator.standalone, and no PushManager until then. */
 export const needsHomeScreen = () => "standalone" in navigator && !(navigator as { standalone?: boolean }).standalone && !("PushManager" in window);
 
-export function registerWorker() {
+/** `goTo`: shows a page of the app, for a tapped notification. */
+export function registerWorker(goTo: (url: string) => void) {
   if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent<{ goTo: string }>) => {
+    goTo(e.data.goTo);
+    e.ports[0]?.postMessage(null);
+  });
   // The dev server serves the worker as a module; the build emits a classic script.
   void navigator.serviceWorker
     .register(import.meta.env.DEV ? "/dev-sw.js?dev-sw" : "/sw.js", { type: import.meta.env.DEV ? "module" : "classic", scope: "/" })

@@ -138,7 +138,7 @@ Any text a task reads can steer it, and nothing is redacted.
 - Its Content-Security-Policy takes scripts, styles, images, fonts and fetches only from Cortex's own address (images also from `data:` and `blob:`, fonts from `data:`), and no other page may frame it.
 - An image from another host is shown as a link with its full address, so showing a reply sends nothing to that host.
 - Workspace files are served as `text/plain`, except images, video, audio and HTML previews, each with `CSP: sandbox` and `nosniff`. A file the agent wrote cannot run script on Cortex's origin.
-- An HTML preview is an iframe with an empty `sandbox`: no scripts, forms or top navigation, and images and media only from Cortex.
+- An HTML preview is a sandboxed iframe: no scripts, forms or top navigation, and images and media only from Cortex. A link to another site opens in a new tab when tapped, like one in a reply.
 - Office files, PDFs and spreadsheets are read in the page by libraries, and a Word document's HTML goes through DOMPurify.
 
 ## Vault and secrets

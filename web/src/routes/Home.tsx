@@ -1,6 +1,8 @@
 // Home: start a task, what needs a decision, what is working, and the updates scheduled runs left, newest first.
-import { Fragment, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Fragment, useEffect } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import { newTaskLink } from "../lib/nav.ts";
+import { readStored, STORED, writeStored } from "../lib/stored.ts";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { SearchButton } from "../components/Shell.tsx";
@@ -42,23 +44,23 @@ function Updates() {
   );
 }
 
-/** Text shared to Cortex from another app arrives as ?title, ?text and ?url; it goes in the composer and leaves the address. */
-function useShared(fill: (f: { text: string; key: number }) => void) {
+/** Text shared to Cortex from another app arrives as ?title, ?text and ?url; it joins the unsent message and leaves the address. */
+function useShared() {
   const [params, setParams] = useSearchParams();
   const shared = ["title", "text", "url"].map((k) => params.get(k)?.trim()).filter(Boolean);
   const text = [...new Set(shared)].join("\n");
   useEffect(() => {
     if (!text) return;
-    fill({ text: `${text}\n\n`, key: Date.now() });
-    setParams({}, { replace: true });
-    // Runs once per shared text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
+    const draft = STORED.draft("new");
+    const had = readStored(draft).trim();
+    if (!had.endsWith(text)) writeStored(draft, `${had ? `${had}\n\n` : ""}${text}\n\n`);
+    setParams({}, { replace: true, state: newTaskLink().state });
+  }, [text, setParams]);
 }
 
 export function Home() {
-  const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
-  useShared(setFill);
+  const { key } = useLocation();
+  useShared();
   return (
     <>
       <PageHeader title="Home">
@@ -66,7 +68,7 @@ export function Home() {
       </PageHeader>
       <PageBody className="max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))]">
         <div className="mb-8 md:pl-[var(--margin)]">
-          <StartTask fill={fill} />
+          <StartTask key={key} />
         </div>
         <PushOff />
         <NeedsYou />

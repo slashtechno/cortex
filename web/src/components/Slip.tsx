@@ -40,8 +40,7 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
 /** A tool call with an action: a slip while it waits (and while it resolves in view), a plain tool line otherwise. `taskId`: outside the task page, where a hand-over links to the task's browser. */
 export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: { item: ToolItem; live?: string; names?: MessageNames; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
-  const [local, setLocal] = useState<Decided | null>(null);
-  const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
+  const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d) });
   const rule = ruleOffer(item);
   const qc = useQueryClient();
   const toast = useToast();
@@ -67,7 +66,7 @@ export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: {
   const [confirming, setConfirming] = useState(false);
   const risky = !rule && item.gate?.by === "connection" ? connectionTool(item.tool) : null;
   const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
-  const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
+  const decided = decision.data ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
   const resolved = decided !== null;
   const handover = isHandover(item);

@@ -31,7 +31,7 @@ test("projects can be created, renamed, shown with their impact and deleted; Hom
 test("files are listed and served so a browser never runs them, and only under projects/", async () => {
   const { r, call } = await signedIn();
   await using _ = r;
-  r.box.files.set("projects/home/shared/page.html", "<script>alert(1)</script>");
+  r.box.files.set("projects/home/shared/page.html", '<script>alert(1)</script><a href="https://example.com/a">out</a><a href="#top">up</a>');
   r.box.files.set("projects/home/shared/pic.png", "png");
   const list = await (await call("GET", "/files?path=projects/home/shared")).json();
   expect(list.entries.map((e: { name: string }) => e.name).sort()).toEqual(["page.html", "pic.png"]);
@@ -42,7 +42,9 @@ test("files are listed and served so a browser never runs them, and only under p
   expect((await call("GET", "/files/raw?path=projects/home/shared/pic.png")).headers.get("content-type")).toBe("image/png");
   // HTML renders only when a preview asks for it, still sandboxed.
   const shown = await call("GET", "/files/raw?path=projects/home/shared/page.html&render=1");
-  expect([shown.headers.get("content-type"), shown.headers.get("content-security-policy")?.split(";")[0]]).toEqual(["text/html; charset=utf-8", "sandbox"]);
+  expect([shown.headers.get("content-type"), shown.headers.get("content-security-policy")?.split(";")[0]]).toEqual(["text/html; charset=utf-8", "sandbox allow-popups allow-popups-to-escape-sandbox"]);
+  // The frame shows only Cortex, so a link elsewhere opens a tab.
+  expect(await shown.text()).toContain('<a href="https://example.com/a" target="_blank" rel="noreferrer">out</a><a href="#top">up</a>');
   expect((await call("GET", "/files/raw?path=projects/home/shared/page.html&download=1")).headers.get("content-disposition")).toStartWith("attachment");
   expect(html.headers.get("content-disposition")).toBe("inline; filename=page.html");
   // A name with a quote, a space and letters outside ASCII is quoted, with the full name in the extended form.

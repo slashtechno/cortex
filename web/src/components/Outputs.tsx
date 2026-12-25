@@ -5,6 +5,7 @@ import { Entry } from "./Entry.tsx";
 import { FileLink } from "./FileLink.tsx";
 import { chipClass } from "../lib/control.ts";
 import { shortNames } from "../lib/files.ts";
+import { useFileLinks } from "../lib/panel.ts";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 const FileIcon = ({ name }: { name: string }) => {
@@ -13,7 +14,8 @@ const FileIcon = ({ name }: { name: string }) => {
 };
 
 export function Outputs({ files }: { files: string[] }) {
-  const names = useMemo(() => shortNames(files), [files]);
+  const folder = useFileLinks()?.folder;
+  const names = useMemo(() => shortNames(files, folder), [files, folder]);
   return (
     <Entry label="">
       <ul aria-label="Files this turn wrote" className="flex flex-wrap gap-1.5 pt-0.5">

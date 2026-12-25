@@ -31,7 +31,7 @@ function standsAlone(m: RegExpMatchObject, length: number): boolean {
   return after === "." ? !isNameChar(m.input[m.index + length + 1]) : !isNameChar(after);
 }
 
-const link = (path: string, child: PhrasingContent, line?: number): Link => ({ type: "link", url: fileHref(path, line), children: [child] });
+const link = (path: string, child: PhrasingContent, line?: number): Link => ({ type: "link", url: fileHref(path, line ? `L${line}` : undefined), children: [child] });
 
 /** "app.py:12" as the name and its line; text with no line after a colon is all name. */
 function splitLine(text: string): { name: string; line?: number } {
@@ -83,11 +83,11 @@ export function linkMentions(tree: Nodes, folder: string, known: ReadonlySet<str
       const a = kids[i]!;
       const b = kids[i + 1]!;
       const target = a.type === "link" ? fileTarget(a.url) : null;
-      const l = target && !target.line && b.type === "text" ? leadingLine(b.value) : null;
+      const l = target && !target.at && b.type === "text" ? leadingLine(b.value) : null;
       if (!l || a.type !== "link" || b.type !== "text") continue;
       const label = a.children[0];
       if (label?.type === "text") label.value += b.value.slice(0, l.taken);
-      a.url = fileHref(target!.path, l.line);
+      a.url = fileHref(target!.path, `L${l.line}`);
       b.value = b.value.slice(l.taken);
     }
     for (const k of kids) lines(k);

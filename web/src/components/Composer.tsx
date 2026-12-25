@@ -1,5 +1,5 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useMutationState } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { MAX_MESSAGE, type TaskHit } from "@cortex/shared";
@@ -9,7 +9,7 @@ import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
 import { isSendKey, SEND_KEY } from "../lib/keys.ts";
-import { STORED, readStored, writeStored } from "../lib/stored.ts";
+import { STORED, useStored, type StoredKey } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { FormError, IconButton } from "./Form.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
@@ -74,12 +74,9 @@ const PASTE_AS_FILE = 10_000;
 /** "pasted-153012.txt": named by the time, so two pastes in one message stay apart. */
 const pastedName = () => `pasted-${new Date().toTimeString().slice(0, 8).replaceAll(":", "")}.txt`;
 
-/** Files attached to unsent messages, by draft: in memory only, so a reload clears them and nothing is left behind. */
-const unsent = new Map<string, File[]>();
-
 /**
- * `focusKey`: focuses the box each time it changes. `fill`: adds its text to what the box holds each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
- * `taskId`: the task the box writes to, which @ does not offer. `draft`: unsent text and files are kept for this tab under this name until sent; a reload keeps only the text.
+ * `focusKey`: focuses the box each time it changes. `attach`: files can be sent with the message, picked, pasted or dropped.
+ * `taskId`: the task the box writes to, which @ does not offer. `draft`: where the unsent text is kept, and its files until a reload, so both outlive the box.
  */
 export function Composer(o: {
   placeholder: string;
@@ -88,32 +85,26 @@ export function Composer(o: {
   onStop?: () => void;
   stopping?: boolean;
   focusKey?: string;
-  fill?: { text: string; key: number };
   attach?: boolean;
   taskId?: string;
-  draft?: string;
+  draft: StoredKey<string>;
   /** Beside the attach button: the task's mode and model. */
   controls?: ReactNode;
 }) {
-  const draft = o.draft === undefined ? null : STORED.draft(o.draft);
-  const [text, setTextState] = useState(() => (draft ? readStored(draft) : ""));
-  const setText = (t: string) => {
-    setTextState(t);
-    if (draft) writeStored(draft, t);
-  };
-  const [files, setFilesState] = useState(() => unsent.get(o.draft ?? "") ?? []);
-  const setFiles = (list: File[]) => {
-    setFilesState(list);
-    if (o.draft !== undefined) unsent.set(o.draft, list);
-  };
+  const [text, setText] = useStored(o.draft);
+  const [files, setFiles] = useStored(STORED.unsentFiles(o.draft.name));
   const picker = useRef<HTMLInputElement>(null);
+  // Under the draft's name, so a box left and opened again shows the send still going, or why it failed.
+  const mutationKey = ["send", o.draft.name];
   const send = useMutation({
+    mutationKey,
     mutationFn: ({ value, files }: { value: string; files: File[] }) => o.onSend(value, files),
     // Inert while sending, so nothing typed or attached meanwhile is lost here.
-    onSuccess: () => (setText(""), setCaret(0), setFiles([])),
+    onSuccess: () => (setText(o.draft.fallback), setCaret(0), setFiles([])),
     onSettled: () => ref.current?.focus(),
   });
-  const busy = send.isPending;
+  const last = useMutationState({ filters: { mutationKey }, select: (m) => m.state }).at(-1);
+  const busy = last?.status === "pending";
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   // The @ before the caret opens the picker; Escape closes it for that @.
@@ -137,18 +128,12 @@ export function Composer(o: {
     setFiles([...files, ...list]);
   };
   useEffect(() => {
-    if (o.focusKey) ref.current?.focus();
+    const box = ref.current!;
+    if (!o.focusKey) return;
+    box.focus();
+    // At the end of what is there, ready to finish the sentence.
+    box.setSelectionRange(box.value.length, box.value.length);
   }, [o.focusKey]);
-  useEffect(() => {
-    if (!o.fill) return;
-    const next = text.trim() ? `${text.trimEnd()}\n\n${o.fill.text}` : o.fill.text;
-    setText(next);
-    const n = next.length;
-    // After the new text renders, so the caret lands at its end, ready to finish the sentence.
-    requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(n, n)));
-    // The key says when to fill; the text alone may repeat.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [o.fill?.key]);
 
   const tooLong = text.trim().length > MAX_MESSAGE;
 
@@ -234,7 +219,7 @@ export function Composer(o: {
         error={
           tooLong
             ? new Error(`Too long to send: ${text.trim().length.toLocaleString("en")} of ${MAX_MESSAGE.toLocaleString("en")} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
-            : send.error
+            : (last?.error ?? null)
         }
         className="px-3 pb-1 break-words"
       />

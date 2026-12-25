@@ -3,6 +3,7 @@ import { FileLink } from "./FileLink.tsx";
 import { useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
+import { STORED } from "../lib/stored.ts";
 import { Composer } from "./Composer.tsx";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
@@ -14,6 +15,34 @@ import { MiddleTruncate } from "./MiddleTruncate.tsx";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
+/** The message in place, open for editing; closing drops the changes. */
+function EditMessage({ text, onSend, onClose }: { text: string; onSend: (text: string) => Promise<void>; onClose: () => void }) {
+  const [id] = useState(() => crypto.randomUUID());
+  return (
+    <Entry label="you" rail={false} gap="md">
+      <fieldset aria-label="Edit message" className="min-w-0" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && onClose()}>
+        <Composer
+          placeholder="Edit message"
+          draft={STORED.edit(id, text)}
+          focusKey={id}
+          onSend={async (value) => {
+            await onSend(value);
+            onClose();
+          }}
+          controls={
+            <>
+              <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">Replaces this message and everything after it.</p>
+              <Button variant="quiet" size="sm" onClick={onClose}>
+                Cancel
+              </Button>
+            </>
+          }
+        />
+      </fieldset>
+    </Entry>
+  );
+}
+
 /**
  * `attachments`: the files the message's event names; an older message names them in its text. `folder`: the task's folder, which makes each a link into Files.
  * `at`: when it was sent: in the margin from md, beside the message below it.
@@ -23,29 +52,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
   const names = attachments?.length ? attachments : inText;
   const [editing, setEditing] = useState(false);
 
-  if (editing && onRetry)
-    return (
-      <Entry label="you" rail={false} gap="md">
-        <fieldset aria-label="Edit message" className="min-w-0" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && setEditing(false)}>
-          <Composer
-            placeholder="Edit message"
-            fill={{ text, key: 1 }}
-            onSend={async (value) => {
-              await onRetry(withAttached(value, inText));
-              setEditing(false);
-            }}
-            controls={
-              <>
-                <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">Replaces this message and everything after it.</p>
-                <Button variant="quiet" size="sm" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
-              </>
-            }
-          />
-        </fieldset>
-      </Entry>
-    );
+  if (editing && onRetry) return <EditMessage text={text} onSend={(value) => onRetry(withAttached(value, inText))} onClose={() => setEditing(false)} />;
 
   return (
     <Entry label="you" rail={false} time={at} gap="md" className="group">

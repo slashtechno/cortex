@@ -1,14 +1,17 @@
-// Small values kept in the browser: every key in one list, JSON checked by a guard, components on one key kept in step
-// (and tabs, for device-wide keys), and memory standing in when storage throws (private mode, a full quota).
+// Every value components share that the server does not hold: all keys in one list, components on one key kept in step.
+// Stored ones are JSON checked by a guard, in step across tabs when device-wide, with memory standing in when storage throws (private mode, a full quota).
 import { useCallback, useSyncExternalStore } from "react";
+import type { Upload } from "./uploads.ts";
 
-/** "session": this tab, kept across reloads and going back. "local": this device, every tab. */
-export type Scope = "session" | "local";
+/** "page": in memory until a reload, any value. "session": this tab, kept across reloads and going back. "local": this device, every tab. */
+export type Scope = "page" | "session" | "local";
 
 /** `guard` returns the value when stored data is one, else undefined, which reads as `fallback`. */
 export type StoredKey<T> = { name: string; scope: Scope; fallback: T; guard: (v: unknown) => T | undefined };
 
 const key = <T>(name: string, scope: Scope, fallback: T, guard: (v: unknown) => T | undefined): StoredKey<T> => ({ name: `cortex:${name}`, scope, fallback, guard });
+
+const pageKey = <T>(name: string, fallback: T): StoredKey<T> => key(name, "page", fallback, () => undefined);
 
 const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
@@ -19,7 +22,11 @@ const oneOf =
   (v: unknown) =>
     values.includes(v as T) ? (v as T) : undefined;
 
-/** Every stored key. */
+// One array each: a fallback made anew on every read would look like a change.
+const NO_FILES: File[] = [];
+const NO_UPLOADS: Upload[] = [];
+
+/** Every key. */
 export const STORED = {
   /** Hide steps: tool calls and reasoning out of the task log, on this device. */
   hideSteps: key("hide-steps", "local", false, bool),
@@ -29,6 +36,14 @@ export const STORED = {
   tasksBy: key("tasks-by", "local", "state" as "state" | "project", oneOf("state", "project")),
   /** The message being written in a task, or in a new task ("new"). */
   draft: (taskId: string) => key(`draft:${taskId}`, "session", "", str),
+  /** A sent message being edited, which starts as it was. */
+  edit: (id: string, sent: string) => pageKey(`edit:${id}`, sent),
+  /** Files attached to an unsent message, by its draft's name. */
+  unsentFiles: (draft: string) => pageKey(`files:${draft}`, NO_FILES),
+  /** Uploads under way in Files, or waiting for an answer. */
+  uploads: pageKey("uploads", NO_UPLOADS),
+  /** The gateway serves a newer build than this page runs. */
+  newBuild: pageKey("new-build", false),
   /** A skill's unsaved text, or a new skill's (no name); null when there is none. */
   skillDraft: (name = "") => key<string | null>(`skill:${name}`, "session", null, str),
   /** This tab's id for a task's live browser, so a reload keeps its control. */
@@ -44,6 +59,7 @@ export const STORED = {
   searchScope: key("search-scope", "session", "all" as "all" | "project", oneOf("all", "project")),
 } as const;
 
+const page = new Map<string, unknown>();
 const memory = new Map<string, string | null>();
 const cache = new Map<string, { raw: string | null; value: unknown }>();
 const listeners = new Map<string, Set<() => void>>();
@@ -77,6 +93,7 @@ function parse<T>(k: StoredKey<T>, raw: string | null): T {
 
 /** The stored value, the same object until its stored text changes, so React sees no change where there is none. */
 export function readStored<T>(k: StoredKey<T>): T {
+  if (k.scope === "page") return page.has(id(k)) ? (page.get(id(k)) as T) : k.fallback;
   const raw = readRaw(k);
   const hit = cache.get(id(k));
   if (hit && hit.raw === raw) return hit.value as T;
@@ -91,6 +108,12 @@ const notify = (key: string) => {
 
 /** Stores a value; the fallback removes the key. When storage refuses, memory keeps it for this page. */
 export function writeStored<T>(k: StoredKey<T>, value: T): void {
+  if (k.scope === "page") {
+    if (value === k.fallback) page.delete(id(k));
+    else page.set(id(k), value);
+    notify(id(k));
+    return;
+  }
   const raw = JSON.stringify(value) === JSON.stringify(k.fallback) ? null : JSON.stringify(value);
   try {
     const s = area(k.scope);

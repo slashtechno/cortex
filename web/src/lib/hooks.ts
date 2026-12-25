@@ -1,5 +1,5 @@
 // React bindings over the framework-free client and stream.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
@@ -121,15 +121,15 @@ export function useDebounced<T>(value: T, ms = TYPING_MS): T {
 
 /** Whether a media query matches now, kept current. */
 export function useMedia(query: string): boolean {
-  const [on, setOn] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const m = matchMedia(query);
-    const change = () => setOn(m.matches);
-    change();
-    m.addEventListener("change", change);
-    return () => m.removeEventListener("change", change);
-  }, [query]);
-  return on;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const m = matchMedia(query);
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => matchMedia(query).matches);
 }
 
 /** The time now, renewed every second while `live`, for a running line's elapsed time. */

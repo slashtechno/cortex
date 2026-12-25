@@ -12,23 +12,13 @@ export function isNewBuild(running: string | null, served: unknown): boolean {
   return !!running && typeof id === "string" && id !== "" && id !== running;
 }
 
-const listeners = new Set<() => void>();
-let found = false;
-
-/** Fetches /build.json and tells listeners once when a new build is out. */
+/** Fetches /build.json and notes when a new build is out. */
 export async function checkBuild(): Promise<void> {
-  if (!BUILD_ID || found) return;
+  if (!BUILD_ID || readStored(STORED.newBuild)) return;
   const served = await fetch("/build.json", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
-  if (!isNewBuild(BUILD_ID, served) || found) return;
-  found = true;
-  for (const l of listeners) l();
-}
-
-export function onNewBuild(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
+  if (isNewBuild(BUILD_ID, served)) writeStored(STORED.newBuild, true);
 }
 
 /** Reloads closer together than this are a loop. */
