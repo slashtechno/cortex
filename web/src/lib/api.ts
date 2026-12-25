@@ -224,8 +224,8 @@ export const api = {
   searchIndex: () => call<SearchIndex>("GET", "/search/index"),
   search: (q: string, projectId?: string | null) => call<SearchResult>("GET", `/search?${new URLSearchParams({ q, ...(projectId ? { project: projectId } : {}) })}`),
   memory: (projectId: string) => call<MemoryState>("GET", `/memory?project=${encodeURIComponent(projectId)}`),
-  addNote: (n: { projectId: string; kind: NoteKind; text: string; origin?: "user" | "agent"; kept?: boolean; sourceTaskId?: string | null; sourceSeq?: number | null }) =>
-    call<MemoryState>("POST", "/notes", n),
+  addNote: (n: { projectId: string; kind: NoteKind; text: string }) => call<MemoryState>("POST", "/notes", n),
+  editNote: (id: string, n: { kind: NoteKind; text: string }) => call<MemoryState>("PATCH", `/notes/${id}`, n),
   keepNotes: (projectId: string, ids: string[]) => call<MemoryState>("POST", "/notes/keep", { projectId, ids }),
   deleteNote: (id: string) => call<MemoryState>("DELETE", `/notes/${id}`),
   skills: () => call<SkillSummary[]>("GET", "/skills"),

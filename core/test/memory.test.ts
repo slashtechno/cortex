@@ -204,7 +204,7 @@ test("memory_search finds notes by word, and search_tasks finds earlier messages
   expect((await r.search.search("acme", {}, 5)).hits).toEqual([]);
 });
 
-test("Memory over HTTP: suggestions and Keep, the meter, delete in one step, Undo keeps the source, and deleting a task can delete its notes", async () => {
+test("Memory over HTTP: suggestions and Keep, the meter, editing, delete, and deleting a task can delete its notes", async () => {
   await using r = rig([{ text: "", calls: [remember("Likes tea.")] }, { text: "ok" }]);
   const call = await signIn(r);
   const add = await call("POST", "/notes", { projectId: "p_home", kind: "instruction", text: "Reply briefly." });
@@ -225,20 +225,17 @@ test("Memory over HTTP: suggestions and Keep, the meter, delete in one step, Und
 
   expect(await (await call("POST", "/delete/impact", { tasks: [t.id] })).json()).toMatchObject({ notes: 1 });
   const tea = m.notes[1];
-  m = await (await call("DELETE", `/notes/${tea.id}`)).json();
-  expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
+  m = await (await call("PATCH", `/notes/${tea.id}`, { kind: "fact", text: "Likes coffee." })).json();
+  expect(m.notes[1]).toMatchObject({ id: tea.id, text: "Likes coffee.", origin: "agent", sourceTaskId: t.id });
   expect(r.notes.search("tea", "p_home")).toEqual([]);
-  expect((await call("DELETE", `/notes/${tea.id}`)).status).toBe(404);
-  const undo = { projectId: "p_home", kind: tea.kind, text: tea.text, origin: tea.origin, sourceTaskId: tea.sourceTaskId, sourceSeq: tea.sourceSeq };
-  m = await (await call("POST", "/notes", undo)).json();
-  expect(m.notes[1]).toMatchObject({ text: "Likes tea.", origin: "agent", sourceTaskId: t.id, sourceSeq: tea.sourceSeq });
-  expect(tea.sourceSeq).toBeGreaterThan(0);
-  expect(r.notes.search("tea", "p_home").map((n) => n.text)).toEqual(["Likes tea."]);
+  expect(r.notes.search("coffee", "p_home")).toHaveLength(1);
+  // Another note's words are refused; its own are not, so its kind can change alone.
+  expect((await call("PATCH", `/notes/${tea.id}`, { kind: "fact", text: "Reply briefly." })).status).toBe(400);
+  expect((await call("PATCH", `/notes/${tea.id}`, { kind: "instruction", text: "Likes coffee." })).status).toBe(200);
+  expect((await call("DELETE", `/notes/${m.notes[0].id}`)).status).toBe(200);
+  expect((await call("DELETE", `/notes/${m.notes[0].id}`)).status).toBe(404);
 
   expect((await call("POST", "/delete", { tasks: [t.id], deleteNotes: true })).status).toBe(204);
   m = await (await call("GET", "/memory")).json();
-  expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
-  // Undo after the source task is gone keeps the note, unlinked.
-  m = await (await call("POST", "/notes", undo)).json();
-  expect(m.notes[1]).toMatchObject({ text: "Likes tea.", origin: "agent", sourceTaskId: null, sourceSeq: null });
+  expect(m.notes).toEqual([]);
 });

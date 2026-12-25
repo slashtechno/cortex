@@ -95,6 +95,11 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
       return db.query<Row, []>(`${SELECT} WHERE n.kept_at IS NULL ORDER BY n.n`).all().map(toNote);
     },
 
+    updateNote(id: string, n: { kind: NoteKind; text: string }) {
+      db.run("UPDATE notes SET kind = ?, text = ? WHERE id = ?", [n.kind, n.text, id]);
+      changed("note", id);
+    },
+
     deleteNote(id: string): boolean {
       const ok = db.run("DELETE FROM notes WHERE id = ?", [id]).changes > 0;
       if (ok) changed("note", id);

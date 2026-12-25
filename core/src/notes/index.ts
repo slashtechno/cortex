@@ -64,9 +64,9 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
 
     /**
      * `kept` false saves a suggestion no task loads until the user keeps it; the same text in scope returns the note already there.
-     * `sourceCallId` finds the step that asked for it, so the row links to that message; `sourceSeq` gives that step directly (Undo).
+     * `sourceCallId` finds the step that asked for it, so the row links to that message.
      */
-    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; kept: boolean; sourceTaskId?: string | null; sourceCallId?: string; sourceSeq?: number | null }): Note {
+    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; kept: boolean; sourceTaskId?: string | null; sourceCallId?: string }): Note {
       if (!store.project(i.projectId)) throw new Invalid("No such project.");
       const text = clean(i.text);
       const same = store.noteWithText(text, i.projectId);
@@ -76,9 +76,16 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
       }
       // A source task deleted since leaves the note unlinked.
       const taskId = i.sourceTaskId && store.task(i.sourceTaskId) ? i.sourceTaskId : null;
-      const seq =
-        taskId && i.sourceCallId ? store.events(taskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : taskId ? i.sourceSeq : null;
+      const seq = taskId && i.sourceCallId ? store.events(taskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : null;
       return store.createNote({ projectId: i.projectId, kind: i.kind, text, origin: i.origin, kept: i.kept, sourceTaskId: taskId, sourceSeq: seq ?? null });
+    },
+
+    /** Changes a note's words or kind; whether it is kept, and where it came from, stay. */
+    edit(n: Note, i: { kind: NoteKind; text: string }) {
+      const text = clean(i.text);
+      const same = store.noteWithText(text, n.projectId);
+      if (same && same.id !== n.id) throw new Invalid("There is already a note that says this.");
+      store.updateNote(n.id, { kind: i.kind, text });
     },
 
     keep: (ids: string[]) => store.keepNotes(ids),
