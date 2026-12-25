@@ -120,7 +120,9 @@ export const scheduleEdit = defineTool({
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
     const own = w?.createdBy === "agent" && w.originTaskId === at.task.id && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
-    return { kind: own ? "suggest" : "always" };
+    if (own) return { kind: "suggest" };
+    const { action, ...args } = a;
+    return { kind: "saved", summary: `${action === "delete" ? "Delete" : "Change"} a schedule the user has`, args };
   },
   check(a, ctx) {
     const c = a.action === "list" ? null : changeOf(a, ctx.services.schedules);

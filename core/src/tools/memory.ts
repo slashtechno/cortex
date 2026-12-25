@@ -1,4 +1,4 @@
-// Memory tools: remember saves a suggestion the user keeps, forget always asks; memory_search reads kept notes that are not loaded.
+// Memory tools: remember saves a suggestion the user keeps, forget deletes one; memory_search reads kept notes that are not loaded.
 import { z } from "zod";
 import { NOTE_CHARS } from "../notes/index.ts";
 import { defineTool } from "./spec.ts";
@@ -28,7 +28,7 @@ export const forget = defineTool({
   name: "forget",
   description: "Delete a kept note. Find its id with memory_search.",
   schema: z.object({ id: z.string().min(1).describe("The note's id, such as n_..."), text: z.string().max(NOTE_CHARS).optional().describe("The note's text, shown to the user") }),
-  gate: () => ({ kind: "always" }),
+  gate: (a) => ({ kind: "saved", summary: "Delete a note the user kept", args: a }),
   async run(a, ctx) {
     return ctx.services.notes.remove(a.id) ? { ok: true, output: `Deleted note ${a.id}.` } : { ok: false, output: `No note ${a.id}.` };
   },

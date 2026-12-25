@@ -80,9 +80,9 @@ Each task is in Strict or Auto mode, with a default per project.
 | Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
-| Uses any other connection tool | asks | asks |
+| Forgets a note; changes or deletes any other schedule | asks | reviewer |
+| Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
-| Sends mail; forgets a note; changes or deletes any other schedule | asks | asks |
 
 **Strict is a guarantee:** nothing it asks about runs without a tap. **Auto is a filter** that saves taps on routine work. Use Strict where a wrong call would matter.
 
@@ -90,7 +90,8 @@ Each task is in Strict or Auto mode, with a default per project.
 
 - **Rules** (Settings, Permissions) are read before Auto decides: deny, then ask, then allow. Ask and Deny also hold in Strict. A command pattern matches the text of the command, so a deny on `curl*` does not stop a script that does the same: it guards against habit, not intent.
 - **A connection tool's setting** (Settings, Connections) is Default, Allow, Ask or Deny. **Always allow** on a card sets it to Allow, for every task it is available to. Ask and Deny also hold in Strict.
-- Neither can allow the last two rows of the table. Reads in the first row run before any rule is read.
+- Allowing a tool that asks by default, such as sending mail, takes a confirmation in the app, or an allow rule that covers it. A task that reads a malicious page or message could then use it without you.
+- Nothing allows a first use of a site but you, in that browser. Reads in the first row run before any rule is read.
 
 ### What Auto goes by
 

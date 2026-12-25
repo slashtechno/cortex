@@ -47,7 +47,7 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
           />
         )}
       </Field>
-      <Field label="Tool" error={errors.tool} hint="* matches anything. File and web reads and searches always run.">
+      <Field label="Tool" error={errors.tool} hint={verdict === "allow" ? "* matches anything, sending mail included." : "* matches anything. File and web reads and searches always run."}>
         {(id, d) => (
           <>
             <TextInput id={id} aria-describedby={d} invalid={!!errors.tool} value={tool} onChange={(e) => setTool(e.target.value)} mono placeholder="Choose or type a name" list={`${id}-tools`} />

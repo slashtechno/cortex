@@ -1,6 +1,6 @@
 // Connection rows (MCP servers, mail accounts and calendar links), the tools each offered at its last listing, and which projects offer it.
 import type { Database } from "bun:sqlite";
-import type { ConnectionStatus, RuleVerdict } from "@cortex/shared";
+import type { ConnectionStatus, InAuto, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
 import { offerEverywhere } from "./offers.ts";
 
@@ -24,8 +24,7 @@ export type ConnectionTool = {
   description: string;
   schema: Record<string, unknown>;
   readOnly: boolean;
-  destructive: boolean;
-  openWorld: boolean;
+  inAuto: InAuto;
   policy: RuleVerdict | null;
 };
 export type ListedTool = Omit<ConnectionTool, "connectionId" | "policy">;
@@ -53,15 +52,14 @@ const toConnection = (r: Row): Connection => ({
   listedAt: r.listed_at,
   createdAt: r.created_at,
 });
-type ToolRow = { connection_id: string; name: string; description: string; schema: string; read_only: number; destructive: number; open_world: number; policy: RuleVerdict | null };
+type ToolRow = { connection_id: string; name: string; description: string; schema: string; read_only: number; in_auto: InAuto; policy: RuleVerdict | null };
 const toTool = (r: ToolRow): ConnectionTool => ({
   connectionId: r.connection_id,
   name: r.name,
   description: r.description,
   schema: JSON.parse(r.schema),
   readOnly: !!r.read_only,
-  destructive: !!r.destructive,
-  openWorld: !!r.open_world,
+  inAuto: r.in_auto,
   policy: r.policy,
 });
 
@@ -128,14 +126,13 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       );
       db.run("DELETE FROM connection_tools WHERE connection_id = ?", [connectionId]);
       for (const t of tools)
-        db.run("INSERT INTO connection_tools (connection_id, name, description, schema, read_only, destructive, open_world, policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+        db.run("INSERT INTO connection_tools (connection_id, name, description, schema, read_only, in_auto, policy) VALUES (?, ?, ?, ?, ?, ?, ?)", [
           connectionId,
           t.name,
           t.description,
           JSON.stringify(t.schema),
           t.readOnly ? 1 : 0,
-          t.destructive ? 1 : 0,
-          t.openWorld ? 1 : 0,
+          t.inAuto,
           keep.get(t.name) ?? null,
         ]);
       db.run("UPDATE connections SET listed_at = ? WHERE id = ?", [now(), connectionId]);

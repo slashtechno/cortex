@@ -26,8 +26,7 @@ const TOOLS: RemoteTool[] = [
       },
     },
     readOnly: true,
-    destructive: false,
-    openWorld: false,
+    inAuto: "run",
   },
 ];
 

@@ -1,8 +1,9 @@
 // The connections port: a service's tools, calling one, and the OAuth flow that authorizes it.
 // An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
-import type { ConnectionKind, MailboxInfo } from "@cortex/shared";
+import type { ConnectionKind, InAuto, MailboxInfo } from "@cortex/shared";
 
-export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
+/** `readOnly`: runs in Strict too, and a schedule may read it. `inAuto`: what Auto does unless the user set the tool. */
+export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; inAuto: InAuto };
 
 /** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. `resource`: the server they are for (RFC 8707). */
 export type DeviceFlow = {
@@ -62,14 +63,6 @@ export interface Connections extends ConnectionAdapter {
 
 /** `browser`: the user's own, connected over the link; it has a tool of its own rather than a server that lists some. */
 export const kindOf = (url: string): ConnectionKind => (/^browser:/i.test(url) ? "browser" : /^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
-
-/** A tool that asks before every call in both modes, like notes and skills: a mail connection's send. */
-export const alwaysAsks = (url: string, tool: string) => kindOf(url) === "mail" && tool === "send";
-
-// Nothing leaves the user's account or is lost. `move` is left to the reviewer, since it can put mail in Trash.
-const OWN_MAIL = new Set(["draft", "deliver_to_self", "flag"]);
-/** A change Auto makes without review: a draft, a message to the user's own Inbox, and read or star marks. */
-export const runsInAuto = (url: string, tool: string) => kindOf(url) === "mail" && OWN_MAIL.has(tool);
 
 /** One port over an adapter per kind. */
 export function byKind(adapters: { mcp: Connections; mail: ConnectionAdapter; calendar: ConnectionAdapter }): Connections {

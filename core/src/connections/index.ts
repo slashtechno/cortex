@@ -17,7 +17,7 @@ import {
 } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
-import { NeedsAuth, alwaysAsks, kindOf, type AuthStart, type Connections as Port } from "../ports/connections.ts";
+import { NeedsAuth, kindOf, type AuthStart, type Connections as Port } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
@@ -286,8 +286,7 @@ export function createConnections(o: {
     },
 
     setPolicy(id: string, tool: string, policy: RuleVerdict | null) {
-      const c = need(id);
-      if (policy === "allow" && alwaysAsks(c.url, tool)) throw new Invalid("Sending mail always asks, so it cannot be allowed.");
+      need(id);
       if (!store.setToolPolicy(id, tool, policy)) throw new Invalid("No such tool on this connection.");
     },
 

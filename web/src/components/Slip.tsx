@@ -3,13 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import { toolNameOf, type ToolItem } from "@cortex/shared";
+import { connectionTool, toolNameOf, type ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer, toolOffer } from "../lib/asks.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
+import { AllowTool } from "./connections/AllowTool.tsx";
 import { RawArgs, ToolArgs } from "./log/ToolArgs.tsx";
 import { useToast } from "./Toaster.tsx";
 import { ToolLine } from "./ToolLine.tsx";
@@ -61,6 +62,9 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
     },
     onSuccess: () => item.actionId && decision.mutate("approve"),
   });
+  // A tool that asks by default takes a second look before it never asks again; an exact command or one the reviewer held does not.
+  const [confirming, setConfirming] = useState(false);
+  const risky = !rule && item.gate?.by === "connection" ? connectionTool(item.tool) : null;
   const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
@@ -124,12 +128,13 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
             </>
           )}
           <FormError error={decision.error ?? allow.error} className="mt-2" />
+          {risky && <AllowTool tool={`${risky.connection}: ${risky.tool}`} action="Allow and run" open={confirming} onOpenChange={setConfirming} onConfirm={() => allow.mutateAsync()} />}
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex flex-wrap justify-end gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
               {(rule || toolOffer(item)) && (
                 <Button
                   variant="quiet"
-                  onClick={() => allow.mutate()}
+                  onClick={() => (risky ? setConfirming(true) : allow.mutate())}
                   disabled={!!busy}
                   title={rule ? `Adds the rule allow bash "${rule}" in Settings, Permissions` : "Sets this tool to Allow in Settings, Connections"}
                 >

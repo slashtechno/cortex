@@ -69,7 +69,7 @@ function port(): { port: Connections; listedWith: unknown[] } {
         const tokens = (t.oauth as OAuthStore).load().tokens;
         if (!tokens) throw new NeedsAuth("no tokens");
         listedWith.push(tokens.access_token);
-        return [{ name: "whoami", description: "Who is signed in", schema: { type: "object" }, readOnly: true, destructive: false, openWorld: false }];
+        return [{ name: "whoami", description: "Who is signed in", schema: { type: "object" }, readOnly: true, inAuto: "run" }];
       },
     },
   };

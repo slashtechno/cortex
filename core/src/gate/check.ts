@@ -1,6 +1,6 @@
 // The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
-import { timedOut, type GateBy, type GateTarget, type Rule, type RuleVerdict, type Verdict } from "@cortex/shared";
+import { timedOut, type GateBy, type GateTarget, type InAuto, type Rule, type RuleVerdict, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
 import type { ReviewCall, Reviewer } from "../ports/reviewer.ts";
 import { readOnlyCommand } from "./parse.ts";
@@ -18,7 +18,7 @@ export type GateInput =
   /** Saved as a suggestion that does nothing until the user keeps it, or the task's own follow-up. */
   | { kind: "suggest" }
   /** Forgetting a note, or changing a schedule that is not the task's own. */
-  | { kind: "always" }
+  | { kind: "saved"; summary: string; args: Record<string, unknown> }
   /** Only the user can do it, such as a captcha or a sign-in in the browser. */
   | { kind: "user" }
   /** Looking at a page in the user's own browser on a site they allowed; the log keeps where. */
@@ -27,18 +27,8 @@ export type GateInput =
   | { kind: "site"; target: GateTarget }
   /** A step that may change something on a site. `light`: moving or typing on a site the user allowed. `target`: the site and element, as the page has them. */
   | { kind: "browser"; summary: string; args: Record<string, unknown>; light?: boolean; target?: GateTarget }
-  /** A connection tool with its annotations and the user's setting for it, read when the call is gated. `own`: stays in the user's own account. */
-  | {
-      kind: "connection";
-      summary: string;
-      args: Record<string, unknown>;
-      readOnly: boolean;
-      destructive: boolean;
-      openWorld: boolean;
-      policy: RuleVerdict | null;
-      always?: boolean;
-      own?: boolean;
-    };
+  /** `inAuto`: what Auto does unless the user set `policy`. Both are read when the call is gated. */
+  | { kind: "connection"; summary: string; args: Record<string, unknown>; readOnly: boolean; inAuto: InAuto; policy: RuleVerdict | null };
 
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 
@@ -65,6 +55,7 @@ const STRICT_ASKS = {
   app: "change to an app",
   browser: "browser step that may change a site",
   connection: "change through a connection",
+  saved: "change to a saved note or schedule",
 };
 const SETTING = "this tool's setting in Settings, Connections";
 
@@ -98,7 +89,6 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
 
   // The same in both modes.
   if (input.kind === "suggest") return v("run", "mode", "A suggestion does nothing until the user keeps it, and a follow-up only continues its task.");
-  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Forgetting a note, changing a schedule the task did not set and sending mail always ask.");
   if (input.kind === "site") return v("ask", "mode", "You have not allowed this site in that browser yet.");
   if (input.kind === "connection" && input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
 
@@ -121,9 +111,11 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
       if (input.light) return v("run", "mode", "Auto moves and types on sites you allowed.");
       return review({ tool: ctx.tool, kind: "browser", summary: input.summary, args: input.args }, ctx);
     case "connection":
-      if (input.own) return v("run", "connection", "It stays in the user's own mail account.");
-      if (input.destructive || input.openWorld) return v("ask", "connection", "Its server does not mark this tool as safe to run without asking.");
+      if (input.inAuto === "run") return v("run", "connection", "Auto runs this tool without asking.");
+      if (input.inAuto === "ask") return v("ask", "connection", "Auto asks before this tool unless you set it to Allow.");
       return review({ tool: ctx.tool, kind: "connection", summary: input.summary, args: input.args }, ctx);
+    case "saved":
+      return review({ tool: ctx.tool, kind: "saved", summary: input.summary, args: input.args }, ctx);
   }
 }
 

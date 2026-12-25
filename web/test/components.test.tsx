@@ -221,7 +221,11 @@ test("Always allow on a connection's card sets the tool by its own name, not the
     return Response.json([row]);
   }) as unknown as typeof fetch;
   const waiting = item({ tool: "mcp__places__suggest_change", args: {}, state: "waiting", actionId: "a_1", gate: { verdict: "ask", by: "connection", reason: "" } });
-  rtl.fireEvent.click(rtl.render(React.createElement(ApprovalItem, { item: waiting, onDecide: async () => (sent.push("approve"), "approved" as const) })).getByText("Always allow"));
+  const view = rtl.render(React.createElement(ApprovalItem, { item: waiting, onDecide: async () => (sent.push("approve"), "approved" as const) }));
+  rtl.fireEvent.click(view.getByText("Always allow"));
+  // It asks by default, so it is confirmed first.
+  expect(sent).toEqual([]);
+  rtl.fireEvent.click(await view.findByText("Allow and run"));
   await rtl.waitFor(() => expect(sent).toEqual(['/api/connections/c_1/tools/suggest.change {"policy":"allow"}', "approve"]));
 });
 

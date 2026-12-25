@@ -6,12 +6,13 @@ import { CalendarDays, Globe, Mail, Pencil, Plug, Plus, RefreshCw, Trash2 } from
 import { cn } from "../../lib/cn.ts";
 import { browserStatus } from "../../lib/browserStatus.ts";
 import { count } from "../../lib/format.ts";
-import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
+import type { ConnectionKind, ConnectionSummary, InAuto, RuleVerdict } from "@cortex/shared";
 import { api, loadError } from "../../lib/api.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
+import { AllowTool } from "../../components/connections/AllowTool.tsx";
 import { WebSearch } from "../../components/WebSearch.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
 import { BrowserDetails } from "../../components/connections/BrowserDetails.tsx";
@@ -35,7 +36,7 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
   needs_auth: { word: "Not connected", className: "text-signal-ink" },
   error: { word: "Error", className: "text-fail" },
 };
-const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs", ask: "asks (not marked safe)", review: "reviewer decides", always: "always asks" };
+const IN_AUTO: Record<InAuto, string> = { run: "runs", ask: "asks", review: "reviewer decides" };
 
 const POLICY_OPTIONS = [
   { value: "default", label: "Default" },
@@ -90,9 +91,11 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
   const busy = action.isPending ? action.variables.what : null;
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [allowing, setAllowing] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const put = (next: ConnectionSummary) => void qc.setQueryData<ConnectionSummary[]>(["connections"], (all) => all?.map((x) => (x.id === next.id ? next : x)));
   const run = (what: string, fn: () => Promise<void>) => action.mutate({ what, fn });
+  const setPolicy = async (tool: string, policy: RuleVerdict | null) => put(await api.setToolPolicy(c.id, tool, policy));
   const status = statusOf(c);
   const browser = c.kind === "browser";
   const Icon = ICON[c.kind];
@@ -179,8 +182,8 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
                         label={`Setting for ${t.name}`}
                         value={t.policy ?? "default"}
                         disabled={!!busy}
-                        onChange={(v) => run(`tool:${t.name}`, async () => put(await api.setToolPolicy(c.id, t.name, v === "default" ? null : (v as RuleVerdict))))}
-                        options={t.gate === "always" ? POLICY_OPTIONS.filter((p) => p.value !== "allow") : POLICY_OPTIONS}
+                        onChange={(v) => (v === "allow" && t.inAuto === "ask" ? setAllowing(t.name) : void run(`tool:${t.name}`, () => setPolicy(t.name, v === "default" ? null : (v as RuleVerdict))))}
+                        options={POLICY_OPTIONS}
                       />
                     </div>
                   }
@@ -191,13 +194,14 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
                       {t.description}
                     </Clamp>
                   )}
-                  <p className="text-1 text-ink-3">Auto default · {GATE[t.gate]}</p>
+                  <p className="text-1 text-ink-3">Auto default · {IN_AUTO[t.inAuto]}</p>
                 </Row>
               ))}
             </div>
           )}
         </div>
       </Disclosure>
+      {allowing && <AllowTool tool={`${c.name}: ${allowing}`} action="Allow" open onOpenChange={(open) => !open && setAllowing(null)} onConfirm={() => setPolicy(allowing, "allow")} />}
       {renaming && (
         <NameDialog
           onOpenChange={setRenaming}

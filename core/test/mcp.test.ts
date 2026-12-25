@@ -46,7 +46,7 @@ test("a connection lists its tools as mcp__<service>__<tool> with what Auto does
   await using r = rig([], { connections: f.port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
   expect(c).toMatchObject({ name: "notes", status: "ready", headers: ["Authorization"] });
-  expect(c.tools.map((t) => [t.toolName, t.gate])).toEqual([
+  expect(c.tools.map((t) => [t.toolName, t.inAuto])).toEqual([
     ["mcp__notes__page_export", "run"],
     ["mcp__notes__search", "run"],
     ["mcp__notes__tidy", "review"],

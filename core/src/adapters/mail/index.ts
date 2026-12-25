@@ -1,6 +1,6 @@
 // A mail account behind the connections port, over IMAP. It reads and changes only messages in the folders on the connection's
 // allowlist, or addressed to one of its allowed addresses; that check is here, on every call, and nothing a model sends can widen it.
-// `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
+// `send` goes out over SMTP; the gate asks before each unless the user allows it.
 import type { CallResult, ConnectionAdapter, ConnectionTarget, RemoteTool } from "../../ports/connections.ts";
 import { localAddress, openAddresses } from "../../net/ssrf.ts";
 import { addressLiteral, addressedTo, EVERY_MAILBOX as EVERY, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
@@ -49,8 +49,9 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
   const id = { type: "string", description: "A message id from search, such as 12@INBOX." };
   const folders = allowed.length ? `Folders: ${allowed.join(", ")}.` : "No folder is allowed yet.";
   const where = none ? folders : [allowed.length ? folders : "", addresses.length ? `In any other folder, only mail to ${addresses.join(", ")}.` : ""].filter(Boolean).join(" ");
-  const read = { readOnly: true, destructive: false, openWorld: false };
-  const write = { readOnly: false, destructive: false, openWorld: false };
+  const read = { readOnly: true, inAuto: "run" } as const;
+  // Nothing leaves the account or is lost.
+  const own = { readOnly: false, inAuto: "run" } as const;
   return [
     {
       name: "search",
@@ -79,7 +80,7 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
         properties: { to: { type: "string" }, cc: { type: "string" }, subject: { type: "string" }, body: { type: "string" }, reply_to: { ...id, description: "The id of the message this answers." } },
         required: ["to", "subject", "body"],
       },
-      ...write,
+      ...own,
     },
     {
       name: "send",
@@ -98,21 +99,26 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
         required: ["to", "subject", "body"],
       },
       readOnly: false,
-      destructive: true,
-      openWorld: true,
+      inAuto: "ask",
     },
     {
       name: "deliver_to_self",
       description: "Puts a message in the user's own Inbox, such as a digest or a reminder. It goes to nobody else.",
       schema: { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
-      ...write,
+      ...own,
     },
-    { name: "move", description: `Moves a message to one of the folders. ${folders}`, schema: { type: "object", properties: { id, to: folder }, required: ["id", "to"] }, ...write },
+    {
+      name: "move",
+      description: `Moves a message to one of the folders. ${folders}`,
+      schema: { type: "object", properties: { id, to: folder }, required: ["id", "to"] },
+      readOnly: false,
+      inAuto: "review",
+    },
     {
       name: "flag",
       description: "Marks a message read or unread, or stars or unstars it.",
       schema: { type: "object", properties: { id, read: { type: "boolean" }, starred: { type: "boolean" } }, required: ["id"] },
-      ...write,
+      ...own,
     },
   ];
 }

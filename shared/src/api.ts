@@ -171,15 +171,16 @@ export const EVERY_MAILBOX = "*";
 /** `needs_auth`: an MCP server refused; `error` says what it wants when that is more than a sign-in. */
 export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
 
-/** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
+/** What Auto does with a connection's tool the user has not set: run it, ask, or let the reviewer decide. */
+export type InAuto = "run" | "review" | "ask";
+
 export type ConnectionToolSummary = {
   name: string;
   toolName: string;
   description: string;
   readOnly: boolean;
   policy: RuleVerdict | null;
-  /** What Auto does with no policy set; `always` asks in both modes whatever the policy. */
-  gate: "run" | "ask" | "review" | "always";
+  inAuto: InAuto;
 };
 
 export type ConnectionSummary = {

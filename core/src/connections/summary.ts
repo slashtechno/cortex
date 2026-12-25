@@ -4,7 +4,6 @@ import type { Connection, Store } from "../store/index.ts";
 import { kindOf } from "../ports/connections.ts";
 import type { Access } from "./access.ts";
 import type { DeviceSignIns } from "./device.ts";
-import { autoGate } from "./tools.ts";
 
 export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number; linked: (id: string) => LinkState }) {
   const { store, access, device, now } = o;
@@ -43,7 +42,7 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
       description: t.description,
       readOnly: t.readOnly,
       policy: t.policy,
-      gate: autoGate(c.url, t),
+      inAuto: t.inAuto,
     })),
     projectIds: store.projectsOf("connection", c.id),
     link: kindOf(c.url) === "browser" ? o.linked(c.id) : null,

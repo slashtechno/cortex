@@ -7,7 +7,7 @@ Cortex is a self-hosted agent for one person. It can sort an inbox, edit Notion 
   <img alt="A task in Strict mode waiting for approval of an edit to the app it built, with the diff shown" src="docs/images/task-approval-light.png">
 </picture>
 
-Each task is in Strict or Auto mode. Strict asks before every command and every change, like the edit above. Auto runs routine work and asks about the rest, partly on the judgment of a reviewer model, which can be wrong. Use Strict where a wrong call would matter. Sending mail asks in both. [What asks in each mode](docs/security.md#approvals) is one table.
+Each task is in Strict or Auto mode. Strict asks before every command and every change, like the edit above. Auto runs routine work and asks about the rest, partly on the judgment of a reviewer model, which can be wrong. Use Strict where a wrong call would matter. Sending mail asks in both, unless you allow it for Auto. [What asks in each mode](docs/security.md#approvals) is one table.
 
 <table>
   <tr>

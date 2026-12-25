@@ -221,21 +221,20 @@ test("the SMTP server comes from ?smtp= on the address, with TLS from the start 
   expect(a.sent[2]!.account).toMatchObject({ host: "smtp.example.com", plain: false });
 });
 
-test("send always asks, even past an allow rule, stages when unattended, and cannot be set to Allow", async () => {
+test("send asks by default and is held when unattended; set to Allow it runs in Auto, and Strict still asks", async () => {
   const a = await account();
   await a.put("Cortex", "ann@example.com", "Lunch?", "Friday?");
   const call = { tool: "mcp__mail__send", args: { to: "ann@example.com", subject: "Hi", body: "Hello." } };
-  await using r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }], { connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }) });
+  await using r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }, { text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }], {
+    connections: byKind({ mcp: mcp(), mail: a.port, calendar: a.port }),
+  });
   const http = await signIn(r);
   const made = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", token: "app-pw", mailboxes: ["Cortex"] });
-  expect(made.tools.find((x) => x.name === "send")?.gate).toBe("always");
-  expect((await http("PATCH", `/connections/${made.id}/tools/send`, { policy: "allow" })).status).toBe(400);
-  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
 
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "tell ann hi");
   const v = await waiting(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "mcp__mail__send", state: "waiting", gate: { verdict: "ask", by: "mode" } });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "mcp__mail__send", state: "waiting", gate: { verdict: "ask", by: "connection" } });
   expect(a.sent).toHaveLength(0);
   r.runner.decide(pendingAction(v), "approve");
   await settled(r.store, t.id);
@@ -247,6 +246,16 @@ test("send always asks, even past an allow rule, stages when unattended, and can
   await settled(r.store, u.id);
   expect(r.store.stagedActions(u.id).map((x) => x.tool)).toEqual(["mcp__mail__send"]);
   expect(a.sent).toHaveLength(1);
+
+  expect((await http("PATCH", `/connections/${made.id}/tools/send`, { policy: "allow" })).status).toBe(200);
+  const w = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(w.id, "tell ann hi");
+  await settled(r.store, w.id);
+  expect(a.sent).toHaveLength(2);
+  const s = r.store.createTask({ model: "fake", mode: "strict" });
+  r.send(s.id, "tell ann hi");
+  await waiting(r.store, s.id);
+  expect(a.sent).toHaveLength(2);
 });
 
 test("the tools name only the allowed folders; an empty allowlist reads nothing; * is every folder", async () => {
@@ -293,7 +302,7 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
 
   const made = await (await call("POST", "/connections", { name: "mail", url, token: "app-pw", mailboxes: ["Cortex"] })).json();
   expect(made).toMatchObject({ kind: "mail", status: "ready", mailboxes: ["Cortex"] });
-  expect(made.tools.map((t: { toolName: string; gate: string }) => [t.toolName, t.gate])).toContainEqual(["mcp__mail__draft", "run"]);
+  expect(made.tools.map((t: { toolName: string; inAuto: string }) => [t.toolName, t.inAuto])).toContainEqual(["mcp__mail__draft", "run"]);
   expect(made.tools.find((t: { name: string }) => t.name === "search").description).toContain("Folders: Cortex.");
 
   const inPrivate = await a.put("Private", "bank@example.com", "Statement", "y");
@@ -405,7 +414,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
   try {
     const c = await r.connections.add({ name: "cal", url: link.replace(/^http/, "webcal") });
     expect(c).toMatchObject({ kind: "calendar", status: "ready", url: `webcal://127.0.0.1:${server.port}` });
-    expect(c.tools.map((t) => [t.name, t.readOnly, t.gate])).toEqual([["events", true, "run"]]);
+    expect(c.tools.map((t) => [t.name, t.readOnly, t.inAuto])).toEqual([["events", true, "run"]]);
     expect(JSON.stringify(r.store.connection(c.id))).not.toContain("secret-abc");
 
     const t = { url: c.url, secret: link.replace(/^http/, "webcal") };

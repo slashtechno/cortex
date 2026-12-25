@@ -49,7 +49,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
     .map((c) => ({
       label: c.name,
       options: c.tools
-        .filter((t) => t.readOnly && t.gate === "run")
+        .filter((t) => t.readOnly)
         // A mail search is offered as a source of unread mail, with its arguments filled in.
         .map((t) => (c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: "Unread mail", args: { unread: true } } : { value: t.toolName, label: t.name, args: {} })),
     }))

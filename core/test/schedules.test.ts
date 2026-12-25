@@ -337,7 +337,7 @@ test("a one-off follow-up in this chat starts without asking, even in Strict and
   expect(agentSet().filter((w) => scheduleState(w) === "suggested")).toHaveLength(1);
 });
 
-test("a task changes or deletes a schedule only by its real title; one it did not set asks even in Auto, its own follow-up or suggestion does not, and a new time never starts a suggestion", async () => {
+test("a task changes or deletes a schedule only by its real title; one it did not set asks in Strict and goes to the reviewer in Auto, its own follow-up or suggestion does neither, and a new time never starts a suggestion", async () => {
   let calls: Record<string, unknown>[] = [];
   await using r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
   const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
@@ -357,13 +357,18 @@ test("a task changes or deletes a schedule only by its real title; one it did no
   expect(r.schedules.get(later.id)).toBeNull();
   expect(r.schedules.get(idea.id)).toMatchObject({ timing: { kind: "every", minutes: 60 }, instruction: daily.instruction, enabled: false });
 
-  for (const w of [live, theirs]) {
-    calls = [{ action: "delete", id: w.id, title: w.title }];
-    r.send(t.id, "delete it");
-    r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
-    await settled(r.store, t.id);
-    expect(r.schedules.get(w.id)).toBeNull();
-  }
+  expect(r.reviewer.calls).toHaveLength(0);
+  calls = [{ action: "delete", id: live.id, title: live.title }];
+  r.send(t.id, "delete it");
+  await settled(r.store, t.id);
+  expect(r.reviewer.calls).toMatchObject([{ tool: "schedule_edit", summary: "Delete a schedule the user has", args: { title: "Digest" } }]);
+  expect(r.schedules.get(live.id)).toBeNull();
+
+  const strict = r.store.createTask({ model: "fake", mode: "strict" });
+  calls = [{ action: "delete", id: theirs.id, title: theirs.title }];
+  r.send(strict.id, "delete it");
+  await waiting(r.store, strict.id);
+  expect(r.schedules.get(theirs.id)).not.toBeNull();
 });
 
 test("a schedule with a cron that does not parse is refused before it asks", async () => {

@@ -98,14 +98,14 @@ export function mcp(o: { pick?: PickAddress; transport?: (t: ConnectionTarget) =
             for (const tool of page.tools) {
               const a = tool.annotations ?? {};
               const readOnly = a.readOnlyHint === true;
+              // MCP's defaults: a tool that may write destroys data and reaches outside its service unless it says otherwise. The reviewer still checks one that says so.
+              const harmless = a.destructiveHint === false && a.openWorldHint === false;
               out.push({
                 name: tool.name,
                 description: tool.description ?? tool.title ?? "",
                 schema: tool.inputSchema as Record<string, unknown>,
                 readOnly,
-                // MCP's defaults for a tool that may write: destructive and open-world unless it says otherwise.
-                destructive: !readOnly && a.destructiveHint !== false,
-                openWorld: !readOnly && a.openWorldHint !== false,
+                inAuto: readOnly ? "run" : harmless ? "review" : "ask",
               });
             }
             cursor = page.nextCursor;
