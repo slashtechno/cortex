@@ -115,6 +115,23 @@ test("read wraps a file whose one line is longer than a page, says so, and pages
   expect((await run("read", { path: "prose.md" })).output).toBe(`${"word ".repeat(1000)}\nend`);
 });
 
+test("read gives a PDF's text and where it is kept, and says why when there is none", async () => {
+  let made: string | null = "Invoice 12\nTotal 40\n";
+  const box = fakeBox((req) => {
+    if (made === null) return { output: "Command Line Error: Incorrect password\n", exitCode: 1 };
+    box.files.set(`${req.cwd}/${req.env!.TEXT}`, made);
+    return { output: "" };
+  });
+  const { run, cwd, r } = setup(box);
+  await using _ = r;
+  box.blobs.set(`${cwd}/invoice.pdf`, new Uint8Array([37, 80, 68, 70, 0]));
+  expect(await run("read", { path: "invoice.pdf" })).toEqual({ ok: true, output: "[The text of invoice.pdf, also in .cortex/out/x_1.txt]\nInvoice 12\nTotal 40" });
+  made = "\f\n\f";
+  expect(await run("read", { path: "invoice.pdf" })).toMatchObject({ ok: false, output: expect.stringContaining("scanned images") });
+  made = null;
+  await expect(run("read", { path: "invoice.pdf" })).rejects.toThrow("Incorrect password");
+});
+
 test("edit replaces exactly one match and refuses none or several", async () => {
   const { run, box, cwd, r } = setup();
   await using _ = r;
