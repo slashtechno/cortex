@@ -32,19 +32,27 @@ test("a message sent mid-run is answered before the run ends", async () => {
   expect(r.model.requests).toHaveLength(2);
 });
 
-test("stop ends the run with a visible notice", async () => {
-  await using r = rig([{ text: "never finishes", gate: new Promise(() => {}) }]);
+test("stop ends the run with a visible notice and keeps the text already shown, as does a dropped connection, and the next step reads it", async () => {
+  await using r = rig([{ text: "never finishes", gate: new Promise(() => {}) }, { text: "half an answer", dropped: true }, { text: "ok" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   await asked(r.model, 1);
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
   expect(v.status).toBe("idle");
-  expect(v.items.at(-1)).toMatchObject({ kind: "notice", text: "Stopped." });
+  expect(v.items.slice(-2)).toMatchObject([
+    { kind: "assistant", text: "never " },
+    { kind: "notice", text: "Stopped." },
+  ]);
+  r.send(t.id, "again");
+  expect((await settled(r.store, t.id)).items.findLast((i) => i.kind === "assistant")).toMatchObject({ text: "half an answer" });
+  r.send(t.id, "go on");
+  await settled(r.store, t.id);
+  expect(texts(r.model.requests.at(-1)!)).toEqual(expect.arrayContaining(["never ", "half an answer"]));
 });
 
 test("stop during a command kills it and closes the call", async () => {
-  await using r = rig([{ text: "", calls: [{ tool: "read", args: { path: "x" } }] }], {});
+  await using r = rig([{ text: "Reading it.", calls: [{ tool: "read", args: { path: "x" } }] }], {});
   r.box.fs = (async (_req: unknown, signal?: AbortSignal) => new Promise((_, no) => signal?.addEventListener("abort", () => no(new Error("aborted"))))) as typeof r.box.fs;
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
@@ -52,6 +60,8 @@ test("stop during a command kills it and closes the call", async () => {
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "Stopped." });
+  // What it said before the call is there once.
+  expect(v.items.filter((i) => i.kind === "assistant")).toHaveLength(1);
   expect(v.items.at(-1)).toMatchObject({ kind: "notice", text: "Stopped." });
 });
 

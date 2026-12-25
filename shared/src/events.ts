@@ -54,8 +54,8 @@ export type EventData = {
   notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; oversize?: boolean; schedule?: ScheduleRef; hops?: number };
   /** `contextWindow`: the model's window in tokens, as core knows it when the run starts. */
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean; contextWindow?: number };
-  /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
-  "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
+  /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. `usage`: absent when the step was stopped or failed part way. */
+  "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage?: Usage; readSeq?: number };
   "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string; target?: GateTarget };
   "tool.started": { callId: string; executionId: string };
   /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. `image`: an image it read, relative to the task's folder. */

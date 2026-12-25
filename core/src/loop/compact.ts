@@ -66,8 +66,8 @@ export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number
   const counted = messagesTokens(toMessages(events), tools);
   // A compaction makes the last step's reported size stale; a context.set that only changes tools does not.
   const compacted = latestSummary(events)?.seq ?? -1;
-  const step = events.findLast((e) => e.type === "message.assistant");
-  if (!step || step.seq < compacted) return counted;
+  const step = events.findLast((e) => e.type === "message.assistant" && !!e.data.usage);
+  if (step?.type !== "message.assistant" || !step.data.usage || step.seq < compacted) return counted;
   const { input, cached, output } = step.data.usage;
   return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > readUpTo(step) && e !== step && e.type !== "context.set"))));
 }

@@ -4,7 +4,7 @@ import { ServerError, jsonSchemaOf, readAnswer, type EmbedRequest, type ModelChu
 
 const SENDABLE = new Set(["image/png", "image/jpeg"]);
 
-/** `usage` overrides the reported tokens; `error` makes the request fail with that message, and `status` as that HTTP status; `cut` ends it at the output limit. */
+/** `usage` overrides the reported tokens; `error` makes the request fail with that message, and `status` as that HTTP status; `dropped` fails it after the text; `cut` ends it at the output limit. */
 export type FakeReply = {
   text: string;
   thinking?: string;
@@ -14,6 +14,7 @@ export type FakeReply = {
   error?: string;
   status?: number;
   cut?: boolean;
+  dropped?: boolean;
 };
 
 /**
@@ -79,6 +80,7 @@ export function fakeModel(
       if (words[0]) yield { type: "text", delta: words[0] };
       if (reply.gate) await Promise.race([reply.gate, new Promise((_, no) => r.signal.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);
       for (const w of words.slice(1)) yield { type: "text", delta: w };
+      if (reply.dropped) throw new Error("The connection dropped");
       const toolCalls = (reply.calls ?? []).map((c) => ({ callId: `call_${Bun.randomUUIDv7()}`, tool: c.tool, args: c.args }));
       yield { type: "done", toolCalls, usage: { input: 10, cached: 0, output: words.length, ...reply.usage }, ...(reply.cut ? { cut: true } : {}) };
     },

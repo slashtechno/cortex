@@ -117,6 +117,8 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   const task = store.task(run.taskId);
   if (!task) return;
   const total: Usage = { input: 0, cached: 0, output: 0 };
+  /** The model step under way: what it has streamed, and the last event it had read. */
+  let step: { live: Delta; readSeq: number } | null = null;
 
   await ensureContext(deps, task, run);
   let target: ReturnType<ModelFor>;
@@ -147,6 +149,8 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   const finish = (status: "done" | "error" | "aborted", error?: string) =>
     store.task(task.id) &&
     store.tx(() => {
+      // What the user saw of a step that was stopped or failed stays in the log.
+      if (step?.live.text.trim()) store.append(task.id, "message.assistant", { runId: run.id, text: step.live.text, toolCalls: [], readSeq: step.readSeq }, run.id);
       if (status !== "done") closeOpen(store, task.id, status === "aborted" ? "the task was stopped" : "the run failed", run.id);
       store.append(task.id, "run.finished", { runId: run.id, status, usage: total, ...(error ? { error } : {}) }, run.id);
       store.finishRun(run.id, status);
@@ -181,6 +185,8 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
 
       const messages = withClock(await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) }), clock);
       const live: Delta = { runId: run.id, text: "", thinking: "" };
+      const readSeq = events.at(-1)?.seq ?? 0;
+      step = { live, readSeq };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
       try {
         for await (const c of target.provider.stream({ model: target.model, messages, tools, signal })) {
@@ -196,6 +202,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
           deps.onDelta(task.id, null);
           store.append(task.id, "notice", { source: "system", text: OVERSIZE, oversize: true }, run.id);
           steps--;
+          step = null;
           continue;
         }
         if (!isContextError(e)) throw e;
@@ -203,6 +210,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         deps.onDelta(task.id, null);
         if (!compactedSinceStep(events) && (await autoCompact())) {
           steps--;
+          step = null;
           continue;
         }
         throw new Error(CONTEXT_FULL);
@@ -215,9 +223,10 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       store.append(
         task.id,
         "message.assistant",
-        { runId: run.id, text: live.text, ...(live.thinking ? { thinking: live.thinking } : {}), toolCalls: done.toolCalls, usage: done.usage, readSeq: events.at(-1)?.seq ?? 0 },
+        { runId: run.id, text: live.text, ...(live.thinking ? { thinking: live.thinking } : {}), toolCalls: done.toolCalls, usage: done.usage, readSeq },
         run.id,
       );
+      step = null;
       if (done.cut && !done.toolCalls.length) return void finish("error", "The reply was cut off at the model's output limit.");
       if (!live.text.trim() && live.thinking.trim() && !done.toolCalls.length && !nudged(events, run.id)) store.append(task.id, "notice", { source: "system", text: NUDGE, nudge: true }, run.id);
     }

@@ -130,8 +130,10 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "message.assistant":
       v.live = null;
-      v.usage = addUsage(v.usage, e.data.usage);
-      if (v.window) v.window = { ...v.window, used: e.data.usage.input + e.data.usage.cached };
+      if (e.data.usage) {
+        v.usage = addUsage(v.usage, e.data.usage);
+        if (v.window) v.window = { ...v.window, used: e.data.usage.input + e.data.usage.cached };
+      }
       if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, at: e.at, text: e.data.text, thinking: e.data.thinking });
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
