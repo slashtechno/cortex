@@ -4,7 +4,6 @@
   "type": "module",
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.62",
-    "@ai-sdk/provider": "4.0.26",
     "@cortex/shared": "workspace:*",
     "@internationalized/date": "3.12.4",
     "@modelcontextprotocol/sdk": "1.31.0",
