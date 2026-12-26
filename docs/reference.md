@@ -97,7 +97,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 | `job` | yes | List this task's background jobs and every app; read new output of, wait for or stop a job by id; read, start, stop or delete an app by name. |
 | `agent` | no | Start a child task on a separate piece of the job, in this task's folder, or continue or stop one. It returns at once and the child's reply arrives later as a notice, so do not poll. |
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
-| `web_fetch` | yes | Fetch one web page or text file as plain text, a part at a time. Any other file is saved in the task's folder. |
+| `web_fetch` | yes | Fetch one web page or text file as plain text. Any other file is saved in the task's folder. |
 | `browser` | no | A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in). |
 | `schedule` | no | Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
 | `schedule_edit` | no | List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out. |

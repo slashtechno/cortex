@@ -10,10 +10,10 @@ export function fakeWeb(pages: Record<string, string> = {}): Web & { searches: s
       searches.push(query);
       return `Result for ${query}\nhttps://example.com/`;
     },
-    async fetch(url, { maxChars }) {
+    async fetch(url) {
       const text = pages[url];
       if (text === undefined) throw new Error(`${url} is not reachable`);
-      return { url, status: 200, contentType: "text/plain", text: text.slice(0, maxChars), truncated: text.length > maxChars };
+      return { url, status: 200, contentType: "text/plain", text };
     },
   };
 }

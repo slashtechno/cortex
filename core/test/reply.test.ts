@@ -53,23 +53,18 @@ test("web_search and web_fetch run without asking, even in Strict, and return te
       calls: [
         { tool: "web_search", args: { query: "bun sqlite" } },
         { tool: "web_fetch", args: { url: "https://docs.example/a" } },
-        { tool: "web_fetch", args: { url: "https://docs.example/b", offset: 3 } },
       ],
     },
     { text: "done" },
   ]);
-  r.web.fetch = async (url, { maxChars }) => {
-    const text = url.endsWith("/a") ? "Page A text" : "0123456789";
-    return { url, status: 200, contentType: "text/html", text: text.slice(0, maxChars), truncated: false };
-  };
+  r.web.fetch = async (url) => ({ url, status: 200, contentType: "text/html", text: "Page A text" });
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "look up");
   const v = await settled(r.store, t.id);
   const tools = v.items.filter((i) => i.kind === "tool");
-  expect(tools.map((x) => x.kind === "tool" && x.state)).toEqual(["ok", "ok", "ok"]);
+  expect(tools.map((x) => x.kind === "tool" && x.state)).toEqual(["ok", "ok"]);
   expect(tools[0]).toMatchObject({ output: expect.stringContaining("Result for bun sqlite") });
   expect(tools[1]).toMatchObject({ output: expect.stringContaining("Page A text") });
-  expect(tools[2]).toMatchObject({ output: expect.stringContaining("3456789") });
 });
 
 test("the web adapter turns HTML into text without scripts or styles, gives any other file whole under its name, and refuses blocked addresses", async () => {
@@ -92,19 +87,19 @@ test("the web adapter turns HTML into text without scripts or styles, gives any 
       connections: noConnections,
       engine: () => ({ engine: "exa", key: null }),
     });
-    const page = await w.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 10_000, signal: AbortSignal.timeout(5000) });
+    const page = await w.fetch(`http://127.0.0.1:${server.port}/`, { signal: AbortSignal.timeout(5000) });
     expect(page.text).toContain("Docs");
     expect(page.text).toContain("Hello");
     expect(page.text).toContain("World bold");
     expect(page.text).not.toContain("alert");
-    const get = (path: string) => w.fetch(`http://127.0.0.1:${server.port}${path}`, { maxChars: 100, signal: AbortSignal.timeout(5000) });
+    const get = (path: string) => w.fetch(`http://127.0.0.1:${server.port}${path}`, { signal: AbortSignal.timeout(5000) });
     expect((await get("/get")).file).toEqual({ name: "Q1 report.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF") });
     expect((await get("/gone.pdf")).file).toBeUndefined();
     const blocked = web({
       connections: noConnections,
       engine: () => ({ engine: "exa", key: null }),
     });
-    await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("does not open");
+    await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { signal: AbortSignal.timeout(5000) })).rejects.toThrow("does not open");
   } finally {
     server.stop(true);
   }
