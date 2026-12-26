@@ -1,6 +1,6 @@
 // What the Files screen may change: upload, new folder, move (rename) and copy, each kept inside the folder of a project, task or app.
 import { posix } from "node:path";
-import { APPS, TASKS } from "@cortex/shared";
+import { APPS, TASKS, type OnExists } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { confine, parts, Refused } from "./paths.ts";
@@ -26,8 +26,8 @@ export function createFiles(o: { store: Store; box: Box; free: (path: string) =>
 
   return {
     /** Streams a file into the box; nothing is held in core. */
-    async uploadFile(path: string, body: ReadableStream<Uint8Array>, overwrite: boolean) {
-      const r = await box.put(target(path), body, { overwrite });
+    async uploadFile(path: string, body: ReadableStream<Uint8Array>, exists: OnExists) {
+      const r = await box.put(target(path), body, exists);
       o.fileChanged(r.path);
       return r;
     },

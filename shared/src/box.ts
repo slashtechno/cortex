@@ -50,6 +50,10 @@ export type JobLog = { text: string; from: number; next: number; size: number };
 /** A process group the box started, or (on Linux) any process carrying an owner tag. */
 export type Proc = { pid: number; pgid: number; owner: Owner };
 
+/** What a write does when its name is taken; `number` takes the first free one beside it. */
+export const ON_EXISTS = ["refuse", "replace", "number"] as const;
+export type OnExists = (typeof ON_EXISTS)[number];
+
 export type FileEntry = { name: string; type: "file" | "dir" | "link" | "other"; size: number; mtime: number };
 
 export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
@@ -70,6 +74,7 @@ export type FsRequest =
   /** Moves a path into `.trash/<date>/`, recording where it came from. */
   | { op: "trash"; cwd: string; path: string }
   | { op: "trashList" }
+  /** Back to `to`, or where it came from; numbered when that name is taken. */
   | { op: "restore"; id: string; to?: string }
   /** Removes one entry, entries trashed before `before`, or (with neither) all of Trash. */
   | { op: "emptyTrash"; id?: string; before?: number };

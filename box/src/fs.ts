@@ -2,9 +2,9 @@
 import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { pageLines, type FileEntry, type FsRequest, type FsResponse } from "@cortex/shared";
+import { pageLines, type FileEntry, type FsRequest, type FsResponse, type OnExists } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
-import { exists, realAncestor, resolveIn, shown, typeOf } from "./paths.ts";
+import { exists, moveFree, realAncestor, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
 import * as trash from "./trash.ts";
 
@@ -14,14 +14,15 @@ const BINARY_SNIFF = 8192;
 
 const entry = (name: string, s: Stats): FileEntry => ({ name, type: typeOf(s), size: s.size, mtime: Math.round(s.mtimeMs) });
 
-/** Writes through a sibling temp file, so a reader never sees half a file. */
-async function writeAtomic(p: string, data: Response): Promise<number> {
+/** Writes through a sibling temp file, so a reader never sees half a file. `number`: under the first free name beside `p`, picked once the data is here. */
+export async function writeAtomic(p: string, data: Response, number = false): Promise<{ path: string; size: number }> {
   await mkdir(dirname(p), { recursive: true });
   const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
   try {
     const size = await Bun.write(temp, data);
+    if (number) return { path: moveFree(temp, p), size };
     await rename(temp, p);
-    return size;
+    return { path: p, size };
   } catch (e) {
     await rm(temp, { force: true });
     throw e;
@@ -38,15 +39,16 @@ function writable(root: string, abs: string): string {
   return abs;
 }
 
-/** Writes a body to a file as it arrives. A folder at the path, or a file without `overwrite`, is refused. */
-export async function writeStream(root: string, path: string, body: ReadableStream<Uint8Array>, overwrite: boolean): Promise<{ path: string; size: number; created: boolean }> {
+/** Writes a body to a file as it arrives. A folder at the path is never replaced. */
+export async function writeStream(root: string, path: string, body: ReadableStream<Uint8Array>, onExists: OnExists): Promise<{ path: string; size: number; created: boolean }> {
   const p = writable(root, resolveIn(root, ".", path));
   if (p === root) throw new BoxError("invalid", "Name the file to write");
-  const now = await lstat(p).catch(() => null);
+  const number = onExists === "number";
+  const now = number ? null : await lstat(p).catch(() => null);
   if (now?.isDirectory()) throw new BoxError("is_directory", `${path} is a folder`);
-  if (now && !overwrite) throw new BoxError("exists", `${path} already exists`);
-  const size = await writeAtomic(p, new Response(body));
-  return { path: shown(root, p), size, created: !now };
+  if (now && onExists === "refuse") throw new BoxError("exists", `${path} already exists`);
+  const w = await writeAtomic(p, new Response(body), number);
+  return { path: shown(root, w.path), size: w.size, created: !now };
 }
 
 export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRequest["op"]]> {
@@ -83,7 +85,7 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
     case "write": {
       const p = writable(root, resolveIn(root, r.cwd, r.path));
       const created = !(await exists(p));
-      const size = await writeAtomic(p, new Response(r.content));
+      const { size } = await writeAtomic(p, new Response(r.content));
       return { path: shown(root, p), size, created };
     }
     case "move": {

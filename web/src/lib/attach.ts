@@ -1,6 +1,6 @@
 // Files sent with a message: uploaded into the task's folder, then named at the end of the text.
-import { ApiError, api } from "./api.ts";
-import { numbered } from "./files.ts";
+import { api } from "./api.ts";
+import { baseName } from "./files.ts";
 
 /** The message as the model reads it; names are relative to the task's folder, where its tools run. */
 const ATTACHED = "\n\nAttached in the working folder: ";
@@ -31,26 +31,14 @@ export async function sendAttached(taskId: string, folder: string | null, text: 
   requests.delete(key);
 }
 
-/** Uploads each file once, taking the next free numbered name when one is taken, and returns the names used. */
+/** Uploads each file once and returns the names they got: numbered where one was taken. */
 async function uploadAttached(folder: string, files: File[]): Promise<string[]> {
   const names: string[] = [];
   for (const file of files) {
     const had = uploaded.get(file);
-    if (had?.folder === folder) {
-      names.push(had.name);
-      continue;
-    }
-    for (let n = 1; ; n++) {
-      const name = n === 1 ? file.name : numbered(file.name, n);
-      try {
-        await api.upload(`${folder}/${name}`, file);
-        uploaded.set(file, { folder, name });
-        names.push(name);
-        break;
-      } catch (e) {
-        if (!(e instanceof ApiError && e.status === 409) || n >= 50) throw e;
-      }
-    }
+    const name = had?.folder === folder ? had.name : baseName((await api.upload(`${folder}/${file.name}`, file, { exists: "number" })).path);
+    uploaded.set(file, { folder, name });
+    names.push(name);
   }
   return names;
 }

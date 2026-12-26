@@ -88,7 +88,7 @@ test("procs lists running jobs, and kill stops every process of the named tasks 
   await post("/jobs/j5/stop", {});
 });
 
-test("Trash keeps where an item came from; restore puts it back and refuses to overwrite", async () => {
+test("Trash keeps where an item came from; restore puts it back, beside a file that took its name", async () => {
   await Bun.write(join(root, "tasks/t_7/report.md"), "# hi");
   const e = await post("/fs", { op: "trash", cwd: "tasks", path: "t_7" });
   expect(e).toMatchObject({ path: "tasks/t_7", name: "t_7", type: "dir", size: 4 });
@@ -98,8 +98,10 @@ test("Trash keeps where an item came from; restore puts it back and refuses to o
   expect(await Bun.file(join(root, "tasks/t_7/report.md")).text()).toBe("# hi");
   const again = await post("/fs", { op: "trash", cwd: ".", path: "tasks/t_7/report.md" });
   await Bun.write(join(root, "tasks/t_7/report.md"), "new");
-  expect(await post("/fs", { op: "restore", id: again.id })).toMatchObject({ error: { code: "exists" } });
-  expect(await post("/fs", { op: "restore", id: again.id, to: "projects/p/shared/report.md" })).toEqual({ path: "projects/p/shared/report.md" });
+  expect(await post("/fs", { op: "restore", id: again.id })).toEqual({ path: "tasks/t_7/report (2).md" });
+  expect(await Bun.file(join(root, "tasks/t_7/report.md")).text()).toBe("new");
+  const moved = await post("/fs", { op: "trash", cwd: ".", path: "tasks/t_7/report (2).md" });
+  expect(await post("/fs", { op: "restore", id: moved.id, to: "projects/p/shared/report.md" })).toEqual({ path: "projects/p/shared/report.md" });
   expect(await post("/fs", { op: "trash", cwd: ".", path: ".trash" })).toMatchObject({ error: { code: "invalid" } });
   await post("/fs", { op: "trash", cwd: ".", path: "projects/p/shared" });
   expect(await post("/fs", { op: "emptyTrash", before: Date.now() + 1 })).toEqual({ removed: 1 });

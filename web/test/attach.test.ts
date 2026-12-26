@@ -56,15 +56,11 @@ test("an edited message after a failed send is a new request, so the server does
   expect(ids[2]).toBe(ids[1]);
 });
 
-test("a name already taken is numbered, and the numbered name is what a retry reuses", async () => {
+test("the message names a file as the box numbered it, and a retry reuses that name", async () => {
   const uploads: string[] = [];
   const sent: string[][] = [];
   let failSend = true;
-  api.upload = (async (path: string) => {
-    uploads.push(path);
-    if (path.endsWith("/a.pdf")) throw new ApiError("exists", 409);
-    return { path, size: 1, created: true };
-  }) as typeof api.upload;
+  api.upload = (async (path: string) => (uploads.push(path), { path: "f/a (2).pdf", size: 1, created: true })) as typeof api.upload;
   api.send = (async (_t: string, _text: string, _id: string, names: string[]) => {
     sent.push(names);
     if (failSend) throw new ApiError("no");
@@ -73,6 +69,6 @@ test("a name already taken is numbered, and the numbered name is what a retry re
   await expect(sendAttached("t3", "f", "x", files)).rejects.toThrow();
   failSend = false;
   await sendAttached("t3", "f", "x", files);
-  expect(uploads).toEqual(["f/a.pdf", "f/a (2).pdf"]);
+  expect(uploads).toEqual(["f/a.pdf"]);
   expect(sent).toEqual([["a (2).pdf"], ["a (2).pdf"]]);
 });

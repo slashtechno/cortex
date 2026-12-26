@@ -1,13 +1,4 @@
-# Joins Cortex to a reverse proxy's Docker network (docs/install.md). Core's name there carries the project, so two stacks on one network stay apart.
-# Core listens only on its address there, and the box stays off that network.
-services:
-  core:
-    environment:
-      CORTEX_BIND: ${COMPOSE_PROJECT_NAME}-core
-      CORTEX_TS_TARGET: http://${COMPOSE_PROJECT_NAME}-core:8081
-    networks:
-      front: !override
-        aliases: ["${COMPOSE_PROJECT_NAME}-core"]
+# Joins Cortex to a reverse proxy's Docker network (docs/install.md), where core is `<project>-core`. The box stays off it.
 networks:
   front: !override
     name: ${CORTEX_PROXY_NETWORK:?set CORTEX_PROXY_NETWORK to the reverse proxy's Docker network}

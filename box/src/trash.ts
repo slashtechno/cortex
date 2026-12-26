@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, rmdir } from "node:fs/prom
 import { basename, dirname, join } from "node:path";
 import type { TrashEntry, FileEntry } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
-import { exists, resolveIn, shown, typeOf } from "./paths.ts";
+import { moveFree, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
 
 const TRASH_DIR = ".trash";
@@ -57,7 +57,7 @@ async function drop(root: string, id: string) {
   await rmdir(dirname(dir)).catch(() => {});
 }
 
-/** Moves an entry back to `to`, or where it came from; refuses to overwrite. */
+/** Moves an entry back to `to`, or where it came from, under a numbered name when that one is taken. */
 export async function restore(root: string, id: string, to?: string): Promise<{ path: string }> {
   const dir = entryDir(root, id);
   const o = await readFile(join(dir, ORIGIN), "utf8").then(
@@ -66,11 +66,10 @@ export async function restore(root: string, id: string, to?: string): Promise<{ 
   );
   if (!o) throw new BoxError("not_found", "That item is no longer in Trash");
   const target = resolveIn(root, ".", to ?? o.path);
-  if (await exists(target)) throw new BoxError("exists", `${shown(root, target)} already exists`);
   await mkdir(dirname(target), { recursive: true });
-  await rename(join(dir, o.name), target);
+  const at = moveFree(join(dir, o.name), target);
   await drop(root, id);
-  return { path: shown(root, target) };
+  return { path: shown(root, at) };
 }
 
 export async function empty(root: string, o: { id?: string; before?: number }): Promise<{ removed: number }> {

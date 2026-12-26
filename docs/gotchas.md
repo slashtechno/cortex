@@ -46,7 +46,6 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 - While a navigation is held with `Fetch`, the page's session answers nothing, `Page.getFrameTree` included: decide from what is already known (`nested` in `extension/src/tabs.ts`), or the tab hangs.
 - A new tab on a site that is not allowed is closed as Chrome reports it, which may be after its first request left. Never claim that request is blocked.
 - Test it with a throwaway profile and `--use-mock-keychain`, or macOS asks for the user's keychain. Google Chrome ignores `--load-extension`; use Chromium or Chrome for Testing. After a change to `extension/`, run the live test (`docs/development.md`).
-- Chrome's permission question may close the popup, so whatever follows it runs in the worker (`permissions.onAdded`), never after the `await` in the popup.
 - A reload leaves the old script running in open tabs with no `chrome.runtime.id`. It must end by itself, or it keeps the lock and the new one never connects.
 - A tab a page opens is created inside its opener's group; one the user adds changes group later (`onUpdated` with `groupId`). Never treat being in the group as leave. A drag passes over groups, and Chrome refuses tab edits until the drop, which `settle` in `extension/src/tabs.ts` waits for.
 - Raise `LINK_VERSION` when either side would misread the other: a sideloaded extension does not update itself, and the row then says it is out of date.

@@ -10,7 +10,7 @@ bun run dev
 `bun run dev` starts core on `127.0.0.1:8792`, the box daemon on `127.0.0.1:8793` over `.dev/data/work`, and Vite. Open `http://localhost:8792`: core proxies the web app to Vite, serves `/api`, and sends `p<port>.localhost:8792` to that port, the same router as the image. Data lives in `.dev/data`; delete it to start over.
 
 - The first password: `bun core/src/cli.ts password show`. `CORTEX_OLLAMA_URL=http://localhost:11434 bun run dev` adds that Ollama as the first provider.
-- On macOS the development box runs each command under `sandbox-exec` so it cannot write the skills folder; on Linux it logs a warning instead.
+- The box does not reload itself: after a change in `box/`, restart `bun run dev`. That ends the commands and apps it runs.
 - The extension in `extension/` is built with the web app. After a change, run `bun run --cwd extension build`, and drag `web/public/cortex-extension.zip` onto `chrome://extensions`.
 
 ## Commands

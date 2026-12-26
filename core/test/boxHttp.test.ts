@@ -45,6 +45,22 @@ test("aborting exec kills the command", async () => {
   expect(existsSync(join(root, "kill/survived"))).toBe(false);
 }, 10_000);
 
+test("the box ends its jobs with itself, and the next one reads them as cut off, not as exited", async () => {
+  const first = await startBox();
+  await first.box.startJob({ id: "j_cut", command: "echo $$ > pid; sleep 30", cwd: ".", owner });
+  const file = join(first.root, "pid");
+  while (!existsSync(file) || !readFileSync(file, "utf8").trim()) await Bun.sleep(20);
+  first.daemon.kill();
+  await first.daemon.exited;
+  const second = await startBox(first.root);
+  try {
+    expect(await second.box.jobs()).toMatchObject([{ id: "j_cut", running: false, exitCode: null }]);
+    expect(() => process.kill(Number(readFileSync(file, "utf8")), 0)).toThrow();
+  } finally {
+    second.stop();
+  }
+});
+
 test("Strict end to end: the command runs in the real box only after approval", async () => {
   await using r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo approved > proof.txt && cat proof.txt" } }] }, { text: "done" }], { box });
   const t = r.store.createTask({ model: "fake" });

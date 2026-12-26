@@ -1,7 +1,7 @@
 // Files between a tool and the task's folder: one it was given is saved under a plain name that is free, one it sends is read.
 import { posix } from "node:path";
 import { extension, lookup } from "mime-types";
-import { BoxError, numbered, MAX_HELD_BYTES, type Box, type GivenFile } from "../ports/box.ts";
+import { MAX_HELD_BYTES, type Box, type GivenFile } from "../ports/box.ts";
 
 // A file system takes 255; the box writes through a longer temporary name, and "(2)" may follow.
 const NAME_BYTES = 150;
@@ -30,15 +30,7 @@ export function fileName(name: string | null, type = ""): string {
 }
 
 /** Saves under the first free name: "report.pdf", then "report (2).pdf" and on. */
-export async function saveFree(box: Box, dir: string, name: string, file: Blob) {
-  for (let n = 1; ; n++) {
-    try {
-      return await box.put(numbered(posix.join(dir, name), n), file.stream(), { overwrite: false });
-    } catch (e) {
-      if (!(e instanceof BoxError && e.code === "exists")) throw e;
-    }
-  }
-}
+export const saveFree = (box: Box, dir: string, name: string, file: Blob) => box.put(posix.join(dir, name), file.stream(), "number");
 
 /** Reads files in the workspace for one call, by their paths from the task's folder; `fileBytes` is the most one may be. */
 export function givenReader(box: Box, cwd: string, fileBytes: number) {

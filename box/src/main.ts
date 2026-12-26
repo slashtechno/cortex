@@ -1,10 +1,9 @@
 // Starts the box daemon. In the container the root is /work; under `bun run dev` it is a scratch folder on the host.
 import { MAX_UPLOAD_BYTES } from "@cortex/shared";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createBoxApp } from "./app.ts";
-import { adoptJobs } from "./jobs.ts";
-import { skillsWritable } from "./sandbox.ts";
+import { killJobs } from "./jobs.ts";
 
 const env = (k: string) => process.env[k] || undefined;
 const data = env("CORTEX_DATA") ?? new URL("../../.dev/data", import.meta.url).pathname;
@@ -26,10 +25,14 @@ const readToken = () => {
   return token;
 };
 
-await adoptJobs(realRoot);
 const app = createBoxApp({ root: realRoot, token: readToken });
 // idleTimeout 0: a quiet, long command must not have its stream cut.
 const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: app.fetch });
 console.log(`box listening on ${hostname}:${server.port}, root ${realRoot}`);
-if (!env("BOX_IN_CONTAINER")) console.log("box: development mode, commands run on this machine as you");
-if (skillsWritable()) console.warn("box: commands can write the skills folder here; only macOS and the container refuse it");
+if (!existsSync("/.dockerenv")) console.log("box: development mode, commands run on this machine as you");
+
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(sig, () => {
+    killJobs(realRoot);
+    process.exit(0);
+  });

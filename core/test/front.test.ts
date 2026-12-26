@@ -178,13 +178,11 @@ test("the box daemon's port and a closed port answer plainly", async () => {
   expect(await closed.text()).toContain("Nothing answers on this port");
 });
 
-test("a site's template name reaches the port; any other name gets nothing, and the box's address is refused everywhere", async () => {
-  const { main } = start({ boxPeer: proxyCheck("box", async () => ["127.0.0.1"]) });
-  expect((await get(main, "/", "localhost")).status).toBe(403);
-  const { main: open } = start();
-  expect((await get(open, "/", `p${app.port}-cortex.example.com`)).status).toBe(200);
-  expect((await get(open, "/", `p${app.port}.evil.example`)).status).toBe(404);
-  const none = await get(open, "/api/auth", "evil.example");
+test("a site's template name reaches the port; any other name gets nothing", async () => {
+  const { main } = start();
+  expect((await get(main, "/", `p${app.port}-cortex.example.com`)).status).toBe(200);
+  expect((await get(main, "/", `p${app.port}.evil.example`)).status).toBe(404);
+  const none = await get(main, "/api/auth", "evil.example");
   expect(none.status).toBe(404);
   expect(await none.text()).toContain("CORTEX_URL");
 });

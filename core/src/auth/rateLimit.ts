@@ -1,4 +1,4 @@
-// Login attempts in memory: a per-address lockout, and a global one-at-a-time queue with a growing delay that never locks the owner out.
+// Login attempts in memory: a per-address lockout, and a global one-at-a-time queue with a growing delay. While the queue is full everyone waits, the owner too.
 const MAX_TRACKED = 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;

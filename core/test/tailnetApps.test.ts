@@ -14,8 +14,8 @@ const up: TailnetStatus = { status: "running", dnsName: CORTEX, authUrl: null, e
 const HOST = "${TS_CERT_DOMAIN}";
 
 test("the serve config gives Cortex HTTPS on 443 and forwards the app port, which Funnel never opens", () => {
-  const web = "http://core-front:8081";
-  const apps = "core-front:8792";
+  const web = "http://cortex-core:8081";
+  const apps = "cortex-core:8792";
   expect(serveConfig("serve", web, apps)).toEqual({
     TCP: { "443": { HTTPS: true }, "8791": { TCPForward: apps } },
     Web: { [`${HOST}:443`]: { Handlers: { "/": { Proxy: web } } } },

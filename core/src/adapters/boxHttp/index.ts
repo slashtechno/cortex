@@ -46,8 +46,8 @@ export function boxHttp(o: { url: string; root: string; token: () => string }): 
     fs: (req, signal) => json("POST", "/fs", req, signal),
     raw: (path, range) => send(`/raw?path=${encodeURIComponent(path)}`, { method: "GET", ...(range ? { headers: { range } } : {}) }),
     zip: async (cwd, folders) => (await call("POST", "/zip", { cwd, folders })).body!,
-    put: async (path, body, { overwrite }) =>
-      (await (await send(`/raw?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=1" : ""}`, { method: "PUT", body, duplex: "half" } as RequestInit)).json()) as {
+    put: async (path, body, exists) =>
+      (await (await send(`/raw?path=${encodeURIComponent(path)}&exists=${exists}`, { method: "PUT", body, duplex: "half" } as RequestInit)).json()) as {
         path: string;
         size: number;
         created: boolean;

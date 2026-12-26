@@ -15,6 +15,7 @@ import type {
   Mode,
   ModelChoices,
   ModelRef,
+  OnExists,
   ProjectSummary,
   ProviderInput,
   ProviderModels,
@@ -116,10 +117,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 /** Sends a file as the request body, reporting progress; fetch cannot report an upload's progress. */
-function upload(path: string, file: Blob, o: { overwrite?: boolean; onProgress?: (fraction: number) => void } = {}): Promise<{ path: string; size: number; created: boolean }> {
+function upload(path: string, file: Blob, o: { exists?: OnExists; onProgress?: (fraction: number) => void } = {}): Promise<{ path: string; size: number; created: boolean }> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open("PUT", `/api/files/raw?path=${encodeURIComponent(path)}${o.overwrite ? "&overwrite=1" : ""}`);
+    x.open("PUT", `/api/files/raw?path=${encodeURIComponent(path)}&exists=${o.exists ?? "refuse"}`);
     x.responseType = "json";
     x.upload.onprogress = (e) => e.lengthComputable && o.onProgress?.(e.loaded / e.total);
     x.onerror = () => reject(new ApiError("Cortex is unreachable. Check the connection and try again."));

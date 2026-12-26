@@ -101,7 +101,7 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
-// The Tailscale sidecar's target: core's HTTPS-fronted listener for Cortex. Only with the sidecar's compose setup.
+// The Tailscale sidecar's target: a listener whose requests only ever reach Cortex, never an app. Only with the sidecar's compose setup.
 const tsTarget = process.env.CORTEX_TS_TARGET ?? null;
 const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
 // Names this install's browser sessions, so one Cortex never closes another's on the same machine.
@@ -153,9 +153,6 @@ const apiDeps = {
 };
 const api = createApi(apiDeps);
 
-// The box never calls core: in compose, requests from the box container's address are refused.
-const boxLocal = ["127.0.0.1", "localhost", "[::1]"].includes(boxUrl.hostname);
-const boxPeer = boxLocal ? undefined : proxyCheck(boxUrl.hostname);
 const webRoot = new URL("../../web/dist", import.meta.url).pathname;
 const front = createFront({
   api: (req, e) => api.fetch(req, e),
@@ -166,7 +163,6 @@ const front = createFront({
   ...(reach.signInProxy ? { signInProxy: proxyCheck(reach.signInProxy) } : {}),
   boxHost: boxUrl.hostname.replace(/^\[|\]$/g, ""),
   boxPort: Number(boxUrl.port || 80),
-  ...(boxPeer ? { boxPeer } : {}),
   webRoot: existsSync(`${webRoot}/index.html`) ? webRoot : null,
   webDev: process.env.CORTEX_WEB_DEV || null,
 });

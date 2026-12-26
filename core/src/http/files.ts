@@ -4,6 +4,7 @@ import { projectFolder } from "@cortex/shared";
 import { create as contentDisposition } from "content-disposition";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { ON_EXISTS } from "@cortex/shared";
 import { BoxError } from "../ports/box.ts";
 import { confine } from "../lifecycle/index.ts";
 import { attachment } from "./attachment.ts";
@@ -14,6 +15,7 @@ const PREVIEW_BYTES = 512 * 1024;
 const Id = z.object({ id: z.string().min(1).max(200) });
 const Empty = z.object({ id: z.string().min(1).max(200).optional() });
 const Path = z.object({ path: z.string().min(1).max(4000) });
+const Exists = z.enum(ON_EXISTS).default("refuse");
 const FromTo = z.object({ from: z.string().min(1).max(4000), to: z.string().min(1).max(4000) });
 
 const STATUS: Record<string, 400 | 403 | 404 | 409 | 502 | 507> = {
@@ -101,6 +103,8 @@ export function fileRoutes(o: ApiDeps) {
 
   // An upload: the body streams through to the box and is never held here; its bytes are counted as they pass, since a chunked body names no length.
   app.put("/files/raw", async (c) => {
+    const exists = Exists.safeParse(c.req.query("exists"));
+    if (!exists.success) return c.json({ error: "exists must be refuse, replace or number." }, 400);
     const mb = o.settings.get().uploadMb;
     const max = mb * 1024 ** 2;
     const tooBig = () => c.json({ error: `A file can be at most ${mb} MB (Settings, Limits).` }, 413);
@@ -117,7 +121,7 @@ export function fileRoutes(o: ApiDeps) {
       }),
     );
     try {
-      return c.json(await lifecycle.uploadFile(c.req.query("path") ?? "", counted, c.req.query("overwrite") === "1"));
+      return c.json(await lifecycle.uploadFile(c.req.query("path") ?? "", counted, exists.data));
     } catch (e) {
       if (size > max) return tooBig();
       throw e;
