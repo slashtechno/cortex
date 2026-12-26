@@ -1,6 +1,5 @@
 // The box port: files, commands, background jobs and listening ports in the one container that holds the workspace.
-import { posix } from "node:path";
-import type { BoxErrorCode, BoxHealth, BoxJob, JobLog, BoxUsage, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
+import type { BoxErrorCode, BoxHealth, BoxJob, JobLog, BoxUsage, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, OnExists, Proc } from "@cortex/shared";
 
 export class BoxError extends Error {
   constructor(
@@ -27,8 +26,8 @@ export interface Box {
   raw(path: string, range?: string): Promise<Response>;
   /** A folder as a zip stream. */
   zip(path: string): Promise<ReadableStream<Uint8Array>>;
-  /** Writes a file from a stream; an existing file is refused unless `overwrite`. */
-  put(path: string, body: ReadableStream<Uint8Array>, o: { overwrite: boolean }): Promise<{ path: string; size: number; created: boolean }>;
+  /** Writes a file from a stream; the answer's path is the one it took. */
+  put(path: string, body: ReadableStream<Uint8Array>, exists: OnExists): Promise<{ path: string; size: number; created: boolean }>;
   startJob(req: JobStart): Promise<void>;
   /** Starts an ended job's command again under its id, appending to its log; `cwd` and `projectId`: where the owning task is now, which a move may have changed since the job started. */
   restartJob(id: string, o: { cwd?: string; projectId?: string; env?: Record<string, string> }): Promise<void>;
@@ -49,10 +48,3 @@ export interface Box {
   /** The workspace (without skills) as a gzipped tar stream. */
   archive(): Promise<ReadableStream<Uint8Array>>;
 }
-
-/** The nth candidate for a free file name: "a/report (2).pdf"; a dotfile such as .bashrc keeps its whole name before the number. */
-export const numbered = (path: string, n: number) => {
-  if (n === 1) return path;
-  const p = posix.parse(path);
-  return posix.join(p.dir, `${p.name} (${n})${p.ext}`);
-};

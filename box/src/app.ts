@@ -6,7 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { lstat, statfs } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { z } from "zod";
-import type { BoxHealth, BoxUsage, ExecResult, FsRequest } from "@cortex/shared";
+import { ON_EXISTS, type BoxHealth, type BoxUsage, type ExecResult, type FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";
 import { runFs, writeStream } from "./fs.ts";
 import { listeners } from "./listeners.ts";
@@ -58,6 +58,7 @@ const Fs = z.discriminatedUnion("op", [
 ]);
 const Restart = z.object({ env: z.record(z.string(), z.string()).optional(), cwd: z.string().min(1).optional(), projectId: z.string().min(1).optional() });
 const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
+const Exists = z.enum(ON_EXISTS).default("refuse");
 const Kill = z.object({ ids: z.array(z.string()).max(10_000) });
 
 const same = (a: string, b: string) => {
@@ -117,10 +118,12 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
     return new Response(Bun.file(p), { headers: { ...headers, "content-length": String(s.size) } });
   });
 
-  // A file's bytes written from the request body as they arrive; `overwrite=1` replaces an existing file.
+  // A file's bytes written from the request body as they arrive; `exists` says what to do when the name is taken.
   app.put("/raw", async (c) => {
+    const exists = Exists.safeParse(c.req.query("exists"));
+    if (!exists.success) throw new BoxError("invalid", "exists must be refuse, replace or number");
     // An empty file arrives as no body.
-    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body ?? new Blob([]).stream(), c.req.query("overwrite") === "1"));
+    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body ?? new Blob([]).stream(), exists.data));
   });
 
   // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up before a promotion kills it.

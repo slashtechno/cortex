@@ -23,10 +23,10 @@ export function UploadList() {
           {u.state === "exists" && (
             <div className="flex items-center gap-1">
               <span className="min-w-0 flex-1 text-2 text-signal-ink">Already there</span>
-              <Button variant="quiet" size="sm" onClick={() => void sendUpload(u, { overwrite: true })}>
+              <Button variant="quiet" size="sm" onClick={() => void sendUpload(u, "replace")}>
                 Replace
               </Button>
-              <Button variant="quiet" size="sm" onClick={() => void sendUpload(u, { keepBoth: true })} className="-mr-2.5">
+              <Button variant="quiet" size="sm" onClick={() => void sendUpload(u, "number")} className="-mr-2.5">
                 Keep both
               </Button>
             </div>

@@ -86,9 +86,3 @@ export function holder(path: string): string | null {
 
 /** Whether a row can be renamed, moved or copied: not a project, shared or task folder itself. */
 export const movable = (row: Pick<Row, "kind">) => row.kind === "entry";
-
-/** "report.pdf" becomes "report (2).pdf", for keeping both. */
-export function numbered(name: string, n: number): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
-}

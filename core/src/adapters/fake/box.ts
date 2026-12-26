@@ -1,6 +1,6 @@
 // An in-memory box for tests: files in a map, commands answered by a handler that tests script, and jobs tests end by hand.
 import { posix } from "node:path";
-import { pageLines } from "@cortex/shared";
+import { numbered, pageLines } from "@cortex/shared";
 import { ownerId, type BoxJob, type TrashEntry, type ExecRequest, type ExecResult, type FsRequest, type FsResponse, type JobStart, type Listener, type Owner, type Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
@@ -61,6 +61,11 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       dirs.delete(d);
       dirs.add(to + d.slice(from.length));
     }
+  };
+  const freeName = (p: string) => {
+    let n = 1;
+    while (exists(numbered(p, n))) n++;
+    return numbered(p, n);
   };
   const ending = (j: FakeJob, exitCode: number | null) => {
     j.running = false;
@@ -148,8 +153,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         const i = trashed.findIndex((e) => e.id === r.id);
         if (i < 0) throw new BoxError("not_found", "That item is no longer in Trash");
         const e = trashed[i]!;
-        const to = r.to ?? e.path;
-        if (exists(to)) throw new BoxError("exists", `${to} already exists`);
+        const to = freeName(r.to ?? e.path);
         relocate(`.trash/${e.id}/${e.name}`, to);
         trashed.splice(i, 1);
         return { path: to };
@@ -210,11 +214,12 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       const blob = blobs.get(path);
       return new Response(blob ?? need(path));
     },
-    async put(path, body, { overwrite }) {
+    async put(asked, body, onExists) {
       const text = await new Response(body).text();
+      const path = onExists === "number" ? freeName(asked) : asked;
       if (dirs.has(path)) throw new BoxError("is_directory", `${path} is a folder`);
       const created = !files.has(path);
-      if (!created && !overwrite) throw new BoxError("exists", `${path} already exists`);
+      if (!created && onExists === "refuse") throw new BoxError("exists", `${path} already exists`);
       files.set(path, text);
       return { path, size: text.length, created };
     },

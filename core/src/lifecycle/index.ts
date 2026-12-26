@@ -1,7 +1,7 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
 import { createTurns, DAY_MS, ownerId, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
 import { appFolder, type Store } from "../store/index.ts";
-import { numbered, type Box } from "../ports/box.ts";
+import type { Box } from "../ports/box.ts";
 import { confine, inApps, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
 
@@ -9,8 +9,6 @@ export { Refused, confine } from "./paths.ts";
 export type Lifecycle = ReturnType<typeof createLifecycle>;
 
 const RESTORED = "shared/restored";
-// Names tried for a restored item beside one that exists ("a (2).txt" and on) before giving up.
-const RESTORE_NAMES = 20;
 
 export class NotAllowed extends Error {}
 
@@ -172,18 +170,9 @@ export function createLifecycle(o: {
       exclusive(async () => {
         const e = (await box.fs({ op: "trashList" })).entries.find((x) => x.id === id);
         if (!e) throw new Refused("That item is no longer in Trash.");
-        const target = restoreTarget(e.path, e.name);
-        for (let n = 1; n <= RESTORE_NAMES; n++) {
-          const to = numbered(target, n);
-          try {
-            const r = await box.fs({ op: "restore", id, to });
-            fileChanged(r.path);
-            return r;
-          } catch (err) {
-            if ((err as { code?: string }).code !== "exists") throw err;
-          }
-        }
-        throw new Refused("Too many items already have that name. Rename one and try again.");
+        const r = await box.fs({ op: "restore", id, to: restoreTarget(e.path, e.name) });
+        fileChanged(r.path);
+        return r;
       }),
 
     emptyTrash: (id?: string) =>

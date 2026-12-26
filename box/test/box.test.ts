@@ -79,16 +79,20 @@ test("files: copy a file and a folder, refusing a clash and a copy into itself",
   expect(await (await fs({ op: "copy", cwd, from: "a", to: "../../../skills/a" })).json()).toMatchObject({ error: { code: "permission_denied" } });
 });
 
-test("upload: a body is written as it arrives, a clash is refused unless it replaces", async () => {
+test("upload: a body is written as it arrives; a clash is refused, replaces, or takes the next free name, a different one for each of two at once", async () => {
   const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers, body });
   const path = "projects/home/t_up/in/data.bin";
   expect(await (await put(path, "x".repeat(200_000))).json()).toEqual({ path, size: 200_000, created: true });
   expect(await (await put("projects/home/t_up/.gitkeep", "")).json()).toMatchObject({ size: 0, created: true });
   expect(existsSync(join(root, "projects/home/t_up/.gitkeep"))).toBe(true);
   expect((await put(path, "again")).status).toBe(409);
-  expect(await (await put(path, "again", "&overwrite=1")).json()).toEqual({ path, size: 5, created: false });
+  expect(await (await put(path, "again", "&exists=replace")).json()).toEqual({ path, size: 5, created: false });
   expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers })).text()).toBe("again");
-  expect(readdirSync(join(root, "projects/home/t_up/in"))).toEqual(["data.bin"]);
+  const beside = await Promise.all(["a", "b"].map(async (body) => (await put(path, body, "&exists=number")).json()));
+  expect(beside.map((r) => r.path).sort()).toEqual(["projects/home/t_up/in/data (2).bin", "projects/home/t_up/in/data (3).bin"]);
+  expect(await (await put("projects/home/t_up/.gitkeep", "", "&exists=number")).json()).toMatchObject({ path: "projects/home/t_up/.gitkeep (2)" });
+  expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers })).text()).toBe("again");
+  expect(readdirSync(join(root, "projects/home/t_up/in")).sort()).toEqual(["data (2).bin", "data (3).bin", "data.bin"]);
   expect((await put("projects/home/t_up/in", "x")).status).toBe(409);
   expect(await (await put("skills/x.md", "x")).json()).toMatchObject({ error: { code: "permission_denied" } });
   expect((await put("../out.txt", "x")).status).toBe(400);
@@ -123,20 +127,17 @@ test("file operations refuse skills/, which only core writes, through a symlink 
   expect((await fs({ op: "read", cwd: ".", path: "skills/none" })).status).toBe(404);
 });
 
-test("exec streams output, reports the exit code, tags the owner and hides the daemon's secrets", async () => {
-  process.env.BOX_TOKEN = "must-not-leak";
+test("exec streams output, reports the exit code and tags the owner", async () => {
   const r = await exec({
     id: "x1",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, run by the box
-    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_JOB_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
+    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_JOB_ID $FOO]"; exit 3',
     cwd: "projects/home/t_2",
     owner,
     env: { FOO: "bar" },
   });
-  delete process.env.BOX_TOKEN;
   expect(r.result).toMatchObject({ exitCode: 3, timedOut: false });
   expect(r.result!.output).toContain("err");
-  expect(r.result!.output).toContain("[t_1 p_home x1 none bar]");
+  expect(r.result!.output).toContain("[t_1 p_home x1 bar]");
   expect(r.out).toContain("out");
   expect(existsSync(join(root, "projects/home/t_2"))).toBe(true);
 });

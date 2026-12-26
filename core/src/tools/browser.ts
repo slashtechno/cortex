@@ -274,7 +274,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
       await inTemp(async (dir) => {
         const local = join(dir, "shot.png");
         await ctx.browser.screenshot(s, local, ctx.signal);
-        await ctx.box.put(posix.join(ctx.cwd, path), Bun.file(local).stream(), { overwrite: true });
+        await ctx.box.put(posix.join(ctx.cwd, path), Bun.file(local).stream(), "replace");
       });
       const page = ctx.browser.lastPage(s);
       return { ok: true, output: `The page as it shows now${page ? `: ${at(page)}` : ""}.`, image: path };

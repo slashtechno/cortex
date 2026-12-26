@@ -1,6 +1,6 @@
 // Uploads started on the Files screen, one row per file with its progress, a name clash to settle, or its error; kept outside the page, which the user may leave while they run.
+import type { OnExists } from "@cortex/shared";
 import { ApiError, api } from "./api.ts";
-import { numbered } from "./files.ts";
 import { errorText } from "./format.ts";
 import { queries } from "./queries.ts";
 import { readStored, STORED, writeStored } from "./stored.ts";
@@ -12,22 +12,16 @@ const patch = (id: string, p: Partial<Upload>) => update((all) => all.map((u) =>
 
 export const dismissUpload = (id: string) => update((all) => all.filter((u) => u.id !== id));
 
-export async function sendUpload(u: Upload, o: { overwrite?: boolean; keepBoth?: boolean } = {}) {
+export async function sendUpload(u: Upload, exists: OnExists = "refuse") {
   patch(u.id, { state: "sending", fraction: 0, error: undefined });
-  // Keeping both tries the next free numbered name.
-  for (let n = o.keepBoth ? 2 : 1; n < 50; n++) {
-    const name = n === 1 ? u.name : numbered(u.name, n);
-    try {
-      await api.upload(`${u.folder}/${name}`, u.file, { overwrite: o.overwrite, onProgress: (fraction) => patch(u.id, { fraction }) });
-      dismissUpload(u.id);
-      return void queries.invalidateQueries({ queryKey: ["files"] });
-    } catch (e) {
-      const clash = e instanceof ApiError && e.status === 409;
-      if (clash && o.keepBoth) continue;
-      return patch(u.id, clash ? { state: "exists" } : { state: "failed", error: errorText(e) });
-    }
+  try {
+    await api.upload(`${u.folder}/${u.name}`, u.file, { exists, onProgress: (fraction) => patch(u.id, { fraction }) });
+    dismissUpload(u.id);
+    void queries.invalidateQueries({ queryKey: ["files"] });
+  } catch (e) {
+    const clash = exists === "refuse" && e instanceof ApiError && e.status === 409;
+    patch(u.id, clash ? { state: "exists" } : { state: "failed", error: errorText(e) });
   }
-  patch(u.id, { state: "failed", error: "Too many files with that name." });
 }
 
 /** A name already in the folder is asked about before any bytes are sent; the server refuses a clash either way. */

@@ -1,8 +1,8 @@
 // Resolves a caller's path inside the box root; anything that lands outside, including through a symlink, is refused.
-import { realpathSync, type Stats } from "node:fs";
+import { lstatSync, realpathSync, renameSync, type Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import type { FileEntry } from "@cortex/shared";
+import { numbered, type FileEntry } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
 
 export const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
@@ -13,6 +13,14 @@ export const exists = (p: string) =>
     () => true,
     () => false,
   );
+
+/** Moves `from` to `to`, or to the first free numbered name beside it, and returns where it went. Synchronous, so no other request takes the name in between. */
+export function moveFree(from: string, to: string): string {
+  let n = 1;
+  while (lstatSync(numbered(to, n), { throwIfNoEntry: false })) n++;
+  renameSync(from, numbered(to, n));
+  return numbered(to, n);
+}
 
 const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 
