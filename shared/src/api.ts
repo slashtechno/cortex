@@ -57,7 +57,7 @@ export type FilePreview = { path: string; text: string; size: number; mtime: num
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 
-/** Each limit's recommended value, also its default. A key here is a limit everywhere: a `home` column in snake_case, a field in Settings, Limits. */
+/** Each limit's recommended value. A new install starts with it from the column's DEFAULT, so a change here needs a migration too; `ownershipApi.test.ts` checks that they agree. */
 export const RECOMMENDED_LIMITS = {
   maxSteps: 0,
   // Room for ten answers each way; every message is a whole run.
