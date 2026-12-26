@@ -22,7 +22,7 @@ The `tailscale` profile adds the sidecar, on `front` only.
 - No container has the Docker socket.
 - Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
 - The box holds the workspace and the token core reaches it with, and commands get their project's [environment variables](#vault-and-secrets). Its network is open through `egress`, so what limits a hijacked command is how little there is to take.
-- `back` is internal. Core listens only on its `front` address, so the box cannot connect to it over `back`, and core refuses the box's address on every port.
+- `back` is internal. Core listens only on its `front` address, so the box cannot connect to it over `back`.
 - Core is published on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
 - The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in.
 

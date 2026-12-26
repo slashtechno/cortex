@@ -60,7 +60,7 @@ const ENV: Env[] = [
   { name: "CORTEX_DATA_DIR", where: ".env", does: "A host folder for the data volume (the database, the `secrets-key` file, backups). Unset, a named volume." },
   { name: "CORTEX_WORK_DIR", where: ".env", does: "A host folder for the workspace. Unset, a named volume." },
   { name: "CORTEX_SKILLS_DIR", where: ".env", does: "A host folder for skills. Unset, a named volume." },
-  { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },
+  { name: "CORTEX_PASSWORD", where: "core", does: "The password, set again at every start, so it replaces one changed in Settings. Unset, one is generated on first start." },
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },
   { name: "CORTEX_BOX_URL", where: "core", does: "Where core reaches the box (compose: `http://box:8793`)." },
   { name: "CORTEX_BOX_TOKEN_FILE", where: "core", does: "File core writes the box token to." },
@@ -71,7 +71,7 @@ const ENV: Env[] = [
   {
     name: "CORTEX_TS_TARGET",
     where: "core",
-    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to core's main port.",
+    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://<project>-core:8081`). The tailnet app port goes to core's main port.",
   },
   { name: "CORTEX_WEB_DEV", where: "core", does: "Development only: Vite's address, which core proxies in place of the built web app." },
   { name: "CORTEX_OLLAMA_URL", where: "core", does: "Development only: seeds a first Ollama provider when there is none." },
@@ -79,7 +79,6 @@ const ENV: Env[] = [
   { name: "BOX_BIND", where: "box", does: "Address the box daemon listens on." },
   { name: "BOX_PORT", where: "box", does: "Port the box daemon listens on (default `8793`). Never opened as an app." },
   { name: "BOX_TOKEN_FILE", where: "box", does: "File the box reads core's token from." },
-  { name: "BOX_IN_CONTAINER", where: "box", does: "`1` in the image; without it the development box runs commands under a sandbox where the platform has one." },
 ];
 
 /** Every variable the code, the compose file, the Dockerfile and the entry script read. */

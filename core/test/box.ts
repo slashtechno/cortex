@@ -4,13 +4,12 @@ import { join } from "node:path";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { cleanup, tempDir } from "./helpers.ts";
 
-export async function startBox() {
-  const root = tempDir();
+export async function startBox(root = tempDir()) {
   // The token reaches the box as core gives it: in a file.
   const tokenFile = `${root}.token`;
   writeFileSync(tokenFile, "test-token");
   const daemon = Bun.spawn(["bun", join(import.meta.dir, "../../box/src/main.ts")], {
-    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
+    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0" },
     stdout: "pipe",
     stderr: "inherit",
   });
@@ -23,5 +22,5 @@ export async function startBox() {
     cleanup(root);
     cleanup(tokenFile);
   };
-  return { root, url, box: boxHttp({ url, root, token: () => "test-token" }), stop };
+  return { root, url, daemon, box: boxHttp({ url, root, token: () => "test-token" }), stop };
 }

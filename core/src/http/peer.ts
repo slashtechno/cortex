@@ -1,4 +1,4 @@
-// The socket peer of a request, the protocol the browser used, and the box's addresses, which core refuses.
+// Who sent a request and over which protocol: the socket peer, and what a trusted proxy says in its headers.
 import type { Context } from "hono";
 import { lookup } from "node:dns/promises";
 

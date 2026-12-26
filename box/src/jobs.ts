@@ -1,11 +1,10 @@
-// Every command runs here as a job: a detached wrapper that appends output to a log and writes `<log>.exit` when the command ends. What it left running then ends too.
-// The files live under `.cortex/jobs/` at the root, so a job survives a daemon restart and a move of its folder.
-import { appendFile, readdir, readFile, rename, rm, stat, mkdir } from "node:fs/promises";
-import os from "node:os";
-import { sandboxed } from "./sandbox.ts";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+// Every command runs here as a job: in its own process group, with its output in a log and its exit code in `<log>.exit`. What it left running then ends too.
+// Running jobs are held in memory, since the container stops with the daemon and takes them along. Their files, under `.cortex/jobs/`, tell core afterwards how each ended; one with no exit code was cut off.
+import { appendFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { closeSync, existsSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ownerId, type BoxJob, type JobLog, type JobStart, type Owner, type Proc } from "@cortex/shared";
+import { writeAtomic } from "./fs.ts";
 import { ownerIn } from "./owner.ts";
 import { resolveIn } from "./paths.ts";
 import { BoxError } from "./errors.ts";
@@ -17,10 +16,11 @@ const LEFT_WAIT_MS = 250;
 const LEFT_GRACE_MS = 1000;
 const ID = /^[\w-]{1,100}$/;
 
-// TERM reaches the whole group; the trap lets the wrapper outlive it long enough to record the exit code.
-const WRAPPER = 'trap : TERM INT HUP\nbash -c "$1" </dev/null >>"$2" 2>&1\nc=$?\nprintf %s "$c" >"$2.exit.part" && mv -f "$2.exit.part" "$2.exit"';
+type Meta = { id: string; owner: Owner; command: string; cwd: string; pid: number; startedAt: number };
 
-type Meta = { id: string; owner: Owner; command: string; cwd: string; pid: number; startedAt: number; deadline?: number };
+/** Jobs whose command runs, or whose leftovers are not stopped yet. `kill`: set once told to stop, for what ignores it. */
+type Running = { pid: number; kill?: ReturnType<typeof setTimeout> };
+const running = new Map<string, Running>();
 
 export type Paths = { meta: string; log: string; exit: string };
 
@@ -28,12 +28,6 @@ function jobPaths(root: string, id: string): Paths {
   if (!ID.test(id)) throw new BoxError("invalid", `Bad job id ${id}`);
   const base = join(root, JOBS_DIR, id);
   return { meta: `${base}.json`, log: `${base}.log`, exit: `${base}.log.exit` };
-}
-
-/** The daemon's environment minus its own secrets, so a command cannot read the token. */
-function commandEnv(extra: Record<string, string | undefined>): Record<string, string> {
-  const base = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !k.startsWith("BOX_")));
-  return Object.fromEntries(Object.entries({ ...base, ...extra }).filter(([, v]) => v !== undefined)) as Record<string, string>;
 }
 
 /** Signals a process, or with a negative pid its group; false when there is none. */
@@ -44,37 +38,6 @@ function signalTo(pid: number, signal: NodeJS.Signals | 0): boolean {
     return false;
   }
 }
-
-// A pid is ours only while its command line still carries the job's tag, so a reused pid is never signalled.
-const tag = (id: string) => `cortex-job-${id}`;
-function commandLines(): (pid: number) => string {
-  if (process.platform === "linux")
-    return (pid) => {
-      try {
-        return readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ");
-      } catch {
-        return "";
-      }
-    };
-  const out = Bun.spawnSync(["ps", "-axo", "pid=,command="]).stdout.toString();
-  const map = new Map(
-    out
-      .split("\n")
-      .map((l) => l.trim().match(/^(\d+)\s+(.*)$/))
-      .filter((m) => !!m)
-      .map((m) => [Number(m![1]), m![2]!] as const),
-  );
-  return (pid) => map.get(pid) ?? "";
-}
-
-// Jobs this daemon spawned whose exit it has not yet recorded, or whose leftovers it has not yet stopped; they count as running until it has.
-const unsettled = new Set<string>();
-const alive = (lines: (pid: number) => string, m: Meta) => unsettled.has(m.id) || lines(m.pid).includes(tag(m.id));
-
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-// Jobs told to stop, each with the timer that kills what ignores it.
-const stopping = new Map<string, ReturnType<typeof setTimeout>>();
-const settle = (id: string) => (clearTimeout(stopping.get(id)), stopping.delete(id));
 
 /** Processes carrying a job's tag, including ones that left its group with setsid. */
 const tagged = (root: string, id: string) => taggedProcs(root).filter((p) => p.owner.jobId === id);
@@ -87,27 +50,30 @@ function signalJob(root: string, id: string, pid: number, signal: NodeJS.Signals
 
 /** TERM to all of a job, then KILL after a grace period. Returns false when the job was not running. */
 export function stopProcess(root: string, id: string): boolean {
-  const m = readMeta(root, id);
-  if (!m || !alive(commandLines(), m)) return false;
-  signalJob(root, id, m.pid, "SIGTERM");
-  clearTimeout(stopping.get(id));
-  const kill = setTimeout(() => {
-    if (alive(commandLines(), m)) signalJob(root, id, m.pid, "SIGKILL");
-  }, KILL_GRACE_MS);
-  kill.unref();
-  stopping.set(id, kill);
+  const job = running.get(id);
+  if (!job) return false;
+  signalJob(root, id, job.pid, "SIGTERM");
+  clearTimeout(job.kill);
+  job.kill = setTimeout(() => signalJob(root, id, job.pid, "SIGKILL"), KILL_GRACE_MS);
+  job.kill.unref();
   return true;
 }
 
+/** Kills every job as the daemon ends. Outside the container they would run on with nothing to stop them. */
+export function killJobs(root: string) {
+  for (const [id, { pid }] of running) signalJob(root, id, pid, "SIGKILL");
+}
+
 /** Stops what an ended command left running (`server &`, setsid). False when nothing was left, or when the job was told to stop, which kills it all in time. */
-async function stopLeftovers(root: string, id: string, pid: number): Promise<boolean> {
+async function stopLeftovers(root: string, id: string, job: Running): Promise<boolean> {
+  const { pid } = job;
   // Both, since a process shows no tag while it is starting and one that used setsid is not in the group.
   const left = () => signalTo(-pid, 0) || tagged(root, id).length > 0;
   const gone = async (ms: number) => {
     for (const end = Date.now() + ms; left(); await Bun.sleep(25)) if (Date.now() >= end) return false;
     return true;
   };
-  if (stopping.has(id)) {
+  if (job.kill) {
     await gone(KILL_GRACE_MS + LEFT_GRACE_MS);
     return false;
   }
@@ -119,13 +85,6 @@ async function stopLeftovers(root: string, id: string, pid: number): Promise<boo
   return true;
 }
 
-function armTimeout(root: string, m: Meta) {
-  if (!m.deadline || timers.has(m.id)) return;
-  const t = setTimeout(() => (timers.delete(m.id), stopProcess(root, m.id)), Math.max(0, m.deadline - Date.now()));
-  t.unref();
-  timers.set(m.id, t);
-}
-
 function readMeta(root: string, id: string): Meta | null {
   try {
     return JSON.parse(readFileSync(jobPaths(root, id).meta, "utf8")) as Meta;
@@ -134,42 +93,36 @@ function readMeta(root: string, id: string): Meta | null {
   }
 }
 
-/** Starts the command detached in its own process group. The meta file is written before this returns. `again`: a restart that keeps the log. `settled`: it ended, with its exit recorded and nothing of it left running. */
+/** Starts the command in a process group of its own. The meta file is written before this returns. `again`: a restart under the same id. `settled`: it ended, with its exit recorded and nothing of it left running. */
 export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta; settled: Promise<void> }> {
   const cwd = resolveIn(root, req.cwd);
   await mkdir(cwd, { recursive: true });
   await mkdir(join(root, JOBS_DIR), { recursive: true });
   const paths = jobPaths(root, req.id);
   if (!again && existsSync(paths.meta)) throw new BoxError("exists", `Job ${req.id} already exists`);
-  if (!again) await Bun.write(paths.log, "");
-  // A kill still due for an earlier run under this id must not reach the new one.
-  settle(req.id);
   const owner = { ...req.owner, jobId: req.id };
-  const proc = Bun.spawn([...sandboxed(root), "bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
+  const log = openSync(paths.log, "a");
+  const proc = Bun.spawn(["bash", "-c", req.command], {
     cwd,
-    env: commandEnv({ ...req.env, CORTEX_ROOT: root, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
-    stdio: ["ignore", "ignore", "ignore"],
+    env: { ...process.env, ...req.env, CORTEX_ROOT: root, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId },
+    stdio: ["ignore", log, log],
     detached: true,
   });
-  const meta: Meta = { id: req.id, owner, command: req.command, cwd: req.cwd, pid: proc.pid, startedAt: Date.now(), ...(req.timeoutSec ? { deadline: Date.now() + req.timeoutSec * 1000 } : {}) };
-  await Bun.write(paths.meta, JSON.stringify(meta));
-  armTimeout(root, meta);
-  unsettled.add(req.id);
+  closeSync(log);
+  const timeout = req.timeoutSec ? setTimeout(() => stopProcess(root, req.id), req.timeoutSec * 1000) : undefined;
+  timeout?.unref();
+  const job: Running = { pid: proc.pid };
+  running.set(req.id, job);
+  // `code` is 128 + the signal's number when one ended it.
   const settled = proc.exited.then(async (code) => {
-    clearTimeout(timers.get(req.id));
-    timers.delete(req.id);
-    // A signal that lands before the wrapper's trap is set kills it unrecorded, so record it here.
-    if (!existsSync(paths.exit)) {
-      const signal = proc.signalCode;
-      const n = signal ? 128 + (typeof signal === "number" ? signal : (os.constants.signals[signal] ?? 0)) : code;
-      await Bun.write(`${paths.exit}.part`, String(n))
-        .then(() => rename(`${paths.exit}.part`, paths.exit))
-        .catch(() => {});
-    }
-    if (await stopLeftovers(root, req.id, proc.pid)) await appendFile(paths.log, "\n[Stopped what this command left running]\n").catch(() => {});
-    settle(req.id);
-    unsettled.delete(req.id);
+    clearTimeout(timeout);
+    await writeAtomic(paths.exit, new Response(String(code))).catch(() => {});
+    if (await stopLeftovers(root, req.id, job)) await appendFile(paths.log, "\n[Stopped what this command left running]\n").catch(() => {});
+    clearTimeout(job.kill);
+    running.delete(req.id);
   });
+  const meta: Meta = { id: req.id, owner, command: req.command, cwd: req.cwd, pid: proc.pid, startedAt: Date.now() };
+  await Bun.write(paths.meta, JSON.stringify(meta));
   return { proc, paths, meta, settled };
 }
 
@@ -177,7 +130,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
 export async function restartJob(root: string, id: string, o: { env?: Record<string, string>; cwd?: string; projectId?: string } = {}): Promise<Meta> {
   const m = readMeta(root, id);
   if (!m) throw new BoxError("not_found", `No job ${id}`);
-  if (alive(commandLines(), m)) throw new BoxError("exists", `Job ${id} is still running`);
+  if (running.has(id)) throw new BoxError("exists", `Job ${id} is still running`);
   const p = jobPaths(root, id);
   await rm(p.exit, { force: true });
   await appendFile(p.log, `\n[restarted ${new Date().toISOString()}]\n`);
@@ -193,30 +146,22 @@ export async function exitCode(p: Paths): Promise<number | null> {
 
 export async function listJobs(root: string): Promise<BoxJob[]> {
   const names = await readdir(join(root, JOBS_DIR)).catch(() => [] as string[]);
-  const lines = commandLines();
   const out: BoxJob[] = [];
   for (const n of names) {
     if (!n.endsWith(".json")) continue;
     const m = readMeta(root, n.slice(0, -5));
     if (!m) continue;
     const p = jobPaths(root, m.id);
+    // Read before the exit code, or a job that ends in between looks cut off.
+    const live = running.has(m.id);
     const code = await exitCode(p);
     const size = await stat(p.log).then(
       (s) => s.size,
       () => 0,
     );
-    out.push({ id: m.id, owner: m.owner, command: m.command, pid: m.pid, startedAt: m.startedAt, running: unsettled.has(m.id) || (code === null && alive(lines, m)), exitCode: code, logBytes: size });
+    out.push({ id: m.id, owner: m.owner, command: m.command, pid: m.pid, startedAt: m.startedAt, running: live, exitCode: code, logBytes: size });
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
-}
-
-/** Re-arms timeouts for jobs a previous daemon started. */
-export async function adoptJobs(root: string) {
-  for (const j of await listJobs(root))
-    if (j.running) {
-      const m = readMeta(root, j.id);
-      if (m) armTimeout(root, m);
-    }
 }
 
 // Backs off over UTF-8 continuation bytes so a read never ends inside a character.
@@ -252,13 +197,11 @@ export async function readLog(root: string, id: string, from: number, max: numbe
 
 /** Deletes the files of jobs that are no longer running. */
 export async function forgetJobs(root: string, ids: string[]): Promise<string[]> {
-  const lines = commandLines();
   const gone: string[] = [];
   for (const id of ids) {
-    const m = readMeta(root, id);
-    if (m && alive(lines, m)) continue;
+    if (running.has(id)) continue;
     const p = jobPaths(root, id);
-    await Promise.all([p.meta, p.log, p.exit, `${p.log}.exit.part`].map((f) => rm(f, { force: true })));
+    await Promise.all([p.meta, p.log, p.exit].map((f) => rm(f, { force: true })));
     gone.push(id);
   }
   return gone;

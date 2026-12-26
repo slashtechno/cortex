@@ -13,7 +13,7 @@ import { SESSION_COOKIE } from "./auth.ts";
 import { APP_COOKIE, type AppGate } from "../apps/gate.ts";
 import { normalize, proxyFacts, type ProxyCheck, type ServerEnv } from "./peer.ts";
 
-/** `main` is Cortex's port, and the sidecar's tailnet app port; `tailnet` is the Tailscale sidecar's HTTPS target (Cortex only). */
+/** `main`: Cortex's port, which the sidecar's tailnet app port forwards to. `tailnet`: the sidecar's HTTPS, which Funnel can open to the internet, so its requests only ever reach Cortex itself, never an app. */
 export type Listener = "main" | "tailnet";
 
 export type Route = { to: "cortex" } | ({ to: "port" } & AppAt) | { to: "none" };
@@ -77,8 +77,6 @@ export type FrontDeps = {
   boxHost: string;
   /** The box daemon's own port, never opened. */
   boxPort: number;
-  /** Peers that are the box; refused everywhere. */
-  boxPeer?: ProxyCheck;
   /** The built web app (web/dist); null when absent. */
   webRoot: string | null;
   /** Development: Vite's address, proxied in place of the built app. */
@@ -89,7 +87,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
 // An app port that has not accepted the WebSocket by then is treated as closed.
 const UPSTREAM_OPEN_MS = 10_000;
 const NO_PORT = "No port at this address.";
-const CLOSED = "Nothing answers on this port. Tasks in Cortex lists the open ports.";
+const CLOSED = "Nothing answers on this port. Apps are listed under Tasks in Cortex.";
 const NONE = (host: string) => `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml) and restart Cortex.`;
 
 export function createFront(o: FrontDeps) {
@@ -176,8 +174,7 @@ export function createFront(o: FrontDeps) {
   async function handle(listener: Listener, req: Request, srv: Server<SocketData>): Promise<Response | undefined> {
     const address = srv.requestIP(req)?.address;
     const peer = address ? normalize(address) : null;
-    if (peer && (await o.boxPeer?.isProxy(peer))) return text("The box cannot reach Cortex.", 403);
-    // The sidecar's HTTPS listener is never a proxy's, so Funnel traffic cannot claim an address or a user.
+    // Never on the sidecar's listener, which passes on whatever a client sent in these headers.
     const signIn = listener === "main" && !!peer && !!(await o.signInProxy?.isProxy(peer));
     const forwards = signIn || (listener === "main" && !!peer && !!(await o.proxy?.isProxy(peer)));
     const facts = forwards ? proxyFacts(req.headers, signIn) : undefined;

@@ -24,7 +24,7 @@
 | `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the `secrets-key` file, backups). Unset, a named volume. |
 | `CORTEX_WORK_DIR` | .env | A host folder for the workspace. Unset, a named volume. |
 | `CORTEX_SKILLS_DIR` | .env | A host folder for skills. Unset, a named volume. |
-| `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
+| `CORTEX_PASSWORD` | core | The password, set again at every start, so it replaces one changed in Settings. Unset, one is generated on first start. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |
 | `CORTEX_BOX_TOKEN_FILE` | core | File core writes the box token to. |
@@ -32,14 +32,13 @@
 | `CORTEX_WORK` | core | The workspace folder, as the box has it (image: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
-| `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to core's main port. |
+| `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://<project>-core:8081`). The tailnet app port goes to core's main port. |
 | `CORTEX_WEB_DEV` | core | Development only: Vite's address, which core proxies in place of the built web app. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |
 | `BOX_BIND` | box | Address the box daemon listens on. |
 | `BOX_PORT` | box | Port the box daemon listens on (default `8793`). Never opened as an app. |
 | `BOX_TOKEN_FILE` | box | File the box reads core's token from. |
-| `BOX_IN_CONTAINER` | box | `1` in the image; without it the development box runs commands under a sandbox where the platform has one. |
 
 ## Commands
 

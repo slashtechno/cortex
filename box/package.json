@@ -9,7 +9,7 @@
     "zod": "4.6.5"
   },
   "scripts": {
-    "dev": "bun --watch src/main.ts"
+    "dev": "bun src/main.ts"
   },
   "devDependencies": {
     "@types/range-parser": "1.2.7"

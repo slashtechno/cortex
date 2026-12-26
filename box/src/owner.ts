@@ -1,4 +1,4 @@
-// The owner tag every command carries in its environment, so it survives a daemon restart.
+// The owner tag every command carries in its environment, so a process that left its command's group is still known.
 import type { Owner } from "@cortex/shared";
 
 /** The owner in the text of a `/proc/<pid>/environ`, or null when no task or app of the box at `root` started the process: two boxes on one machine must not stop each other's. */
