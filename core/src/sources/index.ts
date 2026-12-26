@@ -7,6 +7,9 @@ import type { SourceRead } from "../schedules/index.ts";
 import { itemsOf } from "../schedules/items.ts";
 import { newId, type Schedule, type Store, type Task } from "../store/index.ts";
 import type { ToolServices, ToolSpec } from "../tools/index.ts";
+import { webFetch, webSearch } from "../tools/web.ts";
+
+const WEB = [webFetch.name, webSearch.name];
 
 const noTasks = () => {
   throw new Error("A schedule's source cannot start tasks.");
@@ -25,15 +28,15 @@ export function createSources(o: {
   const { store, ports } = o;
   const at = { task: { id: "" }, browser: ports.browser };
 
-  /** A source's tool and arguments, or why it cannot be one: it must exist in the project and read without asking. */
+  /** A source's tool and arguments, or why it cannot be one: only a web read, or a connection tool that declares it only reads. */
   function resolve(projectId: string, src: ScheduleSource) {
     const spec = o.tools(projectId).get(src.tool);
     if (!spec) return `There is no tool named ${src.tool} in this project.`;
     const args = spec.schema.safeParse(src.args);
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
     const gate = spec.gate(args.data, at);
-    if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
-      return "A schedule's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
+    if (!WEB.includes(src.tool) && !(gate?.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
+      return "A schedule's source must be web_fetch, web_search, or a connection tool that declares it only reads.";
     return { spec, args: args.data, gate };
   }
 

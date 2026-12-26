@@ -129,7 +129,7 @@ Any text a task reads can steer it, and nothing is redacted.
 **What the model reads**
 
 - `web_fetch` and HTML mail are read as text without styles, so text hidden from people reaches the model.
-- Unicode tag characters, bidi controls and zero-width characters are removed from everything except the user's own messages.
+- Unicode tag characters, bidi controls and zero-width characters are removed from tool results and notices. Kept notes, skill descriptions, a connection's tool descriptions and what models write are sent as they are.
 - `search_tasks` and `read_task` never ask and reach every project's tasks. An earlier task may quote a page or a mail, so what they return is untrusted too. With `steps`, it includes the output of commands.
 - With a search model set, every user message, final reply and search query is sent to that model's provider.
 

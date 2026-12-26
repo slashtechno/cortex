@@ -73,7 +73,7 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
   (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
 
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
-// Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
+// Tool output and notices, whose text comes from outside, lose invisible characters here; what the user or a model wrote is sent as it is.
 // Images are named by path only; `withImages` reads them in before a request is sent.
 
 /** A moment as the user's clock shows it, with its offset. */

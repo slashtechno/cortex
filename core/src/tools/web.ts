@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { itemsOf } from "../schedules/items.ts";
 import { defineTool } from "./spec.ts";
-import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 
 export const webSearch = defineTool({
   name: "web_search",
@@ -21,26 +20,19 @@ export const webSearch = defineTool({
 
 export const webFetch = defineTool({
   name: "web_fetch",
-  description: "Fetch one web page or text file as plain text, a part at a time. Any other file is saved in the task's folder.",
-  schema: z.object({
-    url: z.string().min(1).describe("An http or https address"),
-    offset: z.number().int().min(0).optional().describe("Characters to skip, to read past the first part"),
-  }),
+  description: "Fetch one web page or text file as plain text. Any other file is saved in the task's folder.",
+  schema: z.object({ url: z.string().min(1).describe("An http or https address") }),
   replay: "safe",
   gate: () => null,
   async run(a, ctx) {
-    const from = a.offset ?? 0;
-    const page = await ctx.web.fetch(a.url, { maxChars: from + ctx.resultChars, signal: ctx.signal });
-    const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
-    // A part is what one result may hold, less the address line (after redirects) and the note that names the next offset.
-    const part = Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS - head.length);
-    const text = page.text.slice(from, from + part);
-    const more =
-      page.truncated || page.text.length > from + part
-        ? `\n[More follows. Continue with offset ${from + text.length}.]`
-        : page.cutAt
-          ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
-          : "";
-    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}`, items: itemsOf(text), ...(page.file ? { files: [page.file] } : {}) };
+    const page = await ctx.web.fetch(a.url, { signal: ctx.signal });
+    // In the first line, which the cap on a long result always keeps.
+    const cut = page.cutAt ? ` · larger than ${page.cutAt / 1_000_000} MB; the rest was not read` : "";
+    return {
+      ok: page.status < 400,
+      output: `${page.url} · ${page.status} · ${page.contentType || "unknown type"}${cut}\n\n${page.text || "(empty)"}`,
+      items: itemsOf(page.text),
+      ...(page.file ? { files: [page.file] } : {}),
+    };
   },
 });

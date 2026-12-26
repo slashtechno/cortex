@@ -61,7 +61,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
   // Ollama reads text as a duration with a unit, so -1 only works as a number.
   const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive === "-1" ? -1 : config.keepAlive } : {}) };
 
-  // A structured prompt past the window is refused, not cut (Ollama since October 2025; ollama-js does not type it yet).
+  // A prompt past the window is refused, not cut (Ollama since October 2025; ollama-js does not type it yet).
   const whole = { truncate: false };
   const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
 
@@ -162,6 +162,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
           messages: toOllamaMessages(r.messages),
           tools: r.tools.map((t): Tool => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters as Tool["function"]["parameters"] } })),
           stream: true,
+          ...whole,
           ...loading,
           ...options,
         });

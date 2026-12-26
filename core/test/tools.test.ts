@@ -191,14 +191,3 @@ test("the schedule tool refuses a time with no UTC offset and says the time now 
   expect((await run("schedule", args("2030-12-08T09:00:00+01:00"))).ok).toBe(true);
   expect(r.schedules.list()[0]!.timing).toEqual({ kind: "once", at: Date.parse("2030-12-08T08:00:00Z") });
 });
-
-test("a web_fetch part leaves room for a long address after redirects, so the next offset is never cut off", async () => {
-  const { run, r } = setup();
-  await using _ = r;
-  const far = `https://example.com/${"x".repeat(3000)}`;
-  r.web.fetch = async (_url, { maxChars }) => ({ url: far, status: 200, contentType: "text/plain", text: "a".repeat(100_000).slice(0, maxChars), truncated: maxChars < 100_000 });
-  const page = (await run("web_fetch", { url: "https://short.example/" })).output;
-  expect(page.length).toBeLessThanOrEqual(60_000);
-  const next = Number(page.match(/\[More follows\. Continue with offset (\d+)\.\]$/)?.[1]);
-  expect(page.split("\n").at(-2)!.length).toBe(next);
-});

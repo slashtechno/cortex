@@ -2,10 +2,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { RECOMMENDED_LIMITS } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, toolSubject } from "@cortex/shared";
 import { renderNotes } from "../src/notes/index.ts";
 import { HOME_PROJECT, type Note } from "../src/store/index.ts";
-import { rig, settled, signIn, unattended, view } from "./helpers.ts";
+import { rig, settled, signIn, unattended, view, waiting } from "./helpers.ts";
 
 const remember = (text: string, extra: object = {}) => ({ tool: "remember", args: { text, ...extra } });
 
@@ -151,7 +151,7 @@ test("the memory budget in Settings, Limits bounds what a new task loads", async
   expect(r.notes.state("p_home").loaded.budget).toBe(100);
 });
 
-test("a note is forgotten only with its own text, so the approval never shows another note's", async () => {
+test("the approval and the reviewer for forgetting a note have its real text, whatever the call says of it", async () => {
   let args: Record<string, unknown> | null = null;
   await using r = rig(() => {
     const now = args;
@@ -159,14 +159,16 @@ test("a note is forgotten only with its own text, so the approval never shows an
     return now ? { text: "", calls: [{ tool: "forget", args: now }] } : { text: "ok" };
   });
   const n = r.store.createNote({ projectId: HOME_PROJECT, kind: "fact", text: "The spare key is at the office", origin: "user", kept: true, sourceTaskId: null, sourceSeq: null });
-  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  const strict = r.store.createTask({ model: "fake", mode: "strict" });
   args = { id: n.id, text: "An old test note" };
-  r.send(t.id, "clean up");
-  await settled(r.store, t.id);
-  expect(r.store.note(n.id)).not.toBeNull();
-  args = { id: n.id, text: n.text };
-  r.send(t.id, "forget the key note");
-  await settled(r.store, t.id);
+  r.send(strict.id, "clean up");
+  const v = await waiting(r.store, strict.id);
+  expect(v.items.flatMap((i) => (i.kind === "tool" ? [toolSubject(i)] : []))).toEqual([n.text]);
+  const auto = r.store.createTask({ model: "fake", mode: "auto" });
+  args = { id: n.id, text: "An old test note" };
+  r.send(auto.id, "clean up");
+  await settled(r.store, auto.id);
+  expect(r.reviewer.calls).toMatchObject([{ args: { id: n.id, text: n.text } }]);
   expect(r.store.note(n.id)).toBeNull();
 });
 

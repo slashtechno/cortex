@@ -17,7 +17,7 @@ const errorCode = (e: unknown): string | null => {
 /** A model server's refusal of a request longer than its window: by code where the server sends one, else by its wording, which is all Ollama, llama.cpp and Anthropic give. */
 export const isContextError = (e: unknown) =>
   errorCode(e) === "context_length_exceeded" ||
-  /context[ _-]?(length|window)|maximum context|too many tokens|prompt is too long|exceeds? the (model'?s? )?(context|maximum)|input length/i.test(e instanceof Error ? e.message : String(e));
+  /context[ _-]?(length|window|size)|maximum context|too many tokens|prompt is too long|exceeds? the (model'?s? )?(context|maximum)|input length/i.test(e instanceof Error ? e.message : String(e));
 
 /** Whether the same request may work later: no answer or a broken one, a timeout, a rate limit or the server's own failure. */
 const passing = (e: unknown) => e instanceof ServerError && !isContextError(e) && (!e.status || e.status === 408 || e.status === 429 || e.status >= 500);

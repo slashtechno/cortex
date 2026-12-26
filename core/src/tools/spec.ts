@@ -72,6 +72,7 @@ export type GateAt = {
   browser: Browser;
   /** Whether the task made it, by the task that did: the one test of "its own" for every tool. */
   own?: (maker: string | null) => boolean;
+  note?: Notes["get"];
   schedule?: Schedules["get"];
   app?: Jobs["appByName"];
 };

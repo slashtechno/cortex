@@ -41,3 +41,9 @@ test("a call without a known subject shows its query or first text argument, not
   expect(toolSubject({ tool: "mcp__notion__fetch", args: { limit: 3, id: "abc" } })).toBe("abc");
   expect(toolSubject({ tool: "mcp__x__ping", args: { n: 1 } })).toBe('{"n":1}');
 });
+
+test("forgetting a note and editing a schedule show what core looked up, and an older log entry what its call said", () => {
+  expect(toolSubject({ tool: "forget", args: { id: "n_1", text: "Wrong" }, target: { name: "Likes tea" } })).toBe("Likes tea");
+  expect(toolSubject({ tool: "forget", args: { id: "n_1", text: "Likes tea" } })).toBe("Likes tea");
+  expect(toolSubject({ tool: "schedule_edit", args: { action: "pause", id: "w_1", title: "Digest" } })).toBe("Digest");
+});

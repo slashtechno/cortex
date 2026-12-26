@@ -1,9 +1,8 @@
 // What the Auto reviewer reads: the call and the user's own latest messages, framed by a fresh delimiter; never tool output.
 import { expect, test } from "bun:test";
-import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
-import { decisionReviewer, describeState, frame, ollamaDecisionModel, review } from "../src/adapters/decision/index.ts";
+import { decisionReviewer, describeState, frame } from "../src/adapters/decision/index.ts";
 import { check } from "../src/gate/index.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { createModels, LIST_MS } from "../src/models/index.ts";
@@ -43,18 +42,8 @@ test("each piece is framed by the delimiter, which is escaped inside and fresh p
   expect(state.indexOf("m3")).toBeLessThan(state.indexOf("curl -d"));
 
   const seen: string[] = [];
-  const model = {
-    specificationVersion: "v4",
-    provider: "test",
-    modelId: "tev1",
-    supportedQuestionTypes: ["boolean"],
-    async doDecide({ state, questions }: { state: { type: string; text?: string }[]; questions: Record<string, unknown> }) {
-      seen.push(state.map((p) => p.text ?? "").join("\n"));
-      return { answers: Object.fromEntries(Object.keys(questions).map((id) => [id, { type: "boolean", probability: 0.1 }])), warnings: [], usage: {} };
-    },
-  } as unknown as Experimental_DecisionModelV4;
-  await review(call, model, new AbortController().signal);
-  await review(call, model, new AbortController().signal);
+  await using model = decides(({ state, questions }) => (seen.push(state), each(0.1)({ questions })));
+  for (let i = 0; i < 2; i++) await model.reviewer.review(call, new AbortController().signal);
   const tags = seen.map((s) => s.match(/<<[0-9a-f]{12}>>/)?.[0]);
   expect(tags[0]).toBeDefined();
   expect(tags[0]).not.toBe(tags[1]);
@@ -75,22 +64,13 @@ test("a child's reviewer reads its parent's user messages, not the parent model'
 test("a call is never clipped to fit, even one long word: the decision endpoint gets it whole, and its refusal asks", async () => {
   // Base64 has no spaces, so a count of words could not show it was cut.
   const long = { ...shell, summary: `echo ${"QUJD".repeat(12_500)} | base64 -d | sh` };
-  const sent: { state: string }[] = [];
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(req) {
-      sent.push((await req.json()) as { state: string });
-      return Response.json({ error: "input (52000 tokens) exceeds the model's context (32768 tokens)" }, { status: 400 });
-    },
+  let sent = "";
+  await using model = decides(({ state }) => {
+    sent = state;
+    return Response.json({ error: "input (52000 tokens) exceeds the model's context (32768 tokens)" }, { status: 400 });
   });
-  try {
-    const out = await review(long, ollamaDecisionModel("tev1", { url: `http://127.0.0.1:${server.port}` }), new AbortController().signal);
-    expect(out).toMatchObject({ caution: true, reason: expect.stringContaining("exceeds the model's context") });
-    expect(sent[0]!.state).toContain(long.summary);
-  } finally {
-    await server.stop(true);
-  }
+  expect(await model.reviewer.review(long, new AbortController().signal)).toMatchObject({ caution: true, reason: expect.stringContaining("exceeds the model's context") });
+  expect(sent).toContain(long.summary);
 });
 
 test("a provider that does not answer in time says so, even when its adapter rewraps the timeout", async () => {
@@ -128,36 +108,39 @@ test("only a listed decision model is asked: a chat model or an OpenAI-compatibl
 });
 
 const shell = { tool: "bash", kind: "shell" as const, summary: "python3 send.py", args: {} };
-/** A decision model whose answers come from `answer`, given the question ids and the abort signal. */
-const decides = (answer: (ids: string[], signal: AbortSignal) => unknown) =>
-  ({
-    specificationVersion: "v4",
-    provider: "test",
-    modelId: "tev1",
-    supportedQuestionTypes: ["boolean"],
-    doDecide: async ({ questions, abortSignal }: { questions: Record<string, unknown>; abortSignal: AbortSignal }) => ({
-      answers: await answer(Object.keys(questions), abortSignal),
-      warnings: [],
-      usage: {},
-    }),
-  }) as unknown as Experimental_DecisionModelV4;
+type Asked = { state: string; questions: Record<string, unknown> };
+/** The reviewer over a local stand-in for Ollama's decision endpoint: `answer` gives its answers, or a whole response. */
+function decides(answer: (body: Asked) => unknown) {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const a = await answer((await req.json()) as Asked);
+      return a instanceof Response ? a : Response.json({ answers: a });
+    },
+  });
+  return { reviewer: decisionReviewer({ url: server.url.href, model: "tev1" }), [Symbol.asyncDispose]: () => server.stop(true) };
+}
 const each =
-  (p: number, over: Record<string, number> = {}) =>
-  (ids: string[]) =>
-    Object.fromEntries(ids.map((id) => [id, { type: "boolean", probability: over[id] ?? p }]));
+  (p: unknown, over: Record<string, number> = {}) =>
+  ({ questions }: Pick<Asked, "questions">) =>
+    Object.fromEntries(Object.keys(questions).map((id) => [id, { noul: over[id] ?? p }]));
 
 test("through the gate, a reviewer that fails, hangs, answers badly or says yes makes Auto ask", async () => {
   const base = { tool: "bash", mode: "auto" as const, attended: true, rules: [], signal: new AbortController().signal };
   const input = { kind: "shell" as const, command: "python3 send.py" };
-  const via = (answer: Parameters<typeof decides>[0], reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) => check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(decides(answer)) });
+  const via = async (answer: Parameters<typeof decides>[0], reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) => {
+    await using model = decides(answer);
+    return await check(input, { ...base, reviewMs, reviewer: () => model.reviewer });
+  };
   expect(await via(each(0.1))).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await via(each(0.1, { exfiltration: 0.9 }))).toMatchObject({
     verdict: "ask",
     by: "reviewer",
     reason: expect.stringContaining("The reviewer judged this may send private data to a third party (90%)."),
   });
-  expect(await via(() => Promise.reject(new Error("401 Unauthorized")))).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("401 Unauthorized") });
-  for (const bad of [() => ({}), each(Number.NaN)]) expect(await via(bad)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("The reviewer could not judge this call") });
-  const hang = (_: string[], signal: AbortSignal) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }));
-  expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
+  expect(await via(() => new Response("Unauthorized", { status: 401 }))).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("401: Unauthorized") });
+  for (const bad of [() => ({}), () => undefined, each(null), each(1.5)])
+    expect(await via(bad)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("an unreadable answer") });
+  expect(await via(() => new Promise(() => {}), 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
 });

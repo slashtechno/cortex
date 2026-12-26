@@ -1,4 +1,4 @@
-// Push: notifications come from scheduled runs' replies, new waiting calls and failed runs, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
+// Push: notifications come from scheduled runs' replies, new waiting calls and failed runs, carry a tag, and are cleared everywhere when settled.
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
 import { knownPushService, messageFor, runMessage } from "../src/push/index.ts";

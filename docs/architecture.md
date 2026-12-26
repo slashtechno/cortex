@@ -22,7 +22,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `ports/` | Interfaces for everything outside: `ModelProvider`, `Reviewer`, `Box`, `Connections`, `Web`, `Browser`, `Link`, `Notifier`, `SkillFiles`, `Tailnet`. |
 | `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision` (the reviewer, through Ollama's decision endpoint), `boxHttp`, `mcp`, `mail`, `calendar`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
 | `net/` | The address check, the egress proxy, guarded fetch and HTML read as text, shared by adapters that reach user-chosen addresses. |
-| `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
+| `tasks/` | `submit` and `notify`: record an input and queue a run. Only edit-and-retry, in `runner/`, queues one elsewhere. |
 | `runner/` | Claims queued runs and drives the loop; stop, takeover after a restart, approve and deny, edit-and-retry, compaction. |
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
 | `link/` | The connection a program on another device keeps to core: its first message, reconnects, requests. Knows nothing of what is asked. |
@@ -69,7 +69,7 @@ agent-browser ─ CDP, loopback ─ relay ─ link ─ wss ─ Cortex tab ─ ex
 
 ## The event log
 
-Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, run starts and ends. Every reason a task runs is an input appended through `core/src/tasks/`: the user's message through `submit`, a job ending, a child finishing, another task's message or a schedule through `notify`.
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, run starts and ends. Every reason a task runs is an input in its log. `core/src/tasks/` appends them: the user's message, or a parent's instructions to a child, through `submit`; a job ending, a child finishing, another task's message or a schedule through `notify`. Edit-and-retry replaces a message in the log and runs from there.
 
 One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
 
@@ -139,7 +139,7 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. Funnel c
 ## Design decisions
 
 - One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
-- Models are provider-agnostic: the model port has `list`, `stream` and `object`. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
+- Models are provider-agnostic: the model port has `list`, `stream`, `object` and `embed`, and `loadedWindow` where the server can report it. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
 - The prompt prefix is byte-stable, so local servers reuse their cache. Its system text is fixed when the task starts, and it holds no time ([gotchas](gotchas.md#log-and-loop)).
 - No text a task wrote reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`notes.kept_at`, `skill_suggestions`). Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
 - Updates are `git pull` and a rebuild; there is no self-update, since that needs the Docker socket.

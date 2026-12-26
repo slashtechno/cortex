@@ -230,7 +230,7 @@ test("a notice that lands during the step a compaction cuts at is still sent", a
 });
 
 test("a context-length refusal compacts and retries once, then fails plainly", async () => {
-  const refused = { text: "", error: "Ollama 400: the input length exceeds the context length" };
+  const refused = { text: "", error: "Ollama 400: request (6024 tokens) exceeds the available context size (2048 tokens), try increasing it" };
   await using r = rig([{ text: "a1" }, refused, { text: "- asked one" }, { text: "a2" }, refused, { text: "- asked two" }, refused]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
@@ -247,6 +247,18 @@ test("a context-length refusal compacts and retries once, then fails plainly", a
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
   expect(autoSets(r, t.id)).toHaveLength(2);
   expect(r.model.requests).toHaveLength(7);
+});
+
+test("a history the background model refuses as too long is summarized by the task's own model", async () => {
+  await using r = rig((q) => (q.model === "small" ? { text: "", error: "Ollama 400: prompt too long; exceeded max context length by 37884 tokens" } : { text: q.tools.length ? "a" : "- asked one" }));
+  r.models.setChoice("background", { providerId: r.models.providers()[0]!.id, model: "small" });
+  const t = r.store.createTask({ model: "fake" });
+  for (const text of ["one", "two"]) {
+    r.send(t.id, text);
+    await settled(r.store, t.id);
+  }
+  expect(await r.runner.compact(t.id)).toEqual({ compacted: true });
+  expect(r.model.requests.slice(-2).map((q) => q.model)).toEqual(["small", "fake"]);
 });
 
 test("a failed compaction fails the run with the reason", async () => {
@@ -298,18 +310,6 @@ test("a takeover after a crash right after compacting goes straight to the step"
   expect(second.model.requests).toHaveLength(1);
   expect(lastSent(second.model.requests[0]!)).toMatchObject({ role: "user", text: expect.stringContaining("two") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
-});
-
-test("a request still past the window after compacting is never sent", async () => {
-  await using r = rig([{ text: "a1" }, { text: "- asked one" }, { text: "never" }]);
-  const t = r.store.createTask({ model: "fake" });
-  r.send(t.id, "one");
-  await settled(r.store, t.id);
-  r.send(t.id, "x".repeat(140_000));
-  const v = await settled(r.store, t.id);
-  expect(autoSets(r, t.id)).toHaveLength(1);
-  expect(r.model.requests).toHaveLength(2);
-  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
 });
 
 // A local window raised modestly, as on a 16 GB machine.
