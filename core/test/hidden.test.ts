@@ -1,4 +1,4 @@
-// Invisible characters never reach the model.
+// Invisible characters in tool output and notices never reach the model.
 import { expect, test } from "bun:test";
 import { stripHidden } from "@cortex/shared";
 import { toMessages } from "../src/loop/context.ts";

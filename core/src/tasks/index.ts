@@ -1,4 +1,4 @@
-// The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
+// Records an input and queues the run it starts: submit for what the user or a parent task asks, notify for the rest. Driving runs, and replacing a message already sent, is the runner's job.
 import { MAX_TITLE, clip, count, taskMessage, taskRef, type ChildStatus, type JobStatus, type NoticeSource, type RunTrigger, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen, settle } from "../gate/index.ts";

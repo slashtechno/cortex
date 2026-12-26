@@ -17,7 +17,7 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 - **A step's reasoning goes back to the model,** or it repeats work it already did (and DeepSeek refuses the request). Past a compaction only its end is sent, because one long thought could refill a small window. Some templates drop older reasoning, so our token count can run high: that compacts early, which is the safe side.
 - **No time in the prefix:** a model reads a clock there as the time now, however old it is. Inputs from the log (a message, a notice, a staged call's outcome, a compaction's summary) start with their event's time on the user's clock, with its offset: the only time a model is given. Nothing is added to a tool result, or a model reads it as the end of the file it opened, nor to a reply, or models copy it. The cost is that a long run knows when it was last written to, not the minute it is; `in_minutes` counts from now, and a command can read the time.
 - **A failed model request is sent again in one place,** `core/src/loop/retry.ts`, so the AI SDK's own retry is off for streams; with both on, the tries multiply.
-- Automatic compaction is decided from the log: a summary `context.set` with no `message.assistant` after it blocks another one (`compactedSinceStep` in `core/src/loop/compact.ts`). Keep that rule, or a takeover or a context-length retry can compact in a loop. Ollama may cut a prompt past `num_ctx` without an error, so the `compactAt` threshold (80% recommended), not the retry, is what protects local models.
+- Automatic compaction is decided from the log: a summary `context.set` with no `message.assistant` after it blocks another one (`compactedSinceStep` in `core/src/loop/compact.ts`). Keep that rule, or a takeover or a context-length retry can compact in a loop.
 
 ## Tools
 
@@ -26,7 +26,7 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 ## Gate and reviewer
 
 - The command reader in `core/src/gate/parse.ts` is ours and fail-closed. Add a command to the read-only list only if it reads no config, rc file or helper from the workspace or home and starts no pager or program.
-- The AI SDK names the API `experimental_decide` with `Experimental_DecisionModelV4.doDecide`; import the types from `@ai-sdk/provider`. There is no Ollama provider for it, so `adapters/decision/ollamaDecision.ts` is ours. A call is never clipped before review: a long one asks.
+- A call is never clipped before review: a long one asks.
 
 ## Models
 
