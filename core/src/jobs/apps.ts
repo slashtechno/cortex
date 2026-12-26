@@ -1,34 +1,26 @@
-// Apps: jobs kept running under a name and a port until stopped or deleted, by the user or any task.
+// Apps: jobs kept running under a name, on a port of their own, until stopped or deleted, by the user or any task.
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import type { BulkResult, Listener } from "@cortex/shared";
+import { answers, type BulkResult } from "@cortex/shared";
 import type { Tracker } from "./track.ts";
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */
 const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
-/** The box daemon's own port is never an app's. */
-const BOX_PORT = 8793;
+/** Apps' ports: above those programs choose for themselves, below those Linux gives outgoing connections (32768 up). */
+const FIRST_PORT = 20_000;
+const PORTS = 10_000;
+// 10 s: enough for a server to start. One that first installs packages is reported as not answering yet.
+const ANSWER_CHECKS = 20;
+const CHECK_EVERY_MS = 500;
 
-export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "user" | "task") => Promise<Job | null> }) {
+/** A random free port: a port is a browser origin, so a new app must not get a deleted one's saved data. */
+function freePort(taken: Set<number>): number {
+  const free = Array.from({ length: PORTS }, (_, i) => FIRST_PORT + i).filter((p) => !taken.has(p));
+  return free[Math.floor(Math.random() * free.length)]!;
+}
+
+export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: (id: string, by: "model" | "user" | "task") => Promise<Job | null> }) {
   const { store, box, tracker } = o;
-
-  /** Why this task cannot start an app under a name and port, or null when it can. `mine`: its own app of that name, which the new one replaces. */
-  function refusal(name: string, port: number, taskId: string, mine: Job | null): string | null {
-    if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
-    if (!Number.isInteger(port) || port < 1 || port > 65_535 || port === BOX_PORT) return `Port ${port} cannot be an app's port.`;
-    if (!mine && store.appByName(name)) return `Another task's app is already named ${name}. Delete it with job (app: "${name}"), then start this one; or choose another name.`;
-    const clash = store.apps().find((a) => a.port === port && a.state === "running" && a.id !== mine?.id);
-    if (clash?.taskId === taskId) return `This task's app ${clash.name} already uses port ${port}. Start it with name ${clash.name} to replace it, stop it with job, or choose another port.`;
-    if (clash) return `App ${clash.name} already uses port ${port}. Stop it with job (app: "${clash.name}"), or choose another port.`;
-    return null;
-  }
-
-  /** Why a port is taken, naming this task's own command when it holds it. */
-  function heldBy(l: Listener, taskId: string): string {
-    const job = l.owner?.taskId === taskId && l.owner.jobId ? store.job(l.owner.jobId) : null;
-    if (job?.state === "running") return `Port ${l.port} is in use by this task's job ${job.id}. Stop it with job, then start the app; or choose another port.`;
-    return `Port ${l.port} is already in use by another program. Choose another port.`;
-  }
 
   /** The app, running; null when there is none. */
   async function startApp(id: string): Promise<Job | null> {
@@ -39,15 +31,15 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     return store.job(id);
   }
 
-  /** Stops the app, then removes its row and its log. */
-  async function deleteApp(id: string): Promise<boolean> {
+  /** Stops the app, then removes its row and its log; returns how it ended, null when there is none. `by`: as for stop. */
+  async function deleteApp(id: string, by: "model" | "user" | "task"): Promise<Job | null> {
     const j = store.job(id);
-    if (!j?.keep) return false;
-    if (j.state === "running") await o.stop(id, "user");
+    if (!j?.keep) return null;
+    const ended = j.state === "running" ? await o.stop(id, by) : j;
     store.deleteJob(id);
     tracker.forget(id);
     await box.forgetJobs([id]).catch(() => []);
-    return true;
+    return ended;
   }
 
   return {
@@ -56,23 +48,33 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     deleteApp,
 
     /**
-     * Before a task starts an app: why it cannot, or room made by replacing the task's own app of that name.
-     * A port another program listens on is refused, since the app would bind beside it and never be reached.
+     * Before a task starts an app: why it cannot have the name, or its name and port, with the task's own app of that name removed.
+     * The port is the replaced app's, or one no app has, stopped ones included, and nothing listens on.
      */
-    async makeRoom(taskId: string, app: { name: string; port: number }): Promise<{ refused: string } | { app: { name: string; port: number }; replaced: boolean }> {
-      const name = app.name.trim().toLowerCase();
-      const own = store.appByName(name);
-      const mine = own?.taskId === taskId ? own : null;
-      const refused = refusal(name, app.port, taskId, mine);
-      if (refused) return { refused };
-      // A box that cannot list its ports leaves the check to the app's own error.
-      const taken = await box.listeners().then(
-        (ls) => ls.find((l) => l.port === app.port && !(mine && l.owner?.jobId === mine.id)),
-        () => undefined,
-      );
-      if (taken) return { refused: heldBy(taken, taskId) };
-      if (mine) await deleteApp(mine.id);
-      return { app: { name, port: app.port }, replaced: !!mine };
+    async makeRoom(taskId: string, asked: string): Promise<{ refused: string } | { app: { name: string; port: number }; replaced: Job | null }> {
+      const name = asked.trim().toLowerCase();
+      if (!APP_NAME.test(name)) return { refused: "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit." };
+      const mine = store.appByName(name);
+      if (mine && mine.taskId !== taskId) return { refused: `Another task's app is already named ${name}. Choose another name.` };
+      const listening = (await box.listeners().catch(() => null)) ?? [];
+      const taken = new Set([
+        ...store
+          .apps()
+          .filter((a) => a.id !== mine?.id)
+          .map((a) => a.port!),
+        ...listening.filter((l) => !mine || l.owner?.jobId !== mine.id).map((l) => l.port),
+      ]);
+      const port = mine && !taken.has(mine.port!) ? mine.port! : freePort(taken);
+      return { app: { name, port }, replaced: mine && (await deleteApp(mine.id, "model")) };
+    },
+
+    /** Waits a little for a started app to answer where the user opens it; null when the box cannot tell. */
+    async answers(app: Job, signal: AbortSignal): Promise<boolean | null> {
+      for (let left = ANSWER_CHECKS; ; left--) {
+        const yes = answers(await box.listeners().catch(() => null), app);
+        if (yes !== false || !left || signal.aborted) return yes;
+        await Bun.sleep(CHECK_EVERY_MS);
+      }
     },
 
     /** Stop, Start or Delete on several apps for the user; each goes on alone, so one failure leaves the rest done. */
@@ -83,7 +85,7 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
         const j = store.job(id);
         if (!j?.keep) continue;
         try {
-          if (action === "delete") await deleteApp(id);
+          if (action === "delete") await deleteApp(id, "user");
           else if (action === "start" && j.state !== "running") await startApp(id);
           else if (action === "stop" && j.state === "running") await o.stop(id, "user");
           else continue;

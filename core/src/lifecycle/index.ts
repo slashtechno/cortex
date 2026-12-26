@@ -92,7 +92,7 @@ export function createLifecycle(o: {
       files += u.files;
       bytes += u.bytes;
     }
-    return { tasks: taskIds.length, jobs: jobs.length, runningJobs: jobs.filter((j) => j.state === "running").length, files, bytes };
+    return { tasks: taskIds.length, apps: jobs.flatMap((j) => (j.keep ? j.name! : [])), runningJobs: jobs.filter((j) => !j.keep && j.state === "running").length, files, bytes };
   }
 
   /** The rows a delete names; one already gone is left out, and a task in a named project goes with it. */

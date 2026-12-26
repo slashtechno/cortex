@@ -5,7 +5,7 @@ import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { createApps } from "./apps.ts";
 import { describe, statusOf } from "./describe.ts";
-import { createTracker, type ShellEnv } from "./track.ts";
+import { createTracker, withPort, type ShellEnv } from "./track.ts";
 
 export type Jobs = ReturnType<typeof createJobs>;
 
@@ -61,7 +61,7 @@ export function createJobs(o: {
     /** The variables a task's commands get. */
     env: (task: Pick<Task, "projectId">) => o.shellEnv(task.projectId),
 
-    /** Starts a background command, or with `app` (as makeRoom allows it) an app: the row first, then the process. */
+    /** Starts a background command, or with `app` (from makeRoom) an app: the row first, then the process. */
     async start(task: Task, req: { id: string; command: string; cwd: string; timeoutSec?: number; app?: { name: string; port: number } }): Promise<Job> {
       const job = store.createJob({
         id: req.id,
@@ -76,7 +76,7 @@ export function createJobs(o: {
           command: req.command,
           cwd: req.cwd,
           owner: { projectId: task.projectId, taskId: task.id },
-          env: o.shellEnv(task.projectId),
+          env: withPort(o.shellEnv(task.projectId), req.app?.port),
           ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
         });
       } catch (e) {

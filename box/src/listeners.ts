@@ -1,4 +1,4 @@
-// Every listening TCP port in the box with its process and owner, read from /proc (Linux only; elsewhere the list is empty).
+// Every listening TCP port in the box with its process and owner, read from /proc (Linux only; null elsewhere).
 import { readFile, readdir, readlink } from "node:fs/promises";
 import { loopback, type Listener } from "@cortex/shared";
 import { ownerIn } from "./owner.ts";
@@ -59,8 +59,8 @@ const ownerOf = async (pid: number, root: string) => ownerIn(await readFile(`/pr
 /** The user's ports: never the daemon's own, nor a loopback one no task started, such as Docker's resolver on 127.0.0.11. */
 export const shown = (l: Listener, selfPid: number) => l.pid !== selfPid && !(loopback(l.address) && !l.owner);
 
-export async function listeners(root: string): Promise<Listener[]> {
-  if (process.platform !== "linux") return [];
+export async function listeners(root: string): Promise<Listener[] | null> {
+  if (process.platform !== "linux") return null;
   const all = [...(await sockets("/proc/net/tcp")), ...(await sockets("/proc/net/tcp6"))];
   const pids = await socketPids();
   const seen = new Set<string>();

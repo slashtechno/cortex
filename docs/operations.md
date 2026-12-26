@@ -62,6 +62,7 @@ Settings, Permissions adds a variable for commands, such as a token.
 
 - Every command, script and app in the projects it is **Available in** gets it.
 - A running app gets a new value when it restarts.
+- `PORT` is taken: each app gets its own.
 - [The agent can read it](security.md#vault-and-secrets), so use a token with little access.
 
 ## Your local network

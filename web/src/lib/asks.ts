@@ -29,7 +29,7 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
   const messages = messageChange(t);
   if (messages) return { title: messages.title, verb: "Approve" };
   // An app outlives the run and restarts if it exits, which the command alone does not say.
-  if (t.tool === "bash" && t.args.name && t.args.port) return { title: `Start the app ${t.args.name} on port ${t.args.port}`, verb: "Start" };
+  if (t.tool === "bash" && t.args.name) return { title: `Start the app ${t.args.name}`, verb: "Start" };
   if (t.tool === "bash" && t.args.background) return { title: "Run this in the background", verb: "Run" };
   if (t.tool === "job" && t.args.app) {
     const verb = t.args.action === "delete" ? "Delete" : t.args.action === "start" ? "Start" : "Stop";

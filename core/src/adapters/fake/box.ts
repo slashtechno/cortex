@@ -21,7 +21,7 @@ export type FakeBox = Box & {
   /** Processes not started as jobs, such as a command's stray child. */
   strays: Proc[];
   killed: string[];
-  listening: Listener[];
+  listening: Listener[] | null;
   trashed: TrashEntry[];
   /** Ends a running job as if its command exited. */
   endJob(id: string, exitCode: number | null, output?: string): void;
@@ -175,7 +175,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     boxJobs,
     strays: [],
     killed: [],
-    listening: [],
+    listening: null,
     trashed,
     restarts,
     endJob(id, exitCode, output = "") {

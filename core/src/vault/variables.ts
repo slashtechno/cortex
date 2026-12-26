@@ -9,7 +9,26 @@ export type Variables = ReturnType<typeof createVariables>;
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 // Names the box, the shell or the loader already use; every command gets a variable, so one of these would break them all.
-const RESERVED = new Set(["PATH", "HOME", "PWD", "SHELL", "USER", "TERM", "LANG", "HOSTNAME", "OLDPWD", "IFS", "PS1", "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "LD_PRELOAD", "LD_LIBRARY_PATH"]);
+const RESERVED = new Set([
+  "PATH",
+  "HOME",
+  "PWD",
+  "SHELL",
+  "USER",
+  "TERM",
+  "LANG",
+  "HOSTNAME",
+  "OLDPWD",
+  "IFS",
+  "PS1",
+  "BASH_ENV",
+  "ENV",
+  "SHELLOPTS",
+  "BASHOPTS",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+  "PORT",
+]);
 
 function refusal(name: string): string | null {
   if (!NAME.test(name)) return "Use letters, digits and underscores, starting with a letter or underscore (at most 64).";

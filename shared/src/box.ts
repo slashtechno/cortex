@@ -100,6 +100,10 @@ export const loopback = (address: string) => address.startsWith("127.") || addre
 
 export type Listener = { port: number; address: string; pid: number | null; owner: Owner | null };
 
+/** Whether an app can be opened: it listens on its port, and not only on localhost. Null when the box cannot tell. */
+export const answers = (listeners: Listener[] | null, app: { id: string; port: number | null }): boolean | null =>
+  listeners?.some((l) => l.port === app.port && (!l.owner || l.owner.jobId === app.id) && !loopback(l.address)) ?? null;
+
 export type BoxHealth = { ok: true };
 
 /** The workspace volume, from statfs of the box root. */

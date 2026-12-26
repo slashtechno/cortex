@@ -90,7 +90,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
-| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end; the result names the file with all of it. A command that runs long continues as a background job, which job reads, waits for or stops. What a command leaves running with & stops when it ends. To give the user a web app to open, set name and port and listen on 0.0.0.0; the same name again replaces it. A server only this task checks is a background job. |
+| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end; the result names the file with all of it. A command that runs long continues as a background job, which job reads, waits for or stops. What a command leaves running with & stops when it ends. To give the user a web app to open, set name and listen on 0.0.0.0 at $PORT, which is set for it; the same name again replaces it. A server only this task checks is a background job. |
 | `read` | yes | Read a text file, a PDF's text or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. A long file comes in parts; use offset to continue. |
 | `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |

@@ -1,4 +1,4 @@
-// Apps: kept jobs restart after the box does and run until stopped; any task manages one by name; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
+// Apps: kept jobs restart after the box does and run until stopped, each on its own port; any task manages one by name; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
 import { expect, test } from "bun:test";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 import { createApi } from "../src/http/index.ts";
@@ -32,17 +32,26 @@ test("a kept job restarts after the box restarts, backs off while it keeps crash
   expect(r.store.liveRun(t.id)).toBeNull();
 });
 
-test("an app its own task stops by name no longer shows as running", async () => {
-  const { r } = await withApp({}, [
-    { text: "", calls: [{ tool: "bash", args: { command: "bun serve", name: "site", port: 9000 } }] },
-    { text: "", calls: [{ tool: "job", args: { action: "stop", app: "site" } }] },
-    { text: "stopped" },
-  ]);
+test("an app answers only when something listens on its port beyond localhost, and a box that cannot tell is not a no", async () => {
+  const { r, job } = await withApp();
+  await using _ = r;
+  const at = async (listening: typeof r.box.listening) => {
+    r.box.listening = listening;
+    return r.jobs.answers(job, AbortSignal.abort());
+  };
+  const on = (port: number, address: string) => [{ port, address, pid: 10, owner: null }];
+  expect([await at(on(8000, "0.0.0.0")), await at(on(8000, "127.0.0.1")), await at(on(5173, "0.0.0.0")), await at([]), await at(null)]).toEqual([true, false, false, false, null]);
+});
+
+test("an app its own task replaces or deletes no longer shows as running, and is not said to be the user's doing", async () => {
+  const start = { text: "", calls: [{ tool: "bash", args: { command: "bun serve", name: "site" } }] };
+  const { r } = await withApp({}, [start, start, { text: "", calls: [{ tool: "job", args: { action: "delete", app: "site" } }] }, { text: "deleted" }]);
   await using _ = r;
   const t = r.store.createTask({ model: "fake", mode: "auto" });
-  r.send(t.id, "try the site, then stop it");
+  r.send(t.id, "try the site twice, then delete it");
   const v = await settled(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool" && i.tool === "bash")).toMatchObject({ job: { state: "stopped" } });
+  expect(v.items.flatMap((i) => (i.kind === "tool" && i.tool === "bash" ? [i.job?.state] : []))).toEqual(["stopped", "stopped"]);
+  expect(JSON.stringify(r.store.events(t.id))).not.toContain("by the user");
 });
 
 test("an app is not stopped by its job id, which would go around the approval Strict asks for", async () => {
@@ -85,44 +94,37 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   expect(r.store.job(job.id)).toBeNull();
 });
 
-test("names and ports are checked: a short label, unique, never the box's own port", async () => {
+test("an app gets a port no other app has, stopped ones included, and nothing listens on; its command is told it on every start", async () => {
   const { r, t } = await withApp();
   await using _ = r;
-  const other = r.store.createTask({ model: "fake" });
-  const refused = async (taskId: string, name: string, port: number) => expect(await r.jobs.makeRoom(taskId, { name, port })).toMatchObject({ refused: expect.any(String) });
-  await refused(t.id, "Not_ok", 9000);
-  await refused(t.id, "other", 8793);
-  await refused(other.id, "notes", 9000);
-  await refused(other.id, "other", 8000);
-  // A first start has no app of its own to compare with a listener no task owns.
-  r.box.listening = [{ port: 9100, address: "0.0.0.0", pid: 11, owner: null }];
-  await refused(other.id, "other", 9100);
-  r.box.listening = [];
-  // Its own task is told to reuse the name rather than pick a new port.
-  expect(await r.jobs.makeRoom(t.id, { name: "other", port: 8000 })).toMatchObject({ refused: expect.stringContaining("Start it with name notes to replace it") });
-  expect(await r.jobs.makeRoom(t.id, { name: " Other", port: 9000 })).toEqual({ app: { name: "other", port: 9000 }, replaced: false });
+  // Every port but two is listened on, and a stopped app has one of those.
+  r.box.listening = Array.from({ length: 9_998 }, (_, i) => ({ port: 20_002 + i, address: "0.0.0.0", pid: 11, owner: null }));
+  r.store.createJob({ id: "j_app00002", projectId: t.projectId, taskId: t.id, command: "bun serve", app: { name: "old", port: 20_000 } });
+  await r.jobs.stop("j_app00002", "user");
+  const room = await r.jobs.makeRoom(t.id, " Other");
+  expect(room).toEqual({ app: { name: "other", port: 20_001 }, replaced: null });
+  if ("refused" in room) return;
+  const app = await r.jobs.start(t, { id: "j_app00003", command: "bun serve", cwd: ".", app: room.app });
+  expect(r.box.starts.at(-1)?.env).toMatchObject({ PORT: "20001" });
+  await r.jobs.stop(app.id, "user");
+  await r.jobs.startApp(app.id);
+  expect(r.box.restarts.at(-1)?.env).toMatchObject({ PORT: "20001" });
 });
 
-test("a task starting its own app's name again replaces it; a port held elsewhere is refused, naming what the task can stop itself", async () => {
+test("a task starting its own app's name again replaces it on the same port, unless something else took it; another task's name is refused", async () => {
   const { r, t, job } = await withApp();
   await using _ = r;
-  const dev = await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
-  const own = { projectId: t.projectId, taskId: t.id };
-  r.box.listening = [
-    { port: 8000, address: "0.0.0.0", pid: 10, owner: { ...own, jobId: job.id } },
-    { port: 9000, address: "0.0.0.0", pid: 11, owner: null },
-    { port: 9001, address: "0.0.0.0", pid: 12, owner: { ...own, jobId: dev.id } },
-  ];
-  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9000 })).toEqual({ refused: "Port 9000 is already in use by another program. Choose another port." });
-  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9001 })).toMatchObject({ refused: expect.stringContaining(`this task's job ${dev.id}. Stop it with job`) });
-  expect(r.store.job(job.id)?.keep).toBe(true);
-  // The old app's own port is free to take over.
-  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 8000 })).toEqual({ app: { name: "notes", port: 8000 }, replaced: true });
-  expect(r.store.job(job.id)).toBeNull();
+  const own = { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } };
   const other = r.store.createTask({ model: "fake" });
-  r.box.listening = [];
-  await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8001 } });
-  expect(await r.jobs.makeRoom(other.id, { name: "notes", port: 8002 })).toMatchObject({ refused: expect.stringContaining("already named notes") });
+  expect(await r.jobs.makeRoom(other.id, "notes")).toMatchObject({ refused: expect.stringContaining("already named notes") });
+  expect(await r.jobs.makeRoom(t.id, "Not_ok")).toMatchObject({ refused: expect.any(String) });
+  expect(r.store.job(job.id)?.keep).toBe(true);
+  r.box.listening = [own];
+  expect(await r.jobs.makeRoom(t.id, "notes")).toEqual({ app: { name: "notes", port: 8000 }, replaced: expect.objectContaining({ id: job.id }) });
+  expect(r.store.job(job.id)).toBeNull();
+  await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
+  const moved = await r.jobs.makeRoom(t.id, "notes");
+  expect("app" in moved && moved.app.port).toBeGreaterThanOrEqual(20_000);
 });
 
 test("an app's port gets an address from the one this browser uses, and one only the box can reach says so", async () => {
@@ -138,9 +140,8 @@ test("an app's port gets an address from the one this browser uses, and one only
   };
   expect(await from("localhost:8791")).toMatchObject({ url: "http://p8000.localhost:8791", listening: true });
   expect(await from("192.0.2.10:8791")).toMatchObject({ url: "http://p8000.192-0-2-10.sslip.io:8791" });
-  r.box.listening = r.box.listening.slice(1);
+  r.box.listening = r.box.listening!.slice(1);
   expect(await from("localhost:8791")).toMatchObject({ listening: false });
-  expect((await call("GET", "/apps")).status).toBe(200);
 });
 
 test("core answers no port's hostname, and a page served from one may not change anything in Cortex", async () => {

@@ -74,10 +74,10 @@ test("a read of another task links to it, at the message the read started from",
 });
 
 test("the delete confirmation counts what goes", () => {
-  expect(impactText({ projects: ["p"] }, { tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113, notes: 0 })).toBe(
-    "Deletes its 2 tasks and their logs. Stops 1 running job. Moves 14 files (482 kB) to Trash.",
+  expect(impactText({ projects: ["p"] }, { tasks: 2, apps: ["notes", "herbs"], runningJobs: 1, files: 14, bytes: 482_113, notes: 0 })).toBe(
+    "Deletes its 2 tasks and their logs. Deletes the apps notes and herbs. Stops 1 running job. Moves 14 files (482 kB) to Trash.",
   );
-  expect(impactText({ tasks: ["t"] }, { tasks: 1, jobs: 0, runningJobs: 0, files: 0, bytes: 0, notes: 0 })).toBe("Deletes the task and its log. No files to move to Trash.");
+  expect(impactText({ tasks: ["t"] }, { tasks: 1, apps: [], runningJobs: 0, files: 0, bytes: 0, notes: 0 })).toBe("Deletes the task and its log. No files to move to Trash.");
 });
 
 test("files picked in a second batch attach even though the browser empties the picker's list when its value is reset", () => {

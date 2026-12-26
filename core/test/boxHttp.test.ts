@@ -27,7 +27,7 @@ test("exec streams output and returns the result; files round-trip; errors keep 
   const outside = await box.fs({ op: "read", cwd: ".", path: "../../etc/passwd" }).catch((e) => e);
   expect(outside.code).toBe("outside_root");
   expect(await box.health()).toMatchObject({ ok: true });
-  expect(Array.isArray(await box.listeners())).toBe(true);
+  expect(Array.isArray(await box.listeners())).toBe(process.platform === "linux");
 });
 
 test("a wrong token is refused", async () => {

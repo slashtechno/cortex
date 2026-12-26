@@ -9,6 +9,15 @@ const CHANGES = ["stop", "start", "delete"];
 const appLine = (j: Job, ctx: ToolContext) =>
   `App ${j.name} (job ${j.id}) on port ${j.port}, ${j.state === "running" ? "running" : "stopped"}, ${j.taskId === ctx.task.id ? "from this task" : `from task "${ctx.jobs.titleOf(j)}"`}.`;
 
+/** What to do about an app just started: tell the user where it opens, or fix it when nothing answers on its port. */
+export async function afterStart(j: Job, ctx: ToolContext): Promise<string> {
+  if ((await ctx.jobs.answers(j, ctx.signal)) !== false)
+    return `Tell the user it opens from ${j.name} at the top of ${j.taskId === ctx.task.id ? "this task" : "its task"}. Give no localhost link: it does not open in their browser.`;
+  if (ctx.jobs.appByName(j.name!)?.id !== j.id) return "It was deleted meanwhile, by the user or another task.";
+  const { text } = await ctx.jobs.peek(j.id);
+  return `It does not open yet: nothing listens on 0.0.0.0:${j.port}, its $PORT. Output so far:\n${text.trimEnd() || "(none)"}`;
+}
+
 export const job = defineTool({
   name: "job",
   description: "List this task's background jobs and every app; read new output of, wait for or stop a job by id; read, start, stop or delete an app by name.",
@@ -45,11 +54,11 @@ export const job = defineTool({
       }
       if (a.action === "start") {
         const s = await jobs.startApp(j.id);
-        return { ok: s?.state === "running", output: s ? `Started. ${appLine(s, ctx)}` : `No app named ${a.app}.`, ...(s ? { jobs: [jobs.status(s)] } : {}) };
+        return { ok: s?.state === "running", output: s ? `Started. ${appLine(s, ctx)} ${await afterStart(s, ctx)}` : `No app named ${a.app}.`, ...(s ? { jobs: [jobs.status(s)] } : {}) };
       }
       if (a.action === "delete") {
-        await jobs.deleteApp(j.id);
-        return { ok: true, output: `Deleted app ${j.name}; its files stay in its task's folder.` };
+        const ended = await jobs.deleteApp(j.id, mine ? "model" : "task");
+        return { ok: true, output: `Deleted app ${j.name}; its files stay in its task's folder.`, ...(ended ? { jobs: [jobs.status(ended)] } : {}) };
       }
       return { ok: false, output: `"${a.action}" takes a job id: wait is for this task's jobs.` };
     }

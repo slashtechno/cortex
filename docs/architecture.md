@@ -48,7 +48,7 @@ Files are not rows: project and task folders under `/work/projects/<slug>/`, job
 
 **Apps and background commands.** Both are jobs; the difference is who they are for.
 
-- **An app** is for the user: a name, a port and an address, set when it starts. It restarts when it exits, until it is stopped or deleted, and goes with its task. Starting the same name again replaces it.
+- **An app** is for the user: a name, with a port and an address of its own. Core picks the port and passes it as `PORT`, and no other app gets it while this one exists, so apps never meet on a port and an address stays the same. The command must listen there itself, so a start that nothing answers tells the agent, with the output. It restarts when it exits, until it is stopped or deleted, and goes with its task. Starting the same name again replaces it.
 - **A background command** is for the agent to check on, such as a build or a test server. It shows as its command with no address, never restarts, and its end is told to its task.
 - **Nothing outlives its command.** The box stops what a command left running (`server &`) before the job counts as ended, so a server started with `&` never runs on without a row. Only a process that both used setsid and cleared its environment is missed until its task is deleted. `stopLeftovers` in `box/src/jobs.ts` is the one place.
 

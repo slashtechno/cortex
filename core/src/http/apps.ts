@@ -37,7 +37,7 @@ export function appRoutes(o: ApiDeps) {
     return c.json(await o.jobs.bulkApps(b.action, b.ids));
   });
 
-  app.delete("/apps/:id", async (c) => ((await o.jobs.deleteApp(c.req.param("id"))) ? c.body(null, 204) : missing(c)));
+  app.delete("/apps/:id", async (c) => ((await o.jobs.deleteApp(c.req.param("id"), "user")) ? c.body(null, 204) : missing(c)));
 
   return app;
 }

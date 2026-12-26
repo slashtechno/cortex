@@ -14,8 +14,6 @@ test("an approval offers an exact allow rule only for one plain command the revi
   expect(ruleOffer(call("bun test", "rule"))).toBeNull();
 });
 
-test("an approval that starts an app names the app and its port, which the command shown under it does not say", () => {
-  const { title } = askOf({ tool: "bash", args: { command: "bun run server.ts", name: "garden", port: 8080 } });
-  expect(title).toContain("garden");
-  expect(title).toContain("8080");
+test("an approval that starts an app names it, which the command shown under it does not say", () => {
+  expect(askOf({ tool: "bash", args: { command: "bun run server.ts", name: "garden" } }).title).toContain("garden");
 });

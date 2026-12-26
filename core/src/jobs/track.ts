@@ -8,6 +8,8 @@ import { describe, statusOf } from "./describe.ts";
 export type Tracker = ReturnType<typeof createTracker>;
 /** The variables of a project's commands. */
 export type ShellEnv = (projectId: string) => Record<string, string>;
+/** An app also gets the port it was given. */
+export const withPort = (env: Record<string, string>, port: number | null | undefined) => (port ? { ...env, PORT: String(port) } : env);
 
 // The end of a job's output quoted in its notice.
 const NOTICE_TAIL = 2000;
@@ -47,7 +49,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
   /** Starts an app's process again: in its task's folder and project now, which a move may have changed, with the variables its project has now. */
   async function restart(j: Job, crashed: boolean): Promise<void> {
     const t = j.taskId ? store.task(j.taskId) : null;
-    const env = o.shellEnv((t ?? j).projectId);
+    const env = withPort(o.shellEnv((t ?? j).projectId), j.port);
     await box.restartJob(j.id, { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), env });
     store.restartedJob(j.id, now(), crashed);
   }

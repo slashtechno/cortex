@@ -39,7 +39,8 @@ export interface Box {
   procs(): Promise<Proc[]>;
   /** Stops every process owned by one of these tasks. */
   kill(taskIds: string[]): Promise<number[]>;
-  listeners(): Promise<Listener[]>;
+  /** Null when the box cannot tell (development on macOS). */
+  listeners(): Promise<Listener[] | null>;
   health(): Promise<BoxHealth>;
   /** The workspace volume's size and use. */
   usage(): Promise<BoxUsage>;

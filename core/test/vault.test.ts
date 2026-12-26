@@ -92,12 +92,7 @@ test("moving to the variable seals every saved key and token again, and forgetti
 const bash = (command: string, more: Record<string, unknown> = {}) => ({ tool: "bash", args: { command, ...more } });
 
 test("every command gets its project's variables and is told their names; provider keys, connection tokens and another project's variables stay in core", async () => {
-  await using r = rig([
-    { text: "", calls: [bash("env")] },
-    { text: "", calls: [bash("env", { background: true })] },
-    { text: "", calls: [bash("serve", { name: "site", port: 8000 })] },
-    { text: "done" },
-  ]);
+  await using r = rig([{ text: "", calls: [bash("env")] }, { text: "", calls: [bash("env", { background: true })] }, { text: "", calls: [bash("serve", { name: "site" })] }, { text: "done" }]);
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "ollama-cloud-key-123" });
   await r.connections.add({ name: "notes", url: "https://notes.example", headers: { "X-Key": "connection-token-456" } });
   const garden = await r.projects.create("Garden");
@@ -107,7 +102,7 @@ test("every command gets its project's variables and is told their names; provid
   r.store.createRule({ tool: "bash", pattern: null, verdict: "allow" });
   r.send(t.id, "go");
   await settled(r.store, t.id);
-  expect([...r.box.execs, ...r.box.starts].map((x) => x.env)).toEqual(Array(3).fill({ GH_TOKEN: "ghp-shell-789" }));
+  expect([...r.box.execs, ...r.box.starts].map((x) => x.env)).toEqual([{ GH_TOKEN: "ghp-shell-789" }, { GH_TOKEN: "ghp-shell-789" }, { GH_TOKEN: "ghp-shell-789", PORT: expect.any(String) }]);
   const log = JSON.stringify(r.store.events(t.id));
   expect(log).toContain("GH_TOKEN");
   for (const hidden of ["ghp-shell-789", "DEPLOY_KEY"]) expect(log).not.toContain(hidden);
