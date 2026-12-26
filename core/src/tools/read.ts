@@ -10,7 +10,7 @@ const MAX_BYTES = 256 * 1024;
 
 export const read = defineTool({
   name: "read",
-  description: "Read a text file, a PDF's text or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. A long file comes in parts; use offset to continue.",
+  description: "Read a text file, a PDF's text or an image (PNG, JPEG, WebP, GIF). A long file comes in parts.",
   schema: z.object({
     path: z.string().min(1),
     offset: z.number().int().min(1).optional().describe("First line to return, from 1"),

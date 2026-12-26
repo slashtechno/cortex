@@ -16,7 +16,7 @@ const MAX_BYTES = 50 * 1024 ** 2;
 const TOOLS: RemoteTool[] = [
   {
     name: "events",
-    description: "Lists calendar events between two dates, soonest first. Defaults to the next 7 days. Read-only.",
+    description: "Lists calendar events between two dates, soonest first. Defaults to the next 7 days.",
     schema: {
       type: "object",
       properties: {

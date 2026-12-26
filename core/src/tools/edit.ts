@@ -14,8 +14,8 @@ function count(text: string, part: string): number {
 
 export const edit = defineTool({
   name: "edit",
-  description: "Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique.",
-  schema: z.object({ path: z.string().min(1), old_text: z.string().min(1), new_text: z.string() }),
+  description: "Replace one exact piece of text in a file.",
+  schema: z.object({ path: z.string().min(1), old_text: z.string().min(1).describe("Must appear exactly once, so include enough surrounding lines"), new_text: z.string() }),
   gate: () => ({ kind: "write" }),
   async run(a, ctx) {
     const r = await ctx.box.fs({ op: "read", cwd: ctx.cwd, path: a.path, maxBytes: MAX_BYTES }, ctx.signal);

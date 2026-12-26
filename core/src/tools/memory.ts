@@ -6,9 +6,9 @@ import { HOME_PROJECT } from "../store/index.ts";
 
 export const remember = defineTool({
   name: "remember",
-  description: `Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. At most ${NOTE_CHARS} characters; keep detail in a file.`,
+  description: "Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something.",
   schema: z.object({
-    text: z.string().min(1).max(NOTE_CHARS),
+    text: z.string().min(1).max(NOTE_CHARS).describe(`At most ${NOTE_CHARS} characters; keep detail in a file`),
     kind: z.enum(["fact", "instruction"]).default("fact").describe("fact: true of the user or their work; instruction: a standing order they gave"),
     // Everywhere by default: most notes are about the person, and a project note missed elsewhere looks like memory not working.
     scope: z.enum(["project", "everywhere"]).default("everywhere").describe("everywhere: every task; project: only tasks in this project, for notes about its work"),

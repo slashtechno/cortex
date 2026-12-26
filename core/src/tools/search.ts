@@ -71,11 +71,11 @@ function turnLines(turn: TaskItem[], o: { steps: boolean; match: number | null }
 
 export const readTask = defineTool({
   name: "read_task",
-  description: "Read a task's state, folder, messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn.",
+  description: "Read a task's state, folder, messages and final replies, oldest first.",
   schema: z.object({
-    task: z.string().min(1),
+    task: z.string().min(1).describe("Its id or /t/<id> link; with #<n> it opens at that turn"),
     from: z.number().int().min(0).optional().describe("The [number] to start at"),
-    steps: z.boolean().optional(),
+    steps: z.boolean().optional().describe("Also give tool calls and their output"),
   }),
   replay: "safe",
   gate: () => null,
