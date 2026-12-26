@@ -1,4 +1,4 @@
-// One name in a dialog: renaming a task, a file or a passkey, or naming a new folder; a failure keeps the text with the reason under it.
+// One name in a dialog, for a new thing or a renamed one; a failure keeps the text with the reason under it.
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Dialog, Field, FormActions, TextInput } from "./Form.tsx";

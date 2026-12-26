@@ -8,13 +8,14 @@ import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ancestors, baseName, filePath } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
+import { refresh } from "../lib/queries.ts";
 import { addUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
 import { SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Empty } from "../components/Page.tsx";
 import { Segmented } from "../components/Segmented.tsx";
 import { useToast } from "../components/Toaster.tsx";
-import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
+import { FILE_NAME_CHARS, fileError, fileName } from "../components/files/FileActions.tsx";
 import { NameDialog } from "../components/NameDialog.tsx";
 import { FilePreview } from "../components/files/FilePreview.tsx";
 import { FileTree, type Drops } from "../components/files/FileTree.tsx";
@@ -34,7 +35,6 @@ export function Files() {
   const projects = useProjects();
   const tasks = useTasks();
   const toast = useToast();
-  const changed = useFilesChanged();
   const picker = useRef<HTMLInputElement>(null);
   // A link's folder becomes the one uploads go to; otherwise this tab's last one stays.
   useState(() => open && writeStored(STORED.filesFolder, open));
@@ -56,7 +56,7 @@ export function Files() {
       const to = `${into}/${baseName(from)}`;
       if (to === from || into === from || into.startsWith(`${from}/`)) return;
       void api.moveFile(from, to).then(
-        () => (changed(), from === selected && moved(to)),
+        () => (void refresh("file"), from === selected && moved(to)),
         (e) => toast.add({ title: "Could not move it", description: fileError(e, baseName(from)), type: "error" }),
       );
     },
@@ -144,7 +144,7 @@ export function Files() {
           errorOf={fileError}
           onSave={fileName(async (name) => {
             await api.makeFolder(`${folder}/${name}`);
-            await changed();
+            await refresh("file");
             setFolder(`${folder}/${name}`);
           })}
         />

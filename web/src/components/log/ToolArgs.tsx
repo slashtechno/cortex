@@ -23,14 +23,14 @@ export function ToolArgs({ item, names }: { item: ToolItem; names?: MessageNames
       </CodeBlock>
     );
   const mail = mailCall(item);
-  if (mail) return <MailArgs mail={mail} nameOf={(id) => nameOf(connectionTool(item.tool)?.connection, id, names)} />;
+  if (mail) return <MailArgs mail={mail} nameOf={(id) => nameOf(connectionTool(item.tool)?.slug, id, names)} />;
   const messages = messageChange(item);
   if (messages)
     return (
       <ul className="mt-2 max-h-72 overflow-y-auto">
         {messages.ids.map((id) => (
           <li key={id} className="py-0.5 text-2 break-words text-ink">
-            {nameOf(messages.connection, id, names)}
+            {nameOf(messages.slug, id, names)}
           </li>
         ))}
       </ul>

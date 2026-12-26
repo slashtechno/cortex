@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { shortNames } from "../../lib/files.ts";
 import { count } from "../../lib/format.ts";
-import { taskTitle, useTasks } from "../../lib/ownership.ts";
+import { taskTitle, useConnections, useTasks } from "../../lib/ownership.ts";
 import { useFileLinks } from "../../lib/panel.ts";
 import { toolView } from "../../lib/toolView.ts";
 import { FileLink } from "../FileLink.tsx";
@@ -24,12 +24,13 @@ function taskLink(item: ToolItem): { id: string; seq: number | null; verb: strin
 export function Refs({ item }: { item: ToolItem }) {
   const links = useFileLinks();
   // The file a write or edit names is already the line's link; only others it changed are listed.
-  const own = toolView(item, links?.folder).path;
+  const own = toolView(item, { folder: links?.folder }).path;
   const files = useMemo(() => (item.filesChanged ?? []).filter((f) => f !== own), [item.filesChanged, own]);
   const [allFiles, setAllFiles] = useState(false);
   const folder = useFileLinks()?.folder;
   const names = useMemo(() => shortNames(files, folder), [files, folder]);
   const tasks = useTasks();
+  const connections = useConnections().data;
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const watch = links && item.tool === "browser" && item.state === "running";
   const other = item.state === "ok" ? taskLink(item) : null;
@@ -54,7 +55,7 @@ export function Refs({ item }: { item: ToolItem }) {
       {item.child?.state === "running" && child?.step && (
         // What the child is doing now, from the task list that every task event refreshes.
         <span className="min-w-0 truncate text-ink-3">
-          {toolView({ tool: child.step.tool, args: {}, state: "running" }).verb} {child.step.subject}
+          {toolView({ tool: child.step.tool, args: {}, state: "running" }, { connections }).verb} {child.step.subject}
         </span>
       )}
       {other && (

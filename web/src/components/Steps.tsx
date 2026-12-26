@@ -28,14 +28,15 @@ export function Reasoning({ text }: { text: string }) {
   );
 }
 
-export function Steps({ items }: { items: Step[] }) {
+/** `linked`: a link points at one of its items. */
+export function Steps({ items, linked }: { items: Step[]; linked: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const calls = items.filter((i): i is ToolItem => i.kind === "tool");
-  // A link to a job opens the fold that holds its call, once per navigation.
-  const { hash, key } = useLocation();
+  // Opened once per navigation, so it can be closed again.
+  const { key } = useLocation();
   const [followed, setFollowed] = useState<string | null>(null);
-  if (followed !== key && calls.some((i) => i.job && hash === `#${i.job.id}`)) {
+  if (linked && followed !== key) {
     setFollowed(key);
     setOpen(true);
   }

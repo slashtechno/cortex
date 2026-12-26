@@ -1,11 +1,10 @@
 // Connections (MCP servers, mail accounts, calendar links, the user's browser): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
 import {
-  CONNECTION_NAME,
+  connectionTool,
   globMatches,
   noAnswer,
   oauthCallback,
-  renamedTool,
   timedOut,
   toolNameOf,
   type ConnectionEdit,
@@ -22,7 +21,7 @@ import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
 import { createDeviceSignIns } from "./device.ts";
-import { Invalid, cleanAddresses, cleanMailboxes, cleanHeaders } from "./input.ts";
+import { Invalid, cleanAddresses, cleanMailboxes, cleanHeaders, cleanName } from "./input.ts";
 import { createSummary } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
@@ -56,13 +55,9 @@ export function createConnections(o: {
     return c;
   };
 
-  /** "any" stands for tools not listed yet. */
-  const toolsOf = (id: string) => ["any", ...store.connectionTools(id).map((t) => t.name)];
-
-  const freeName = (raw: string): string => {
-    const name = raw.trim().toLowerCase();
-    if (!CONNECTION_NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).", "name");
-    if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`, "name");
+  const freeName = (raw: string, except?: string): string => {
+    const name = cleanName(raw);
+    if (store.connectionNameTaken(name, except)) throw new Invalid(`A connection named ${name} exists.`, "name");
     return name;
   };
 
@@ -70,12 +65,8 @@ export function createConnections(o: {
     /** Saves a browser the user just connected. A name already taken gets a number. */
     addBrowser(name: string, label: string): string {
       let free = name;
-      for (let n = 2; store.connectionNameTaken(free); n++) free = `${name.slice(0, 20)}-${n}`;
-      const c = store.createConnection({
-        name: free,
-        url: `browser:${encodeURIComponent(label)}`,
-        credentials: null,
-      });
+      for (let n = 2; store.connectionNameTaken(free); n++) free = `${name} ${n}`;
+      const c = store.createConnection({ name: free, url: `browser:${encodeURIComponent(label)}`, credentials: null });
       store.setConnection(c.id, { status: "ready" });
       return c.id;
     },
@@ -176,51 +167,24 @@ export function createConnections(o: {
       return api.refresh(id);
     },
 
-    /** Rules and schedules name a connection's tools, so they are renamed with it: a deny must keep holding. */
+    /** Renames only; its tools keep their names, which rules and schedules store. */
     rename(id: string, raw: string): ConnectionSummary {
-      const c = need(id);
-      if (raw.trim().toLowerCase() === c.name) return api.get(id);
-      const name = freeName(raw);
-      const names = store.connections().map((x) => x.name);
-      const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
-      const renamed = (tool: string) => renamedTool(tool, from, name, names);
-      if (store.allPending().some((a) => renamed(a.tool))) throw new Invalid(`A task waits for your answer about ${c.name}. Answer it, then rename.`, "name");
-      // By the gate's own matching, over every connection: a pattern can cover part of a name, a shortened one, or several connections.
-      const calls = store.connections().flatMap((x) => toolsOf(x.id).map((t) => [toolNameOf(x.name, t), toolNameOf(x.id === id ? name : x.name, t)] as const));
-      for (const rule of store.rules()) {
-        const was = rule.tool.trim();
-        const now = renamed(was) ?? was;
-        if (calls.some(([before, after]) => globMatches(was, before) !== globMatches(now, after)))
-          throw new Invalid(`The rule ${rule.verdict} ${rule.tool} would match different tools. Delete it in Settings, Permissions, rename, then add it for the new name.`, "name");
-      }
-      store.tx(() => {
-        store.setConnection(id, { name });
-        for (const rule of store.rules()) {
-          const tool = renamed(rule.tool.trim());
-          if (tool) store.setRuleTool(rule.id, tool);
-        }
-        for (const w of store.schedules()) {
-          const tool = w.source && renamed(w.source.tool);
-          if (tool) store.updateSchedule(w.id, { source: { ...w.source!, tool } });
-        }
-      });
+      need(id);
+      store.setConnection(id, { name: freeName(raw, id) });
       return api.get(id);
     },
 
-    /** Its rules go too, or one added later under its name would start with them; a deny or ask that also covers another connection stays. */
+    /** Its rules go too, or one added later under its slug would start with them; a deny or ask that also covers another connection stays. */
     remove(id: string): boolean {
       const c = store.connection(id);
       if (!c) return false;
-      const from = { name: c.name, tools: store.connectionTools(id).map((t) => t.name) };
-      const names = store.connections().map((x) => x.name);
-      const others = store
-        .connections()
-        .filter((x) => x.id !== id)
-        .flatMap((x) => toolsOf(x.id).map((t) => toolNameOf(x.name, t)));
+      const all = store.connections();
+      // "any" stands for tools not listed yet.
+      const others = all.filter((x) => x.id !== id).flatMap((x) => ["any", ...store.connectionTools(x.id).map((t) => t.name)].map((t) => toolNameOf(x.slug, t)));
       return store.tx(() => {
         for (const rule of store.rules()) {
           const tool = rule.tool.trim();
-          if (renamedTool(tool, from, c.name, names) !== null && (rule.verdict === "allow" || !others.some((t) => globMatches(tool, t)))) store.deleteRule(rule.id);
+          if (connectionTool(tool, all)?.slug === c.slug && (rule.verdict === "allow" || !others.some((t) => globMatches(tool, t)))) store.deleteRule(rule.id);
         }
         return store.deleteConnection(id);
       });

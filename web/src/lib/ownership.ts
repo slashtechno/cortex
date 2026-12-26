@@ -72,6 +72,11 @@ export function useTasks() {
   return useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
 }
 
+/** Every connection; the live stream says when one changes. */
+export function useConnections() {
+  return useQuery({ queryKey: ["connections"], queryFn: api.connections, staleTime: Number.POSITIVE_INFINITY });
+}
+
 /** Settings, Limits, shared by every screen that reads one. */
 export function useSettings() {
   return useQuery({ queryKey: ["settings"], queryFn: api.settings });

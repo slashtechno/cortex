@@ -10,8 +10,8 @@ import { cn } from "../lib/cn.ts";
 import { duration, count } from "../lib/format.ts";
 import { useNow } from "../lib/hooks.ts";
 import { useProjects } from "../lib/ownership.ts";
-import { startedAt } from "../lib/running.ts";
 import type { Selection } from "../lib/selection.ts";
+import { callLink } from "../lib/threadScroll.ts";
 import { Chevron, Disclosure } from "./Fold.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { LinkButton, Warning } from "./Form.tsx";
@@ -30,7 +30,7 @@ const STATE = {
 } satisfies Record<AppState, unknown>;
 
 /** `path`: the project and task the app belongs to. `from`: where it was started. */
-export function AppRow({ app, path, from = startedAt(app), selection }: { app: AppSummary; path: string; from?: To; selection?: Selection }) {
+export function AppRow({ app, path, from = callLink(app.taskId, app.id), selection }: { app: AppSummary; path: string; from?: To; selection?: Selection }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);

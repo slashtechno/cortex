@@ -1,20 +1,21 @@
 // The tab's one live connection, folded with the shared reducer. Framework-free.
-import { prependItems, reduce, withDelta, type ItemsPage, type StreamFrame, type TaskView } from "@cortex/shared";
+import { prependItems, reduce, withDelta, type ItemsPage, type Resource, type StreamFrame, type TaskView } from "@cortex/shared";
 import { checkBuild } from "./build.ts";
 
-/** `dropped`: a connection was made and then lost, unlike one still being made. */
-export type StreamState = { view: TaskView | null; connected: boolean; dropped: boolean };
+/** `dropped`: a connection was made and then lost, unlike one still being made. `gone`: the task does not exist. */
+export type StreamState = { view: TaskView | null; connected: boolean; dropped: boolean; gone: boolean };
+export const IDLE: StreamState = { view: null, connected: false, dropped: false, gone: false };
 
 const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
 
 /** `prepend` puts a "Load earlier" page in front of the held items, and says whether it did. `before`: the tab has connected before, so failing to connect is a lost connection. */
-export function openStream(o: { taskId: string | null; before?: boolean; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
+export function openStream(o: { taskId: string | null; before?: boolean; onView: (s: StreamState) => void; onChanged: (resource: Resource | "*", id: string) => void; onDrop?: () => void }): {
   close: () => void;
   prepend: (page: ItemsPage, epoch: number) => boolean;
 } {
-  let state: StreamState = { view: null, connected: false, dropped: false };
+  let state = IDLE;
   let closed = false;
   // A closed stream says nothing more: its task is no longer the one on screen.
   const emit = (next: StreamState) => closed || o.onView((state = next));
@@ -61,7 +62,8 @@ export function openStream(o: { taskId: string | null; before?: boolean; onView:
       heard();
       const f = JSON.parse(m.data) as StreamFrame;
       if (f.type === "changed") return o.onChanged(f.resource, f.id);
-      if (f.type === "snapshot") return emit({ view: keepEarlier(state.view, f.view), connected: true, dropped: false });
+      if (f.type === "snapshot") return emit({ ...IDLE, view: keepEarlier(state.view, f.view), connected: true });
+      if (f.type === "gone") return emit({ ...state, connected: true, dropped: false, gone: true });
       if (!state.view) return;
       // An event from another epoch means the log was rewritten; the server's fresh snapshot follows.
       if (f.type === "event") {

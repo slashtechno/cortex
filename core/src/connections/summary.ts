@@ -28,6 +28,7 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
 
   return (c: Connection): ConnectionSummary => ({
     id: c.id,
+    slug: c.slug,
     name: c.name,
     kind: kindOf(c.url),
     url: kindOf(c.url) === "browser" ? decodeURIComponent(c.url.slice("browser:".length)) : c.url,
@@ -38,7 +39,7 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
     error: c.error,
     tools: store.connectionTools(c.id).map((t) => ({
       name: t.name,
-      toolName: toolNameOf(c.name, t.name),
+      toolName: toolNameOf(c.slug, t.name),
       description: t.description,
       readOnly: t.readOnly,
       policy: t.policy,

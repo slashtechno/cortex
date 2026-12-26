@@ -17,7 +17,7 @@ export function TaskMenu(o: {
   live: boolean;
   /** The project it can move from; omitted for a child task, which moves with its parent, and with nowhere to go. */
   moveFrom?: string;
-  onDeleted: () => void;
+  onDeleted: () => void | Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;

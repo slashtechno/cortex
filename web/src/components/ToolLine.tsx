@@ -5,7 +5,7 @@ import { cn } from "../lib/cn.ts";
 import { duration, elapsed } from "../lib/format.ts";
 import { useNow } from "../lib/hooks.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
-import { useNeeds } from "../lib/ownership.ts";
+import { useConnections, useNeeds } from "../lib/ownership.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { hm, useZone } from "../lib/time.ts";
 import { toolView, type Stat } from "../lib/toolView.ts";
@@ -116,7 +116,7 @@ function StatText({ stat }: { stat: Stat }) {
 /** The line itself: the whole row opens the details, except the file it names, which opens the file. `childWaits`: the child task this call started waits on the user. */
 function Head({ item, open, id, onToggle, childWaits }: { item: ToolItem; open: boolean; id: string; onToggle: () => void; childWaits: boolean }) {
   const links = useFileLinks();
-  const v = toolView(item, links?.folder);
+  const v = toolView(item, { folder: links?.folder, connections: useConnections().data });
   const Icon = v.icon;
   const state = childWaits ? "waiting" : toolState(item);
   const now = useNow(state === "running");
@@ -180,7 +180,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
   const id = useId();
   const who = decider(item, useZone());
   const line = (
-    <div>
+    <div data-call={item.callId}>
       <Head item={item} open={open} id={id} onToggle={() => (setOpen(!open), setShown(true))} childWaits={childWaits} />
       <Refs item={item} />
       {childWaits && <ChildAsks childId={item.child!.id} />}

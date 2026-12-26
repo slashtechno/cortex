@@ -60,6 +60,7 @@ import type {
   SearchIndex,
   SearchResult,
 } from "@cortex/shared";
+import { readStored, STORED, writeStored } from "./stored.ts";
 
 export class ApiError extends Error {
   constructor(
@@ -83,14 +84,12 @@ export const onUnauthorized = (fn: () => void) => (unauthorized.add(fn), () => v
 
 // A sign-in proxy in front of Cortex answers a request with an expired session by redirecting it to its login page, which a fetch cannot
 // follow; reloading the page lets the proxy show it. At most once a minute, so a proxy that redirects every time cannot loop.
-const RELOAD_KEY = "cortex.proxyReload";
 const RELOAD_GAP_MS = 60_000;
 const PROXY_SIGN_IN = "The sign-in in front of Cortex has ended. Reload the page to sign in again.";
 
 function proxySignedOut(): never {
-  const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
-  if (Date.now() - last > RELOAD_GAP_MS) {
-    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  if (Date.now() - readStored(STORED.proxyReload) > RELOAD_GAP_MS) {
+    writeStored(STORED.proxyReload, Date.now());
     location.reload();
   }
   throw new ApiError(PROXY_SIGN_IN);

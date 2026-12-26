@@ -12,7 +12,7 @@ import { LogItem, ResumeEntry, type Retry } from "./LogItem.tsx";
 import { ChildNotices, type Notice } from "./Notices.tsx";
 
 /**
- * `input`: the row starts a turn (see startsTurn). `seq`: the item the row shows, for links to it; calls have none.
+ * `input`: the row starts a turn (see startsTurn). `seq`: the message the row shows, for links to it; a call's line carries its own id (`data-call`).
  * `at`: when an input or a reply was written.
  */
 type Row = { key: string; node: ReactNode; input?: boolean; seq?: number; at?: number; reply?: boolean };
@@ -28,11 +28,13 @@ export type RowOptions = {
   folder?: string;
   /** Only messages, replies and what waits on the user. */
   zen?: boolean;
+  /** The item a link points at; the fold that holds it opens. */
+  linked?: TaskItem;
   onLoaded?: () => void;
 };
 
 /** Finished calls fold into one line; what runs or waits on the user shows, and queued calls are counted in one line. */
-export function rows(view: TaskView, { onRetry, onResume, folder, zen, onLoaded }: RowOptions): Row[] {
+export function rows(view: TaskView, { onRetry, onResume, folder, zen, linked, onLoaded }: RowOptions): Row[] {
   const out: Row[] = [];
   const items = view.items;
   const names = messageNames(items);
@@ -61,7 +63,7 @@ export function rows(view: TaskView, { onRetry, onResume, folder, zen, onLoaded 
           run.push({ ...reply, text: "" });
           folded.add(reply.seq);
         }
-        out.push({ key: `steps:${run[0]!.kind === "tool" ? run[0]!.callId : run[0]!.seq}`, node: <Steps items={run} /> });
+        out.push({ key: `steps:${run[0]!.kind === "tool" ? run[0]!.callId : run[0]!.seq}`, node: <Steps items={run} linked={run.some((x) => x === linked)} /> });
         i = j;
         continue;
       }

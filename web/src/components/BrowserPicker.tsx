@@ -1,9 +1,9 @@
 // Which browser a task works in: Cortex's isolated one, or one of the user's own. The model never chooses. Shown only where one of theirs is offered, since there is nothing to choose otherwise.
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Globe } from "lucide-react";
 import type { ConnectionSummary } from "@cortex/shared";
-import { api } from "../lib/api.ts";
 import { browserStatus } from "../lib/browserStatus.ts";
+import { useConnections } from "../lib/ownership.ts";
 import { Select } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
 
@@ -11,7 +11,7 @@ const ISOLATED = "isolated";
 
 /** The user's browsers a project offers. */
 export function useBrowsers(projectId: string | undefined): ConnectionSummary[] {
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const connections = useConnections();
   return (connections.data ?? []).filter((c) => c.kind === "browser" && !!projectId && c.projectIds.includes(projectId));
 }
 

@@ -3,9 +3,16 @@ import type { Database } from "bun:sqlite";
 import type { ConnectionStatus, InAuto, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
 import { offerEverywhere } from "./offers.ts";
+import { freeSlug } from "./slug.ts";
+
+// A tool's name is cut at 64 characters with the slug in it.
+const SLUG_CHARS = 24;
 
 export type Connection = {
   id: string;
+  /** Its part of its tools' names, which never changes. */
+  slug: string;
+  /** What the user calls it. */
   name: string;
   url: string;
   credentials: string | null;
@@ -31,6 +38,7 @@ export type ListedTool = Omit<ConnectionTool, "connectionId" | "policy">;
 
 type Row = {
   id: string;
+  slug: string;
   name: string;
   url: string;
   credentials: string | null;
@@ -42,6 +50,7 @@ type Row = {
 };
 const toConnection = (r: Row): Connection => ({
   id: r.id,
+  slug: r.slug,
   name: r.name,
   url: r.url,
   credentials: r.credentials,
@@ -72,17 +81,20 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     connection,
 
     connections(): Connection[] {
-      return db.query<Row, []>("SELECT * FROM connections ORDER BY name").all().map(toConnection);
+      return db.query<Row, []>("SELECT * FROM connections ORDER BY name COLLATE NOCASE").all().map(toConnection);
     },
 
-    connectionNameTaken(name: string): boolean {
-      return !!db.query("SELECT 1 FROM connections WHERE name = ?").get(name);
+    /** Whether a connection other than `except` has this name, in any case: an approval tells two apart by it. */
+    connectionNameTaken(name: string, except = ""): boolean {
+      return !!db.query("SELECT 1 FROM connections WHERE name = ? COLLATE NOCASE AND id <> ?").get(name, except);
     },
 
-    /** Available in every project that exists now. */
+    /** Available in every project that exists now. Its slug comes from this first name. */
     createConnection(o: { name: string; url: string; credentials: string | null }): Connection {
       const id = newId("c");
-      db.run("INSERT INTO connections (id, home_id, name, url, credentials, created_at) VALUES (?, 'home', ?, ?, ?, ?)", [id, o.name, o.url, o.credentials, now()]);
+      const taken = (s: string) => !!db.query("SELECT 1 FROM connections WHERE slug = ?").get(s);
+      const slug = freeSlug(o.name, { fallback: "connection", taken, max: SLUG_CHARS });
+      db.run("INSERT INTO connections (id, home_id, slug, name, url, credentials, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?)", [id, slug, o.name, o.url, o.credentials, now()]);
       offerEverywhere(db, "connection", id);
       changed("connection", id);
       return connection(id)!;
@@ -108,33 +120,21 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return ok;
     },
 
-    connectionTools(connectionId?: string): ConnectionTool[] {
-      return (
-        connectionId
-          ? db.query<ToolRow, [string]>("SELECT * FROM connection_tools WHERE connection_id = ? ORDER BY name").all(connectionId)
-          : db.query<ToolRow, []>("SELECT * FROM connection_tools ORDER BY connection_id, name").all()
-      ).map(toTool);
+    /** The tools of the latest listing. */
+    connectionTools(connectionId: string): ConnectionTool[] {
+      return db.query<ToolRow, [string]>("SELECT * FROM connection_tools WHERE connection_id = ? AND listed ORDER BY name").all(connectionId).map(toTool);
     },
 
-    /** Replaces the listing; policies of tools still offered are kept. */
+    /** Replaces the listing. A tool it leaves out keeps only its policy, for when a later one has it again. */
     replaceConnectionTools(connectionId: string, tools: ListedTool[]) {
-      const keep = new Map(
-        db
-          .query<{ name: string; policy: RuleVerdict | null }, [string]>("SELECT name, policy FROM connection_tools WHERE connection_id = ?")
-          .all(connectionId)
-          .map((r) => [r.name, r.policy]),
-      );
-      db.run("DELETE FROM connection_tools WHERE connection_id = ?", [connectionId]);
+      db.run("UPDATE connection_tools SET listed = 0 WHERE connection_id = ?", [connectionId]);
       for (const t of tools)
-        db.run("INSERT INTO connection_tools (connection_id, name, description, schema, read_only, in_auto, policy) VALUES (?, ?, ?, ?, ?, ?, ?)", [
-          connectionId,
-          t.name,
-          t.description,
-          JSON.stringify(t.schema),
-          t.readOnly ? 1 : 0,
-          t.inAuto,
-          keep.get(t.name) ?? null,
-        ]);
+        db.run(
+          `INSERT INTO connection_tools (connection_id, name, description, schema, read_only, in_auto) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT DO UPDATE SET description = excluded.description, schema = excluded.schema, read_only = excluded.read_only, in_auto = excluded.in_auto, listed = 1`,
+          [connectionId, t.name, t.description, JSON.stringify(t.schema), t.readOnly ? 1 : 0, t.inAuto],
+        );
+      db.run("DELETE FROM connection_tools WHERE connection_id = ? AND NOT listed AND policy IS NULL", [connectionId]);
       db.run("UPDATE connections SET listed_at = ? WHERE id = ?", [now(), connectionId]);
       changed("connection", connectionId);
     },
@@ -145,9 +145,9 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return ok;
     },
 
-    /** Connections a project offers, whatever their status. */
+    /** Connections a project offers, whatever their status; by slug, so a rename leaves the order of a task's tools. */
     projectConnections(projectId: string): Connection[] {
-      return db.query<Row, [string]>("SELECT c.* FROM connections c JOIN project_connections pc ON pc.connection_id = c.id WHERE pc.project_id = ? ORDER BY c.name").all(projectId).map(toConnection);
+      return db.query<Row, [string]>("SELECT c.* FROM connections c JOIN project_connections pc ON pc.connection_id = c.id WHERE pc.project_id = ? ORDER BY c.slug").all(projectId).map(toConnection);
     },
   };
 }

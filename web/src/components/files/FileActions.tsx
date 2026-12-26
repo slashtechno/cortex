@@ -1,11 +1,12 @@
 // What can be done to a file or a plain folder: Download, Rename, Move to, Copy to and Move to Trash, each with its dialog.
 import { NameDialog } from "../NameDialog.tsx";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Copy, Download, FolderInput, Pencil, Trash2 } from "lucide-react";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { baseName, filePath, parent } from "../../lib/files.ts";
+import { refresh } from "../../lib/queries.ts";
 import { Confirm } from "../Confirm.tsx";
 import { Dialog, errorText, FormActions, FormError } from "../Form.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "../Menu.tsx";
@@ -14,11 +15,6 @@ import { FolderPicker } from "./FolderPicker.tsx";
 
 /** A name clash reads the same wherever it happens. */
 export const fileError = (e: unknown, name: string) => (e instanceof ApiError && e.status === 409 ? `${name} already exists there.` : errorText(e));
-
-export function useFilesChanged() {
-  const qc = useQueryClient();
-  return () => Promise.all([qc.invalidateQueries({ queryKey: ["files"] }), qc.invalidateQueries({ queryKey: ["trash"] })]);
-}
 
 // File and folder names: at most this long, and never a path.
 export const FILE_NAME_CHARS = 200;
@@ -29,14 +25,13 @@ export const fileName = (save: (name: string) => Promise<void>) => async (name: 
 
 /** Choose a folder, then move or copy the item into it. */
 function PlaceDialog({ path, isDir, verb, onClose, onDone }: { path: string; isDir: boolean; verb: "move" | "copy"; onClose: () => void; onDone?: (to: string) => void }) {
-  const changed = useFilesChanged();
   const name = baseName(path);
   const [to, setTo] = useState<string | null>(null);
   const place = useMutation({
     mutationFn: async (to: string) => {
       const dest = `${to}/${name}`;
       await (verb === "move" ? api.moveFile(path, dest) : api.copyFile(path, dest));
-      await changed();
+      await refresh("file");
       onDone?.(dest);
       onClose();
     },
@@ -71,7 +66,6 @@ type Open = "rename" | "move" | "copy" | "trash" | null;
 
 /** `onMoved`: the item now lives at another path (or, with null, is gone). */
 export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: string; isDir: boolean; projects: ProjectSummary[]; tasks: TaskSummary[]; onMoved?: (to: string | null) => void }) {
-  const changed = useFilesChanged();
   const [open, setOpen] = useState<Open>(null);
   const name = baseName(path);
   return (
@@ -106,7 +100,7 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
           onSave={fileName(async (next) => {
             const to = `${parent(path)}/${next}`;
             await api.moveFile(path, to);
-            await changed();
+            await refresh("file");
             onMoved?.(to);
           })}
         />
@@ -121,7 +115,7 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
         action="Move to Trash"
         onConfirm={async () => {
           await api.trashFile(path);
-          await changed();
+          await refresh("file");
           onMoved?.(null);
         }}
       />

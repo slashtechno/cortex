@@ -10,6 +10,7 @@ import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { STORED, useStored } from "../../lib/stored.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
+import { refresh } from "../../lib/queries.ts";
 import { Button, buttonClass, Field, FormError, IconButton, Row, Switch, TextArea } from "../../components/Form.tsx";
 import { Chevron, Disclosure } from "../../components/Fold.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -101,11 +102,10 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
-  const refresh = () => Promise.all(["skillSuggestions", "skills", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const keep = useMutation({
     mutationFn: () => api.keepSkill(s),
     onSuccess: async () => {
-      await refresh();
+      await refresh("skill");
       toast.add({ title: "Skill kept", description: APPLY });
     },
     onError: (e) => {
@@ -140,7 +140,7 @@ function SuggestionRow({ s }: { s: SkillSuggestion }) {
         action="Delete"
         onConfirm={async () => {
           await api.discardSkill(s.name);
-          await refresh();
+          await refresh("skill");
         }}
       />
     </>

@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import type { MessageNames } from "../lib/messages.ts";
+import { useConnections } from "../lib/ownership.ts";
 import { waitingLine } from "../lib/waiting.ts";
 import { Entry } from "./Entry.tsx";
 import { RawArgs, ToolArgs } from "./log/ToolArgs.tsx";
@@ -14,7 +15,7 @@ type Decide = typeof api.decideAll;
 
 /** A row opens on its details unless its line says everything the call does, so a recipient is never approved unseen. */
 function Row({ item, names, ticked, onTick, disabled }: { item: ToolItem; names: MessageNames; ticked: boolean; onTick: () => void; disabled: boolean }) {
-  const line = waitingLine(item, names);
+  const line = waitingLine(item, names, useConnections().data);
   const [open, setOpen] = useState(!line.whole);
   const id = `waiting-${item.callId}`;
   return (

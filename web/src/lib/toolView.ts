@@ -22,7 +22,7 @@ import {
   Wand,
   type LucideIcon,
 } from "lucide-react";
-import { connectionTool, continuesHere, count, mailCall, toolSubject, type ToolItem } from "@cortex/shared";
+import { connectionTool, continuesHere, count, mailCall, toolSubject, type ConnectionSummary, type ToolItem } from "@cortex/shared";
 import { workspacePath } from "./panel.ts";
 
 /** `verb`: before it ran and after; `noun`: what a summary counts; `sum`: the summary's words for n calls, when "<verb> n <nouns>" reads wrong. */
@@ -73,17 +73,17 @@ const scheduleEditSpec = (action: unknown): Spec => {
 };
 const MAIL: Spec = { icon: Mail, verb: ["Send", "Sent"], noun: "message" };
 
-/** A connection's tool reads as its connection and action, "notion · update page". */
-function connectionSpec(tool: string): Spec {
-  const c = connectionTool(tool);
-  const words = (c ? `${c.connection} · ${c.tool}` : tool).replace(/^mcp__/, "").replace(/_/g, " ");
+/** A connection's tool reads as its connection and action, "Notion · update page". */
+function connectionSpec(tool: string, connections?: ConnectionSummary[]): Spec {
+  const c = connectionTool(tool, connections);
+  const words = c ? `${c.name} · ${c.tool.replace(/_/g, " ")}` : tool;
   return { icon: Plug, verb: [words, words], noun: "connection call", sum: (n) => count(n, "connection call") };
 }
 
-const spec = (t: Pick<ToolItem, "tool" | "args">): Spec =>
+const spec = (t: Pick<ToolItem, "tool" | "args">, connections?: ConnectionSummary[]): Spec =>
   (t.tool === "schedule" && continuesHere(t.args) ? FOLLOW_UP : t.tool === "schedule_edit" ? scheduleEditSpec(t.args.action) : undefined) ??
   TOOLS[t.tool] ??
-  (mailCall(t) ? MAIL : connectionSpec(t.tool));
+  (mailCall(t) ? MAIL : connectionSpec(t.tool, connections));
 
 /** Lines added and removed by an edit, by line diff. */
 function editStat(a: Record<string, unknown>): Stat | undefined {
@@ -110,11 +110,11 @@ function stat(t: Pick<ToolItem, "tool" | "args">): Stat | undefined {
 
 type ToolView = { icon: LucideIcon; verb: string; subject: string; path: string | null; stat?: Stat };
 
-/** `folder`: the task's folder, which a call's relative path is read against to link the file. */
-export function toolView(t: Pick<ToolItem, "tool" | "args" | "state" | "job" | "child" | "target">, folder?: string): ToolView {
-  const s = spec(t);
+/** `folder`: the task's folder, which a call's relative path is read against to link the file. `connections`: for what the user calls the one a call goes through. */
+export function toolView(t: Pick<ToolItem, "tool" | "args" | "state" | "job" | "child" | "target">, o: { folder?: string; connections?: ConnectionSummary[] } = {}): ToolView {
+  const s = spec(t, o.connections);
   const raw = typeof t.args.path === "string" ? t.args.path : null;
-  const path = raw && folder ? workspacePath(raw, folder) : null;
+  const path = raw && o.folder ? workspacePath(raw, o.folder) : null;
   const running = t.job?.state === "running" || t.child?.state === "running";
   return { icon: s.icon, verb: t.target?.browser ?? s.verb[t.state === "ok" && !running ? 1 : 0], subject: toolSubject(t), path, stat: stat(t) };
 }

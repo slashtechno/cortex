@@ -1,12 +1,14 @@
 // Scheduled runs as rows by state (suggested, active, done, paused): each one's timing, instruction, source and last result, with Start on a suggestion and the rest in its menu, one at a time or selected together.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
-import { scheduleState, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
+import { connectionTool, scheduleState, type ConnectionSummary, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
+import { useConnections } from "../lib/ownership.ts";
+import { refresh } from "../lib/queries.ts";
 import type { Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { Button } from "./Form.tsx";
@@ -22,16 +24,11 @@ import { Clamp } from "./Clamp.tsx";
 
 const LAST: Record<NonNullable<ScheduleSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
-function source(w: ScheduleSummary): string | null {
+function source(w: ScheduleSummary, connections?: ConnectionSummary[]): string | null {
   if (!w.source) return null;
-  return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
-}
-
-/** Needs you counts suggested and failing schedules, so it is read again with the list. */
-const REFRESH = ["schedules", "needs"];
-function useRefresh() {
-  const qc = useQueryClient();
-  return () => Promise.all(REFRESH.map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  if (w.source.tool === "web_fetch") return String(w.source.args.url ?? "");
+  const c = connectionTool(w.source.tool, connections);
+  return c ? `${c.name}: ${c.tool}` : w.source.tool;
 }
 
 /** The task the last run's result is in: its own, or the task a one-off continued. */
@@ -49,18 +46,17 @@ const Fact = ({ label, children, className }: { label: string; children: ReactNo
 
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection }) {
   const toast = useToast();
-  const refresh = useRefresh();
   const [confirm, setConfirm] = useState(false);
   const act = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<unknown>; failed: string; done?: string }) => {
       await run();
-      await refresh();
+      await refresh("schedule");
     },
     onSuccess: (_, { done }) => void (done && toast.add({ title: done })),
     onError: (e, { failed }) => toast.failed(failed)(e),
   });
   const enable = (enabled: boolean) => act.mutate({ run: () => api.updateSchedule(w.id, { enabled }), failed: enabled ? "Could not start it" : "Could not pause it" });
-  const src = source(w);
+  const src = source(w, useConnections().data);
   const result = resultLink(w);
   const zone = useZone();
   // Needs you links a failing schedule here by id.
@@ -155,7 +151,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
         action="Delete"
         onConfirm={async () => {
           await api.deleteSchedule(w.id);
-          await refresh();
+          await refresh("schedule");
         }}
       />
     </li>
@@ -175,7 +171,7 @@ const bulkRun = (action: ScheduleBulkAction) => (ids: string[]) => api.bulkSched
 
 export function ScheduleList({ onEdit, selection }: { onEdit: (w: ScheduleSummary) => void; selection: Selection }) {
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
-  const bulk = useBulk({ noun: "schedule", keys: REFRESH, selection });
+  const bulk = useBulk({ noun: "schedule", changes: "schedule", selection });
   const list = schedules.data ?? [];
   const picked = list.filter((w) => selection.has(w.id));
   // Pause acts on active rows and Resume on paused or suggested ones, so a finished one-off is never started again.

@@ -218,7 +218,7 @@ test("a linked entry older than the window loads pages on its own; a failure say
 
 test("Always allow on a connection's card sets the tool by its own name, not the one the model calls", async () => {
   const sent: string[] = [];
-  const row = { id: "c_1", name: "places", tools: [{ name: "suggest.change" }] };
+  const row = { id: "c_1", name: "places", tools: [{ name: "suggest.change", toolName: "mcp__places__suggest_change" }] };
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (init?.method === "PATCH") sent.push(`${url} ${init.body}`);
     return Response.json([row]);

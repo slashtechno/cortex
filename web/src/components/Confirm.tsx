@@ -6,6 +6,9 @@ import { cn } from "../lib/cn.ts";
 import { backdrop, floatClass } from "../lib/control.ts";
 import { buttonClass, FormError } from "./Form.tsx";
 
+/** The mutation key of a confirmed action under way. */
+export const CONFIRM = ["confirm"];
+
 export function Confirm(o: {
   trigger?: ReactElement;
   open?: boolean;
@@ -17,7 +20,7 @@ export function Confirm(o: {
   onConfirm: () => Promise<void>;
   children?: ReactNode;
 }) {
-  const confirm = useMutation({ mutationFn: o.onConfirm, onSuccess: () => o.onOpenChange?.(false) });
+  const confirm = useMutation({ mutationKey: CONFIRM, mutationFn: o.onConfirm, onSuccess: () => o.onOpenChange?.(false) });
   return (
     <AlertDialog.Root
       {...(o.open !== undefined ? { open: o.open } : {})}

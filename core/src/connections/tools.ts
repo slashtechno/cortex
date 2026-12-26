@@ -1,4 +1,4 @@
-// The mcp__<service>__<tool> tools a project's tasks are offered, each gated by its connection's live row.
+// The mcp__<slug>__<tool> tools a project's tasks are offered, each gated by its connection's live row.
 import { z } from "zod";
 import { clip, toolNameOf } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
@@ -51,7 +51,7 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
       const seen = new Set<string>();
       for (const c of store.projectConnections(projectId))
         for (const t of store.connectionTools(c.id)) {
-          const name = toolNameOf(c.name, t.name);
+          const name = toolNameOf(c.slug, t.name);
           if (t.policy === "deny" || seen.has(name)) continue;
           seen.add(name);
           out.push(spec(c.id, t.name, name, t.description, t.schema));

@@ -5,7 +5,7 @@ import type { ApiDeps } from "./deps.ts";
 import { body, ProjectIds } from "./body.ts";
 
 const Add = z.object({
-  name: z.string().max(40),
+  name: z.string().max(200),
   url: z.string().max(1000),
   headers: z.record(z.string().max(100), z.string().max(10_000)).optional(),
   token: z.string().max(10_000).nullable().optional(),
@@ -19,7 +19,7 @@ const Edit = z.object({
 });
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000) });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), addresses: z.array(z.string().max(320)).max(100) });
-const Name = z.object({ name: z.string().max(40) });
+const Name = z.object({ name: z.string().max(200) });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Token = z.object({ token: z.string().min(1).max(10_000) });
 

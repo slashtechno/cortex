@@ -1,9 +1,10 @@
 // Delete projects and tasks, one or many: the confirmation names them and counts what goes with them.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { Impact, Owned } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { bytes, count } from "../lib/format.ts";
+import { refresh } from "../lib/queries.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Checkbox } from "./Form.tsx";
 
@@ -27,8 +28,19 @@ export function impactText(what: Owned, i: Impact | undefined): string {
 }
 
 /** Tasks whose calls saved notes offer to delete them too. */
-export function DeleteConfirm({ what, path, open, onOpenChange, onDeleted }: { what: Owned; path: string; open: boolean; onOpenChange: (open: boolean) => void; onDeleted?: () => void }) {
-  const qc = useQueryClient();
+export function DeleteConfirm({
+  what,
+  path,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  what: Owned;
+  path: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted?: () => void | Promise<void>;
+}) {
   const [withNotes, setWithNotes] = useState(false);
   const impact = useQuery({ queryKey: ["impact", what], queryFn: () => api.impact(what), enabled: open, staleTime: 0 });
   const many = (what.projects?.length ?? 0) + (what.tasks?.length ?? 0) > 1;
@@ -47,8 +59,8 @@ export function DeleteConfirm({ what, path, open, onOpenChange, onDeleted }: { w
       action="Delete"
       onConfirm={async () => {
         await api.delete(what, notes > 0 && withNotes);
-        await Promise.all(["projects", "tasks", "apps", "jobs", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
-        onDeleted?.();
+        await refresh("project", "task");
+        await onDeleted?.();
       }}
     >
       {notes > 0 && (

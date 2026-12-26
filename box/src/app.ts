@@ -4,7 +4,6 @@ import rangeParser from "range-parser";
 import { streamSSE } from "hono/streaming";
 import { timingSafeEqual } from "node:crypto";
 import { lstat, statfs } from "node:fs/promises";
-import { basename, dirname } from "node:path";
 import { z } from "zod";
 import { ON_EXISTS, type BoxHealth, type BoxUsage, type ExecResult, type FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";

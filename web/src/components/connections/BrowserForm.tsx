@@ -1,10 +1,9 @@
 // Connecting the user's own browser: install the extension, which then asks to connect to this page.
-import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, CONNECTION_NAME, LINK_VERSION, VERSION_ATTRIBUTE, type ConnectionSummary } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, LINK_VERSION, MAX_CONNECTION_NAME, VERSION_ATTRIBUTE, type ConnectionSummary } from "@cortex/shared";
 import { cn } from "../../lib/cn.ts";
+import { useConnections } from "../../lib/ownership.ts";
 import { Button, buttonClass, Field, FormError, TextInput, Warning } from "../Form.tsx";
 import { Command } from "../CopyButton.tsx";
 
@@ -20,8 +19,8 @@ const reachable = () => location.protocol === "https:" || ["localhost", "127.0.0
 
 /** `again`: the browser to connect again, as after its extension was reinstalled; otherwise a new one. */
 export function BrowserForm({ again, onDone, onCancel }: { again?: ConnectionSummary; onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
-  const [name, setName] = useState(again?.name ?? "my-browser");
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const [name, setName] = useState(again?.name ?? "My browser");
+  const connections = useConnections();
   const before = useRef<Set<string> | null>(null);
 
   // The live stream reloads the list once the extension has connected.
@@ -51,16 +50,15 @@ export function BrowserForm({ again, onDone, onCancel }: { again?: ConnectionSum
         {close}
       </div>
     );
-  const valid = CONNECTION_NAME.test(name);
   return (
-    <div className="grid gap-4" {...{ [VERSION_ATTRIBUTE]: LINK_VERSION }} {...(valid ? { [CONNECT_ATTRIBUTE]: name } : {})} {...(again ? { [CONNECTION_ATTRIBUTE]: again.id } : {})}>
+    <div className="grid gap-4" {...{ [VERSION_ATTRIBUTE]: LINK_VERSION }} {...(name.trim() ? { [CONNECT_ATTRIBUTE]: name.trim() } : {})} {...(again ? { [CONNECTION_ATTRIBUTE]: again.id } : {})}>
       {again ? (
         <p className="text-2 text-ink-2">Open this page in that browser. Its tasks and schedules stay as they are, but you allow its sites again.</p>
       ) : (
         <>
           <p className="text-2 text-ink-2">Tasks can use sites you are signed in to, in Chrome or another Chromium browser on a computer. Each site asks first.</p>
-          <Field label="Name" error={valid ? undefined : "Use lowercase letters, digits, - or _, starting with a letter (at most 24)."}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!valid} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
+          <Field label="Name" error={name.trim() ? undefined : "Give the browser a name."}>
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!name.trim()} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_CONNECTION_NAME} />}
           </Field>
         </>
       )}

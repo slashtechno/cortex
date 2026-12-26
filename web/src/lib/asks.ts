@@ -1,5 +1,5 @@
 // What an approval card asks and the verb on its button, by the kind of call, and the rule it may offer.
-import { connectionTool, mailCall, type MailVerb, type ToolItem } from "@cortex/shared";
+import { connectionTool, mailCall, type ConnectionSummary, type MailVerb, type ToolItem } from "@cortex/shared";
 import { messageChange } from "./messages.ts";
 
 export type Ask = { title: string; verb: string };
@@ -22,11 +22,12 @@ const MAIL: Record<MailVerb, Ask> = {
   deliver_to_self: { title: "Put this in your Inbox", verb: "Put in Inbox" },
 };
 
-export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
+/** `connections`: for what the user calls the one a call goes through. */
+export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">, connections?: ConnectionSummary[]): Ask {
   if (t.target?.grant) return { title: `Use ${t.target.site} in ${t.target.browser ?? "your browser"}`, verb: "Allow" };
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
-  const messages = messageChange(t);
+  const messages = messageChange(t, connections);
   if (messages) return { title: messages.title, verb: "Approve" };
   // An app outlives the run and restarts if it exits, which the command alone does not say.
   if (t.tool === "bash" && t.args.name) return { title: `Start the app ${t.args.name}`, verb: "Start" };
@@ -38,11 +39,11 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
   // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
   if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };
   if (t.tool === "user_browser" && t.target?.browser) return { title: `Take this step in ${t.target.browser}`, verb: "Allow" };
-  // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in notion".
-  const c = connectionTool(t.tool);
+  // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in Notion".
+  const c = connectionTool(t.tool, connections);
   if (c) {
     const op = c.tool.replace(/[_-]+/g, " ");
-    return { title: `${op[0]!.toUpperCase()}${op.slice(1)} in ${c.connection}`, verb: "Approve" };
+    return { title: `${op[0]!.toUpperCase()}${op.slice(1)} in ${c.name}`, verb: "Approve" };
   }
   if (t.tool === "schedule_edit") {
     const verb = SCHEDULE_VERB[String(t.args.action)] ?? "Change";

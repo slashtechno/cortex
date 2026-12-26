@@ -6,7 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import type { ConnectionTarget } from "../src/ports/connections.ts";
 import { taskFolder } from "@cortex/shared";
-import { rig, settled, signIn, waiting } from "./helpers.ts";
+import { noConnections, rig, settled, signIn, waiting } from "./helpers.ts";
 
 function fakeServer() {
   const calls: { tool: string; args: unknown }[] = [];
@@ -52,7 +52,7 @@ test("a connection lists its tools as mcp__<service>__<tool> with what Auto does
   const f = fakeServer();
   await using r = rig([], { connections: f.port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
-  expect(c).toMatchObject({ name: "notes", status: "ready", headers: ["Authorization"] });
+  expect(c).toMatchObject({ name: "Notes", status: "ready", headers: ["Authorization"] });
   expect(c.tools.map((t) => [t.toolName, t.inAuto])).toEqual([
     ["mcp__notes__page_export", "run"],
     ["mcp__notes__search", "run"],
@@ -62,7 +62,6 @@ test("a connection lists its tools as mcp__<service>__<tool> with what Auto does
   expect(f.targets[0]).toMatchObject({ url: "https://notes.example/mcp", headers: { Authorization: "Bearer tok-1" } });
   expect(JSON.stringify(r.connections.list())).not.toContain("tok-1");
   await expect(r.connections.add({ name: "notes", url: "https://x.example" })).rejects.toThrow("exists");
-  await expect(r.connections.add({ name: "bad name", url: "https://x.example" })).rejects.toThrow("lowercase");
 });
 
 test("in Auto a read runs, a write that may send or delete asks without review, and a denied tool is not offered", async () => {
@@ -163,39 +162,48 @@ test("a connection's headers change in place: a saved value stays unless replace
   expect(f.targets.at(-1)?.headers).toBeUndefined();
 });
 
-test("renaming a connection takes its rules and watches along, so a deny still holds, and leaves another's alone", async () => {
-  await using r = rig([], { connections: fakeServer().port });
-  const c = await r.connections.add({ name: "notes", url: "https://notes.example/mcp" });
-  await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
-  for (const tool of ["mcp__notes__s*", "mcp__notes__update_page", "mcp__notes__old__search"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
-  const w = r.schedules.create({ title: "New pages", instruction: "", timing: { kind: "every", minutes: 60 }, source: { tool: "mcp__notes__search", args: { q: "x" } } }, { createdBy: "user" });
+test("a renamed connection keeps its tools' names, so its rules and schedules hold, and one named as it was gets another slug", async () => {
+  await using r = rig([{ text: "", calls: [{ tool: "mcp__work-notes__update_page", args: { id: "p1", text: "new" } }] }, { text: "done" }], { connections: fakeServer().port });
+  const c = await r.connections.add({ name: "Work notes", url: "https://notes.example/mcp" });
+  r.store.createRule({ tool: "mcp__work-notes__s*", pattern: null, verdict: "deny" });
+  const w = r.schedules.create({ title: "New pages", instruction: "", timing: { kind: "every", minutes: 60 }, source: { tool: "mcp__work-notes__search", args: { q: "x" } } }, { createdBy: "user" });
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "go");
+  await waiting(r.store, t.id);
   const call = await signIn(r);
-  expect((await call("PUT", `/connections/${c.id}/name`, { name: "Wiki" })).status).toBe(200);
-  expect(
-    r.store
-      .rules()
-      .map((x) => x.tool)
-      .sort(),
-  ).toEqual(["mcp__notes__old__search", "mcp__wiki__s*", "mcp__wiki__update_page"]);
-  expect(r.schedules.get(w.id)?.source?.tool).toBe("mcp__wiki__search");
-  expect((await call("PUT", `/connections/${c.id}/name`, { name: "notes__old" })).status).toBe(400);
-  // A pattern over part of a name cannot follow, so the rename is refused rather than a deny lost or an allow gained.
-  for (const [tool, verdict] of [
-    ["mcp__wi*", "deny"],
-    ["mcp__pa*", "allow"],
-  ] as const) {
-    const rule = r.store.createRule({ tool, pattern: null, verdict });
-    expect((await call("PUT", `/connections/${c.id}/name`, { name: "pages" })).status).toBe(400);
-    r.store.deleteRule(rule.id);
-  }
-  expect(r.connections.get(c.id).name).toBe("wiki");
+  // Also while a call waits for an answer.
+  const renamed = await (await call("PUT", `/connections/${c.id}/name`, { name: " Team  wiki " })).json();
+  expect(renamed).toMatchObject({ slug: "work-notes", name: "Team wiki" });
+  expect(renamed.tools.map((x: { toolName: string }) => x.toolName)).toContain("mcp__work-notes__search");
+  expect(r.store.rules().map((x) => x.tool)).toEqual(["mcp__work-notes__s*"]);
+  expect(r.schedules.get(w.id)?.source?.tool).toBe("mcp__work-notes__search");
+  expect(await r.connections.add({ name: "Work notes", url: "https://notes.example/mcp" })).toMatchObject({ slug: "work-notes-2", name: "Work notes" });
+  expect((await call("PUT", `/connections/${c.id}/name`, { name: "work NOTES" })).status).toBe(400);
 });
 
-test("removing a connection takes the rules for its tools alone, so one added later under its name starts with none and another keeps its deny", async () => {
+test("a tool missing from one listing keeps the user's setting for when it is back", async () => {
+  const tool = (name: string) => ({ name, description: "", schema: {}, readOnly: true, inAuto: "run" as const });
+  let listed = [tool("search"), tool("export")];
+  await using r = rig([], { connections: { ...noConnections, listTools: async () => listed } });
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
+  r.connections.setPolicy(c.id, "export", "deny");
+  const policies = async () => (await r.connections.refresh(c.id)).tools.map((t) => [t.name, t.policy]);
+  listed = [tool("search")];
+  expect(await policies()).toEqual([["search", null]]);
+  listed = [tool("search"), tool("export")];
+  expect(await policies()).toEqual([
+    ["export", "deny"],
+    ["search", null],
+  ]);
+});
+
+test("removing a connection takes the rules for its tools alone, so one added later under its slug starts with none and another keeps its deny", async () => {
   await using r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp" });
   expect(c.tools.length).toBeGreaterThan(0);
-  await r.connections.add({ name: "notes__old", url: "https://old.example/mcp" });
+  const old = await r.connections.add({ name: "Old notes", url: "https://old.example/mcp" });
+  // A slug from before slugs were made by slugify may start like another.
+  r.store.db.run("UPDATE connections SET slug = 'notes__old' WHERE id = ?", [old.id]);
   for (const tool of ["mcp__notes__update_page", "mcp__notes__*", "mcp__notes__old__search", "mcp__*", "bash"]) r.store.createRule({ tool, pattern: null, verdict: "allow" });
   for (const tool of ["mcp__notes__s*", "mcp__notes__*"]) r.store.createRule({ tool, pattern: null, verdict: "deny" });
   const call = await signIn(r);

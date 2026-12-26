@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rig } from "./helpers.ts";
+import { rig, signIn } from "./helpers.ts";
 
 test("only known hosts are served, and state-changing requests need Cortex's own origin", async () => {
   await using r = rig([]);
@@ -23,4 +23,34 @@ test("readiness reports the database and the box", async () => {
   const down = await r.api.request("http://localhost/api/health/ready", { headers: { host: "localhost" } });
   expect(down.status).toBe(503);
   expect(await down.json()).toMatchObject({ box: false });
+});
+
+test("the stream says a task is gone: when it opens on a deleted one, and as the task or its project is deleted", async () => {
+  await using r = rig([]);
+  const call = await signIn(r);
+  const project = r.store.createProject({ slug: "garden", name: "Garden" });
+  const task = r.store.createTask({ model: "fake" });
+  const owned = r.store.createTask({ model: "fake", projectId: project.id });
+  /** Opens the task's stream; the answer reads on until a frame of this type. */
+  const open = async (id: string) => {
+    const reader = (await call("GET", `/stream?task=${id}`)).body!.pipeThrough(new TextDecoderStream()).getReader();
+    return async (type: string) => {
+      for (let seen = ""; ; ) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`The stream ended without ${type}: ${seen}`);
+        seen += value;
+        if (seen.includes(`{"type":"${type}"`)) return type === "gone" && reader.cancel();
+      }
+    };
+  };
+  for (const [id, remove] of [
+    [task.id, () => r.store.deleteTask(task.id)],
+    [owned.id, () => r.store.deleteProject(project.id)],
+  ] as const) {
+    const until = await open(id);
+    await until("snapshot");
+    remove();
+    await until("gone");
+    await (await open(id))("gone");
+  }
 });

@@ -16,7 +16,7 @@ export function TaskSelectionBar({ selection, tasks, projects = [], all, picks }
   const toast = useToast();
   const everyTask = useTasks().data ?? [];
   const everyProject = useProjects().data ?? [];
-  const bulk = useBulk({ noun: "task", keys: ["tasks"], selection });
+  const bulk = useBulk({ noun: "task", changes: "task", selection });
   const [open, setOpen] = useState<"move" | "delete" | null>(null);
   const picked = tasks.filter((t) => selection.has(t.id));
   const pickedProjects = projects.filter((p) => selection.has(p.id));

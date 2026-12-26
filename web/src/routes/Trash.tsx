@@ -1,17 +1,17 @@
 // Trash: what was deleted, where it came from, restore or remove it, and Empty Trash.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { TrashEntry } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, bytes, count } from "../lib/format.ts";
 import { filePath, parent } from "../lib/files.ts";
 import { useProjects, useTasks, useSettings } from "../lib/ownership.ts";
+import { refresh } from "../lib/queries.ts";
 import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, LoadState, PageBody, SectionTitle } from "../components/Page.tsx";
 import { Button, IconButton } from "../components/Form.tsx";
-import { useFilesChanged } from "../components/files/FileActions.tsx";
 import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
 /** `shown`: a path as the app names it. */
@@ -19,12 +19,11 @@ function TrashRow({ e, shown }: { e: TrashEntry; shown: (path: string) => string
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
   const name = shown(e.path).split(" / ").at(-1)!;
-  const refresh = useFilesChanged();
   const restore = useMutation({
     mutationFn: async () => {
       const r = await api.restore(e.id);
       toast.add({ title: "Restored", description: shown(r.path) });
-      await refresh();
+      await refresh("file");
     },
     onError: toast.failed("Restore failed"),
   });
@@ -52,7 +51,7 @@ function TrashRow({ e, shown }: { e: TrashEntry; shown: (path: string) => string
         action="Delete"
         onConfirm={async () => {
           await api.emptyTrash(e.id);
-          await refresh();
+          await refresh("file");
         }}
       />
     </li>
@@ -60,7 +59,6 @@ function TrashRow({ e, shown }: { e: TrashEntry; shown: (path: string) => string
 }
 
 export function Trash() {
-  const qc = useQueryClient();
   const trash = useQuery({ queryKey: ["trash"], queryFn: api.trash });
   const settings = useSettings();
   const projects = useProjects();
@@ -100,7 +98,7 @@ export function Trash() {
         action="Empty Trash"
         onConfirm={async () => {
           await api.emptyTrash();
-          await qc.invalidateQueries({ queryKey: ["trash"] });
+          await refresh("file");
         }}
       />
     </PageBody>

@@ -84,3 +84,14 @@ test("Home's feed task goes with its posts, a schedule that continued it stays, 
     done();
   }
 });
+
+test("a connection from before slugs keeps its tools' names", () => {
+  const { store, done } = migratedFrom("20270112100000", (old) => {
+    old.run("INSERT INTO connections (id, home_id, name, url, created_at) VALUES ('c_1', 'home', 'work_mail', 'https://mail.example/mcp', 1)");
+  });
+  try {
+    expect(store.connection("c_1")).toMatchObject({ slug: "work_mail", name: "work_mail" });
+  } finally {
+    done();
+  }
+});

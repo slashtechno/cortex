@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ExternalLink, X } from "lucide-react";
 import { ancestors } from "../lib/files.ts";
-import { useProjects, useTasks } from "../lib/ownership.ts";
+import { useConnections, useProjects, useTasks } from "../lib/ownership.ts";
 import type { TaskItem, ToolItem } from "@cortex/shared";
+import { callLink } from "../lib/threadScroll.ts";
 import { toolView } from "../lib/toolView.ts";
 import { hm, useZone } from "../lib/time.ts";
 import type { Panel, usePanel } from "../lib/panel.ts";
@@ -15,15 +16,15 @@ import { FileTree } from "./files/FileTree.tsx";
 import { buttonClass, IconButton } from "./Form.tsx";
 
 /** The step in this task that last wrote the file, as a link to it in the log. */
-function WrittenBy({ item, covering }: { item: ToolItem; covering: boolean }) {
+function WrittenBy({ taskId, item, covering }: { taskId: string; item: ToolItem; covering: boolean }) {
   const { search } = useLocation();
   const zone = useZone();
   const at = item.finishedAt ?? item.startedAt;
-  const { verb, subject } = toolView(item);
+  const { verb, subject } = toolView(item, { connections: useConnections().data });
   return (
     <p className="flex min-w-0 items-baseline gap-1.5">
       <span className="shrink-0">Written by</span>
-      <Link to={{ search: covering ? "" : search, hash: String(item.seq) }} title="Show in the log" className="min-w-0 truncate text-ink-2 underline underline-offset-2">
+      <Link to={callLink(taskId, item.callId, covering ? "" : search)} title="Show in the log" className="min-w-0 truncate text-ink-2 underline underline-offset-2">
         {verb}
         <span className="ml-1.5 font-mono text-1">{subject}</span>
       </Link>
@@ -79,7 +80,7 @@ export function TaskPanel({ covering, taskId, items, panel, side }: Props) {
           onBack={() => side.up(panel.path)}
           onFolder={() => side.replace({ kind: "folder", path: panel.path })}
           onMoved={(to) => (to ? side.replace({ kind: "file", path: to }) : side.close())}
-          origin={writer && <WrittenBy item={writer} covering={covering} />}
+          origin={writer && <WrittenBy taskId={taskId} item={writer} covering={covering} />}
         />
       ) : (
         <>

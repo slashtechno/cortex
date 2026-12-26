@@ -3,11 +3,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
-import { connectionTool, toolNameOf, type ToolItem } from "@cortex/shared";
+import { connectionTool, type ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
 import { askOf, ruleOffer, toolOffer } from "../lib/asks.ts";
 import type { MessageNames } from "../lib/messages.ts";
+import { useConnections } from "../lib/ownership.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
@@ -53,7 +54,7 @@ export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: {
         return;
       }
       // Two tools can share the name the model calls, so only a single match is certain to be this one.
-      const [match, other] = (await api.connections()).flatMap((c) => c.tools.filter((t) => toolNameOf(c.name, t.name) === item.tool).map((tool) => ({ c, tool })));
+      const [match, other] = (await api.connections()).flatMap((c) => c.tools.filter((t) => t.toolName === item.tool).map((tool) => ({ c, tool })));
       if (!match || other) throw new Error("Cannot tell which tool this is. Set it in Settings, Connections.");
       const { c, tool } = match;
       await api.setToolPolicy(c.id, tool.name, "allow");
@@ -64,14 +65,15 @@ export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: {
   });
   // A tool that asks by default takes a second look before it never asks again; an exact command or one the reviewer held does not.
   const [confirming, setConfirming] = useState(false);
-  const risky = !rule && item.gate?.by === "connection" ? connectionTool(item.tool) : null;
+  const connections = useConnections().data;
+  const risky = !rule && item.gate?.by === "connection" ? connectionTool(item.tool, connections) : null;
   const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
   const decided = decision.data ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
   const resolved = decided !== null;
   const handover = isHandover(item);
   const links = useFileLinks();
-  const ask = askOf(item);
+  const ask = askOf(item, connections);
   const grant = !!item.target?.grant;
   const theirs = item.tool === "user_browser";
 
@@ -92,7 +94,7 @@ export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: {
 
   return (
     <Entry label="asks" state={resolved ? "done" : "waiting"}>
-      <div className="relative mt-0.5 px-3 py-3">
+      <div data-call={item.callId} className="relative mt-0.5 px-3 py-3">
         <div
           aria-hidden
           className={cn(
@@ -128,7 +130,7 @@ export function ApprovalItem({ item, live, names, taskId, onDecide = decide }: {
             </>
           )}
           <FormError error={decision.error ?? allow.error} className="mt-2" />
-          {risky && <AllowTool tool={`${risky.connection}: ${risky.tool}`} action="Allow and run" open={confirming} onOpenChange={setConfirming} onConfirm={() => allow.mutateAsync()} />}
+          {risky && <AllowTool tool={`${risky.name}: ${risky.tool}`} action="Allow and run" open={confirming} onOpenChange={setConfirming} onConfirm={() => allow.mutateAsync()} />}
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex flex-wrap justify-end gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
               {(rule || toolOffer(item)) && (

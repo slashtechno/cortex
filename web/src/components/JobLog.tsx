@@ -45,12 +45,12 @@ export function StopButton({ title, ...o }: Stops & { title?: string }) {
   );
 }
 
-/** A job's output on demand, and Stop while it runs; `children` sit between them. `data-job`: where a link to the job lands. */
+/** A job's output on demand, and Stop while it runs; `children` sit between them. */
 export function JobControls({ id, running, children }: { id: string; running: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const log = useId();
   return (
-    <div data-job={id}>
+    <div>
       <div className="flex flex-wrap items-center gap-x-3">
         <FoldButton open={open} onToggle={() => setOpen(!open)} controls={log}>
           Log

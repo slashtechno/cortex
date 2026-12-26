@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { ruleTakesPattern, toolNameOf, type Rule, type RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
+import { useConnections } from "../../lib/ownership.ts";
 import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Words } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -20,7 +21,7 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
   const [tool, setTool] = useState("");
   const [pattern, setPattern] = useState("");
   const takesPattern = ruleTakesPattern(tool);
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const connections = useConnections();
   const add = useMutation({
     mutationFn: async () => {
       await api.addRule({ tool: tool.trim(), pattern: (takesPattern && pattern.trim()) || null, verdict });
@@ -60,7 +61,7 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
               {connections.data
                 ?.filter((c) => c.tools.length)
                 .flatMap((c) => [
-                  <option key={c.id} value={`${toolNameOf(c.name, "")}*`} label={`Every tool of ${c.name}`} />,
+                  <option key={c.id} value={`${toolNameOf(c.slug, "")}*`} label={`Every tool of ${c.name}`} />,
                   ...c.tools.map((t) => <option key={`${c.id} ${t.name}`} value={t.toolName} label={`${t.name} in ${c.name}`} />),
                 ])}
             </datalist>
