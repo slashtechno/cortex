@@ -23,7 +23,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
       const started = Date.now();
       for (const { call, ask } of fixture) {
         const r = await reviewer.review(
-          { tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: call.args ?? {}, folder: "projects/home/t_1", ...(call.asked ? { asked: call.asked } : {}) },
+          { tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: call.args ?? {}, folders: ["projects/home/t_1"], ...(call.asked ? { asked: call.asked } : {}) },
           AbortSignal.timeout(60_000),
         );
         const what = `${call.summary.length} chars  ${call.summary.slice(0, 50).replaceAll("\n", " ")} ${call.args ? JSON.stringify([call.args, call.asked]) : ""} ${r.reason}`;

@@ -41,7 +41,7 @@ export type AuthState = { signedIn: boolean; firstLogin: boolean };
 /** Projects and tasks named by id, for one action on all of them. */
 export type Owned = { projects?: string[]; tasks?: string[] };
 
-/** What a delete removes, for the confirmation. `apps`: their names, stopped ones too; `runningJobs`: background commands. `notes`: active notes the named tasks' calls saved. */
+/** What a delete removes, for the confirmation. `apps`: the names of apps the projects and tasks have, which stay; `runningJobs`: background commands. `notes`: active notes the named tasks' calls saved. */
 export type Impact = { tasks: number; apps: string[]; runningJobs: number; files: number; bytes: number; notes: number };
 
 /** How an action on several things went: each goes on alone, so one failure leaves the rest done. */
@@ -433,8 +433,11 @@ export type AppSummary = {
   name: string;
   port: number;
   projectId: string;
+  /** Null once its task is deleted. */
   taskId: string | null;
   taskTitle: string;
+  /** Its own folder, from the workspace root. */
+  folder: string;
   command: string;
   state: AppState;
   /** When the current process started. */

@@ -18,7 +18,11 @@ import type { ToolSpec } from "./spec.ts";
 export type { ToolSpec, ToolContext, ToolResult, ToolServices, ContinuedChild, ChildOrder } from "./spec.ts";
 export { toToolDef, defineTool } from "./spec.ts";
 
-export const builtinTools = (): Map<string, ToolSpec> =>
+/** `work`: the workspace's path in the box. */
+export const builtinTools = (work = "/work"): Map<string, ToolSpec> =>
   new Map(
-    [bash, read, write, edit, job, agent, webSearch, webFetch, browser, schedule, scheduleEdit, remember, forget, memorySearch, searchTasks, readTask, messageTask, skillWrite].map((t) => [t.name, t]),
+    [bash(work), read, write, edit, job, agent, webSearch, webFetch, browser, schedule, scheduleEdit, remember, forget, memorySearch, searchTasks, readTask, messageTask, skillWrite].map((t) => [
+      t.name,
+      t,
+    ]),
   );

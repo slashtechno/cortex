@@ -121,8 +121,12 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /** Deletes a project that is not Home, with everything it owns; false when there was nothing to delete. */
+    /** Its apps stay, in Home. */
     deleteProject(id: string): boolean {
-      const ok = db.run("DELETE FROM projects WHERE id = ? AND is_home = 0", [id]).changes > 0;
+      if (id === HOME_PROJECT) return false;
+      db.run("UPDATE jobs SET task_id = NULL WHERE keep = 1 AND task_id IN (SELECT id FROM tasks WHERE project_id = ?)", [id]);
+      db.run("UPDATE jobs SET project_id = ? WHERE keep = 1 AND project_id = ?", [HOME_PROJECT, id]);
+      const ok = db.run("DELETE FROM projects WHERE id = ?", [id]).changes > 0;
       if (ok) changed("project", id);
       return ok;
     },
@@ -195,6 +199,9 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
 
     family,
 
+    /** Whether `maker` is this task, its parent or another of its children: one piece of work, so what any of them made is the task's own. */
+    ownWork: (task: Pick<Task, "id" | "parentId">, maker: string | null) => maker !== null && family(task.parentId ?? task.id).includes(maker),
+
     /** A task's children, oldest first, each with how its latest run went. */
     children(parentId: string): { id: string; title: string; status: string }[] {
       return db
@@ -223,11 +230,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       );
     },
 
-    /** Moves a task and its children to another project, with their jobs. */
+    /** Moves a task and its children to another project, with their commands; their apps stay. */
     moveTasks(ids: string[], projectId: string) {
       const marks = ids.map(() => "?").join(",");
       db.run(`UPDATE tasks SET project_id = ? WHERE id IN (${marks})`, [projectId, ...ids]);
-      db.run(`UPDATE jobs SET project_id = ? WHERE task_id IN (${marks})`, [projectId, ...ids]);
+      db.run(`UPDATE jobs SET project_id = ? WHERE keep = 0 AND task_id IN (${marks})`, [projectId, ...ids]);
       // A follow-up belongs to the project its task is in.
       db.run(`UPDATE schedules SET project_id = ? WHERE target_task_id IN (${marks})`, [projectId, ...ids]);
       for (const id of ids) changed("task", id);
@@ -301,7 +308,10 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       changed("task", id);
     },
 
+    /** Its children, log and commands go with it; its apps stay in their project. */
     deleteTask(id: string) {
+      const ids = family(id);
+      db.run(`UPDATE jobs SET task_id = NULL WHERE keep = 1 AND task_id IN (${ids.map(() => "?").join(",")})`, ids);
       db.run("DELETE FROM tasks WHERE id = ?", [id]);
       changed("task", id);
     },

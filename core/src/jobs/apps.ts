@@ -1,5 +1,5 @@
-// Apps: jobs kept running under a name, on a port of their own, until stopped or deleted, by the user or any task.
-import type { Job, Store } from "../store/index.ts";
+// Apps: jobs kept running under a name, in a folder and on a port of their own, until stopped or deleted, by the user or any task.
+import { appFolder, type Job, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { answers, type BulkResult } from "@cortex/shared";
 import type { Tracker } from "./track.ts";
@@ -31,15 +31,29 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     return store.job(id);
   }
 
-  /** Stops the app, then removes its row and its log; returns how it ended, null when there is none. `by`: as for stop. */
+  /** Stops the app and removes its row and its log, never its folder; returns how it ended. `by`: as for stop. */
+  async function remove(j: Job, by: "model" | "user" | "task"): Promise<Job | null> {
+    const ended = j.state === "running" ? await o.stop(j.id, by) : j;
+    store.deleteJob(j.id);
+    tracker.forget(j.id);
+    await box.forgetJobs([j.id]).catch(() => []);
+    return ended;
+  }
+
+  /** Deletes the app, with its folder moved to Trash; null when there is none. */
   async function deleteApp(id: string, by: "model" | "user" | "task"): Promise<Job | null> {
     const j = store.job(id);
     if (!j?.keep) return null;
-    const ended = j.state === "running" ? await o.stop(id, by) : j;
-    store.deleteJob(id);
-    tracker.forget(id);
-    await box.forgetJobs([id]).catch(() => []);
-    return ended;
+    if (j.state === "running") await o.stop(id, by);
+    const path = appFolder(j.name!);
+    // The row goes only once the folder has, so a delete the box could not do can be tried again.
+    await box.fs({ op: "trash", cwd: ".", path }).then(
+      () => store.changed("file", path),
+      (e: { code?: string }) => {
+        if (e.code !== "not_found") throw e;
+      },
+    );
+    return remove(store.job(id)!, by);
   }
 
   return {
@@ -48,14 +62,14 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
     deleteApp,
 
     /**
-     * Before a task starts an app: why it cannot have the name, or its name and port, with the task's own app of that name removed.
+     * Before a task starts an app: why it cannot have the name, or its name and port, with the app it replaces removed: the task's own, or one whose task is gone.
      * The port is the replaced app's, or one no app has, stopped ones included, and nothing listens on.
      */
-    async makeRoom(taskId: string, asked: string): Promise<{ refused: string } | { app: { name: string; port: number }; replaced: Job | null }> {
+    async makeRoom(task: Pick<Task, "id" | "parentId">, asked: string): Promise<{ refused: string } | { app: { name: string; port: number }; replaced: Job | null }> {
       const name = asked.trim().toLowerCase();
       if (!APP_NAME.test(name)) return { refused: "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit." };
       const mine = store.appByName(name);
-      if (mine && mine.taskId !== taskId) return { refused: `Another task's app is already named ${name}. Choose another name.` };
+      if (mine?.taskId && !store.ownWork(task, mine.taskId)) return { refused: `Another task's app is already named ${name}. Choose another name.` };
       const listening = (await box.listeners().catch(() => null)) ?? [];
       const taken = new Set([
         ...store
@@ -65,7 +79,7 @@ export function createApps(o: { store: Store; box: Box; tracker: Tracker; stop: 
         ...listening.filter((l) => !mine || l.owner?.jobId !== mine.id).map((l) => l.port),
       ]);
       const port = mine && !taken.has(mine.port!) ? mine.port! : freePort(taken);
-      return { app: { name, port }, replaced: mine && (await deleteApp(mine.id, "model")) };
+      return { app: { name, port }, replaced: mine && (await remove(mine, "model")) };
     },
 
     /** Waits a little for a started app to answer where the user opens it; null when the box cannot tell. */

@@ -40,6 +40,14 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 | You reinstalled the extension | On the connection's row, press Connect again. Tasks and schedules stay; allow the sites again. |
 | You want it gone | Remove the connection's row, then the extension. |
 
+## Apps
+
+Tasks lists every app a task made for you.
+
+- An app keeps its code and data in `apps/<name>`, and stays when its task or project is deleted. To change it, ask any task.
+- An app gets the environment variables of its project. **Move to** changes the project; the app has the new variables once it starts again. An app of a deleted project moves to General.
+- **Delete** moves its folder to Trash.
+
 ## Connections
 
 Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. **Available in** on a row sets which projects can use it.

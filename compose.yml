@@ -96,7 +96,6 @@ services:
     entrypoint: ["cortex", "restore"]
     environment:
       CORTEX_SKILLS: /skills
-      CORTEX_WORK: /work
       # Only to say whether it opens the backup's saved keys and tokens.
       CORTEX_SECRETS_KEY: ${CORTEX_SECRETS_KEY:-}
     volumes:

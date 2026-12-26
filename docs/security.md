@@ -74,13 +74,13 @@ Each task is in Strict or Auto mode, with a default per project.
 | Uses a connection tool marked read-only | runs | runs |
 | Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule or follow-up | runs | runs |
 | Writes or edits a file | asks | runs |
-| Messages another task; restarts, stops or deletes an app it already made | asks | runs |
+| Messages another task; starts again or stops any app; deletes one it made | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
 | In your own browser, on an allowed site: types, chooses or follows a link | asks | runs |
 | Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
-| Forgets a note; changes, pauses, resumes, runs or deletes any other schedule | asks | reviewer |
+| Forgets a note; deletes an app another task made; changes, pauses, resumes, runs or deletes any other schedule | asks | reviewer |
 | Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
 

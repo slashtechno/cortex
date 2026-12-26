@@ -134,7 +134,7 @@ export function wireCore(o: WireOptions) {
     idleMs: () => settings.get().browserIdleMinutes * 60_000,
     graceMs: o.browserGraceMs,
   });
-  const builtins = builtinTools();
+  const builtins = builtinTools(box.root);
   const webSearch = createWebSearch({ store, vault });
   const projectTools = (projectId: string): Map<string, ToolSpec> =>
     new Map([...[...builtins].filter(([name]) => name !== "web_search" || webSearch.on()), ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
@@ -337,6 +337,7 @@ export function wireCore(o: WireOptions) {
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
+      await box.fs({ op: "mkdir", cwd: ".", path: "apps" }).catch(() => {});
       await fast();
       await slow();
     },

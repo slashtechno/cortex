@@ -1,4 +1,4 @@
-// Projects: create, rename and delete, and moving a task between them. Folders follow rows, under the lifecycle lock.
+// Projects: create, rename and delete, and moving a task or an app between them. Folders follow rows, under the lifecycle lock.
 import slugify from "@sindresorhus/slugify";
 import { MAX_PROJECT_NAME, type BulkResult } from "@cortex/shared";
 import type { Store, Project } from "../store/index.ts";
@@ -82,6 +82,14 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
           failed.push({ name: store.task(id)?.title || "Untitled", error: e.message });
         });
       return { count: ids.length - failed.length, failed };
+    },
+
+    /** Only the row: an app's folder is its own, and it gets the new project's variables when it next starts. */
+    moveApps(ids: string[], projectId: string): BulkResult {
+      if (!store.project(projectId)) throw new Invalid("No such project.");
+      const apps = ids.filter((id) => store.job(id)?.keep);
+      for (const id of apps) store.moveApp(id, projectId);
+      return { count: apps.length, failed: [] };
     },
   };
   return projects;

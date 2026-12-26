@@ -13,11 +13,11 @@ export type GateInput =
   | { kind: "write" }
   /** To another task, which runs on it under its own approvals. */
   | { kind: "message" }
-  /** Starting, stopping or deleting an app by name. Files stay, so it can be started again. */
+  /** Starting or stopping an app by name, or deleting the task's own. */
   | { kind: "app" }
   /** Saved as a suggestion that does nothing until the user keeps it, or the task's own follow-up. */
   | { kind: "suggest" }
-  /** Forgetting a note, or changing a schedule that is not the task's own. */
+  /** Forgetting a note, changing a schedule that is not the task's own, or deleting an app another task made. */
   | { kind: "kept"; summary: string; args: Record<string, unknown> }
   /** Only the user can do it, such as a captcha or a sign-in in the browser. */
   | { kind: "user" }
@@ -32,7 +32,7 @@ export type GateInput =
 
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 
-/** `folder` is the task's working folder and `asked` the user's latest messages, which the reviewer is told. */
+/** `folders`: the task's working folder, then its apps'. `asked`: the user's latest messages. The reviewer is told both. */
 export type GateContext = {
   tool: string;
   mode: Mode;
@@ -42,7 +42,7 @@ export type GateContext = {
   signal: AbortSignal;
   /** How long the reviewer may take before the call asks (Settings, Limits). */
   reviewMs: number;
-  folder?: string;
+  folders?: string[];
   asked?: string[];
 };
 
@@ -55,7 +55,7 @@ const CHANGE_NAMES = {
   app: "change to an app",
   browser: "browser step that may change a site",
   connection: "change through a connection",
-  kept: "change to a kept note or schedule",
+  kept: "change to a kept note, schedule or app",
 };
 const SETTING = "this tool's setting in Settings, Connections";
 
@@ -106,7 +106,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
       return v("run", "mode", `Auto does not ask before a ${CHANGE_NAMES[input.kind]}.`);
     case "shell":
       if (readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
-      return review({ tool: ctx.tool, kind: "shell", summary: input.command, args: {}, ...(ctx.folder ? { folder: ctx.folder } : {}) }, ctx);
+      return review({ tool: ctx.tool, kind: "shell", summary: input.command, args: {}, ...(ctx.folders ? { folders: ctx.folders } : {}) }, ctx);
     case "browser":
       if (input.light) return v("run", "mode", "Auto moves and types on sites you allowed.");
       return review({ tool: ctx.tool, kind: "browser", summary: input.summary, args: input.args }, ctx);

@@ -20,7 +20,7 @@ export function FolderPicker({ value, onChange, exclude }: { value: string | nul
       ))}
       {folders.map((r) => {
         const open = expanded.has(r.path);
-        const target = r.kind === "project" ? null : holder(r.path);
+        const target = r.kind === "root" ? null : holder(r.path);
         const chosen = !!target && target === value;
         return (
           <div key={r.path} role="treeitem" tabIndex={-1} aria-level={r.depth + 1} aria-expanded={open} aria-selected={chosen} className={cn("flex items-center rounded-1", chosen && "bg-ink-wash")}>
@@ -39,7 +39,7 @@ export function FolderPicker({ value, onChange, exclude }: { value: string | nul
               className="press flex h-[var(--row)] min-w-0 flex-1 items-center gap-1.5 rounded-1 pr-2 text-left text-3"
             >
               {open ? <FolderOpen size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" /> : <Folder size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />}
-              <span className={cn("min-w-0 truncate", r.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{r.label}</span>
+              <span className={cn("min-w-0 truncate", r.kind === "root" ? "font-medium text-ink" : "text-ink-2")}>{r.label}</span>
             </button>
           </div>
         );

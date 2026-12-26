@@ -2,28 +2,20 @@
 import { posix } from "node:path";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { confine, isOwned, isTaskDir, parts, Refused } from "./paths.ts";
+import { confine, inApps, isTaskDir, parts, Refused } from "./paths.ts";
 
-const OWNED = "A project, shared or task folder goes with its project or task.";
-
-export function createFiles(o: { store: Store; box: Box; exclusive: <T>(f: () => Promise<T>) => Promise<T>; fileChanged: (path: string) => void }) {
+export function createFiles(o: { store: Store; box: Box; free: (path: string) => string; exclusive: <T>(f: () => Promise<T>) => Promise<T>; fileChanged: (path: string) => void }) {
   const { store, box } = o;
 
-  /** A path something may be written to: inside shared/, a task's folder or another folder of an existing project. */
+  /** A path something may be written to: inside an app's folder, or shared/, a task's folder or another folder of an existing project. */
   function target(path: string): string {
     const p = confine(path);
+    if (p.split("/").some((n) => n.startsWith(".") && n.endsWith(".part"))) throw new Refused("That name is reserved.");
+    if (inApps(p) && p.split("/").length > 2) return p;
     const { slug, rest } = parts(p);
-    if (!slug || !store.projects().some((x) => x.slug === slug)) throw new Refused("Choose a folder inside a project.");
+    if (!slug || !store.projects().some((x) => x.slug === slug)) throw new Refused("Choose a folder inside a project or an app.");
     if (rest.length < 2) throw new Refused("Choose a folder inside shared or a task.");
     if (isTaskDir(rest[0]!) && !store.task(rest[0]!)) throw new Refused("That task no longer exists.");
-    if (rest.some((n) => n.startsWith(".") && n.endsWith(".part"))) throw new Refused("That name is reserved.");
-    return p;
-  }
-
-  /** A path that may be moved or copied: never a project, shared or task folder itself. */
-  function movable(path: string): string {
-    const p = confine(path);
-    if (isOwned(p)) throw new Refused(OWNED);
     return p;
   }
 
@@ -52,7 +44,7 @@ export function createFiles(o: { store: Store; box: Box; exclusive: <T>(f: () =>
 
     moveFile: (from: string, to: string) =>
       o.exclusive(async () => {
-        const r = await box.fs({ op: "move", cwd: ".", from: movable(from), to: target(to) });
+        const r = await box.fs({ op: "move", cwd: ".", from: o.free(from), to: target(to) });
         o.fileChanged(r.from);
         o.fileChanged(r.to);
         return r;
@@ -60,7 +52,7 @@ export function createFiles(o: { store: Store; box: Box; exclusive: <T>(f: () =>
 
     copyFile: (from: string, to: string) =>
       o.exclusive(async () => {
-        const r = await box.fs({ op: "copy", cwd: ".", from: movable(from), to: target(to) });
+        const r = await box.fs({ op: "copy", cwd: ".", from: o.free(from), to: target(to) });
         o.fileChanged(r.to);
         return r;
       }),

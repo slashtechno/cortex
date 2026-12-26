@@ -6,16 +6,18 @@ import { defineTool, type ToolContext } from "./spec.ts";
 const WAIT_DEFAULT = 60;
 const CHANGES = ["stop", "start", "delete"];
 
-const appLine = (j: Job, ctx: ToolContext) =>
-  `App ${j.name} (job ${j.id}) on port ${j.port}, ${j.state === "running" ? "running" : "stopped"}, ${j.taskId === ctx.task.id ? "from this task" : `from task "${ctx.jobs.titleOf(j)}"`}.`;
+const appLine = (j: Job, ctx: ToolContext) => {
+  const from = j.taskId === ctx.task.id ? "from this task" : j.taskId ? `from task "${ctx.jobs.titleOf(j)}"` : "whose task was deleted";
+  return `App ${j.name} (job ${j.id}) in ${ctx.jobs.folderOf(j)} on port ${j.port}, ${j.state === "running" ? "running" : "stopped"}, ${from}.`;
+};
 
 /** What to do about an app just started: tell the user where it opens, or fix it when nothing answers on its port. */
 export async function afterStart(j: Job, ctx: ToolContext): Promise<string> {
   if ((await ctx.jobs.answers(j, ctx.signal)) !== false)
-    return `Tell the user it opens from ${j.name} at the top of ${j.taskId === ctx.task.id ? "this task" : "its task"}. Give no localhost link: it does not open in their browser.`;
+    return `Tell the user it opens from ${j.name} ${j.taskId === ctx.task.id ? "at the top of this task" : "under Tasks"}. Give no localhost link: it does not open in their browser.`;
   if (ctx.jobs.appByName(j.name!)?.id !== j.id) return "It was deleted meanwhile, by the user or another task.";
   const { text } = await ctx.jobs.peek(j.id);
-  return `It does not open yet: nothing listens on 0.0.0.0:${j.port}, its $PORT. Output so far:\n${text.trimEnd() || "(none)"}`;
+  return `It does not open yet: nothing listens on 0.0.0.0:${j.port}, its $PORT. It runs in ${ctx.jobs.folderOf(j)}. Output so far:\n${text.trimEnd() || "(none)"}`;
 }
 
 export const job = defineTool({
@@ -30,7 +32,12 @@ export const job = defineTool({
   }),
   replay: "safe",
   // An app is changed by name only, so the change goes through the gate; the task's own jobs by id do not.
-  gate: (a) => (a.app && CHANGES.includes(a.action) ? { kind: "app" } : null),
+  gate(a, at) {
+    if (!a.app || !CHANGES.includes(a.action)) return null;
+    const app = a.action === "delete" ? at.app?.(a.app) : null;
+    // Its data goes with it, so one this task did not make is judged like anything else the user keeps.
+    return app && !at.own?.(app.taskId) ? { kind: "kept", summary: "Delete an app another task made, with its files", args: { app: app.name } } : { kind: "app" };
+  },
   async run(a, ctx) {
     const { jobs, task } = ctx;
     if (a.action === "list") {
@@ -58,7 +65,7 @@ export const job = defineTool({
       }
       if (a.action === "delete") {
         const ended = await jobs.deleteApp(j.id, mine ? "model" : "task");
-        return { ok: true, output: `Deleted app ${j.name}; its files stay in its task's folder.`, ...(ended ? { jobs: [jobs.status(ended)] } : {}) };
+        return { ok: true, output: `Deleted app ${j.name}; its folder is in Trash.`, ...(ended ? { jobs: [jobs.status(ended)] } : {}) };
       }
       return { ok: false, output: `"${a.action}" takes a job id: wait is for this task's jobs.` };
     }

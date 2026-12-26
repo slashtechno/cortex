@@ -33,7 +33,7 @@ export function AppList({ apps, pathOf }: { apps: AppSummary[]; pathOf: (a: AppS
         {/* Stop acts on running ones and Start on stopped ones, so each acts only where it changes something. */}
         <BulkAction bulk={bulk} icon={CircleStop} label="Stop" done="Stopped" ids={idsOf(picked.filter(live))} run={(ids) => api.bulkApps("stop", ids)} />
         <BulkAction bulk={bulk} icon={Play} label="Start" done="Started" ids={idsOf(picked.filter((a) => !live(a)))} run={(ids) => api.bulkApps("start", ids)} />
-        <BulkDelete bulk={bulk} picked={picked} run={(ids) => api.bulkApps("delete", ids)} detail="Running ones stop. Their files stay." />
+        <BulkDelete bulk={bulk} picked={picked} run={(ids) => api.bulkApps("delete", ids)} detail="Running ones stop. Their folders move to Trash." />
       </SelectionBar>
       <ul>
         {apps.map((a) => (

@@ -1,4 +1,4 @@
-// Job rows: a background command owned by a task, from start to the notice that it ended. An app is a job with `keep`, a `name` and a `port`.
+// Job rows: a background command owned by a task, from start to the notice that it ended. An app is a job with `keep`, a `name` and a `port`, owned by its project: its task may go.
 import type { Database } from "bun:sqlite";
 import type { JobState } from "@cortex/shared";
 
@@ -59,6 +59,9 @@ const toJob = (r: JobRow): Job => ({
   restarts: r.restarts,
 });
 
+/** An app's own folder: its code, its data and where it runs. */
+export const appFolder = (name: string) => `apps/${name}`;
+
 export function createJobRows(db: Database, now: () => number, changed: (resource: "job", id: string) => void) {
   const job = (id: string): Job | null => {
     const r = db.query<JobRow, [string]>("SELECT * FROM jobs WHERE id = ?").get(id);
@@ -115,6 +118,11 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE jobs SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);
+      changed("job", id);
+    },
+
+    moveApp(id: string, projectId: string) {
+      db.run("UPDATE jobs SET project_id = ? WHERE id = ?", [projectId, id]);
       changed("job", id);
     },
 

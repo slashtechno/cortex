@@ -7,7 +7,7 @@ import { BoxError, type Box } from "../../ports/box.ts";
 const HEALTH_MS = 3000;
 const USAGE_MS = 5000;
 
-export function boxHttp(o: { url: string; token: () => string }): Box {
+export function boxHttp(o: { url: string; root: string; token: () => string }): Box {
   /** A request with the token; an unreachable box or a failure the box reports becomes a BoxError. */
   async function send(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
     let res: Response;
@@ -28,6 +28,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
   const json = async <T>(method: string, path: string, body?: unknown, signal?: AbortSignal) => (await (await call(method, path, body, signal)).json()) as T;
 
   return {
+    root: o.root,
     async exec(req, { signal, onOutput }) {
       const res = await call("POST", "/exec", req, signal);
       const events = res.body!.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
@@ -58,7 +59,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     stopJob: async (id) => (await json<{ stopped: boolean }>("POST", `/jobs/${encodeURIComponent(id)}/stop`, {})).stopped,
     forgetJobs: async (ids) => (await json<{ forgotten: string[] }>("POST", "/jobs/forget", { ids })).forgotten,
     procs: () => json<Proc[]>("GET", "/procs"),
-    kill: async (tasks) => (await json<{ pids: number[] }>("POST", "/kill", { tasks })).pids,
+    kill: async (ids) => (await json<{ pids: number[] }>("POST", "/kill", { ids })).pids,
     listeners: () => json<Listener[] | null>("GET", "/listeners"),
     health: () => json<BoxHealth>("GET", "/health", undefined, AbortSignal.timeout(HEALTH_MS)),
     usage: () => json<BoxUsage>("GET", "/usage", undefined, AbortSignal.timeout(USAGE_MS)),

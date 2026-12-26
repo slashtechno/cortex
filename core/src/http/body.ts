@@ -5,6 +5,9 @@ import { z } from "zod";
 /** The ids a bulk action names. */
 export const Ids = z.array(z.string().min(1).max(64)).min(1).max(1000);
 
+/** Tasks or apps to move, and the project they go to. */
+export const Move = z.object({ ids: Ids, projectId: z.string().min(1) });
+
 /** The projects something is available in. */
 export const ProjectIds = z.object({ projectIds: z.array(z.string()).max(1000) });
 

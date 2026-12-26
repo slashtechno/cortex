@@ -31,7 +31,7 @@ test("exec streams output and returns the result; files round-trip; errors keep 
 });
 
 test("a wrong token is refused", async () => {
-  const bad = boxHttp({ url, token: () => "wrong" });
+  const bad = boxHttp({ url, root: "/work", token: () => "wrong" });
   expect((await bad.fs({ op: "list", cwd: ".", path: "." }).catch((e) => e)).code).toBe("permission_denied");
 });
 

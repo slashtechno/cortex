@@ -1,6 +1,6 @@
 // Follows running jobs against the box: records an end, tells the owning task once, and restarts a kept app after a delay that grows while it crashes.
 import type { BoxJob, JobState } from "@cortex/shared";
-import { folderOf, type Job, type Store } from "../store/index.ts";
+import { appFolder, type Job, type Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { describe, statusOf } from "./describe.ts";
@@ -46,11 +46,9 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     else store.markNotified(j.id);
   }
 
-  /** Starts an app's process again: in its task's folder and project now, which a move may have changed, with the variables its project has now. */
+  /** Starts an app's process again: in the project it is in now, which a move may have changed, with the variables that project has now. */
   async function restart(j: Job, crashed: boolean): Promise<void> {
-    const t = j.taskId ? store.task(j.taskId) : null;
-    const env = withPort(o.shellEnv((t ?? j).projectId), j.port);
-    await box.restartJob(j.id, { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), env });
+    await box.restartJob(j.id, { cwd: appFolder(j.name!), projectId: j.projectId, env: withPort(o.shellEnv(j.projectId), j.port) });
     store.restartedJob(j.id, now(), crashed);
   }
 

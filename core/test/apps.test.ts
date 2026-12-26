@@ -1,9 +1,11 @@
 // Apps: kept jobs restart after the box does and run until stopped, each on its own port; any task manages one by name; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
 import { expect, test } from "bun:test";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
+import { fakeReviewer } from "../src/adapters/fake/web.ts";
 import { createApi } from "../src/http/index.ts";
+import { HOME_PROJECT } from "../src/store/index.ts";
 
-async function withApp(o: { now?: () => number } = {}, replies: Parameters<typeof rig>[0] = []) {
+async function withApp(o: { now?: () => number; reviewer?: ReturnType<typeof fakeReviewer> } = {}, replies: Parameters<typeof rig>[0] = []) {
   const r = rig(replies, o);
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
@@ -78,20 +80,65 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   expect(r.store.liveRun(t.id)).toBeNull();
   expect(await (await call("GET", "/apps")).json()).toMatchObject([{ name: "notes", state: "stopped", url: "http://p8000.localhost" }]);
 
-  // A stopped app's task may move; Start runs it where the task is now.
+  // Start gives it the project it was moved to.
   const garden = await r.projects.create("Garden");
-  await r.projects.moveTask(t.id, garden.id);
+  expect(await (await call("POST", "/apps/move", { ids: [job.id], projectId: garden.id })).json()).toEqual({ count: 1, failed: [] });
   const auto = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(auto.id, "start it again");
   const a = await settled(r.store, auto.id);
   expect(a.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok" });
   expect(r.store.job(job.id)?.state).toBe("running");
-  expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: `projects/garden/${t.id}`, projectId: garden.id });
+  expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: "apps/notes", projectId: garden.id });
 
   // Several at once from Tasks: Stop skips what is stopped, Delete removes each.
   expect(await (await call("POST", "/apps/bulk", { action: "stop", ids: [job.id, "j_none0001"] })).json()).toEqual({ count: 1, failed: [] });
   expect(await (await call("POST", "/apps/bulk", { action: "delete", ids: [job.id] })).json()).toEqual({ count: 1, failed: [] });
   expect(r.store.job(job.id)).toBeNull();
+});
+
+test("an app outlives its task and its project, with its folder and process; another task may then replace it", async () => {
+  await using r = rig([]);
+  const garden = await r.projects.create("Garden");
+  const task = () => r.store.createTask({ model: "fake", projectId: garden.id });
+  const [t, u] = [task(), task()];
+  const start = (by: typeof t, id: string, name: string, port: number) => r.jobs.start(by, { id, command: "bun serve", cwd: "elsewhere", app: { name, port } });
+  const notes = await start(t, "j_app00001", "notes", 20_001);
+  const herbs = await start(u, "j_app00002", "herbs", 20_002);
+  await r.jobs.start(t, { id: "j_dev00001", command: "bun dev", cwd: "." });
+  await r.box.fs({ op: "write", cwd: "apps/notes", path: "notes.db", content: "mine" });
+  expect(await r.lifecycle.impact({ tasks: [t.id] })).toMatchObject({ apps: ["notes"], runningJobs: 1 });
+  await r.lifecycle.delete({ tasks: [t.id] });
+  expect((await r.lifecycle.impact({ projects: [garden.id] })).apps.sort()).toEqual(["herbs", "notes"]);
+  await r.lifecycle.delete({ projects: [garden.id] });
+  for (const id of [notes.id, herbs.id]) expect(r.store.job(id)).toMatchObject({ taskId: null, projectId: HOME_PROJECT, state: "running" });
+  expect([...r.box.boxJobs.values()].filter((j) => j.running).map((j) => j.id)).toEqual([notes.id, herbs.id]);
+
+  expect(await r.jobs.makeRoom(r.store.createTask({ model: "fake" }), "notes")).toMatchObject({ app: { name: "notes", port: 20_001 } });
+  expect(r.box.files.get("apps/notes/notes.db")).toBeDefined();
+});
+
+test("what a child task made is its parent's own: it may replace the app, and another task may not", async () => {
+  await using r = rig([]);
+  const parent = r.store.createTask({ model: "fake" });
+  const child = r.store.createTask({ model: "fake", kind: "child", parentId: parent.id });
+  await r.jobs.start(child, { id: "j_app00001", command: "bun serve", cwd: ".", app: { name: "notes", port: 20_001 } });
+  expect(await r.jobs.makeRoom(r.store.createTask({ model: "fake" }), "notes")).toMatchObject({ refused: expect.any(String) });
+  expect(await r.jobs.makeRoom(parent, "notes")).toMatchObject({ app: { name: "notes", port: 20_001 } });
+});
+
+test("an app's folder goes to Trash with it and not before; a task deleting one it did not make is judged like any kept thing", async () => {
+  const { r, job } = await withApp({ reviewer: fakeReviewer(() => true) }, [{ text: "", calls: [{ tool: "job", args: { action: "delete", app: "notes" } }] }, { text: "ok" }]);
+  await using _ = r;
+  await r.box.fs({ op: "write", cwd: "apps/notes", path: "notes.db", content: "mine" });
+  await expect(r.lifecycle.trashFile("apps/notes")).rejects.toThrow("goes with");
+  const other = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(other.id, "tidy up");
+  const v = await waiting(r.store, other.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ gate: { verdict: "ask", by: "reviewer" } });
+  r.runner.decide(pendingAction(v), "approve");
+  await settled(r.store, other.id);
+  expect(r.store.job(job.id)).toBeNull();
+  expect(r.box.trashed.map((e) => e.path)).toEqual(["apps/notes"]);
 });
 
 test("an app gets a port no other app has, stopped ones included, and nothing listens on; its command is told it on every start", async () => {
@@ -101,7 +148,7 @@ test("an app gets a port no other app has, stopped ones included, and nothing li
   r.box.listening = Array.from({ length: 9_998 }, (_, i) => ({ port: 20_002 + i, address: "0.0.0.0", pid: 11, owner: null }));
   r.store.createJob({ id: "j_app00002", projectId: t.projectId, taskId: t.id, command: "bun serve", app: { name: "old", port: 20_000 } });
   await r.jobs.stop("j_app00002", "user");
-  const room = await r.jobs.makeRoom(t.id, " Other");
+  const room = await r.jobs.makeRoom(t, " Other");
   expect(room).toEqual({ app: { name: "other", port: 20_001 }, replaced: null });
   if ("refused" in room) return;
   const app = await r.jobs.start(t, { id: "j_app00003", command: "bun serve", cwd: ".", app: room.app });
@@ -116,14 +163,14 @@ test("a task starting its own app's name again replaces it on the same port, unl
   await using _ = r;
   const own = { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } };
   const other = r.store.createTask({ model: "fake" });
-  expect(await r.jobs.makeRoom(other.id, "notes")).toMatchObject({ refused: expect.stringContaining("already named notes") });
-  expect(await r.jobs.makeRoom(t.id, "Not_ok")).toMatchObject({ refused: expect.any(String) });
+  expect(await r.jobs.makeRoom(other, "notes")).toMatchObject({ refused: expect.stringContaining("already named notes") });
+  expect(await r.jobs.makeRoom(t, "Not_ok")).toMatchObject({ refused: expect.any(String) });
   expect(r.store.job(job.id)?.keep).toBe(true);
   r.box.listening = [own];
-  expect(await r.jobs.makeRoom(t.id, "notes")).toEqual({ app: { name: "notes", port: 8000 }, replaced: expect.objectContaining({ id: job.id }) });
+  expect(await r.jobs.makeRoom(t, "notes")).toEqual({ app: { name: "notes", port: 8000 }, replaced: expect.objectContaining({ id: job.id }) });
   expect(r.store.job(job.id)).toBeNull();
   await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
-  const moved = await r.jobs.makeRoom(t.id, "notes");
+  const moved = await r.jobs.makeRoom(t, "notes");
   expect("app" in moved && moved.app.port).toBeGreaterThanOrEqual(20_000);
 });
 

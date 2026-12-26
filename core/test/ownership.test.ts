@@ -108,7 +108,7 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
 
   // A file from a task that still exists goes back where it was.
   const f = await r.lifecycle.trashFile(`projects/home/${other.id}/keep.md`);
-  await expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project or task");
+  await expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project, task or app");
   await expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files under projects/");
   expect(await r.lifecycle.restore(f.id)).toEqual({ path: `projects/home/${other.id}/keep.md` });
 });

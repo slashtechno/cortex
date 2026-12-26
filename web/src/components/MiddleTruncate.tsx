@@ -8,6 +8,8 @@ const TAIL = 16;
 function cut(text: string): number {
   const slash = text.replace(/\/+$/, "").lastIndexOf("/");
   const at = Math.max(slash + 1, text.length - TAIL);
+  // A start no wider than its own "…" is not worth cutting.
+  if (at <= 2) return 0;
   // Never between the two halves of an emoji.
   return /[\uDC00-\uDFFF]/.test(text[at] ?? "") ? at - 1 : at;
 }

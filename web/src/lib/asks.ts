@@ -33,7 +33,7 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">): Ask {
   if (t.tool === "bash" && t.args.background) return { title: "Run this in the background", verb: "Run" };
   if (t.tool === "job" && t.args.app) {
     const verb = t.args.action === "delete" ? "Delete" : t.args.action === "start" ? "Start" : "Stop";
-    return { title: `${verb} the app ${t.args.app}`, verb };
+    return { title: `${verb} the app ${t.args.app}${verb === "Delete" ? " and its files" : ""}`, verb };
   }
   // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
   if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };

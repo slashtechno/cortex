@@ -66,7 +66,7 @@ const tokenFile = env("CORTEX_BOX_TOKEN_FILE", `${dataDir}/box/token`);
 mkdirSync(dirname(tokenFile), { recursive: true });
 writeFileSync(tokenFile, store.home().boxToken!, { mode: 0o600 });
 const boxUrl = new URL(env("CORTEX_BOX_URL", "http://127.0.0.1:8793"));
-const box = boxHttp({ url: boxUrl.origin, token: () => store.home().boxToken! });
+const box = boxHttp({ url: boxUrl.origin, root: env("CORTEX_WORK", `${dataDir}/work`), token: () => store.home().boxToken! });
 
 // The secrets key is CORTEX_SECRETS_KEY, or data/secrets-key; never both (vault/index.ts, resolveKey).
 let vault: Vault;

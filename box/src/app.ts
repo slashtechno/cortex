@@ -14,7 +14,7 @@ import { forgetJobs, killOwners, listJobs, procs, readLog, restartJob, spawnJob,
 import { resolveIn } from "./paths.ts";
 import { BoxError, toFailure } from "./errors.ts";
 
-const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1), jobId: z.string().min(1).optional() });
+const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1).optional(), jobId: z.string().min(1).optional() });
 const Start = z.object({
   id: z.string().min(1),
   command: z.string().min(1),
@@ -58,7 +58,7 @@ const Fs = z.discriminatedUnion("op", [
 ]);
 const Restart = z.object({ env: z.record(z.string(), z.string()).optional(), cwd: z.string().min(1).optional(), projectId: z.string().min(1).optional() });
 const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
-const Kill = z.object({ tasks: z.array(z.string()).max(10_000) });
+const Kill = z.object({ ids: z.array(z.string()).max(10_000) });
 
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -160,7 +160,7 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   app.post("/jobs/forget", async (c) => c.json({ forgotten: await forgetJobs(root, (await parse(Ids, c.req.raw)).ids) }));
 
   app.get("/procs", async (c) => c.json(await procs(root)));
-  app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).tasks) }));
+  app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).ids) }));
 
   app.get("/listeners", async (c) => c.json(await listeners(root)));
 

@@ -29,7 +29,7 @@
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |
 | `CORTEX_BOX_TOKEN_FILE` | core | File core writes the box token to. |
 | `CORTEX_SKILLS` | core | The skills folder core writes (compose: `/skills`). |
-| `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
+| `CORTEX_WORK` | core | The workspace folder, as the box has it (image: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
 | `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to core's main port. |
@@ -90,22 +90,22 @@ Connection tools are added per project as `mcp__<connection>__<tool>`, and `user
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
-| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end; the result names the file with all of it. A command that runs long continues as a background job, which job reads, waits for or stops. What a command leaves running with & stops when it ends. To give the user a web app to open, set name and listen on 0.0.0.0 at $PORT, which is set for it; the same name again replaces it. A server only this task checks is a background job. |
-| `read` | yes | Read a text file, a PDF's text or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. A long file comes in parts; use offset to continue. |
-| `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
-| `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |
+| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Python packages come through uv (uv run --with <package>, uv add); there is no pip. Long output keeps only its end. A command that runs long continues as a background job, which job reads, waits for or stops. What a command leaves running with & stops when it ends. A web app for the user to open lives in /work/apps/<name>, which outlives this task: write its code and data there, then start it with name. A server only this task checks is a background job. |
+| `read` | yes | Read a text file, a PDF's text or an image (PNG, JPEG, WebP, GIF). A long file comes in parts. |
+| `write` | yes | Create or overwrite a file. Missing folders are created. |
+| `edit` | no | Replace one exact piece of text in a file. |
 | `job` | yes | List this task's background jobs and every app; read new output of, wait for or stop a job by id; read, start, stop or delete an app by name. |
-| `agent` | no | Start a child task on a separate piece of the job, in this task's folder; with task, send that child its next instructions or stop it. It returns at once and the child's reply arrives later as a notice, so do not poll. |
+| `agent` | no | Start a child task on a separate piece of the job, in this task's folder, or continue or stop one. It returns at once and the child's reply arrives later as a notice, so do not poll. |
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file as plain text, a part at a time. Any other file is saved in the task's folder. |
 | `browser` | no | A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in). |
 | `schedule` | no | Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
 | `schedule_edit` | no | List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out. |
-| `remember` | no | Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. At most 300 characters; keep detail in a file. |
+| `remember` | no | Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. |
 | `forget` | no | Delete a kept note. Find its id with memory_search. |
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task, or list them all. |
 | `search_tasks` | yes | Search other tasks' messages and replies, or list the latest tasks. A search returns each task's best match as a /t/<id>#<n> link for read_task. |
-| `read_task` | yes | Read a task's state, folder, messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
-| `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. That task runs on it. |
+| `read_task` | yes | Read a task's state, folder, messages and final replies, oldest first. |
+| `message_task` | no | Send a message to another of the user's tasks. That task runs on it. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work, which tasks list by name and description once the user keeps it. |
 | `user_browser` | no | The user's own browser, with their sign-ins. Use it when you need to act on their behalf. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. tab lists the open tabs and the allowed sites. handover asks the user to do a step themselves (a password, a code, a payment). |

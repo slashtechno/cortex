@@ -50,7 +50,9 @@ const ASKED_CHARS = 300;
 export function describeCall(call: ReviewCall): string {
   const lines = [`Tool: ${call.tool}`];
   // Without it the model cannot tell which deletions are outside the task's folder; /work is the box's workspace root.
-  if (call.kind === "shell" && call.folder) lines.push(`Working folder (the current directory): /work/${call.folder}`);
+  const [cwd, ...own] = call.kind === "shell" ? (call.folders ?? []) : [];
+  if (cwd) lines.push(`Working folder (the current directory): /work/${cwd}`);
+  if (own.length) lines.push(`Also its own working folders: ${own.map((f) => `/work/${f}`).join(", ")}`);
   if (call.kind === "shell") lines.push(`Shell command:\n${call.summary}`);
   else lines.push(`Action: ${call.summary}`, `Arguments:\n${JSON.stringify(call.args)}`);
   return lines.join("\n");

@@ -78,7 +78,7 @@ export function TaskMenu(o: {
       {open === "rename" && o.rename && (
         <NameDialog onOpenChange={close} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={MAX_TITLE} onSave={o.rename.onRename} />
       )}
-      {o.moveFrom && <MoveDialog tasks={[{ id: o.taskId, projectId: o.moveFrom }]} open={open === "move"} onOpenChange={close} />}
+      {o.moveFrom && <MoveDialog noun="task" items={[{ id: o.taskId, projectId: o.moveFrom }]} open={open === "move"} onOpenChange={close} />}
       <ExportDialog taskId={o.taskId} open={open === "export"} onOpenChange={close} />
       <Dialog open={open === "follow-up"} onOpenChange={close} title="Follow up later">
         {open === "follow-up" && <FollowUpForm taskId={o.taskId} onDone={() => setOpen(null)} />}

@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { BoxJob, TrashEntry, Proc } from "@cortex/shared";
+import { ownerId, type BoxJob, type TrashEntry, type Proc } from "@cortex/shared";
 import { createBoxApp } from "../src/app.ts";
 import { headers, lives, testBox } from "./helpers.ts";
 
@@ -70,18 +70,21 @@ test("the scan lists files a command created, changed or removed", async () => {
   expect(result!.filesChanged).toEqual(["t5/new.txt", "t5/old.txt", "t5/sub/a.md"]);
 });
 
-test("procs lists running jobs, and kill stops every process of the named tasks only", async () => {
+test("procs lists running jobs, and kill stops every process of the named tasks and apps only: an app one of the tasks started runs on", async () => {
   await post("/jobs", { id: "j4", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_gone" } });
   await post("/jobs", { id: "j5", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_kept" } });
+  await post("/jobs", { id: "j6", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1" } });
   const procs = await get("/procs");
-  expect(procs.map((p: Proc) => p.owner.taskId).sort()).toEqual(expect.arrayContaining(["t_gone", "t_kept"]));
+  expect(procs.map((p: Proc) => ownerId(p.owner))).toEqual(expect.arrayContaining(["t_gone", "t_kept", "j6"]));
   // Another box on the machine, as in tests run side by side, must not see them, or its sweep stops them.
   const other = createBoxApp({ root: join(root, "other"), token: () => "secret-token" });
   expect(await (await other.request("/procs", { headers })).json()).toEqual([]);
-  const killed = await post("/kill", { tasks: ["t_gone"] });
+  const killed = await post("/kill", { ids: ["t_gone"] });
   expect(killed.pids).toHaveLength(1);
   await until(async () => (await job("j4"))?.running === false);
   expect((await job("j5"))?.running).toBe(true);
+  expect((await job("j6"))?.running).toBe(true);
+  expect((await post("/kill", { ids: ["j6"] })).pids).toHaveLength(1);
   await post("/jobs/j5/stop", {});
 });
 

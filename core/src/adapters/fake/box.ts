@@ -1,7 +1,7 @@
 // An in-memory box for tests: files in a map, commands answered by a handler that tests script, and jobs tests end by hand.
 import { posix } from "node:path";
 import { pageLines } from "@cortex/shared";
-import type { BoxJob, TrashEntry, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Owner, Proc } from "@cortex/shared";
+import { ownerId, type BoxJob, type TrashEntry, type ExecRequest, type ExecResult, type FsRequest, type FsResponse, type JobStart, type Listener, type Owner, type Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
 export type FakeExec = (req: ExecRequest, signal: AbortSignal) => Promise<Partial<ExecResult> & { output: string }> | (Partial<ExecResult> & { output: string });
@@ -166,6 +166,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
   };
 
   const box: FakeBox = {
+    root: "/work",
     files,
     blobs,
     dirs,
@@ -282,8 +283,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     },
     async kill(taskIds) {
       const doomed = new Set(taskIds);
-      for (const j of boxJobs.values()) if (j.running && doomed.has(j.owner.taskId)) ending(j, 143);
-      box.strays = box.strays.filter((p) => !doomed.has(p.owner.taskId));
+      for (const j of boxJobs.values()) if (j.running && doomed.has(ownerId(j.owner))) ending(j, 143);
+      box.strays = box.strays.filter((p) => !doomed.has(ownerId(p.owner)));
       box.killed.push(...taskIds);
       return [];
     },

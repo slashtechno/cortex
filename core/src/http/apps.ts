@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { cortexAddress } from "../apps/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { body, Ids } from "./body.ts";
+import { body, Ids, Move } from "./body.ts";
 import { requestProto } from "./peer.ts";
 
 /** The address this browser uses for Cortex. */
@@ -35,6 +35,11 @@ export function appRoutes(o: ApiDeps) {
     const b = await body(c, z.object({ action: z.enum(["stop", "start", "delete"]), ids: Ids }));
     if (b instanceof Response) return b;
     return c.json(await o.jobs.bulkApps(b.action, b.ids));
+  });
+
+  app.post("/apps/move", async (c) => {
+    const b = await body(c, Move);
+    return b instanceof Response ? b : c.json(await o.projects.moveApps(b.ids, b.projectId));
   });
 
   app.delete("/apps/:id", async (c) => ((await o.jobs.deleteApp(c.req.param("id"), "user")) ? c.body(null, 204) : missing(c)));

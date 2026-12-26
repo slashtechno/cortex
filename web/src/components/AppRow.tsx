@@ -1,14 +1,15 @@
-// An app under Tasks: its name, port and state, Open, and a menu with Stop or Start and Delete; its address, command and log fold out below. In select mode, a checkbox instead.
+// An app under Tasks: its name, port and state, Open, and a menu with Stop or Start, Files, Move to and Delete; its address, command and log fold out below. In select mode, a checkbox instead.
 import { useState } from "react";
 import { Link, type To } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Circle, CirclePlay, CircleStop, ExternalLink, LoaderCircle, MessageSquareText, Play, Trash2 } from "lucide-react";
+import { Circle, CirclePlay, CircleStop, ExternalLink, Folder, FolderInput, LoaderCircle, MessageSquareText, Play, Trash2 } from "lucide-react";
 import type { AppState, AppSummary } from "@cortex/shared";
 import { Words } from "./CopyButton.tsx";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { duration, count } from "../lib/format.ts";
 import { useNow } from "../lib/hooks.ts";
+import { useProjects } from "../lib/ownership.ts";
 import { startedAt } from "../lib/running.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Chevron, Disclosure } from "./Fold.tsx";
@@ -16,6 +17,7 @@ import { Confirm } from "./Confirm.tsx";
 import { LinkButton, Warning } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { MoveDialog } from "./MoveDialog.tsx";
 import { MiddleTruncate } from "./MiddleTruncate.tsx";
 import { RowText } from "./RowLink.tsx";
 import { SelectBox, selectedRow } from "./SelectionBar.tsx";
@@ -32,7 +34,9 @@ export function AppRow({ app, path, from = startedAt(app), selection }: { app: A
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
+  const close = (o: boolean) => !o && setDialog(null);
+  const canMove = (useProjects().data?.length ?? 0) > 1;
   const live = app.state !== "stopped";
   const now = useNow(live);
   const toggle = useMutation({
@@ -83,8 +87,16 @@ export function AppRow({ app, path, from = startedAt(app), selection }: { app: A
                 <MessageSquareText size={16} strokeWidth={1.75} aria-hidden /> Show in conversation
               </MenuItem>
             )}
+            <MenuItem className={menuItem} render={<Link to={`/files?open=${encodeURIComponent(app.folder)}`} />}>
+              <Folder size={16} strokeWidth={1.75} aria-hidden /> Files
+            </MenuItem>
+            {canMove && (
+              <MenuItem className={menuItem} onClick={() => setDialog("move")}>
+                <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
+              </MenuItem>
+            )}
             <MenuSeparator />
-            <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+            <MenuItem className={menuDanger} onClick={() => setDialog("delete")}>
               <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
             </MenuItem>
           </MenuButton>
@@ -107,12 +119,13 @@ export function AppRow({ app, path, from = startedAt(app), selection }: { app: A
           {open && <JobLogTail id={app.id} running={live} />}
         </div>
       </Disclosure>
+      <MoveDialog noun="app" items={[app]} open={dialog === "move"} onOpenChange={close} />
       <Confirm
-        open={deleting}
-        onOpenChange={setDeleting}
+        open={dialog === "delete"}
+        onOpenChange={close}
         title="Delete app"
         path={owned}
-        detail={live ? "It stops. Its files stay." : "Its files stay."}
+        detail={live ? "It stops, and its folder moves to Trash." : "Its folder moves to Trash."}
         action="Delete"
         onConfirm={async () => {
           await api.deleteApp(app.id);

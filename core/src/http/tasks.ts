@@ -4,7 +4,7 @@ import { attachment } from "./attachment.ts";
 import { z } from "zod";
 import { Busy } from "../runner/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { body, Ids } from "./body.ts";
+import { body, Ids, Move } from "./body.ts";
 import { MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage, type TaskSummary } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 import { HOME_PROJECT } from "../store/index.ts";
@@ -43,7 +43,6 @@ const Patch = z.object({
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const DecideAll = z.object({ approve: Ids.optional(), deny: Ids.optional() }).refine((b) => b.approve || b.deny, "Nothing to decide.");
 const Export = z.object({ format: z.enum(["md", "json"]), reasoning: z.literal("1").optional(), tools: z.literal("1").optional() });
-const Move = z.object({ ids: Ids, projectId: z.string().min(1) });
 
 export function taskRoutes(o: ApiDeps) {
   const { store, tasks, runner } = o;

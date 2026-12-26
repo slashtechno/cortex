@@ -18,6 +18,8 @@ export type GivenFile = { name: string | null; type: string; data: Uint8Array<Ar
 export const MAX_HELD_BYTES = 50_000_000;
 
 export interface Box {
+  /** The workspace's absolute path, as commands in the box see it. */
+  root: string;
   /** Runs a command; aborting `signal` before a promotion kills its process group. */
   exec(req: ExecRequest, o: { signal: AbortSignal; onOutput?: (text: string) => void }): Promise<ExecResult>;
   fs<R extends FsRequest>(req: R, signal?: AbortSignal): Promise<FsResponse[R["op"]]>;
@@ -38,7 +40,7 @@ export interface Box {
   forgetJobs(ids: string[]): Promise<string[]>;
   procs(): Promise<Proc[]>;
   /** Stops every process owned by one of these tasks. */
-  kill(taskIds: string[]): Promise<number[]>;
+  kill(ids: string[]): Promise<number[]>;
   /** Null when the box cannot tell (development on macOS). */
   listeners(): Promise<Listener[] | null>;
   health(): Promise<BoxHealth>;

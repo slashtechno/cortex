@@ -111,7 +111,7 @@ function TreeRow({
         {row.kind === "entry" || row.kind === "shared" ? (
           <MiddleTruncate text={row.label} className="text-ink-2" />
         ) : (
-          <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
+          <span className={cn("min-w-0 truncate", row.kind === "root" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
         )}
         {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : note && <span className="shrink-0 text-1 text-ink-3">{note}</span>}
       </button>

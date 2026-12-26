@@ -1,6 +1,6 @@
 // Background jobs: starting and promoting them, reading their logs, waiting for and stopping them, and keeping their rows in step with the box.
 import type { JobStatus, JobSummary } from "@cortex/shared";
-import type { Job, Store, Task } from "../store/index.ts";
+import { appFolder, type Job, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { createApps } from "./apps.ts";
@@ -61,7 +61,7 @@ export function createJobs(o: {
     /** The variables a task's commands get. */
     env: (task: Pick<Task, "projectId">) => o.shellEnv(task.projectId),
 
-    /** Starts a background command, or with `app` (from makeRoom) an app: the row first, then the process. */
+    /** Starts a background command, or with `app` (from makeRoom) an app, in its own folder: the row first, then the process. */
     async start(task: Task, req: { id: string; command: string; cwd: string; timeoutSec?: number; app?: { name: string; port: number } }): Promise<Job> {
       const job = store.createJob({
         id: req.id,
@@ -74,8 +74,8 @@ export function createJobs(o: {
         await box.startJob({
           id: req.id,
           command: req.command,
-          cwd: req.cwd,
-          owner: { projectId: task.projectId, taskId: task.id },
+          cwd: req.app ? appFolder(req.app.name) : req.cwd,
+          owner: { projectId: task.projectId, ...(req.app ? {} : { taskId: task.id }) },
           env: withPort(o.shellEnv(task.projectId), req.app?.port),
           ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
         });
@@ -110,6 +110,8 @@ export function createJobs(o: {
     appByName: (name: string) => store.appByName(name.trim().toLowerCase()),
     /** The title of the task an app or job belongs to. */
     titleOf: (j: Job) => (j.taskId && store.task(j.taskId)?.title) || "untitled",
+    /** An app's folder as commands and the file tools name it. */
+    folderOf: (app: Job) => `${box.root}/${appFolder(app.name!)}`,
 
     /** The model's read: from its own cursor unless `from` is given; advances the cursor. */
     async read(task: Task, id: string, from?: number): Promise<{ job: Job; text: string; from: number; next: number; size: number }> {

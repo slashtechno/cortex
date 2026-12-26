@@ -23,5 +23,5 @@ export async function startBox() {
     cleanup(root);
     cleanup(tokenFile);
   };
-  return { root, url, box: boxHttp({ url, token: () => "test-token" }), stop };
+  return { root, url, box: boxHttp({ url, root, token: () => "test-token" }), stop };
 }

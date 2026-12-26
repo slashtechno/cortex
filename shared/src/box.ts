@@ -2,7 +2,11 @@
 import type { LinePage, LinePageOptions } from "./lines.ts";
 
 /** The rows that own a process; the box tags the process with them so the reconciler can find it. */
-export type Owner = { projectId: string; taskId: string; jobId?: string };
+/** An app outlives its task, so its processes name only the app, as `jobId`. */
+export type Owner = { projectId: string; taskId?: string; jobId?: string };
+
+/** The row a process goes with: its task, or for an app the app. */
+export const ownerId = (o: Owner) => o.taskId ?? o.jobId ?? "";
 
 export type ExecRequest = {
   /** Correlates the process with a `tool.started` event, and names its job if it is promoted. */

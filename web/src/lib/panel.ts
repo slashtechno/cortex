@@ -95,7 +95,7 @@ const FILE = marker("file");
 /** A marked link to a workspace file, and to a part of it. */
 export const fileHref = (path: string, at?: string) => FILE.mark(new URLSearchParams(at ? { path, at } : { path }).toString());
 
-/** The workspace file and part a marked link names; a malformed or hand-written one that leaves projects/ is null. */
+/** The workspace file and part a marked link names; a malformed or hand-written one that leaves projects/ and apps/ is null. */
 export function fileTarget(href: unknown): { path: string; at?: string } | null {
   const value = FILE.read(href);
   const q = value === null ? null : new URLSearchParams(value);
@@ -129,5 +129,5 @@ export function workspacePath(href: string, folder: string): string | null {
       out.pop();
     } else out.push(part);
   }
-  return out[0] === "projects" && out.length > 2 ? out.join("/") : null;
+  return ["projects", "apps"].includes(out[0]!) && out.length > 2 ? out.join("/") : null;
 }

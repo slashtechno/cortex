@@ -1,6 +1,6 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
 import { NOT_RUN, type Delta, type Settings } from "@cortex/shared";
-import { folderOf, newId, type Run, type Store, type Task } from "../store/index.ts";
+import { appFolder, folderOf, newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
@@ -155,7 +155,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return (finish(false, notRun(c.call, "no approval was given")), "done");
   }
 
-  const info = spec.gate(args, { task, browser: deps.browser, schedule: deps.services.schedules.get });
+  const info = spec.gate(args, { task, browser: deps.browser, own: (maker) => store.ownWork(task, maker), schedule: deps.services.schedules.get, app: deps.jobs.appByName });
   const target = info && "target" in info && info.target ? { target: info.target } : {};
   // The mode may have changed since the run started; the gate reads it now.
   const mode = store.task(task.id)?.mode ?? task.mode;
@@ -170,7 +170,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       reviewer: deps.reviewer,
       signal,
       reviewMs: deps.limits().reviewerSeconds * 1000,
-      folder: folderOf(task),
+      folders: [folderOf(task), ...store.apps().flatMap((a) => (store.ownWork(task, a.taskId) ? [appFolder(a.name!)] : []))],
       asked: askedBy(store, task),
     });
   } catch (e) {

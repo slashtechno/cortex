@@ -1,8 +1,8 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
-import { createTurns, DAY_MS, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
-import type { Store } from "../store/index.ts";
+import { createTurns, DAY_MS, ownerId, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
+import { appFolder, type Store } from "../store/index.ts";
 import { numbered, type Box } from "../ports/box.ts";
-import { confine, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
+import { confine, inApps, isOwned, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
 
 export { Refused, confine } from "./paths.ts";
@@ -31,6 +31,13 @@ export function createLifecycle(o: {
   const exclusive = createTurns();
   const fileChanged = (path: string) => store.changed("file", path);
 
+  /** A path the user may move, copy or trash: never a folder that goes with a row. */
+  function free(path: string): string {
+    const p = confine(path);
+    if (isOwned(p) || store.apps().some((a) => appFolder(a.name!) === p)) throw new Refused("This folder goes with its project, task or app. Move or delete that instead.");
+    return p;
+  }
+
   /** Kills processes and trashes folders that no row owns. Callers hold the lock. */
   async function converge(): Promise<{ killed: string[]; trashed: string[]; forgot: string[] }> {
     // Folders are listed before rows are read: a folder is only made after its row, so one seen here with no row lost it.
@@ -54,7 +61,7 @@ export function createLifecycle(o: {
     const slugs = new Set(store.projects().map((p) => p.slug));
     const jobIds = store.jobIds();
 
-    const killed = [...new Set(procs.map((p) => p.owner.taskId).filter((id) => !folders.has(id)))];
+    const killed = [...new Set(procs.map((p) => ownerId(p.owner)).filter((id) => !folders.has(id) && !jobIds.has(id)))];
     if (killed.length) await box.kill(killed);
     // Ended jobs with no row: their task was deleted or their row expired, so only files are left.
     const forgot = boxJobs.filter((j) => !j.running && !jobIds.has(j.id)).map((j) => j.id);
@@ -82,19 +89,6 @@ export function createLifecycle(o: {
     return { killed, trashed, forgot };
   }
 
-  async function impactOf(taskIds: string[], folders: string[]): Promise<Omit<Impact, "notes">> {
-    const ids = new Set(taskIds);
-    const jobs = store.jobs().filter((j) => j.taskId && ids.has(j.taskId));
-    let files = 0;
-    let bytes = 0;
-    for (const f of folders) {
-      const u = await box.fs({ op: "usage", cwd: ".", path: f }).catch(() => ({ files: 0, bytes: 0 }));
-      files += u.files;
-      bytes += u.bytes;
-    }
-    return { tasks: taskIds.length, apps: jobs.flatMap((j) => (j.keep ? j.name! : [])), runningJobs: jobs.filter((j) => !j.keep && j.state === "running").length, files, bytes };
-  }
-
   /** The rows a delete names; one already gone is left out, and a task in a named project goes with it. */
   function named(what: Owned) {
     const projects = (what.projects ?? []).flatMap((id) => store.project(id) ?? []);
@@ -105,6 +99,7 @@ export function createLifecycle(o: {
 
   // Where a restored item may go: back where it was if a row still owns that place, otherwise into a shared folder.
   function restoreTarget(origin: string, name: string): string {
+    if (inApps(origin)) return origin;
     const { slug, rest } = parts(origin);
     const projects = store.projects();
     const project = projects.find((p) => p.slug === slug);
@@ -118,7 +113,7 @@ export function createLifecycle(o: {
 
   const life = {
     exclusive,
-    ...createFiles({ store, box, exclusive, fileChanged }),
+    ...createFiles({ store, box, free, exclusive, fileChanged }),
 
     reconcile: () => exclusive(converge),
 
@@ -143,14 +138,27 @@ export function createLifecycle(o: {
     async impact(what: Owned): Promise<Impact> {
       const { projects, tasks, families, ids } = named(what);
       const folders = [...projects.map((p) => `${PROJECTS}/${p.slug}`), ...tasks.filter((t) => !t.parentId).map((t) => `${PROJECTS}/${t.projectSlug}/${t.id}`)];
-      return { ...(await impactOf(ids, folders)), notes: store.notesFrom(families).length };
+      let files = 0;
+      let bytes = 0;
+      for (const f of folders) {
+        const u = await box.fs({ op: "usage", cwd: ".", path: f }).catch(() => ({ files: 0, bytes: 0 }));
+        files += u.files;
+        bytes += u.bytes;
+      }
+      return {
+        tasks: ids.length,
+        apps: store.apps().flatMap((a) => (projects.some((p) => p.id === a.projectId) || (a.taskId && ids.includes(a.taskId)) ? [a.name!] : [])),
+        runningJobs: store.jobs({ state: "running" }).filter((j) => !j.keep && j.taskId && ids.includes(j.taskId)).length,
+        files,
+        bytes,
+        notes: store.notesFrom(families).length,
+      };
     },
 
-    /** Moves a file or folder under projects/ to Trash. A task or project folder cannot be trashed while its row exists. */
+    /** Moves a file or folder under projects/ to Trash. One that goes with a row cannot be trashed while the row exists. */
     trashFile: (path: string) =>
       exclusive(async () => {
-        const p = confine(path);
-        if (isOwned(p)) throw new Refused("A project, shared or task folder goes with its project or task. Delete that instead.");
+        const p = free(path);
         const e = await box.fs({ op: "trash", cwd: ".", path: p });
         fileChanged(p);
         return e;

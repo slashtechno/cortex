@@ -187,6 +187,7 @@ export const api = {
   setTaskBrowser: (id: string, browser: string | null) => call<TaskSummary>("PATCH", `/tasks/${id}`, { browser }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   moveTasks: (ids: string[], projectId: string) => call<BulkResult>("POST", "/tasks/move", { ids, projectId }),
+  moveApps: (ids: string[], projectId: string) => call<BulkResult>("POST", "/apps/move", { ids, projectId }),
   exportUrl: (id: string, format: ExportFormat, include: { reasoning: boolean; tools: boolean }) =>
     `/api/tasks/${id}/export?${new URLSearchParams({ format, ...(format === "md" && include.reasoning ? { reasoning: "1" } : {}), ...(format === "md" && include.tools ? { tools: "1" } : {}) })}`,
   jobs: () => call<JobSummary[]>("GET", "/jobs"),

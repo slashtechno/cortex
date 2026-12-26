@@ -38,7 +38,7 @@ export function TaskSelectionBar({ selection, tasks, projects = [], all, picks }
       />
       {picked.length > 0 && !pickedProjects.length && everyProject.length > 1 && <BulkButton icon={FolderInput} label="Move to" disabled={bulk.act.isPending} onClick={() => setOpen("move")} />}
       <BulkButton icon={Trash2} label="Delete" danger disabled={!selection.ids.size || bulk.act.isPending} onClick={() => setOpen("delete")} />
-      <MoveDialog tasks={picked} open={open === "move"} onOpenChange={close} onMoved={() => selection.setOn(false)} />
+      <MoveDialog noun="task" items={picked} open={open === "move"} onOpenChange={close} onMoved={() => selection.setOn(false)} />
       <DeleteConfirm
         what={what}
         path={[...pickedProjects.map(projectLabel), ...picked.map(taskTitle)].join(", ")}

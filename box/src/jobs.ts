@@ -5,7 +5,7 @@ import os from "node:os";
 import { sandboxed } from "./sandbox.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { BoxJob, JobLog, JobStart, Owner, Proc } from "@cortex/shared";
+import { ownerId, type BoxJob, type JobLog, type JobStart, type Owner, type Proc } from "@cortex/shared";
 import { ownerIn } from "./owner.ts";
 import { resolveIn } from "./paths.ts";
 import { BoxError } from "./errors.ts";
@@ -173,7 +173,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   return { proc, paths, meta, settled };
 }
 
-/** Starts an ended job's command again under the same id, appending to its log; `cwd` and `projectId` follow a move of its task. */
+/** Starts an ended app's command again under the same id, appending to its log; `cwd` and `projectId` follow a move of the app. */
 export async function restartJob(root: string, id: string, o: { env?: Record<string, string>; cwd?: string; projectId?: string } = {}): Promise<Meta> {
   const m = readMeta(root, id);
   if (!m) throw new BoxError("not_found", `No job ${id}`);
@@ -182,7 +182,7 @@ export async function restartJob(root: string, id: string, o: { env?: Record<str
   await rm(p.exit, { force: true });
   await appendFile(p.log, `\n[restarted ${new Date().toISOString()}]\n`);
   const { owner, command } = m;
-  return (await spawnJob(root, { id, command, cwd: o.cwd ?? m.cwd, owner: { projectId: o.projectId ?? owner.projectId, taskId: owner.taskId }, ...(o.env ? { env: o.env } : {}) }, true)).meta;
+  return (await spawnJob(root, { id, command, cwd: o.cwd ?? m.cwd, owner: { projectId: o.projectId ?? owner.projectId }, ...(o.env ? { env: o.env } : {}) }, true)).meta;
 }
 
 /** The code a job wrote when it exited; null while it runs or when it wrote none. */
@@ -288,21 +288,22 @@ export async function procs(root: string): Promise<Proc[]> {
   return [...seen.values()];
 }
 
-/** Stops every process owned by one of `taskIds`; returns the pids signalled. */
-export async function killOwners(root: string, taskIds: string[]): Promise<number[]> {
-  const doomed = new Set(taskIds);
+/** Stops every process that goes with one of these tasks or apps; returns the pids signalled. */
+export async function killOwners(root: string, ids: string[]): Promise<number[]> {
+  const doomed = new Set(ids);
   const hit: number[] = [];
-  for (const j of await listJobs(root)) if (j.running && doomed.has(j.owner.taskId) && stopProcess(root, j.id)) hit.push(j.pid);
+  for (const j of await listJobs(root)) if (j.running && doomed.has(ownerId(j.owner)) && stopProcess(root, j.id)) hit.push(j.pid);
   // A job's group was signalled whole above, so only strays outside those groups remain.
   const groups = new Set(hit);
   for (const p of taggedProcs(root)) {
-    if (!doomed.has(p.owner.taskId) || hit.includes(p.pid) || groups.has(p.pgid)) continue;
+    if (!doomed.has(ownerId(p.owner)) || hit.includes(p.pid) || groups.has(p.pgid)) continue;
     signalTo(-p.pgid, "SIGTERM");
     signalTo(p.pid, "SIGTERM");
     hit.push(p.pid);
     setTimeout(() => {
       try {
-        if (ownerIn(readFileSync(`/proc/${p.pid}/environ`, "utf8"), root)?.taskId === p.owner.taskId) process.kill(p.pid, "SIGKILL");
+        const now = ownerIn(readFileSync(`/proc/${p.pid}/environ`, "utf8"), root);
+        if (now && ownerId(now) === ownerId(p.owner)) process.kill(p.pid, "SIGKILL");
       } catch {}
     }, KILL_GRACE_MS).unref();
   }

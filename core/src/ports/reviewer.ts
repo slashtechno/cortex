@@ -3,14 +3,14 @@ import type { ProviderConfig } from "./model.ts";
 
 /**
  * What the reviewer reads: the tool, the command or arguments, and the user's own messages. Never tool output, assistant text or variable values.
- * `folder`: the task's working folder, relative to the workspace root, so it can tell what lies outside. `asked`: the user's latest messages in the task, oldest first.
+ * `folders`: the task's working folder and its apps', relative to the workspace root, so it can tell what lies outside. `asked`: the user's latest messages in the task, oldest first.
  */
 export type ReviewCall = {
   tool: string;
   kind: "shell" | "connection" | "browser" | "kept";
   summary: string;
   args: Record<string, unknown>;
-  folder?: string;
+  folders?: string[];
   asked?: string[];
 };
 

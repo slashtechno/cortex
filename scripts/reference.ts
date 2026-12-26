@@ -65,7 +65,7 @@ const ENV: Env[] = [
   { name: "CORTEX_BOX_URL", where: "core", does: "Where core reaches the box (compose: `http://box:8793`)." },
   { name: "CORTEX_BOX_TOKEN_FILE", where: "core", does: "File core writes the box token to." },
   { name: "CORTEX_SKILLS", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
-  { name: "CORTEX_WORK", where: "core", does: "The workspace folder `cortex restore` writes to (restore profile: `/work`)." },
+  { name: "CORTEX_WORK", where: "core", does: "The workspace folder, as the box has it (image: `/work`)." },
   { name: "CORTEX_TS_SOCKET", where: "core", does: "The Tailscale sidecar's LocalAPI socket." },
   { name: "CORTEX_TS_SERVE_DIR", where: "core", does: "Folder core writes the sidecar's `serve.json` to." },
   {

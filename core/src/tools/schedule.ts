@@ -124,7 +124,7 @@ export const scheduleEdit = defineTool({
   gate(a, at) {
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
-    const own = w?.createdBy === "agent" && w.originTaskId === at.task.id && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
+    const own = w?.createdBy === "agent" && at.own?.(w.originTaskId) && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
     if (own) return { kind: "suggest" };
     const { action, ...change } = a;
     // Anything but a change is judged by what the schedule does, never by what the call says of it.

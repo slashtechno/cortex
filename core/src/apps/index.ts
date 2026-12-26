@@ -1,6 +1,6 @@
 // Apps as the UI lists them: a kept job with its state and the address its port opens at. Core routes that address in http/front.ts.
 import { answers, type AppSummary, type CortexAddress } from "@cortex/shared";
-import type { Job, Store } from "../store/index.ts";
+import { appFolder, type Job, type Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { appAt, portUrl, type AppHosts, type Site, type TailnetHosts } from "./hosts.ts";
 
@@ -45,6 +45,7 @@ export function createApps(o: {
           projectId: j.projectId,
           taskId: j.taskId,
           taskTitle: (j.taskId && titles.get(j.taskId)) || "",
+          folder: appFolder(j.name!),
           command: j.command,
           state: stateOf(j, procs.get(j.id)),
           startedAt: j.startedAt,

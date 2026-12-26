@@ -20,7 +20,7 @@ function removed({ projects = [], tasks = [] }: Owned, all: number): string {
 export function impactText(what: Owned, i: Impact | undefined): string {
   if (!i) return "Counting what this removes.";
   const parts = [removed(what, i.tasks)];
-  if (i.apps.length) parts.push(`Deletes the ${i.apps.length === 1 ? "app" : "apps"} ${new Intl.ListFormat("en").format(i.apps)}.`);
+  if (i.apps.length) parts.push(`Keeps the ${i.apps.length === 1 ? "app" : "apps"} ${new Intl.ListFormat("en").format(i.apps)}.`);
   if (i.runningJobs) parts.push(`Stops ${count(i.runningJobs, "running job")}.`);
   parts.push(i.files ? `Moves ${count(i.files, "file")} (${bytes(i.bytes)}) to Trash.` : "No files to move to Trash.");
   return parts.join(" ");

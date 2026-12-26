@@ -67,7 +67,14 @@ export type ToolResult = {
 };
 
 /** What a tool may look at to say what its call is. */
-export type GateAt = { task: Pick<Task, "id">; browser: Browser; schedule?: Schedules["get"] };
+export type GateAt = {
+  task: Pick<Task, "id">;
+  browser: Browser;
+  /** Whether the task made it, by the task that did: the one test of "its own" for every tool. */
+  own?: (maker: string | null) => boolean;
+  schedule?: Schedules["get"];
+  app?: Jobs["appByName"];
+};
 
 export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   name: string;
