@@ -135,7 +135,6 @@ const core = wireCore({
   vault,
   // Where a local Ollama may answer, most likely first: in a container that is the host, else this machine.
   ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, ...(existsSync("/.dockerenv") ? [HOST_OLLAMA, LOCAL_OLLAMA] : [LOCAL_OLLAMA, HOST_OLLAMA])].filter((u): u is string => !!u))],
-  bootId: Bun.randomUUIDv7(),
   onDelta,
 });
 searchEngine = core.webSearch.engine;
@@ -172,6 +171,7 @@ const front = createFront({
   webDev: process.env.CORTEX_WEB_DEV || null,
 });
 
+await core.resume();
 void core.boot();
 const stopTicks = core.startTicks();
 const listen = (p: number, kind: Listener) => Bun.serve({ hostname, port: p, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: front.fetch(kind), websocket: front.websocket });

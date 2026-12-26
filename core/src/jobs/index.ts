@@ -1,6 +1,6 @@
 // Background jobs: starting and promoting them, reading their logs, waiting for and stopping them, and keeping their rows in step with the box.
-import type { JobStatus, JobSummary } from "@cortex/shared";
-import { appFolder, type Job, type Store, type Task } from "../store/index.ts";
+import { appFolder, type JobStatus, type JobSummary } from "@cortex/shared";
+import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { createApps } from "./apps.ts";
@@ -75,7 +75,7 @@ export function createJobs(o: {
           id: req.id,
           command: req.command,
           cwd: req.app ? appFolder(req.app.name) : req.cwd,
-          owner: { projectId: task.projectId, ...(req.app ? {} : { taskId: task.id }) },
+          owner: req.app ? {} : { taskId: task.id },
           env: withPort(o.shellEnv(task.projectId), req.app?.port),
           ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
         });
@@ -86,7 +86,6 @@ export function createJobs(o: {
           // An app that never ran has nothing to start again.
           if (req.app) return void store.deleteJob(req.id);
           store.endJob(req.id, { state: "failed", exitCode: null });
-          store.markNotified(req.id);
         });
         throw e;
       }
@@ -145,12 +144,9 @@ export function createJobs(o: {
     /** Brings every running row up to date with the box; ends are told to their tasks once. For boot and the tick. */
     async sync(): Promise<void> {
       const running = store.jobs({ state: "running" });
-      const unnotified = store.jobs().filter((j) => j.state !== "running" && !j.notified);
-      if (!running.length && !unnotified.length) return;
+      if (!running.length) return;
       const seen = new Map((await box.jobs()).map((b) => [b.id, b]));
       for (const j of running) await tracker.track(j, seen.get(j.id), true);
-      // Ended but never told: core stopped between recording the end and the notice.
-      for (const j of unnotified) await tracker.tell(j);
     },
 
     async log(id: string, from: number, max: number) {

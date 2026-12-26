@@ -51,7 +51,7 @@ test("a tool line that started a job runs on the rail until the job ends, then s
 });
 
 test("files a call changed are listed under it, linking into Files", () => {
-  const files = ["projects/home/t_1/a.csv", "projects/home/t_1/b.csv", "projects/home/t_1/c.csv", "projects/home/t_1/d.csv"];
+  const files = ["tasks/t_1/a.csv", "tasks/t_1/b.csv", "tasks/t_1/c.csv", "tasks/t_1/d.csv"];
   const r = rtl.render(React.createElement(ToolLine, { item: item({ args: { command: "unzip x" }, filesChanged: files }) }));
   expect(r.container.textContent).toContain("4 files changed");
   expect(r.getByText("a.csv").getAttribute("href")).toBe(`/files?file=${encodeURIComponent(files[0]!)}`);
@@ -175,7 +175,7 @@ test("a hand-over asks in the agent's words, opens the browser, and answers Done
   let opened = 0;
   const decided: string[] = [];
   const handover = item({ tool: "browser", args: { action: "handover", reason: "Solve the captcha" }, state: "waiting", actionId: "act_9", output: undefined });
-  const links = { folder: "projects/home/t_1", known: new Set<string>(), open: () => {}, browser: () => void opened++ };
+  const links = { folder: "tasks/t_1", known: new Set<string>(), open: () => {}, browser: () => void opened++ };
   const view = rtl.render(
     React.createElement(
       FileLinks.Provider,

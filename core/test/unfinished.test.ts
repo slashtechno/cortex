@@ -71,7 +71,7 @@ test("resuming a failed run keeps the work before it; a second tap while it runs
   // The failure comes after part of a reply, which alone would read as an answer that needs nothing more.
   await using r = rig([read, { text: "half an answer", dropped: true }, { text: "the rest", gate: new Promise((ok) => (release = ok)) }]);
   const t = r.store.createTask({ model: "fake", mode: "auto" });
-  r.box.files.set(`projects/home/${t.id}/notes.txt`, "hello");
+  r.box.files.set(`tasks/${t.id}/notes.txt`, "hello");
   r.send(t.id, "go");
   expect(await settled(r.store, t.id)).toMatchObject({ status: "error", unfinished: true });
   r.tasks.resume(t.id);

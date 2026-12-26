@@ -1,5 +1,5 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
+import { taskFolder, type Delta, type SkillInfo, type TaskEvent, type Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
 import { runReply, type Run } from "../store/index.ts";
 import { isTooLarge, type ModelChunk, type ModelProvider } from "../ports/model.ts";
@@ -8,12 +8,12 @@ import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
 import { attachedImages, givenSystem, readUpTo, systemText, toMessages, updateText, type Clock } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
-import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
+import { settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
 import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, nextRequestTokens } from "./compact.ts";
 import { isContextError, retried, type RetryPolicy } from "./retry.ts";
 
-export { folderOf, runTool, toolContext, MAYBE_RAN, type ToolPorts } from "./call.ts";
+export { runTool, toolContext, MAYBE_RAN, type ToolPorts } from "./call.ts";
 export { compact } from "./compact.ts";
 
 /** A run whose last steps made the same calls and got the same results this many times is stuck, with or without a step limit. */
@@ -84,7 +84,7 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   const parts = prefix && {
     notes: prefix.notes.text,
     skills: prefix.skills,
-    folder: folderOf(task),
+    folder: taskFolder(task),
     ...(prefix.project ? { project: prefix.project } : {}),
     ...(prefix.browser ? { browser: prefix.browser } : {}),
     variables: prefix.variables,
@@ -92,7 +92,7 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   const loaded = prefix ? { notes: prefix.notes.loaded, notesMore: prefix.notes.more, skills: prefix.skills } : { notes: [], notesMore: 0, skills: [] };
   if (!last) {
     // A first prefix that failed to load goes without notes and skills rather than holding the run.
-    deps.store.append(task.id, "context.set", { system: systemText(parts ?? { notes: "", skills: [], folder: folderOf(task) }), tools, ...loaded }, run.id);
+    deps.store.append(task.id, "context.set", { system: systemText(parts ?? { notes: "", skills: [], folder: taskFolder(task) }), tools, ...loaded }, run.id);
     return;
   }
   // A failed load says nothing: the task keeps what it was given.
@@ -189,7 +189,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       steps++;
       if (repeating(events, run.id)) return void finish("error", `Stopped: the same calls returned the same results ${REPEATS} times in a row.`);
 
-      const messages = await withImages(toMessages(events, deps.clock), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
+      const messages = await withImages(toMessages(events, deps.clock), { box: deps.box, cwd: taskFolder(task), vision: await deps.vision(task) });
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       const readSeq = events.at(-1)?.seq ?? 0;
       step = { live, readSeq };

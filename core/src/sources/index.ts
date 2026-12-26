@@ -65,7 +65,6 @@ export function createSources(o: {
       const task: Task = {
         id: w.id,
         projectId: w.projectId,
-        projectSlug: store.project(w.projectId)!.slug,
         kind: "scheduled",
         parentId: null,
         scheduleId: w.id,

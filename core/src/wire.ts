@@ -1,5 +1,5 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
-import { HOUR_MS, type Delta } from "@cortex/shared";
+import { APPS, TASKS, projectFolder, HOUR_MS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
@@ -66,7 +66,6 @@ export type WireOptions = {
   vault: Vault;
   /** Local Ollama addresses the first-run setup offers when one answers. */
   ollamaCandidates: string[];
-  bootId: string;
   onDelta: (taskId: string, d: Delta | null) => void;
   promoteAfterMs?: number;
   now?: () => number;
@@ -203,7 +202,6 @@ export function wireCore(o: WireOptions) {
     limits: () => settings.get(),
     box,
     toolsFor,
-    bootId: o.bootId,
     onDelta: o.onDelta,
     jobs,
     web: o.web,
@@ -256,7 +254,7 @@ export function wireCore(o: WireOptions) {
     },
     now,
   });
-  const projects = createProjects({ store, box, lifecycle });
+  const projects = createProjects({ store, box });
 
   const logError = (e: unknown) => console.error(`core: ${e instanceof Error ? e.message : e}`);
   const guard = (fn: () => Promise<unknown>) => {
@@ -327,17 +325,20 @@ export function wireCore(o: WireOptions) {
     builtinSkills,
     modelFor,
     webSearch,
-    /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
-    async boot() {
-      // First, since a run taken over may read one.
+    /** Goes on with unfinished runs; before the server listens, so none of them can be one a request just started. */
+    async resume() {
+      // First, since a run may read one.
       await builtinSkills.ship().catch(logError);
       runner.resume();
+    },
+    /** Reports what ended while core was down and converges the box; the server need not wait for it. */
+    async boot() {
       // Mail and calendar tools are Cortex's own, so a new version may have changed them. Not awaited: a server may be slow or away.
       for (const c of store.connections()) if (["mail", "calendar"].includes(kindOf(c.url))) void connections.refresh(c.id).catch(logError);
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
-      for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
-      await box.fs({ op: "mkdir", cwd: ".", path: "apps" }).catch(() => {});
+      for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `${projectFolder(p.slug)}/shared` }).catch(() => {});
+      for (const path of [TASKS, APPS]) await box.fs({ op: "mkdir", cwd: ".", path }).catch(() => {});
       await fast();
       await slow();
     },

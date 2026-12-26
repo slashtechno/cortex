@@ -2,6 +2,7 @@
 import { STORED, useStored, writeStored } from "../lib/stored.ts";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
+import { projectFolder } from "@cortex/shared";
 import { FolderPlus, Upload } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
@@ -21,7 +22,7 @@ import { UploadList } from "../components/files/UploadList.tsx";
 import { Trash } from "./Trash.tsx";
 import { MiddleTruncate } from "../components/MiddleTruncate.tsx";
 
-const HOME_SHARED = "projects/home/shared";
+const HOME_SHARED = `${projectFolder("home")}/shared`;
 
 export function Files() {
   const [params, setParams] = useSearchParams();
@@ -40,7 +41,10 @@ export function Files() {
   const [saved, setFolder] = useStored(STORED.filesFolder);
   const folder = saved || HOME_SHARED;
   const [naming, setNaming] = useState(false);
-  const initial = useMemo(() => [...(selected ? ancestors(selected) : []), ...ancestors(folder), folder], [selected, folder]);
+  const initial = useMemo(() => {
+    const holding = (path: string) => ancestors(path, projects.data ?? [], tasks.data ?? []);
+    return [...(selected ? holding(selected) : []), ...holding(folder), folder];
+  }, [selected, folder, projects.data, tasks.data]);
   const select = (file: string | null) => setParams(file ? { file } : {});
   // The open file under its new name, in place of an entry that no longer leads anywhere.
   const moved = (to: string | null) => setParams(to ? { file: to } : {}, { replace: true });

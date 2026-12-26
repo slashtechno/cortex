@@ -1,6 +1,6 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
-import { NOT_RUN, type Delta, type Settings } from "@cortex/shared";
-import { appFolder, folderOf, newId, type Run, type Store, type Task } from "../store/index.ts";
+import { appFolder, taskFolder, NOT_RUN, type Delta, type Settings } from "@cortex/shared";
+import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
@@ -30,8 +30,6 @@ export type CallDeps = {
   limits: () => Settings;
 };
 
-export { folderOf };
-
 /** The ports every call's context carries, from the loop or from a schedule's source read. */
 export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
 
@@ -43,8 +41,8 @@ export const toolContext = (p: ToolPorts, task: Task, call: Pick<ToolContext, "c
   browser: p.browser,
   services: p.services,
   task,
-  cwd: folderOf(task),
-  owner: { projectId: task.projectId, taskId: task.id },
+  cwd: taskFolder(task),
+  owner: { taskId: task.id },
   fileBytes: p.limits().uploadMb * 1024 ** 2,
   ...call,
 });
@@ -103,9 +101,9 @@ export async function runTool(
       }),
     );
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
-    const output = await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit });
+    const output = await capResult(deps.box, r.output, { cwd: taskFolder(task), executionId: o.executionId, limit });
     // After the cap, so a long result still says where its files are.
-    return { ...r, output: [output, ...(await saveGiven(deps.box, folderOf(task), files ?? [], deps.limits().uploadMb * 1024 ** 2))].join("\n") };
+    return { ...r, output: [output, ...(await saveGiven(deps.box, taskFolder(task), files ?? [], deps.limits().uploadMb * 1024 ** 2))].join("\n") };
   } catch (e) {
     if (o.signal.aborted) throw new Stopped(tail);
     return { ok: false, output: e instanceof Error ? e.message : String(e) };
@@ -170,7 +168,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       reviewer: deps.reviewer,
       signal,
       reviewMs: deps.limits().reviewerSeconds * 1000,
-      folders: [folderOf(task), ...store.apps().flatMap((a) => (store.ownWork(task, a.taskId) ? [appFolder(a.name!)] : []))],
+      folders: [taskFolder(task), ...store.apps().flatMap((a) => (store.ownWork(task, a.taskId) ? [appFolder(a.name!)] : []))],
       asked: askedBy(store, task),
     });
   } catch (e) {

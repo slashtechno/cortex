@@ -1,7 +1,7 @@
 // Apps: jobs kept running under a name, in a folder and on a port of their own, until stopped or deleted, by the user or any task.
-import { appFolder, type Job, type Store, type Task } from "../store/index.ts";
+import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { answers, type BulkResult } from "@cortex/shared";
+import { appFolder, answers, type BulkResult } from "@cortex/shared";
 import type { Tracker } from "./track.ts";
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */

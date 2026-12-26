@@ -1,6 +1,6 @@
 // Projects, tasks and the request ids that make a resent message or notice a no-op.
 import type { Database } from "bun:sqlite";
-import { clip, runState, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
+import { clip, projectFolder, runState, taskFolder, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
 import { HOME_PROJECT, newId } from "./db.ts";
 import { offerLikeHome } from "./offers.ts";
 import { NO_REPLY } from "./schedules.ts";
@@ -12,7 +12,6 @@ export type Mode = "strict" | "auto";
 export type Task = {
   id: string;
   projectId: string;
-  projectSlug: string;
   kind: TaskKind;
   parentId: string | null;
   scheduleId: string | null;
@@ -25,14 +24,11 @@ export type Task = {
   epoch: number;
 };
 
-/** A task's folder in the workspace; a child works in its parent's. */
-export const folderOf = (t: Pick<Task, "projectSlug" | "parentId" | "id">) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
 export type Project = ProjectSummary;
 
 type TaskRow = {
   id: string;
   project_id: string;
-  slug: string;
   kind: TaskKind;
   parent_id: string | null;
   schedule_id: string | null;
@@ -59,12 +55,11 @@ const PROJECT = "SELECT id, slug, name, is_home, mode, provider_id, model FROM p
 
 export function createTaskRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
   function task(id: string): Task | null {
-    const r = db.query<TaskRow, [string]>("SELECT t.*, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?").get(id);
+    const r = db.query<TaskRow, [string]>("SELECT * FROM tasks WHERE id = ?").get(id);
     return r
       ? {
           id: r.id,
           projectId: r.project_id,
-          projectSlug: r.slug,
           kind: r.kind,
           parentId: r.parent_id,
           scheduleId: r.schedule_id,
@@ -220,13 +215,18 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
         .map((r) => r.id);
     },
 
-    /** Every task id with its project's slug, for the reconciler. */
-    taskFolders(): Map<string, string> {
-      return new Map(
+    /** Everything a project's files are in: its own folder, then its tasks'. */
+    projectFolders(p: Pick<Project, "id" | "slug">): string[] {
+      const tasks = db.query<{ id: string }, [string]>("SELECT id FROM tasks WHERE project_id = ? AND parent_id IS NULL").all(p.id);
+      return [projectFolder(p.slug), ...tasks.map((t) => taskFolder({ id: t.id, parentId: null }))];
+    },
+
+    taskIds(): Set<string> {
+      return new Set(
         db
-          .query<{ id: string; slug: string }, []>("SELECT t.id, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id")
+          .query<{ id: string }, []>("SELECT id FROM tasks")
           .all()
-          .map((r) => [r.id, r.slug]),
+          .map((r) => r.id),
       );
     },
 

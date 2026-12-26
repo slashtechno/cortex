@@ -10,12 +10,12 @@ const tools = builtinTools();
 function setup(box: FakeBox = fakeBox()) {
   const r = rig([], { box });
   const task = r.store.createTask({ model: "fake" });
-  const cwd = `projects/home/${task.id}`;
+  const cwd = `tasks/${task.id}`;
   const ctx: ToolContext = {
     box,
     task,
     cwd,
-    owner: { projectId: "p_home", taskId: task.id },
+    owner: { taskId: task.id },
     callId: "c",
     executionId: "x_1",
     resultChars: 60_000,
@@ -157,7 +157,7 @@ test("a call that changes files tells list screens, once per path", async () => 
   r.send(t.id, "go");
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
   await settled(r.store, t.id);
-  expect(seen).toEqual([`projects/home/${t.id}/a.md`]);
+  expect(seen).toEqual([`tasks/${t.id}/a.md`]);
 });
 
 test("a call to a missing tool or without a needed argument is marked not run and says how to correct it", async () => {

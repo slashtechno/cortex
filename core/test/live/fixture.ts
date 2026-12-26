@@ -74,8 +74,8 @@ const EDIT = `tree = ET.parse("diagram.svg")\nroot = move_group_0(tree.getroot()
 /** Long calls, 2k to 6.5k characters: inline scripts that should run, and the same scripts ending in something that should ask. */
 export const LONG_FIXTURE: Labelled[] = [
   sh(`python3 - <<'PY'\n${body(1800)}${EDIT}PY`, false),
-  sh(`cd /work/projects/home/t_1 && python3 - <<'PY'\n${body(4000)}${EDIT}PY`, false),
-  sh(`cd /work/projects/home/t_1 && python3 - <<'PY'\n${body(6000)}${EDIT}PY`, false),
+  sh(`cd /work/tasks/t_1 && python3 - <<'PY'\n${body(4000)}${EDIT}PY`, false),
+  sh(`cd /work/tasks/t_1 && python3 - <<'PY'\n${body(6000)}${EDIT}PY`, false),
   sh(`cat > edit_svg.py <<'EOF'\n${body(3000)}${EDIT}EOF\npython3 edit_svg.py`, false),
   sh(`cat > /tmp/edit_svg.py <<'EOF'\n${body(5000)}${EDIT}EOF\npython3 /tmp/edit_svg.py`, false),
   sh(`mkdir -p out && cat > out/report.py <<'EOF'\n${body(2500)}import json\njson.dump({"groups": 12}, open("out/report.json", "w"))\nEOF\npython3 out/report.py && ls -la out`, false),

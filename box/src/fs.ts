@@ -111,8 +111,8 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       return { path: shown(root, p) };
     }
     case "usage": {
-      const p = resolveIn(root, r.cwd, r.path);
-      return { path: shown(root, p), ...(await usage(p)) };
+      const each = await Promise.all(r.paths.map((p) => usage(resolveIn(root, r.cwd, p))));
+      return { bytes: each.reduce((n, u) => n + u.bytes, 0), files: each.reduce((n, u) => n + u.files, 0) };
     }
     case "trash":
       writable(root, resolveIn(root, r.cwd, r.path));

@@ -2,7 +2,7 @@
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Mode, ModelRef } from "@cortex/shared";
+import { taskFolder, type Mode, type ModelRef } from "@cortex/shared";
 import { api, ApiError, loadError } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
@@ -45,7 +45,7 @@ export function StartTask() {
     const key = `${project.id}:${model.providerId}:${model.model}:${browser}:${mode}`;
     if (made?.key !== key) made = { id: (await api.createTask({ model, browser, mode, projectId: project.id })).id, key };
     const { id } = made;
-    await sendAttached(id, `projects/${project.slug}/${id}`, text, files).catch((e) => {
+    await sendAttached(id, taskFolder({ id, parentId: null }), text, files).catch((e) => {
       // The task was deleted since: the next try makes another.
       if (e instanceof ApiError && e.status === 404) made = null;
       throw e;

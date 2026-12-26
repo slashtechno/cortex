@@ -1,6 +1,6 @@
 // Follows running jobs against the box: records an end, tells the owning task once, and restarts a kept app after a delay that grows while it crashes.
 import type { BoxJob, JobState } from "@cortex/shared";
-import { appFolder, type Job, type Store } from "../store/index.ts";
+import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { describe, statusOf } from "./describe.ts";
@@ -28,27 +28,24 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
   // An app's end, or one someone asked for, is noted without starting a run.
   const startsRun = (j: Job) => !j.keep && !j.stopReason;
 
-  /** Appends the end's notice to the owning task, once, with the end of the job's output. */
-  async function tell(j: Job): Promise<void> {
-    const log = await box.jobLog(j.id, -NOTICE_TAIL, NOTICE_TAIL).catch(() => null);
+  /** Records an end the box reported. `notify`: tell the owning task in the same transaction, with the end of the job's output (and start a run unless the user stopped it). */
+  async function settle(id: string, exitCode: number | null, logBytes: number | undefined, notify: boolean): Promise<void> {
+    const log = notify ? await box.jobLog(id, -NOTICE_TAIL, NOTICE_TAIL).catch(() => null) : null;
     const output = log?.text.trim() ? `\n${log.from > 0 ? "Last output:" : "Output:"}\n${log.text.trimEnd()}` : "";
     store.tx(() => {
-      if (!store.markNotified(j.id) || !j.taskId) return;
-      tasks.notify(j.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text: `${describe(j, now())}\nCommand: ${j.command}${output}`, job: statusOf(j, now()) }, "job", startsRun(j));
+      // Read after the log, since a stop may have been asked for meanwhile.
+      const j = store.job(id);
+      if (!j || !store.endJob(id, { state: endState(j, exitCode), exitCode, ...(logBytes !== undefined ? { logBytes } : {}) }) || !notify || !j.taskId) return;
+      const ended = store.job(id)!;
+      const text = `${describe(ended, now())}\nCommand: ${ended.command}${output}`;
+      // Named by its start, as an app can end more than once.
+      tasks.notify(j.taskId, { source: "job", ref: id, requestId: `job:${id}:${ended.startedAt}`, text, job: statusOf(ended, now()) }, "job", startsRun(ended));
     });
   }
 
-  /** Records an end the box reported. `notify`: tell the owning task (and start a run unless the user stopped it). */
-  async function settle(j: Job, exitCode: number | null, logBytes: number | undefined, notify: boolean): Promise<void> {
-    const state = endState(j, exitCode);
-    if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}) })) return;
-    if (notify) await tell(store.job(j.id)!);
-    else store.markNotified(j.id);
-  }
-
-  /** Starts an app's process again: in the project it is in now, which a move may have changed, with the variables that project has now. */
+  /** Starts an app's process again, with the variables its project has now. */
   async function restart(j: Job, crashed: boolean): Promise<void> {
-    await box.restartJob(j.id, { cwd: appFolder(j.name!), projectId: j.projectId, env: withPort(o.shellEnv(j.projectId), j.port) });
+    await box.restartJob(j.id, withPort(o.shellEnv(j.projectId), j.port));
     store.restartedJob(j.id, now(), crashed);
   }
 
@@ -80,14 +77,13 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
       }
       return;
     }
-    if (!bj) await settle(j, null, undefined, notify);
-    else if (!bj.running) await settle(j, bj.exitCode, bj.logBytes, notify);
+    if (!bj) await settle(j.id, null, undefined, notify);
+    else if (!bj.running) await settle(j.id, bj.exitCode, bj.logBytes, notify);
     else if (bj.logBytes !== j.logBytes) store.setJob(j.id, { logBytes: bj.logBytes });
   }
 
   return {
     track,
-    tell,
 
     /** Starts a stopped app again under the same row. */
     async start(j: Job): Promise<void> {

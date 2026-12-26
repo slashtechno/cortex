@@ -12,7 +12,7 @@ test("a count names one or many", () => {
 
 test("shortNames tells same-named files apart by their nearest folders", () => {
   // A file at the top of the task's folder never shows the folder's id.
-  expect([...shortNames(["projects/home/t_1/notes.md", "projects/home/t_1/pack/notes.md"], "projects/home/t_1").values()]).toEqual(["notes.md", "pack/notes.md"]);
+  expect([...shortNames(["tasks/t_1/notes.md", "tasks/t_1/pack/notes.md"], "tasks/t_1").values()]).toEqual(["notes.md", "pack/notes.md"]);
   const names = shortNames(["p/t/a/index.html", "p/t/b/index.html", "p/t/shots/a.png", "p/x/b/index.html"]);
   expect([...names.values()]).toEqual(["a/index.html", "t/b/index.html", "a.png", "x/b/index.html"]);
 });

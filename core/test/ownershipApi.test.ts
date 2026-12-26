@@ -19,10 +19,10 @@ test("projects can be created, renamed, shown with their impact and deleted; Hom
   expect(await (await call("PATCH", `/projects/${p.id}`, { name: "Garden" })).json()).toMatchObject({ name: "Garden", slug: "garden-plan" });
   const t = await (await call("POST", "/tasks", { model: "fake", projectId: p.id })).json();
   expect((await call("POST", "/tasks", { model: "fake", projectId: "p_nope" })).status).toBe(404);
-  r.box.files.set(`projects/garden-plan/${t.id}/beds.md`, "12345");
+  r.box.files.set(`tasks/${t.id}/beds.md`, "12345");
   expect(await (await call("POST", "/delete/impact", { projects: [p.id] })).json()).toEqual({ tasks: 1, apps: [], runningJobs: 0, files: 1, bytes: 5, notes: 0 });
   expect(await (await call("POST", "/tasks/move", { ids: [t.id, "t_gone"], projectId: "p_home" })).json()).toMatchObject({ count: 1, failed: [{ error: "No such task or project." }] });
-  expect(r.box.files.has(`projects/home/${t.id}/beds.md`)).toBe(true);
+  expect(r.box.files.has(`tasks/${t.id}/beds.md`)).toBe(true);
   expect((await call("POST", "/delete", { projects: [p.id] })).status).toBe(204);
   expect((await call("POST", "/delete", { projects: ["p_home"] })).status).toBe(409);
   expect((await (await call("GET", "/projects")).json()).map((x: { slug: string }) => x.slug)).toEqual(["home"]);
@@ -64,7 +64,7 @@ test("running commands are listed, which the user can stop and whose log can be 
   const { r, call } = await signedIn();
   await using _ = r;
   const t = r.store.createTask({ model: "fake" });
-  await r.jobs.start(t, { id: "j_api00001", command: "npm run dev", cwd: `projects/home/${t.id}` });
+  await r.jobs.start(t, { id: "j_api00001", command: "npm run dev", cwd: `tasks/${t.id}` });
   r.box.boxJobs.get("j_api00001")!.log = "ready on 5173\n";
   await r.jobs.start(t, { id: "j_api00002", command: "bun serve.ts", cwd: ".", app: { name: "notes", port: 8000 } });
   expect(await (await call("GET", "/jobs")).json()).toMatchObject([{ id: "j_api00001", command: "npm run dev", taskId: t.id }]);
@@ -84,13 +84,13 @@ test("files can be uploaded, put in a new folder, renamed, moved and copied, onl
   const { r, call } = await signedIn();
   await using _ = r;
   const t = await (await call("POST", "/tasks", { model: "fake" })).json();
-  const dir = `projects/home/${t.id}`;
+  const dir = `tasks/${t.id}`;
   const put = (path: string, text: string, extra = "") => call("PUT", `/files/raw?path=${encodeURIComponent(path)}${extra}`, text);
   expect(await (await put(`${dir}/in/a.txt`, "hello")).json()).toEqual({ path: `${dir}/in/a.txt`, size: 5, created: true });
   expect(await (await put(`${dir}/in/.gitkeep`, "")).json()).toMatchObject({ size: 0, created: true });
   expect((await put(`${dir}/in/a.txt`, "again")).status).toBe(409);
   expect(await (await put(`${dir}/in/a.txt`, "again", "&overwrite=1")).json()).toMatchObject({ created: false });
-  for (const bad of ["projects/home/a.txt", "projects/nope/shared/a.txt", "projects/home/t_missing/a.txt", "skills/a.md", ".trash/a"]) expect((await put(bad, "x")).status).toBe(403);
+  for (const bad of ["projects/home/a.txt", "projects/nope/shared/a.txt", "tasks/t_missing/a.txt", "skills/a.md", ".trash/a"]) expect((await put(bad, "x")).status).toBe(403);
 
   expect((await call("POST", "/files/folder", { path: "projects/home/shared/reports" })).status).toBe(200);
   expect((await call("POST", "/files/folder", { path: "projects/home/shared/reports" })).status).toBe(403);

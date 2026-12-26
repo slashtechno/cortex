@@ -128,7 +128,7 @@ export function taskRoutes(o: ApiDeps) {
 
   app.post("/tasks/move", async (c) => {
     const b = await body(c, Move);
-    return b instanceof Response ? b : c.json(await o.projects.moveTasks(b.ids, b.projectId));
+    return b instanceof Response ? b : c.json(o.projects.moveTasks(b.ids, b.projectId));
   });
 
   app.post("/tasks/:id/messages", async (c) => {

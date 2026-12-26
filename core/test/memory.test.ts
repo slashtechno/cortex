@@ -69,7 +69,7 @@ test("a kept skill is listed by name and description in new tasks' prefix, never
   await settled(r.store, n.id);
   const system = r.model.requests.at(-1)!.messages[0]!.text;
   expect(system).toContain("weekly-report: How to write the weekly report");
-  expect(system).toContain("../../../skills/weekly-report/SKILL.md");
+  expect(system).toContain("../../skills/weekly-report/SKILL.md");
   expect(system).not.toContain("SECRET STEPS");
   expect(view(r.store, n.id).context?.skills).toContainEqual({ name: "weekly-report", description: "How to write the weekly report" });
 });

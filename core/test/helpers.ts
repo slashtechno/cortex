@@ -99,7 +99,6 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     skills,
     guard: o.guard ?? (async (u) => new URL(u)),
     vault: openVault(store, "test vault password", 1000),
-    bootId: Bun.randomUUIDv7(),
     onDelta: o.onDelta ?? (() => {}),
     retry: o.retry ?? { retries: 0, minTimeout: 0 },
     tailnet,

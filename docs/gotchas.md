@@ -4,7 +4,7 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 
 ## Store and versions
 
-- `cortex.db` uses `journal_mode = DELETE` and `locking_mode = EXCLUSIVE` (`core/src/store/db.ts`). WAL's shared memory does not survive Docker Desktop bind mounts, and the lock is what makes "a run owned by another boot id is orphaned" true. Do not switch either.
+- `cortex.db` uses `journal_mode = DELETE` and `locking_mode = EXCLUSIVE` (`core/src/store/db.ts`). The lock keeps a second core out, so a run found unfinished at start was left by a process that is gone; without it, two cores would drive the same runs. `DELETE` keeps the database in one file, so a copy of a stopped data folder is whole.
 - Because core holds the lock, the CLI cannot open the database while core runs. `cortex password reset`, `set` and `db copy` go through core's admin socket (`<data>/core.sock`); `cortex restore` refuses while the socket answers. A new CLI command that writes must do the same.
 - Every table needs a `NOT NULL ... ON DELETE CASCADE` chain to `home` or `SET NULL` for optional links; `core/test/schema.test.ts` fails otherwise. Rows are created before the folders or processes they own, or the reconciler removes them. dbmate runs migrations with foreign keys off and SQLite ignores the pragma inside a transaction, so a migration whose `DELETE` must cascade is `transaction:false` and turns them on before its own `BEGIN` and off after `COMMIT` (`20261228100000_home_is_derived.sql`).
 - FTS5 keeps a deleted row's words until a merge, so `tidySearch` runs `optimize` before the nightly backup. Do not turn on its `secure-delete`: deleting a chat of 1,500 long messages took a minute instead of 0.4 s, with core blocked.

@@ -25,13 +25,13 @@ export interface Box {
   fs<R extends FsRequest>(req: R, signal?: AbortSignal): Promise<FsResponse[R["op"]]>;
   /** A file's bytes as a streaming body; `range` is a Range header, answered with 206 when it names one satisfiable range. */
   raw(path: string, range?: string): Promise<Response>;
-  /** A folder as a zip stream. */
-  zip(path: string): Promise<ReadableStream<Uint8Array>>;
+  /** Folders inside `cwd` as one zip stream; one that does not exist is left out. */
+  zip(cwd: string, folders: string[]): Promise<ReadableStream<Uint8Array>>;
   /** Writes a file from a stream; an existing file is refused unless `overwrite`. */
   put(path: string, body: ReadableStream<Uint8Array>, o: { overwrite: boolean }): Promise<{ path: string; size: number; created: boolean }>;
   startJob(req: JobStart): Promise<void>;
-  /** Starts an ended job's command again under its id, appending to its log; `cwd` and `projectId`: where the owning task is now, which a move may have changed since the job started. */
-  restartJob(id: string, o: { cwd?: string; projectId?: string; env?: Record<string, string> }): Promise<void>;
+  /** Starts an ended job's command again under its id, appending to its log. */
+  restartJob(id: string, env: Record<string, string>): Promise<void>;
   jobs(): Promise<BoxJob[]>;
   jobLog(id: string, from: number, max: number): Promise<JobLog>;
   /** False when the job was not running. */

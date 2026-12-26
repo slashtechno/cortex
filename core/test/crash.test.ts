@@ -22,10 +22,10 @@ async function crashMidCall(scenario: "safe" | "unsafe"): Promise<{ dir: string;
 test("a safe tool cut off by kill -9 runs again after restart", async () => {
   const { dir, taskId } = await crashMidCall("safe");
   await using r = rig([{ text: "recovered" }], { dir });
-  r.box.files.set(`projects/home/${taskId}/notes.txt`, "hello");
+  r.box.files.set(`tasks/${taskId}/notes.txt`, "hello");
   r.runner.resume();
   const v = await settled(r.store, taskId);
-  expect(r.box.reads).toEqual([`projects/home/${taskId}/notes.txt`]);
+  expect(r.box.reads).toEqual([`tasks/${taskId}/notes.txt`]);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "hello" });
   expect(v.items.find((i) => i.kind === "tool" && i.maybeRan)).toBeUndefined();
   expect(r.store.events(taskId).filter((e) => e.type === "tool.started")).toHaveLength(2);

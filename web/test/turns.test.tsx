@@ -40,14 +40,14 @@ const VIEW: TaskView = {
 };
 
 test("the log is one turn per message: the message set apart, its files as chips, the reply labelled where it starts, each with its time", () => {
-  const r = rtl.render(utc(React.createElement(Log, { view: VIEW, folder: "projects/home/t_1" })));
+  const r = rtl.render(utc(React.createElement(Log, { view: VIEW, folder: "tasks/t_1" })));
   const turns = [...r.container.querySelectorAll(".turn")];
   expect(turns).toHaveLength(2);
   expect(turns[0]!.textContent).not.toContain("Attached in the working folder");
   expect(r.getByText("Summarize these").textContent).toBe("Summarize these");
   const chips = [...turns[0]!.querySelectorAll('[aria-label="Attached files"] a')];
   expect(chips.map((a) => a.textContent?.trim())).toEqual(["a.pdf", "notes (2).md"]);
-  expect(new URLSearchParams(chips[1]!.getAttribute("href")!.split("?")[1]).get("file")).toBe("projects/home/t_1/notes (2).md");
+  expect(new URLSearchParams(chips[1]!.getAttribute("href")!.split("?")[1]).get("file")).toBe("tasks/t_1/notes (2).md");
   // Each turn: `you` and the message's time, then one label where the reply starts with the final reply's time, and none on the entries after it.
   const times = [
     ["09:00", "09:01"],

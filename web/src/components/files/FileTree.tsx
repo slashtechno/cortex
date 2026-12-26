@@ -7,7 +7,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUpRight, Download, Folder, FolderOpen } from "lucide-react";
 import { Chevron } from "../Fold.tsx";
 import { fileIcon } from "../../lib/fileKind.ts";
-import type { ProjectSummary, TaskSummary } from "@cortex/shared";
+import { projectFolder, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { cn, HOVER_REVEAL } from "../../lib/cn.ts";
 import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
@@ -156,7 +156,7 @@ export function FileTree({
   /** Keeps the open folders under this key, so a reload or going back shows them open. */
   remember?: StoredKey<string[]>;
 }) {
-  const [expanded, setExpanded] = useState(() => new Set(["projects/home", ...(remember ? readStored(remember) : []), ...initial]));
+  const [expanded, setExpanded] = useState(() => new Set([projectFolder("home"), ...(remember ? readStored(remember) : []), ...initial]));
   useEffect(() => {
     if (remember) writeStored(remember, [...expanded]);
   }, [remember, expanded]);

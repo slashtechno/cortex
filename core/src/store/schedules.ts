@@ -161,12 +161,10 @@ export function createScheduleRows(db: Database, now: () => number, changed: (re
       return db.query<Row, [number]>("SELECT * FROM schedules WHERE enabled = 1 AND next_at IS NOT NULL AND next_at <= ? ORDER BY next_at").all(at).map(toSchedule);
     },
 
-    /** Moves `next_at` on from the value the caller saw; false when another tick already did. A null next turns the schedule off. */
-    advanceSchedule(id: string, seen: number, next: number | null): boolean {
-      const ok =
-        db.run("UPDATE schedules SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes > 0;
-      if (ok) changed("schedule", id);
-      return ok;
+    /** Moves `next_at` on; a null next turns the schedule off. */
+    advanceSchedule(id: string, next: number | null) {
+      db.run("UPDATE schedules SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ?", [next, next, now(), id]);
+      changed("schedule", id);
     },
 
     /** How the run that read a schedule's latest notice ended, or null while it goes on or when none read it; a run the user starts afterwards does not count. */

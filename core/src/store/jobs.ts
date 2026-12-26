@@ -10,7 +10,6 @@ export type Job = {
   state: JobState;
   exitCode: number | null;
   logBytes: number;
-  notified: boolean;
   modelCursor: number;
   stopReason: string | null;
   startedAt: number;
@@ -29,7 +28,6 @@ type JobRow = {
   state: JobState;
   exit_code: number | null;
   log_bytes: number;
-  notified: number;
   model_cursor: number;
   stop_reason: string | null;
   started_at: number;
@@ -48,7 +46,6 @@ const toJob = (r: JobRow): Job => ({
   state: r.state,
   exitCode: r.exit_code,
   logBytes: r.log_bytes,
-  notified: !!r.notified,
   modelCursor: r.model_cursor,
   stopReason: r.stop_reason,
   startedAt: r.started_at,
@@ -58,9 +55,6 @@ const toJob = (r: JobRow): Job => ({
   keep: !!r.keep,
   restarts: r.restarts,
 });
-
-/** An app's own folder: its code, its data and where it runs. */
-export const appFolder = (name: string) => `apps/${name}`;
 
 export function createJobRows(db: Database, now: () => number, changed: (resource: "job", id: string) => void) {
   const job = (id: string): Job | null => {
@@ -108,11 +102,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       return changes > 0;
     },
 
-    /** Marks the task as told; false when it already was. */
-    markNotified(id: string): boolean {
-      return db.run("UPDATE jobs SET notified = 1 WHERE id = ? AND notified = 0", [id]).changes > 0;
-    },
-
     setJob(id: string, patch: Partial<Pick<Job, "logBytes" | "modelCursor" | "stopReason">>) {
       const cols: Record<string, string> = { logBytes: "log_bytes", modelCursor: "model_cursor", stopReason: "stop_reason" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
@@ -138,11 +127,7 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
 
     /** Records a new process for an app; only a restart after a crash counts in `restarts`. */
     restartedJob(id: string, startedAt: number, crashed: boolean) {
-      db.run("UPDATE jobs SET restarts = restarts + ?, started_at = ?, state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0 WHERE id = ?", [
-        crashed ? 1 : 0,
-        startedAt,
-        id,
-      ]);
+      db.run("UPDATE jobs SET restarts = restarts + ?, started_at = ?, state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL WHERE id = ?", [crashed ? 1 : 0, startedAt, id]);
       changed("job", id);
     },
 

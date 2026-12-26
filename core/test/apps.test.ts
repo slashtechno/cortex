@@ -9,7 +9,7 @@ async function withApp(o: { now?: () => number; reviewer?: ReturnType<typeof fak
   const r = rig(replies, o);
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
-  const job = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}`, app: { name: "notes", port: 8000 } });
+  const job = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `tasks/${t.id}`, app: { name: "notes", port: 8000 } });
   return { r, call, t, job };
 }
 
@@ -88,7 +88,7 @@ test("another task stops and starts an app by name: Strict asks, Auto runs, and 
   const a = await settled(r.store, auto.id);
   expect(a.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok" });
   expect(r.store.job(job.id)?.state).toBe("running");
-  expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: "apps/notes", projectId: garden.id });
+  expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id });
 
   // Several at once from Tasks: Stop skips what is stopped, Delete removes each.
   expect(await (await call("POST", "/apps/bulk", { action: "stop", ids: [job.id, "j_none0001"] })).json()).toEqual({ count: 1, failed: [] });
@@ -161,7 +161,7 @@ test("an app gets a port no other app has, stopped ones included, and nothing li
 test("a task starting its own app's name again replaces it on the same port, unless something else took it; another task's name is refused", async () => {
   const { r, t, job } = await withApp();
   await using _ = r;
-  const own = { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } };
+  const own = { port: 8000, address: "0.0.0.0", pid: 10, owner: { taskId: t.id, jobId: job.id } };
   const other = r.store.createTask({ model: "fake" });
   expect(await r.jobs.makeRoom(other, "notes")).toMatchObject({ refused: expect.stringContaining("already named notes") });
   expect(await r.jobs.makeRoom(t, "Not_ok")).toMatchObject({ refused: expect.any(String) });
@@ -178,8 +178,8 @@ test("an app's port gets an address from the one this browser uses, and one only
   const { r, t, job, call } = await withApp();
   await using _ = r;
   r.box.listening = [
-    { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
-    { port: 8000, address: "127.0.0.1", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
+    { port: 8000, address: "0.0.0.0", pid: 10, owner: { taskId: t.id, jobId: job.id } },
+    { port: 8000, address: "127.0.0.1", pid: 10, owner: { taskId: t.id, jobId: job.id } },
   ];
   const from = async (host: string) => {
     const headers = { host, cookie: call.cookie };

@@ -1,7 +1,7 @@
 // The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser` or `running`): Back shows what it showed before, reload keeps it.
 import { createContext, useContext, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import type { TaskItem } from "@cortex/shared";
+import { APPS, PROJECTS, TASKS, type TaskItem } from "@cortex/shared";
 import { marker } from "./marker.ts";
 import { parent } from "./files.ts";
 
@@ -95,7 +95,7 @@ const FILE = marker("file");
 /** A marked link to a workspace file, and to a part of it. */
 export const fileHref = (path: string, at?: string) => FILE.mark(new URLSearchParams(at ? { path, at } : { path }).toString());
 
-/** The workspace file and part a marked link names; a malformed or hand-written one that leaves projects/ and apps/ is null. */
+/** The workspace file and part a marked link names; a malformed or hand-written one that leaves projects/, tasks/ and apps/ is null. */
 export function fileTarget(href: unknown): { path: string; at?: string } | null {
   const value = FILE.read(href);
   const q = value === null ? null : new URLSearchParams(value);
@@ -119,7 +119,7 @@ export function workspacePath(href: string, folder: string): string | null {
   } catch {
     return null;
   }
-  const raw = clean.startsWith("/work/") ? clean.slice(6) : clean.startsWith("/") ? null : clean.startsWith("projects/") ? clean : `${folder}/${clean}`;
+  const raw = clean.startsWith("/work/") ? clean.slice(6) : clean.startsWith("/") ? null : clean.startsWith(`${PROJECTS}/`) || clean.startsWith(`${TASKS}/t_`) ? clean : `${folder}/${clean}`;
   if (!raw) return null;
   const out: string[] = [];
   for (const part of raw.split("/")) {
@@ -129,5 +129,5 @@ export function workspacePath(href: string, folder: string): string | null {
       out.pop();
     } else out.push(part);
   }
-  return ["projects", "apps"].includes(out[0]!) && out.length > 2 ? out.join("/") : null;
+  return [PROJECTS, TASKS, APPS].includes(out[0]!) && out.length > 2 ? out.join("/") : null;
 }

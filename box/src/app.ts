@@ -14,7 +14,7 @@ import { forgetJobs, killOwners, listJobs, procs, readLog, restartJob, spawnJob,
 import { resolveIn } from "./paths.ts";
 import { BoxError, toFailure } from "./errors.ts";
 
-const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1).optional(), jobId: z.string().min(1).optional() });
+const Owner = z.object({ taskId: z.string().min(1).optional(), jobId: z.string().min(1).optional() });
 const Start = z.object({
   id: z.string().min(1),
   command: z.string().min(1),
@@ -50,13 +50,14 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("copy"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("mkdir"), cwd: z.string(), path: z.string() }),
-  z.object({ op: z.literal("usage"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("usage"), cwd: z.string(), paths: z.array(z.string()) }),
   z.object({ op: z.literal("trash"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("trashList") }),
   z.object({ op: z.literal("restore"), id: z.string(), to: z.string().optional() }),
   z.object({ op: z.literal("emptyTrash"), id: z.string().optional(), before: z.number().optional() }),
 ]);
-const Restart = z.object({ env: z.record(z.string(), z.string()).optional(), cwd: z.string().min(1).optional(), projectId: z.string().min(1).optional() });
+const Zip = z.object({ cwd: z.string(), folders: z.array(z.string().min(1)).min(1) });
+const Restart = z.object({ env: z.record(z.string(), z.string()).optional() });
 const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
 const Kill = z.object({ ids: z.array(z.string()).max(10_000) });
 
@@ -153,7 +154,7 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   app.get("/jobs/:id/log", async (c) => c.json(await readLog(root, c.req.param("id"), Number(c.req.query("from") ?? 0), Math.min(Number(c.req.query("max") ?? 65_536), 1 << 20))));
   app.post("/jobs/:id/restart", async (c) => {
     const b = await parse(Restart, c.req.raw);
-    const m = await restartJob(root, c.req.param("id"), b);
+    const m = await restartJob(root, c.req.param("id"), b.env);
     return c.json({ id: m.id, pid: m.pid, startedAt: m.startedAt });
   });
   app.post("/jobs/:id/stop", (c) => c.json({ stopped: stopProcess(root, c.req.param("id")) }));
@@ -172,12 +173,19 @@ export function createBoxApp(o: { root: string; token: () => string | null }) {
   // The workspace as a gzipped tar, streamed; skills come from core's own copy, so they are left out.
   app.get("/archive", () => streamed(["tar", "-cz", "--exclude", "./skills", "."], root, "application/gzip"));
 
-  // A folder as a zip, without the tool output kept in .cortex. Links stay links (-y), so nothing outside the folder is read.
+  // Folders inside one folder as a zip, without the tool output kept in .cortex. Links stay links (-y), so nothing outside them is read.
   // Debian's zip can stream a link; Ubuntu's and Apple's fail on one, so outside the image a folder with links gives a broken zip.
-  app.get("/zip", async (c) => {
-    const p = resolveIn(root, ".", c.req.query("path") ?? "");
-    if (!(await lstat(p)).isDirectory()) throw new BoxError("not_directory", `${c.req.query("path")} is not a folder`);
-    return streamed(["zip", "-rqy", "-", `./${basename(p)}`, "-x", "*/.cortex/*"], dirname(p), "application/zip");
+  app.post("/zip", async (c) => {
+    const b = await parse(Zip, c.req.raw);
+    const cwd = resolveIn(root, ".", b.cwd);
+    const found: string[] = [];
+    for (const f of b.folders) {
+      const s = await lstat(resolveIn(cwd, ".", f)).catch(() => null);
+      if (s && !s.isDirectory()) throw new BoxError("not_directory", `${f} is not a folder`);
+      if (s) found.push(`./${f}`);
+    }
+    if (!found.length) throw new BoxError("not_found", `${b.folders[0]} does not exist`);
+    return streamed(["zip", "-rqy", "-", ...found, "-x", "*/.cortex/*"], cwd, "application/zip");
   });
 
   return app;

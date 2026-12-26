@@ -1,9 +1,8 @@
 // The box protocol: what core sends the box daemon over HTTP and what comes back. Paths are relative to the box root.
 import type { LinePage, LinePageOptions } from "./lines.ts";
 
-/** The rows that own a process; the box tags the process with them so the reconciler can find it. */
-/** An app outlives its task, so its processes name only the app, as `jobId`. */
-export type Owner = { projectId: string; taskId?: string; jobId?: string };
+/** The rows that own a process; the box tags the process with them so the reconciler can find it. An app outlives its task, so its processes name only the app, as `jobId`. */
+export type Owner = { taskId?: string; jobId?: string };
 
 /** The row a process goes with: its task, or for an app the app. */
 export const ownerId = (o: Owner) => o.taskId ?? o.jobId ?? "";
@@ -66,8 +65,8 @@ export type FsRequest =
   /** Copies a file or a folder with everything in it; refused when `to` exists. */
   | { op: "copy"; cwd: string; from: string; to: string }
   | { op: "mkdir"; cwd: string; path: string }
-  /** Total size and file count under a folder. */
-  | { op: "usage"; cwd: string; path: string }
+  /** Total size and file count under these folders; one that does not exist counts as nothing. */
+  | { op: "usage"; cwd: string; paths: string[] }
   /** Moves a path into `.trash/<date>/`, recording where it came from. */
   | { op: "trash"; cwd: string; path: string }
   | { op: "trashList" }
@@ -84,7 +83,7 @@ export type FsResponse = {
   move: { from: string; to: string };
   copy: { from: string; to: string };
   mkdir: { path: string };
-  usage: { path: string; bytes: number; files: number };
+  usage: { bytes: number; files: number };
   trash: TrashEntry;
   trashList: { entries: TrashEntry[]; bytes: number };
   restore: { path: string };

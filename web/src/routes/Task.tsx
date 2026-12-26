@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown } from "lucide-react";
-import type { Mode } from "@cortex/shared";
+import { taskFolder, type Mode } from "@cortex/shared";
 import { Composer } from "../components/Composer.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { buttonClass } from "../components/Form.tsx";
@@ -25,7 +25,7 @@ import { api } from "../lib/api.ts";
 import { sendAttached } from "../lib/attach.ts";
 import { useMedia } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
-import { taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
+import { taskTitle, useTasks } from "../lib/ownership.ts";
 import { FileLinks, useKnownFiles, usePanel } from "../lib/panel.ts";
 import { STORED, useStored } from "../lib/stored.ts";
 import { useKeepPlace, useScrollToSeq } from "../lib/threadScroll.ts";
@@ -68,7 +68,6 @@ function TaskPage({ taskId }: { taskId: string }) {
   const { view, loadEarlier, gone } = useLiveView();
   const qc = useQueryClient();
   const task = useTasks().data?.find((t) => t.id === taskId);
-  const slug = useProjects().data?.find((p) => p.id === task?.projectId)?.slug;
   const side = usePanel();
   // Below xl the panel lies over the conversation, which then takes no focus.
   const covered = !useMedia("(min-width: 80rem)") && !!side.panel;
@@ -91,8 +90,7 @@ function TaskPage({ taskId }: { taskId: string }) {
     await qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
-  // A child task works in its parent's folder.
-  const folder = task && slug ? `projects/${slug}/${task.parentId ?? task.id}` : undefined;
+  const folder = task && taskFolder(task);
   const known = useKnownFiles(view?.items, folder);
   const links = folder ? { folder, known, open: (path: string, at?: string) => side.open({ kind: "file", path, at }), browser: () => side.open({ kind: "browser" }) } : null;
 

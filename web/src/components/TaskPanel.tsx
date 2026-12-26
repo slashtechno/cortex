@@ -41,7 +41,7 @@ export function TaskPanel({ covering, taskId, items, panel, side }: Props) {
   const projects = useProjects();
   const tasks = useTasks();
   const path = "path" in panel ? panel.path : "";
-  const initial = useMemo(() => [...ancestors(path), path], [path]);
+  const initial = useMemo(() => [...ancestors(path, projects.data ?? [], tasks.data ?? []), path], [path, projects.data, tasks.data]);
   const writer = panel.kind === "file" ? items.findLast((i): i is ToolItem => i.kind === "tool" && !!i.filesChanged?.includes(panel.path)) : undefined;
   const aside = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement);

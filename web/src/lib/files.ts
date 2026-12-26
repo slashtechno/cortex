@@ -1,63 +1,57 @@
-// Paths under /work/projects and /work/apps, read back into their owners, and the tree flattened into rows for a virtual list.
-import type { FileEntry, ProjectSummary, TaskSummary } from "@cortex/shared";
+// Paths of projects, tasks and apps in the workspace, read back into their owners, and the tree flattened into rows for a virtual list.
+import { APPS, PROJECTS, projectFolder, TASKS, taskFolder, type FileEntry, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { ownershipPath, projectLabel, ROOT, taskTitle } from "./ownership.ts";
 
 export type Row = { path: string; name: string; label: string; depth: number; type: FileEntry["type"]; size: number | null; kind: "root" | "task" | "shared" | "entry"; taskId?: string };
 
-const APPS = "apps";
-const TASK_DIR = /^t_[\w-]+$/;
-
-/** `projects/<slug>/<task id or shared>/rest` read as its owner, for the ownership path. */
-function ownerOfPath(path: string, projects: ProjectSummary[]) {
-  const [, slug, folder, ...rest] = path.split("/");
-  const project = projects.find((p) => p.slug === slug);
-  const taskId = folder && TASK_DIR.test(folder) ? folder : null;
-  const file = [taskId ? null : folder, ...rest].filter(Boolean).join("/");
-  return { projectId: project?.id ?? null, taskId, file };
-}
-
 export function filePath(path: string, projects: ProjectSummary[], tasks: TaskSummary[]): string {
-  if (path.startsWith(`${APPS}/`)) return [ROOT, "Apps", ...path.split("/").slice(1)].join(" / ");
-  const o = ownerOfPath(path, projects);
-  // A deleted task's folder has only its id to go by.
-  if (o.projectId && o.taskId && !tasks.some((t) => t.id === o.taskId)) return ownershipPath(projects, tasks, { projectId: o.projectId, taskId: null, file: `Task folder/${o.file}` });
+  const [root, owner, ...rest] = path.split("/");
+  const file = rest.join("/");
+  if (root === APPS) return [ROOT, "Apps", owner, ...rest].filter(Boolean).join(" / ");
+  if (root === TASKS) {
+    // A deleted task's folder has only its id to go by.
+    if (!tasks.some((t) => t.id === owner)) return [ROOT, "Deleted task", ...rest].join(" / ");
+    return ownershipPath(projects, tasks, { taskId: owner, file });
+  }
+  const project = projects.find((p) => p.slug === owner);
   // A deleted project's items in Trash keep their folder names.
-  if (!o.projectId) return [ROOT, ...path.split("/").slice(1)].join(" / ");
-  return ownershipPath(projects, tasks, { ...o, file: o.file || undefined });
+  return project ? ownershipPath(projects, tasks, { projectId: project.id, file }) : [ROOT, owner, ...rest].join(" / ");
 }
 
-/** Folders that hold a path, so it can be revealed. */
-export function ancestors(path: string): string[] {
-  const parts = path.split("/").slice(0, -1);
-  // `projects` itself has no row.
-  return parts.map((_, i) => parts.slice(0, i + 1).join("/")).filter((p) => p !== "projects");
+/** The rows that hold a path, so it can be revealed: its folders, and for a task's file the project the task is shown in. */
+export function ancestors(path: string, projects: ProjectSummary[], tasks: TaskSummary[]): string[] {
+  const parts = path.split("/");
+  const project = parts[0] === TASKS && projects.find((p) => p.id === tasks.find((t) => t.id === parts[1])?.projectId);
+  const folders = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
+  // `projects` and `tasks` themselves have no row.
+  return [...(project ? [projectFolder(project.slug)] : []), ...folders.filter((p) => p !== PROJECTS && p !== TASKS)];
 }
 
 /** Depth-first rows of every expanded folder; listings not loaded yet show nothing below their folder. */
 export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expanded: Set<string>, listing: (path: string) => FileEntry[] | undefined): Row[] {
   const rows: Row[] = [];
+  const folder = (row: Omit<Row, "type" | "size">) => {
+    rows.push({ ...row, type: "dir", size: null });
+    if (expanded.has(row.path)) walk(row.path, row.depth + 1);
+  };
   const walk = (dir: string, depth: number) => {
     for (const e of listing(dir) ?? []) {
       const path = `${dir}/${e.name}`;
-      const task = depth === 1 && TASK_DIR.test(e.name) ? tasks.find((t) => t.id === e.name) : undefined;
-      const kind = depth === 1 && e.type === "dir" ? (e.name === "shared" ? "shared" : TASK_DIR.test(e.name) ? "task" : "entry") : "entry";
-      rows.push({
-        path,
-        name: e.name,
-        label: task ? taskTitle(task) : e.name,
-        depth,
-        type: e.type,
-        size: e.type === "dir" ? null : e.size,
-        kind,
-        ...(kind === "task" ? { taskId: e.name } : {}),
-      });
-      if (e.type === "dir" && expanded.has(path)) walk(path, depth + 1);
+      const kind = depth === 1 && dir !== APPS && e.name === "shared" ? "shared" : "entry";
+      if (e.type === "dir") folder({ path, name: e.name, label: e.name, depth, kind });
+      else rows.push({ path, name: e.name, label: e.name, depth, type: e.type, size: e.size, kind });
     }
   };
-  for (const { path, name, label } of [...projects.map((p) => ({ path: `projects/${p.slug}`, name: p.slug, label: projectLabel(p) })), { path: APPS, name: APPS, label: "Apps" }]) {
-    rows.push({ path, name, label, depth: 0, type: "dir", size: null, kind: "root" });
-    if (expanded.has(path)) walk(path, 1);
+  // A task without a folder has made no files.
+  const made = new Set(listing(TASKS)?.map((e) => e.name));
+  for (const p of projects) {
+    const path = projectFolder(p.slug);
+    folder({ path, name: p.slug, label: projectLabel(p), depth: 0, kind: "root" });
+    if (expanded.has(path))
+      for (const t of tasks)
+        if (t.projectId === p.id && made.has(t.id)) folder({ path: taskFolder({ id: t.id, parentId: null }), name: t.id, label: taskTitle(t), depth: 1, kind: "task", taskId: t.id });
   }
+  folder({ path: APPS, name: APPS, label: "Apps", depth: 0, kind: "root" });
   return rows;
 }
 
@@ -77,10 +71,10 @@ export function shortNames(paths: string[], folder?: string): Map<string, string
   return new Map(paths.map((path) => [path, endings(local(path)).find((e) => uses.get(e) === 1) ?? local(path)]));
 }
 
-/** Where a file may be put: inside an app's folder, shared, a task's folder or another folder of a project. A project stands for its shared folder. */
+/** Where a file may be put: the folder of an app or a task, shared or another folder of a project. A project stands for its shared folder. */
 export function holder(path: string): string | null {
   const n = path.split("/").length;
-  if (n === 2 && !path.startsWith(`${APPS}/`)) return `${path}/shared`;
+  if (n === 2 && path.startsWith(`${PROJECTS}/`)) return `${path}/shared`;
   return n >= 2 ? path : null;
 }
 

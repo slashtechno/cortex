@@ -6,7 +6,7 @@ import { address, shown } from "../src/listeners.ts";
 import { headers, lives, testBox } from "./helpers.ts";
 
 const { root, app, exec, pidIn } = testBox();
-const owner = { projectId: "p_home", taskId: "t_1" };
+const owner = { taskId: "t_1" };
 const fs = (body: object) => app.request("/fs", { method: "POST", headers, body: JSON.stringify(body) });
 
 test("health answers without a token; everything else needs it", async () => {
@@ -19,7 +19,7 @@ test("health answers without a token; everything else needs it", async () => {
 });
 
 test("lines pages a file of any size from the disk: a late offset in 5 MB, one huge line, a binary file and a folder", async () => {
-  const cwd = "projects/home/t_lines";
+  const cwd = "tasks/t_lines";
   mkdirSync(join(root, cwd), { recursive: true });
   const lines = async (body: object) => (await fs({ op: "lines", cwd, offset: 1, limit: 2000, maxBytes: 50_000, wrapBytes: 2000, ...body })).json();
   const count = 200_000;
@@ -51,7 +51,7 @@ test("lines pages a file of any size from the disk: a late offset in 5 MB, one h
 });
 
 test("files: write, read, list, stat, move and remove inside a task folder", async () => {
-  const cwd = "projects/home/t_1";
+  const cwd = "tasks/t_1";
   expect(await (await fs({ op: "write", cwd, path: "notes/a.txt", content: "hello" })).json()).toEqual({ path: `${cwd}/notes/a.txt`, size: 5, created: true });
   expect(await (await fs({ op: "write", cwd, path: "notes/a.txt", content: "hello again" })).json()).toMatchObject({ created: false });
   expect(await (await fs({ op: "read", cwd, path: "notes/a.txt" })).json()).toMatchObject({ text: "hello again", size: 11, truncated: false, binary: false });
@@ -68,7 +68,7 @@ test("files: write, read, list, stat, move and remove inside a task folder", asy
 });
 
 test("files: copy a file and a folder, refusing a clash and a copy into itself", async () => {
-  const cwd = "projects/home/t_copy";
+  const cwd = "tasks/t_copy";
   await fs({ op: "write", cwd, path: "a/one.txt", content: "one" });
   expect(await (await fs({ op: "copy", cwd, from: "a/one.txt", to: "a/two.txt" })).json()).toEqual({ from: `${cwd}/a/one.txt`, to: `${cwd}/a/two.txt` });
   expect((await fs({ op: "copy", cwd, from: "a", to: "b" })).status).toBe(200);
@@ -76,27 +76,27 @@ test("files: copy a file and a folder, refusing a clash and a copy into itself",
   expect((await fs({ op: "copy", cwd, from: "a/one.txt", to: "b/two.txt" })).status).toBe(409);
   expect((await fs({ op: "copy", cwd, from: "a", to: "a/inside" })).status).toBe(400);
   expect((await fs({ op: "copy", cwd, from: "missing", to: "c" })).status).toBe(404);
-  expect(await (await fs({ op: "copy", cwd, from: "a", to: "../../../skills/a" })).json()).toMatchObject({ error: { code: "permission_denied" } });
+  expect(await (await fs({ op: "copy", cwd, from: "a", to: "../../skills/a" })).json()).toMatchObject({ error: { code: "permission_denied" } });
 });
 
 test("upload: a body is written as it arrives, a clash is refused unless it replaces", async () => {
   const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers, body });
-  const path = "projects/home/t_up/in/data.bin";
+  const path = "tasks/t_up/in/data.bin";
   expect(await (await put(path, "x".repeat(200_000))).json()).toEqual({ path, size: 200_000, created: true });
-  expect(await (await put("projects/home/t_up/.gitkeep", "")).json()).toMatchObject({ size: 0, created: true });
-  expect(existsSync(join(root, "projects/home/t_up/.gitkeep"))).toBe(true);
+  expect(await (await put("tasks/t_up/.gitkeep", "")).json()).toMatchObject({ size: 0, created: true });
+  expect(existsSync(join(root, "tasks/t_up/.gitkeep"))).toBe(true);
   expect((await put(path, "again")).status).toBe(409);
   expect(await (await put(path, "again", "&overwrite=1")).json()).toEqual({ path, size: 5, created: false });
   expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers })).text()).toBe("again");
-  expect(readdirSync(join(root, "projects/home/t_up/in"))).toEqual(["data.bin"]);
-  expect((await put("projects/home/t_up/in", "x")).status).toBe(409);
+  expect(readdirSync(join(root, "tasks/t_up/in"))).toEqual(["data.bin"]);
+  expect((await put("tasks/t_up/in", "x")).status).toBe(409);
   expect(await (await put("skills/x.md", "x")).json()).toMatchObject({ error: { code: "permission_denied" } });
   expect((await put("../out.txt", "x")).status).toBe(400);
 });
 
 test("paths outside the root are refused, including through a symlink", async () => {
   for (const path of ["../../../../etc/passwd", "/etc/passwd"]) {
-    const r = await fs({ op: "read", cwd: "projects/home/t_1", path });
+    const r = await fs({ op: "read", cwd: "tasks/t_1", path });
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ error: { code: "outside_root" } });
   }
@@ -108,11 +108,11 @@ test("paths outside the root are refused, including through a symlink", async ()
 
 test("file operations refuse skills/, which only core writes, through a symlink too", async () => {
   mkdirSync(join(root, "skills"), { recursive: true });
-  mkdirSync(join(root, "projects/home/t_1"), { recursive: true });
-  symlinkSync("../../../skills", join(root, "projects/home/t_1/lnk"));
+  mkdirSync(join(root, "tasks/t_1"), { recursive: true });
+  symlinkSync("../../skills", join(root, "tasks/t_1/lnk"));
   for (const req of [
-    { op: "write", cwd: "projects/home/t_1", path: "lnk/x/SKILL.md", content: "no" },
-    { op: "write", cwd: "projects/home/t_1", path: "../../../skills/x/SKILL.md", content: "no" },
+    { op: "write", cwd: "tasks/t_1", path: "lnk/x/SKILL.md", content: "no" },
+    { op: "write", cwd: "tasks/t_1", path: "../../skills/x/SKILL.md", content: "no" },
     { op: "write", cwd: ".", path: "skills/x/SKILL.md", content: "no" },
     { op: "mkdir", cwd: ".", path: "skills/y" },
   ] as const) {
@@ -128,17 +128,17 @@ test("exec streams output, reports the exit code, tags the owner and hides the d
   const r = await exec({
     id: "x1",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, run by the box
-    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_JOB_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
-    cwd: "projects/home/t_2",
+    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_JOB_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
+    cwd: "tasks/t_2",
     owner,
     env: { FOO: "bar" },
   });
   delete process.env.BOX_TOKEN;
   expect(r.result).toMatchObject({ exitCode: 3, timedOut: false });
   expect(r.result!.output).toContain("err");
-  expect(r.result!.output).toContain("[t_1 p_home x1 none bar]");
+  expect(r.result!.output).toContain("[t_1 x1 none bar]");
   expect(r.out).toContain("out");
-  expect(existsSync(join(root, "projects/home/t_2"))).toBe(true);
+  expect(existsSync(join(root, "tasks/t_2"))).toBe(true);
 });
 
 test("long output keeps the tail and spills the whole text to a file", async () => {
@@ -168,7 +168,7 @@ test("listener addresses decode from /proc's little-endian hex", () => {
 });
 
 test("the ports list leaves out the daemon itself and loopback ports no task started", () => {
-  const owner = { projectId: "p", taskId: "t", jobId: "j" };
+  const owner = { taskId: "t", jobId: "j" };
   const self = 42;
   expect(shown({ port: 8793, address: "0.0.0.0", pid: self, owner: null }, self)).toBe(false);
   expect(shown({ port: 44823, address: "127.0.0.11", pid: null, owner: null }, self)).toBe(false);

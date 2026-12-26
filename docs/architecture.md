@@ -42,9 +42,9 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 
 ## Data
 
-Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. Apps are the exception: one stays until the user or a task deletes it, so a task that goes leaves its apps, and a project's move to Home. `core/test/schema.test.ts` checks the chain with no hand-kept list.
+Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. Apps are the exception: one stays until the user or a task deletes it. A deleted task or project leaves its apps running, and since an app needs a project for its environment variables, it then takes Home's. `core/test/schema.test.ts` checks the chain with no hand-kept list.
 
-Files are not rows: project and task folders under `/work/projects/<slug>/`, apps under `/work/apps/<name>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/` and files a tool was given under `.cortex/files/` in the task's own folder, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload streams through core to the box and lands only in a project's `shared` folder, a task's folder or an app's.
+Files are not rows: a project's shared files under `/work/projects/<slug>/`, tasks under `/work/tasks/<id>/`, apps under `/work/apps/<name>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/` and files a tool was given under `.cortex/files/` in the task's own folder, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload streams through core to the box and lands only in a project's `shared` folder, a task's folder or an app's.
 
 **Apps and background commands.** Both are jobs; the difference is who they are for.
 
@@ -75,7 +75,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 ## Runs and durability
 
-- **Claims.** A run is claimed with the boot's id. On restart, core takes over runs another boot left behind. `cortex.db` is held with an exclusive lock: one core per data folder.
+- **Restarts.** `cortex.db` is held with an exclusive lock, one core per data folder, so every run found unfinished at start was left by a process that is gone. Core goes on with them before it answers requests.
 - **Effects.** `tool.started` is appended before a tool runs. A call cut off by a crash runs again only if its tool declares `replay: "safe"`; otherwise it is recorded as "may have run".
 - **Approvals.** A call that asks parks the run with nothing held in memory. Approving it re-queues the run, which executes the stored call before its next model step.
 - **Ending.** A run has no step limit unless `maxSteps` sets one. It stops when its last steps keep making the same calls with the same results.

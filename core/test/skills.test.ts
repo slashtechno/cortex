@@ -111,9 +111,9 @@ test("a built-in skill is listed to tasks from its own folder until turned off, 
     await settled(r.store, t.id);
     return /- app-design: .*\((.*)\)/.exec(r.model.requests.at(-1)!.messages[0]!.text)?.[1];
   };
-  await r.boot();
+  await r.resume();
   expect(readFileSync(join(r.dir, "skills/.cortex/app-design/SKILL.md"), "utf8")).toContain("name: app-design");
-  expect(await told()).toBe("../../../skills/.cortex/app-design/SKILL.md");
+  expect(await told()).toBe("../../skills/.cortex/app-design/SKILL.md");
   expect(await (await call("GET", "/skills")).json()).toEqual([]);
   expect((await (await call("GET", "/needs")).json()).suggested.skills).toBe(0);
 
@@ -125,5 +125,5 @@ test("a built-in skill is listed to tasks from its own folder until turned off, 
   await call("PUT", "/builtin-skills/app-design", { enabled: true });
   await call("POST", "/skills", { text: md("app-design", "Mine") });
   expect(await (await call("GET", "/builtin-skills")).json()).toContainEqual(expect.objectContaining({ name: "app-design", replaced: true }));
-  expect(await told()).toBe("../../../skills/app-design/SKILL.md");
+  expect(await told()).toBe("../../skills/app-design/SKILL.md");
 });

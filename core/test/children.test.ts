@@ -65,6 +65,7 @@ test("a child's result that was not delivered before a restart is delivered afte
   first.store.close();
 
   await using second = rig([{ text: "parent saw it" }], { dir: first.dir });
+  await second.resume();
   await second.boot();
   const v = await settled(second.store, parent.id);
   expect(v.items.filter((i) => i.kind === "notice")).toMatchObject([{ source: "child", text: expect.stringContaining("child answer") }]);

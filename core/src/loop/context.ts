@@ -24,12 +24,12 @@ const placeLines = (o: PrefixParts) =>
     .filter(Boolean)
     .join("\n");
 
-// A task's folder is projects/<project>/<task>, three levels below the workspace root.
+// From the task's folder, tasks/<task>.
 const skillsText = (skills: SkillInfo[]) =>
   skills.length
     ? [
         "Skills: written instructions for recurring work. Read a skill's file before following it.",
-        ...skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.builtin ? `${BUILTIN_DIR}/` : ""}${s.name}/SKILL.md)`),
+        ...skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../skills/${s.builtin ? `${BUILTIN_DIR}/` : ""}${s.name}/SKILL.md)`),
       ].join("\n")
     : "";
 

@@ -1,6 +1,6 @@
 // Task search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of tasks.
-import { replay, runState, STATE_WORD, viewState, type TaskHit, type SearchIndex, type SearchResult, type SearchVia } from "@cortex/shared";
-import { folderOf, type ChatMatch, type ChatScope, type Store } from "../store/index.ts";
+import { taskFolder, replay, runState, STATE_WORD, viewState, type TaskHit, type SearchIndex, type SearchResult, type SearchVia } from "@cortex/shared";
+import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
 import { fuse } from "./fuse.ts";
 import type { Meaning } from "./meaning.ts";
 
@@ -70,7 +70,7 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
       const { items, status } = replay(store.events(taskId));
       return {
         title: task.title,
-        folder: folderOf(task),
+        folder: taskFolder(task),
         state: STATE_WORD[viewState(status)].toLowerCase(),
         projectName: store.project(task.projectId)?.name ?? "",
         children: store.children(taskId),

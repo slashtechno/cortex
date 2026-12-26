@@ -1,6 +1,7 @@
 // A folders-only tree for choosing where something goes; a project only opens, since files live in its folders.
 import { useState } from "react";
 import { Folder, FolderOpen } from "lucide-react";
+import { projectFolder } from "@cortex/shared";
 import { Chevron } from "../Fold.tsx";
 import { cn } from "../../lib/cn.ts";
 import { holder } from "../../lib/files.ts";
@@ -8,7 +9,7 @@ import { toggled, useFileRows } from "./useFileRows.ts";
 
 /** `exclude`: a folder that cannot be chosen, with everything inside it (the folder being moved). */
 export function FolderPicker({ value, onChange, exclude }: { value: string | null; onChange: (path: string) => void; exclude?: string }) {
-  const [expanded, setExpanded] = useState(() => new Set(["projects/home"]));
+  const [expanded, setExpanded] = useState(() => new Set([projectFolder("home")]));
   const { rows, errors } = useFileRows(expanded);
   const folders = rows.filter((r) => r.type === "dir" && !(exclude && (r.path === exclude || r.path.startsWith(`${exclude}/`))));
   return (

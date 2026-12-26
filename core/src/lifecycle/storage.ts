@@ -3,19 +3,18 @@ import type { StorageState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Backups } from "./backup.ts";
-import { PROJECTS } from "./paths.ts";
 
 export function storageState(o: { store: Store; box: Box; backups: Backups; trashDays: () => number }) {
   return async (): Promise<StorageState> => {
     const h = o.store.home();
     const projects = await Promise.all(
       o.store.projects().map(async (p) => {
-        const u = await o.box.fs({ op: "usage", cwd: ".", path: `${PROJECTS}/${p.slug}` }).catch(() => ({ bytes: 0, files: 0 }));
+        const u = await o.box.fs({ op: "usage", cwd: ".", paths: o.store.projectFolders(p) }).catch(() => ({ bytes: 0, files: 0 }));
         return { projectId: p.id, name: p.name, isHome: p.isHome, bytes: u.bytes, files: u.files };
       }),
     );
     const trash = await o.box.fs({ op: "trashList" }).catch(() => ({ entries: [], bytes: 0 }));
-    const workspace = await o.box.fs({ op: "usage", cwd: ".", path: "." }).catch(() => ({ bytes: 0, files: 0 }));
+    const workspace = await o.box.fs({ op: "usage", cwd: ".", paths: ["."] }).catch(() => ({ bytes: 0, files: 0 }));
     let volume: StorageState["volume"] = null;
     let volumeError: string | undefined;
     try {

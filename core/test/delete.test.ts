@@ -83,7 +83,7 @@ test("a delete while the box is away succeeds, and the reconciler removes the fi
   const box = fakeBox();
   await using r = rig([], { box });
   const t = r.store.createTask({ model: "fake" });
-  const path = `projects/home/${t.id}`;
+  const path = `tasks/${t.id}`;
   await box.fs({ op: "write", cwd: path, path: "notes.md", content: "x" });
   const { procs } = box;
   box.procs = async () => {

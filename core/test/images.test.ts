@@ -17,7 +17,7 @@ function setup(replies: Parameters<typeof rig>[0], vision: boolean) {
   const r = rig(replies);
   if (vision) r.model.info = VISION;
   const task = r.store.createTask({ model: "fake" });
-  return { r, task, folder: `projects/home/${task.id}` };
+  return { r, task, folder: `tasks/${task.id}` };
 }
 
 const lastUser = (r: ReturnType<typeof rig>) => r.model.requests.at(-1)!.messages.findLast((m) => m.role === "user");

@@ -1,4 +1,6 @@
-// Files under projects/ and Trash. File bytes are served so a browser never runs them: no sniffing, sandboxed, and as a download when asked.
+// Files of projects, tasks and apps, and Trash. File bytes are served so a browser never runs them: no sniffing, sandboxed, and as a download when asked.
+import { posix } from "node:path";
+import { projectFolder } from "@cortex/shared";
 import { create as contentDisposition } from "content-disposition";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -89,10 +91,12 @@ export function fileRoutes(o: ApiDeps) {
 
   app.get("/files/zip", async (c) => {
     const p = path(c);
-    const folder = p.split("/").at(-1)!;
-    // A task's folder is named by its id.
-    const name = o.store.task(folder)?.title || folder;
-    return c.body(await box.zip(p), 200, { "content-type": "application/zip", "content-disposition": attachment(`${name}.zip`), "cache-control": "private, no-store" });
+    const folder = posix.basename(p);
+    const project = o.store.projects().find((x) => projectFolder(x.slug) === p);
+    // A project's files include its tasks', which are not in its folder; a task's folder is named by its id.
+    const name = project?.name ?? (o.store.task(folder)?.title || folder);
+    const zip = await (project ? box.zip(".", o.store.projectFolders(project)) : box.zip(posix.dirname(p), [folder]));
+    return c.body(zip, 200, { "content-type": "application/zip", "content-disposition": attachment(`${name}.zip`), "cache-control": "private, no-store" });
   });
 
   // An upload: the body streams through to the box and is never held here; its bytes are counted as they pass, since a chunked body names no length.

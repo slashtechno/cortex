@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { MARK, taskSeq } from "@cortex/shared";
 import { matchQuery, trigramQuery } from "../src/store/search.ts";
 import { fuse } from "../src/search/fuse.ts";
-import { folderOf, type Store, type Task } from "../src/store/index.ts";
+import { taskFolder } from "@cortex/shared";
+import type { Store, Task } from "../src/store/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { rig, settled, signIn } from "./helpers.ts";
 
@@ -79,9 +80,9 @@ test("search_tasks looks everywhere by default, in its own project or in one it 
   expect(outputs[3]).toStartWith('There is no project "Orchard". Projects: ');
 
   const read = builtinTools().get("read_task")!;
-  const ctx = { task: t, cwd: folderOf(t), resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];
+  const ctx = { task: t, cwd: taskFolder(t), resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];
   const first = await read.run(read.schema.parse({ task: `[Tomatoes](/t/${a.id})` }), ctx);
-  expect(first.output).toStartWith(`"Tomatoes" in Garden (/t/${a.id}), idle, files in ../../garden/${a.id}\n`);
+  expect(first.output).toStartWith(`"Tomatoes" in Garden (/t/${a.id}), idle, files in ../${a.id}\n`);
   expect(first.output).toContain("] user, ");
   expect(first.output).toContain("When is the last frost?");
   expect(first.output).toContain("] reply, ");
@@ -155,7 +156,7 @@ function garden(store: Store, output = "bed A") {
 
 function reader(r: ReturnType<typeof rig>, task: Task, resultChars = 10_000) {
   const read = builtinTools().get("read_task")!;
-  const ctx = { task, cwd: folderOf(task), resultChars, services: r.services } as unknown as Parameters<typeof read.run>[1];
+  const ctx = { task, cwd: taskFolder(task), resultChars, services: r.services } as unknown as Parameters<typeof read.run>[1];
   return async (a: Record<string, unknown>) => (await read.run(read.schema.parse(a), ctx)).output;
 }
 

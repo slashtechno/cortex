@@ -41,7 +41,7 @@ test("a read runs without asking; a write and an edit ask", async () => {
   ]);
   r.box.files.set("projects/home/placeholder", "");
   const t = r.store.createTask({ model: "fake" });
-  r.box.files.set(`projects/home/${t.id}/notes.txt`, "x");
+  r.box.files.set(`tasks/${t.id}/notes.txt`, "x");
   r.send(t.id, "go");
   let v = await waiting(r.store, t.id);
   expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && [i.tool, i.state])).toEqual([
@@ -52,9 +52,9 @@ test("a read runs without asking; a write and an edit ask", async () => {
   v = await until(r.store, t.id, (x) => x.items.filter((i) => i.kind === "tool").length === 3 && x.status === "waiting");
   r.runner.decide(pendingAction(v), "approve");
   await settled(r.store, t.id);
-  expect(r.box.files.get(`projects/home/${t.id}/notes.txt`)).toBe("a c");
+  expect(r.box.files.get(`tasks/${t.id}/notes.txt`)).toBe("a c");
   const tool = view(r.store, t.id).items.find((i) => i.kind === "tool" && i.tool === "write");
-  expect(tool).toMatchObject({ filesChanged: [`projects/home/${t.id}/notes.txt`] });
+  expect(tool).toMatchObject({ filesChanged: [`tasks/${t.id}/notes.txt`] });
 });
 
 test("a denied call does not run, and the model is told", async () => {

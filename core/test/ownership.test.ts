@@ -2,7 +2,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { folderOf } from "../src/loop/index.ts";
+import { taskFolder } from "@cortex/shared";
 import { startBox } from "./box.ts";
 import { asked, rig, settled } from "./helpers.ts";
 
@@ -27,7 +27,7 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   const t = r.store.createTask({ model: "fake", projectId: p.id });
   r.send(t.id, "hello");
   await settled(r.store, t.id);
-  const cwd = folderOf(r.store.task(t.id)!);
+  const cwd = taskFolder(r.store.task(t.id)!);
   await r.jobs.start(r.store.task(t.id)!, { id: "j_owned001", command: "sleep 30", cwd });
   await box.fs({ op: "write", cwd, path: "notes.md", content: "# notes" });
   const pid = (await box.jobs()).find((j) => j.id === "j_owned001")!.pid;
@@ -42,9 +42,12 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   for (let i = 0; i < 60 && alive(pid); i++) await Bun.sleep(50);
   expect(alive(pid)).toBe(false);
   expect((await box.procs()).filter((x) => x.owner.taskId === t.id)).toEqual([]);
-  expect(existsSync(join(root, "projects/taxes-2026"))).toBe(false);
+  expect([existsSync(join(root, "projects/taxes-2026")), existsSync(join(root, cwd))]).toEqual([false, false]);
   const trash = await box.fs({ op: "trashList" });
-  expect(trash.entries.map((e) => e.path)).toContain("projects/taxes-2026");
+  // One item, which brings its tasks' files back with it.
+  expect(trash.entries.map((e) => e.path)).toEqual(["projects/taxes-2026"]);
+  await r.lifecycle.restore(trash.entries[0]!.id);
+  expect(existsSync(join(root, `projects/home/shared/restored/taxes-2026/${t.id}/notes.md`))).toBe(true);
   // The job's files go once the process is gone.
   await r.lifecycle.reconcile();
   expect((await box.jobs()).find((j) => j.id === "j_owned001")).toBeUndefined();
@@ -66,24 +69,21 @@ test("the Home project cannot be deleted", async () => {
   await expect(r.lifecycle.delete({ projects: ["p_home"] })).rejects.toThrow("cannot be deleted");
 });
 
-test("the reconciler kills processes and trashes folders no row owns, and puts a moved task's stray folder where it belongs", async () => {
+test("the reconciler kills processes and trashes folders no row owns", async () => {
   await using r = rig([]);
   const p = await r.projects.create("Side");
   const kept = r.store.createTask({ model: "fake" });
-  r.box.files.set(`projects/home/${kept.id}/a.txt`, "a");
-  r.box.files.set("projects/home/t_gone/b.txt", "b");
+  r.box.files.set(`tasks/${kept.id}/a.txt`, "a");
+  r.box.files.set("tasks/t_gone/b.txt", "b");
   r.box.files.set("projects/home/shared/keep.txt", "k");
   r.box.files.set("projects/old-project/c.txt", "c");
   r.box.files.set(`projects/${p.slug}/notes/ignored.txt`, "not a task folder");
-  r.box.strays.push({ pid: 5, pgid: 5, owner: { projectId: "p_home", taskId: "t_gone" } }, { pid: 6, pgid: 6, owner: { projectId: "p_home", taskId: kept.id } });
-  // A move cut short: the row says Side, the folder is still in home.
-  r.store.moveTasks([kept.id], p.id);
-
+  r.box.strays.push({ pid: 5, pgid: 5, owner: { taskId: "t_gone" } }, { pid: 6, pgid: 6, owner: { taskId: kept.id } });
   const out = await r.lifecycle.reconcile();
   expect(out.killed).toEqual(["t_gone"]);
   expect(r.box.strays.map((s) => s.owner.taskId)).toEqual([kept.id]);
-  expect(out.trashed.sort()).toEqual(["projects/home/t_gone", "projects/old-project"]);
-  expect(r.box.files.has(`projects/${p.slug}/${kept.id}/a.txt`)).toBe(true);
+  expect(out.trashed.sort()).toEqual(["projects/old-project", "tasks/t_gone"]);
+  expect(r.box.files.has(`tasks/${kept.id}/a.txt`)).toBe(true);
   expect(r.box.files.has("projects/home/shared/keep.txt")).toBe(true);
   expect(r.box.files.has(`projects/${p.slug}/notes/ignored.txt`)).toBe(true);
 });
@@ -92,14 +92,14 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   await using r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   const other = r.store.createTask({ model: "fake" });
-  r.box.files.set(`projects/home/${t.id}/report.md`, "# r");
-  r.box.files.set(`projects/home/${other.id}/keep.md`, "# k");
-  await r.jobs.start(t, { id: "j_del00001", command: "serve", cwd: `projects/home/${t.id}` });
+  r.box.files.set(`tasks/${t.id}/report.md`, "# r");
+  r.box.files.set(`tasks/${other.id}/keep.md`, "# k");
+  await r.jobs.start(t, { id: "j_del00001", command: "serve", cwd: `tasks/${t.id}` });
   await r.lifecycle.delete({ tasks: [t.id] });
   expect(r.box.killed).toContain(t.id);
   expect(r.box.boxJobs.get("j_del00001")?.running).toBe(false);
   expect(r.store.job("j_del00001")).toBeNull();
-  const entry = r.box.trashed.find((e) => e.path === `projects/home/${t.id}`)!;
+  const entry = r.box.trashed.find((e) => e.path === `tasks/${t.id}`)!;
   expect(entry).toBeDefined();
 
   // Its task is gone, so it comes back under Home's shared folder instead of being trashed again.
@@ -107,29 +107,24 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   expect(r.box.files.get(`projects/home/shared/restored/${t.id}/report.md`)).toBe("# r");
 
   // A file from a task that still exists goes back where it was.
-  const f = await r.lifecycle.trashFile(`projects/home/${other.id}/keep.md`);
-  await expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project, task or app");
-  await expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files under projects/");
-  expect(await r.lifecycle.restore(f.id)).toEqual({ path: `projects/home/${other.id}/keep.md` });
+  const f = await r.lifecycle.trashFile(`tasks/${other.id}/keep.md`);
+  await expect(r.lifecycle.trashFile(`tasks/${other.id}`)).rejects.toThrow("goes with its project, task or app");
+  await expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files of projects");
+  expect(await r.lifecycle.restore(f.id)).toEqual({ path: `tasks/${other.id}/keep.md` });
 });
 
-test("moving a task renames its folder, leaves a notice in it and its children, and is refused while it runs or has running jobs", async () => {
+test("moving a task takes its children along, leaves its files and commands alone, and is refused while it runs", async () => {
   await using r = rig([{ text: "x", gate: new Promise(() => {}) }]);
   const p = await r.projects.create("Research");
   const t = r.store.createTask({ model: "fake" });
   const child = r.store.createTask({ model: "fake", parentId: t.id, kind: "child" });
-  r.box.files.set(`projects/home/${t.id}/n.md`, "n");
   await r.jobs.start(t, { id: "j_move0001", command: "serve", cwd: "x" });
-  await expect(r.projects.moveTask(t.id, p.id)).rejects.toThrow("running jobs");
-  await r.jobs.stop("j_move0001", "user");
-  await r.projects.moveTask(t.id, p.id);
-  expect(r.store.task(t.id)?.projectId).toBe(p.id);
-  expect(r.store.job("j_move0001")?.projectId).toBe(p.id);
-  expect(r.box.files.get(`projects/research/${t.id}/n.md`)).toBe("n");
-  for (const id of [t.id, child.id]) expect(r.store.events(id).at(-1)).toMatchObject({ type: "notice", data: { source: "system", text: expect.stringContaining(`projects/research/${t.id}/`) } });
+  r.projects.moveTask(t.id, p.id);
+  expect([t.id, child.id].map((id) => r.store.task(id)?.projectId)).toEqual([p.id, p.id]);
+  expect(r.store.job("j_move0001")).toMatchObject({ projectId: p.id, state: "running" });
   r.send(t.id, "go");
   await asked(r.model, 1);
-  await expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");
+  expect(() => r.projects.moveTask(t.id, "p_home")).toThrow("running");
   r.runner.stop(t.id);
   await r.runner.idle();
 });

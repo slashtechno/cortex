@@ -9,18 +9,18 @@ import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 const { root, url, box, stop } = await startBox();
 afterAll(stop);
-const owner = { projectId: "p_home", taskId: "t_box" };
+const owner = { taskId: "t_box" };
 
 test("exec streams output and returns the result; files round-trip; errors keep their code", async () => {
   const chunks: string[] = [];
   const r = await box.exec(
-    { id: "x1", command: "echo one; echo two >&2; exit 4", cwd: "projects/home/t_box", owner, keepBytes: 1000 },
+    { id: "x1", command: "echo one; echo two >&2; exit 4", cwd: "tasks/t_box", owner, keepBytes: 1000 },
     { signal: new AbortController().signal, onOutput: (t) => chunks.push(t) },
   );
   expect(r).toMatchObject({ exitCode: 4, timedOut: false });
   expect(chunks.join("")).toContain("one");
-  expect(await box.fs({ op: "write", cwd: "projects/home/t_box", path: "a/b.txt", content: "hi" })).toMatchObject({ created: true, size: 2 });
-  expect(await box.fs({ op: "read", cwd: "projects/home/t_box", path: "a/b.txt" })).toMatchObject({ text: "hi" });
+  expect(await box.fs({ op: "write", cwd: "tasks/t_box", path: "a/b.txt", content: "hi" })).toMatchObject({ created: true, size: 2 });
+  expect(await box.fs({ op: "read", cwd: "tasks/t_box", path: "a/b.txt" })).toMatchObject({ text: "hi" });
   const missing = await box.fs({ op: "read", cwd: ".", path: "nope" }).catch((e) => e);
   expect(missing).toBeInstanceOf(BoxError);
   expect(missing.code).toBe("not_found");
@@ -50,13 +50,13 @@ test("Strict end to end: the command runs in the real box only after approval", 
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "go", requestId: "req-box-1" });
   const v = await waiting(r.store, t.id);
-  const file = join(root, "projects/home", t.id, "proof.txt");
+  const file = join(root, "tasks", t.id, "proof.txt");
   expect(existsSync(file)).toBe(false);
   r.runner.decide(pendingAction(v), "approve");
   const done = await settled(r.store, t.id);
   expect(readFileSync(file, "utf8")).toBe("approved\n");
   // The scan around the command lists the file it wrote.
-  expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "approved", filesChanged: [`projects/home/${t.id}/proof.txt`] });
+  expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "approved", filesChanged: [`tasks/${t.id}/proof.txt`] });
 });
 
 test("in the real box, a command past the promotion time becomes a job whose end is told once", async () => {

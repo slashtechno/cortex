@@ -47,10 +47,10 @@ export function openDb(path: string, version?: { version: string; snapshots: str
   if (version) guardMigrations(path, { ...version, migrations: MIGRATIONS });
   migrate(path);
   const db = new Database(path, { strict: true });
-  // One core per data folder: the lock makes a second process fail here, so a run's owner is always this process or dead.
+  // One core per data folder: the lock makes a second process fail here, so every unfinished run found at start was left by one that is gone.
   db.exec("PRAGMA busy_timeout = 2000; PRAGMA locking_mode = EXCLUSIVE;");
   try {
-    // DELETE, not WAL: WAL's shared memory does not survive Docker Desktop bind mounts.
+    // DELETE keeps the database in one file, so a copy of a stopped data folder is whole.
     const mode = db.query<{ journal_mode: string }, []>("PRAGMA journal_mode = DELETE").get();
     if (mode?.journal_mode !== "delete") throw inUse(path);
     db.exec("BEGIN EXCLUSIVE; COMMIT;");

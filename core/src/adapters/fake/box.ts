@@ -25,7 +25,7 @@ export type FakeBox = Box & {
   trashed: TrashEntry[];
   /** Ends a running job as if its command exited. */
   endJob(id: string, exitCode: number | null, output?: string): void;
-  restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[];
+  restarts: { id: string; env: Record<string, string> }[];
   restartBox(): void;
 };
 
@@ -38,7 +38,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
   const reads: string[] = [];
   const boxJobs = new Map<string, FakeJob>();
   const trashed: TrashEntry[] = [];
-  const restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[] = [];
+  const restarts: { id: string; env: Record<string, string> }[] = [];
   const at = (cwd: string, p: string) => {
     const full = posix.normalize(posix.join("/", cwd, p)).slice(1);
     if (full.startsWith("..")) throw new BoxError("outside_root", `${p} is outside the workspace`);
@@ -129,9 +129,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         return { path: p };
       }
       case "usage": {
-        const p = at(r.cwd, r.path);
-        const mine = [...files.entries()].filter(([k]) => under(p)(k));
-        return { path: p, bytes: mine.reduce((n, [, v]) => n + v.length, 0), files: mine.length };
+        const mine = [...files.entries()].filter(([k]) => r.paths.some((p) => under(at(r.cwd, p))(k)));
+        return { bytes: mine.reduce((n, [, v]) => n + v.length, 0), files: mine.length };
       }
       case "trash": {
         const p = at(r.cwd, r.path);
@@ -223,11 +222,11 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       if (boxJobs.has(req.id)) throw new BoxError("exists", `Job ${req.id} already exists`);
       boxJobs.set(req.id, { id: req.id, owner: { ...req.owner, jobId: req.id }, command: req.command, startedAt: Date.now(), running: true, exitCode: null, log: "" });
     },
-    async restartJob(id, o) {
+    async restartJob(id, env) {
       const j = boxJobs.get(id);
       if (!j) throw new BoxError("not_found", `No job ${id}`);
       if (j.running) throw new BoxError("exists", `Job ${id} is still running`);
-      restarts.push({ id, ...o });
+      restarts.push({ id, env });
       j.running = true;
       j.exitCode = null;
       j.startedAt = Date.now();
@@ -241,8 +240,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     async usage() {
       return { total: 100_000_000_000, used: 40_000_000_000, free: 60_000_000_000 };
     },
-    async zip(path) {
-      return new Response(JSON.stringify([...files.keys()].filter((f) => f.startsWith(`${path}/`)))).body!;
+    async zip(cwd, folders) {
+      return new Response(JSON.stringify([...files.keys()].filter((f) => folders.some((p) => under(at(cwd, p))(f))))).body!;
     },
     async archive() {
       return new Response(JSON.stringify(Object.fromEntries(files))).body!;

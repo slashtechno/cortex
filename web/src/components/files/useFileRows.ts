@@ -3,12 +3,14 @@ import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { api, ApiError, loadError } from "../../lib/api.ts";
 import { filePath, flatten } from "../../lib/files.ts";
+import { TASKS } from "@cortex/shared";
 import { useProjects, useTasks } from "../../lib/ownership.ts";
 
 export function useFileRows(expanded: Set<string>) {
   const projects = useProjects();
   const tasks = useTasks();
-  const open = [...expanded];
+  // Which tasks have a folder, for the ones shown under each project.
+  const open = [TASKS, ...expanded];
   const lists = useQueries({ queries: open.map((path) => ({ queryKey: ["files", path], queryFn: () => api.files(path), retry: false })) });
   const byPath = new Map(open.map((p, i) => [p, lists[i]!]));
   const rows = useMemo(
@@ -30,5 +32,5 @@ export function useFileRows(expanded: Set<string>) {
   return { rows, errors, noteFor, projects: projects.data ?? [], tasks: tasks.data ?? [] };
 }
 
-/** Collapsing a folder also forgets what was open inside it. */
+/** Collapsing a folder also forgets what was open inside it, but for a project's tasks. */
 export const toggled = (expanded: Set<string>, path: string) => (expanded.has(path) ? new Set([...expanded].filter((x) => x !== path && !x.startsWith(`${path}/`))) : new Set([...expanded, path]));

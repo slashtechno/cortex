@@ -7,7 +7,7 @@ import { createBoxApp } from "../src/app.ts";
 import { headers, lives, testBox } from "./helpers.ts";
 
 const { root, app, exec, pidIn } = testBox();
-const owner = { projectId: "p_1", taskId: "t_1" };
+const owner = { taskId: "t_1" };
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in these tests
 type Json = any;
 const post = async (path: string, body: object): Promise<Json> => (await app.request(path, { method: "POST", headers, body: JSON.stringify(body) })).json();
@@ -23,7 +23,7 @@ async function until<T>(f: () => Promise<T | undefined | false>, ms = 5000): Pro
 }
 
 test("a background job writes its log and exit file, and is listed with its owner", async () => {
-  await post("/jobs", { id: "j1", command: "echo one; sleep 0.3; echo two; exit 7", cwd: "projects/p/t_1", owner });
+  await post("/jobs", { id: "j1", command: "echo one; sleep 0.3; echo two; exit 7", cwd: "tasks/t_1", owner });
   expect(await job("j1")).toMatchObject({ running: true, owner: { ...owner, jobId: "j1" }, exitCode: null });
   const done = await until(async () => ((await job("j1"))?.running === false ? job("j1") : false));
   expect(done).toMatchObject({ exitCode: 7, logBytes: 8 });
@@ -71,9 +71,9 @@ test("the scan lists files a command created, changed or removed", async () => {
 });
 
 test("procs lists running jobs, and kill stops every process of the named tasks and apps only: an app one of the tasks started runs on", async () => {
-  await post("/jobs", { id: "j4", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_gone" } });
-  await post("/jobs", { id: "j5", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_kept" } });
-  await post("/jobs", { id: "j6", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1" } });
+  await post("/jobs", { id: "j4", command: "sleep 5", cwd: "t6", owner: { taskId: "t_gone" } });
+  await post("/jobs", { id: "j5", command: "sleep 5", cwd: "t6", owner: { taskId: "t_kept" } });
+  await post("/jobs", { id: "j6", command: "sleep 5", cwd: "t6", owner: {} });
   const procs = await get("/procs");
   expect(procs.map((p: Proc) => ownerId(p.owner))).toEqual(expect.arrayContaining(["t_gone", "t_kept", "j6"]));
   // Another box on the machine, as in tests run side by side, must not see them, or its sweep stops them.
@@ -89,15 +89,15 @@ test("procs lists running jobs, and kill stops every process of the named tasks 
 });
 
 test("Trash keeps where an item came from; restore puts it back and refuses to overwrite", async () => {
-  await Bun.write(join(root, "projects/p/t_7/report.md"), "# hi");
-  const e = await post("/fs", { op: "trash", cwd: "projects/p", path: "t_7" });
-  expect(e).toMatchObject({ path: "projects/p/t_7", name: "t_7", type: "dir", size: 4 });
-  expect(existsSync(join(root, "projects/p/t_7"))).toBe(false);
+  await Bun.write(join(root, "tasks/t_7/report.md"), "# hi");
+  const e = await post("/fs", { op: "trash", cwd: "tasks", path: "t_7" });
+  expect(e).toMatchObject({ path: "tasks/t_7", name: "t_7", type: "dir", size: 4 });
+  expect(existsSync(join(root, "tasks/t_7"))).toBe(false);
   expect((await post("/fs", { op: "trashList" })).entries.map((x: TrashEntry) => x.id)).toContain(e.id);
-  expect(await post("/fs", { op: "restore", id: e.id })).toEqual({ path: "projects/p/t_7" });
-  expect(await Bun.file(join(root, "projects/p/t_7/report.md")).text()).toBe("# hi");
-  const again = await post("/fs", { op: "trash", cwd: ".", path: "projects/p/t_7/report.md" });
-  await Bun.write(join(root, "projects/p/t_7/report.md"), "new");
+  expect(await post("/fs", { op: "restore", id: e.id })).toEqual({ path: "tasks/t_7" });
+  expect(await Bun.file(join(root, "tasks/t_7/report.md")).text()).toBe("# hi");
+  const again = await post("/fs", { op: "trash", cwd: ".", path: "tasks/t_7/report.md" });
+  await Bun.write(join(root, "tasks/t_7/report.md"), "new");
   expect(await post("/fs", { op: "restore", id: again.id })).toMatchObject({ error: { code: "exists" } });
   expect(await post("/fs", { op: "restore", id: again.id, to: "projects/p/shared/report.md" })).toEqual({ path: "projects/p/shared/report.md" });
   expect(await post("/fs", { op: "trash", cwd: ".", path: ".trash" })).toMatchObject({ error: { code: "invalid" } });
@@ -121,13 +121,15 @@ test("raw serves a file's bytes, one range of them for seeking media, and refuse
 test("a folder's zip holds its files and not tool output, and only a folder in the workspace has one", async () => {
   await Bun.write(join(root, "z/my [app]/a.txt"), "hello");
   await Bun.write(join(root, "z/my [app]/.cortex/out/log"), "tool output");
-  const zip = Buffer.from(await (await app.request(`/zip?path=${encodeURIComponent("z/my [app]")}`, { headers })).arrayBuffer());
+  const zipped = (cwd: string, folders: string[]) => app.request("/zip", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ cwd, folders }) });
+  // A task that made no files has no folder.
+  const zip = Buffer.from(await (await zipped("z", ["my [app]", "gone"])).arrayBuffer());
   await Bun.write(join(root, "z.zip"), zip);
   const read = (...a: string[]) => Bun.spawnSync(["unzip", ...a], { cwd: root }).stdout.toString();
   expect(read("-Z1", "z.zip")).not.toContain(".cortex");
   expect(read("-p", "z.zip")).toContain("hello");
-  expect((await app.request("/zip?path=z.zip", { headers })).status).toBe(409);
-  expect((await app.request("/zip?path=../x", { headers })).status).toBe(400);
+  expect((await zipped(".", ["z.zip"])).status).toBe(409);
+  expect((await zipped(".", ["../x"])).status).toBe(400);
 });
 
 test("what a command leaves running ends with it, and its output says so; another job's process is left alone", async () => {

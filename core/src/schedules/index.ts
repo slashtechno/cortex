@@ -1,6 +1,7 @@
 // Schedules: their rows and the tick that fires them. A late schedule fires once; each fire continues its one-off's task or starts a task of its own.
 import { z } from "zod";
 import {
+  taskFolder,
   MAX_FILTER,
   clip,
   MAX_INSTRUCTION,
@@ -17,7 +18,7 @@ import {
   timedOut,
 } from "@cortex/shared";
 import { relative } from "node:path";
-import { HOME_PROJECT, QUIET_REPLY, folderOf, type Store, type Schedule } from "../store/index.ts";
+import { HOME_PROJECT, QUIET_REPLY, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import type { SourceItem } from "./items.ts";
@@ -163,7 +164,7 @@ export function createSchedules(o: {
       }
       // Each run has a folder of its own, so an instruction about "this task's files" means the task that set it.
       const origin = w.originTaskId ? store.task(w.originTaskId) : null;
-      const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(folderOf(t), folderOf(origin))}/.`] : [];
+      const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(taskFolder(t), taskFolder(origin))}/.`] : [];
       const quiet = `If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`;
       const matches = items.map((it) => `- ${it.text}`);
       tasks.notify(t.id, { ...notice, text: [...due, quiet, ...matches, ...from].join("\n") }, "schedule");
@@ -382,8 +383,7 @@ export function createSchedules(o: {
       const started: Promise<unknown>[] = [];
       for (const w of store.dueSchedules(at)) {
         if (running.has(w.id)) continue;
-        const next = nextAt(w.timing, at, o.timeZone(), w.nextAt);
-        if (!store.advanceSchedule(w.id, w.nextAt!, next)) continue;
+        store.advanceSchedule(w.id, nextAt(w.timing, at, o.timeZone(), w.nextAt));
         started.push(guarded(w, w.nextAt!));
       }
       await Promise.all(started);

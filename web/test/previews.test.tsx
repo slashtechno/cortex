@@ -23,7 +23,7 @@ const show = (path: string) => {
 
 test("an open image is loaded again when its file changes, and left alone when it has not", async () => {
   file = { binary: true, mtime: 1 };
-  const { qc, view } = show("projects/home/t_1/chart.png");
+  const { qc, view } = show("tasks/t_1/chart.png");
   const first = (await view.findByAltText("chart.png")) as HTMLImageElement;
   await rtl.act(() => qc.invalidateQueries({ queryKey: ["preview"] }));
   expect(view.getByAltText("chart.png")).toBe(first);
@@ -34,7 +34,7 @@ test("an open image is loaded again when its file changes, and left alone when i
 
 test("a CSV whose first line is a lone title keeps every column", async () => {
   file = { text: "Export\nDate,Amount\n2026-01-02,4\n" };
-  const { view } = show("projects/home/t_1/export.csv");
+  const { view } = show("tasks/t_1/export.csv");
   expect(await view.findByText("Amount")).toBeTruthy();
 });
 
@@ -44,9 +44,9 @@ test("a sheet's time and a date with a time are shown whole", () => {
 
 test("a reference-style or raw HTML link to a file beside the document opens that file, at the heading it names", async () => {
   file = { text: 'See the [guide][g] or <a href="./b.md#part-two">part two</a>.\n\n[g]: ./guide.md' };
-  const { view } = show("projects/home/t_1/index.md");
+  const { view } = show("tasks/t_1/index.md");
   const link = (await view.findByText("guide")).closest("a")!;
-  expect(decodeURIComponent(link.href)).toContain("projects/home/t_1/guide.md");
+  expect(decodeURIComponent(link.href)).toContain("tasks/t_1/guide.md");
   expect(link.target).toBe("");
   expect(new URL(view.getByText("part two").closest("a")!.href).searchParams.get("at")).toBe("part-two");
 });

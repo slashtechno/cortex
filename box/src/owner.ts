@@ -5,7 +5,6 @@ import type { Owner } from "@cortex/shared";
 export function ownerIn(environ: string, root: string): Owner | null {
   const vars = new Map(environ.split("\0").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const));
   const taskId = vars.get("CORTEX_TASK_ID");
-  const projectId = vars.get("CORTEX_PROJECT_ID");
   const jobId = vars.get("CORTEX_JOB_ID");
-  return vars.get("CORTEX_ROOT") === root && projectId && (taskId || jobId) ? { projectId, ...(taskId ? { taskId } : {}), ...(jobId ? { jobId } : {}) } : null;
+  return vars.get("CORTEX_ROOT") === root && (taskId || jobId) ? { ...(taskId ? { taskId } : {}), ...(jobId ? { jobId } : {}) } : null;
 }

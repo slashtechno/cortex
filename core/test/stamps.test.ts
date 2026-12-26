@@ -25,9 +25,9 @@ test("each input from the log says its own event's time on the user's clock; rep
 });
 
 test("the system text names the project and the folder, and carries no time of its own", () => {
-  const text = systemText({ notes: "Notes.", skills: [], project: "Garden", folder: "projects/garden/t1" });
+  const text = systemText({ notes: "Notes.", skills: [], project: "Garden", folder: "tasks/t1" });
   expect(text).toContain("This task is in the project Garden.");
-  expect(text).toContain("projects/garden/t1/");
+  expect(text).toContain("tasks/t1/");
   // A prefix is frozen for the task's life, so a time in it would be read as the time now, however old it is.
   expect(text).not.toMatch(/\d{4}|\d\d:\d\d/);
 });
@@ -38,7 +38,7 @@ test("a file read mid-run reaches the model exactly as it is, and earlier messag
     now: () => (at += 60_000),
   });
   const t = r.store.createTask({ model: "fake", mode: "auto" });
-  r.box.files.set(`projects/home/${t.id}/notes.txt`, "Last line.");
+  r.box.files.set(`tasks/${t.id}/notes.txt`, "Last line.");
   r.send(t.id, "Read my notes");
   await settled(r.store, t.id);
   const [first, second] = r.model.requests.map((q) => q.messages);

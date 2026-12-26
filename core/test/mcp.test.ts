@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import type { ConnectionTarget } from "../src/ports/connections.ts";
-import { folderOf } from "../src/store/index.ts";
+import { taskFolder } from "@cortex/shared";
 import { rig, settled, signIn, waiting } from "./helpers.ts";
 
 function fakeServer() {
@@ -107,7 +107,7 @@ test("files in a connection's result are saved in the task's folder under a free
   const outputs = (await settled(r.store, t.id)).items.flatMap((i) => (i.kind === "tool" ? [i.output] : []));
   expect(outputs[0]).toEndWith("[Saved to .cortex/files/Plan.pdf, 4 bytes]\n[Saved to .cortex/files/image.png, 3 bytes]");
   expect(outputs[1]).toContain("[Saved to .cortex/files/Plan (2).pdf, 4 bytes]");
-  expect([...r.box.files.keys()].filter((p) => p.endsWith("Plan.pdf"))).toEqual([`${folderOf(t)}/.cortex/files/Plan.pdf`]);
+  expect([...r.box.files.keys()].filter((p) => p.endsWith("Plan.pdf"))).toEqual([`${taskFolder(t)}/.cortex/files/Plan.pdf`]);
   // The bytes reach the box, never the log.
   expect(JSON.stringify(r.store.events(t.id))).not.toContain(btoa("%PDF"));
 });

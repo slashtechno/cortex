@@ -16,8 +16,8 @@ const NO_USAGE = { input: 0, cached: 0, output: 0 };
 const HALT_WAIT_MS = 10_000;
 
 /** `afterRun` hears each loop that ends here, finished or parked; child tasks report to their parents through it. */
-export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId: string) => void }) {
-  const { store, bootId, afterRun, ...rest } = o;
+export function createRunner(o: LoopDeps & { afterRun?: (taskId: string) => void }) {
+  const { store, afterRun, ...rest } = o;
   const live = new Map<string, { ctl: AbortController; done: Promise<void> }>();
   const compacting = new Set<string>();
   const applyInTurn = createTurns();
@@ -84,7 +84,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     compacting: (taskId: string) => compacting.has(taskId),
 
     start(run: Run) {
-      if (store.claimRun(run.id, bootId)) drive(run);
+      if (store.claimRun(run.id)) drive(run);
     },
 
     /** Aborts the loops of these tasks and waits (bounded) for them to write their last events. */
@@ -114,14 +114,18 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
       if (ended) afterRun?.(taskId);
     },
 
-    /** Takes over runs an earlier process left queued or running, and closes applies it cut off. */
+    /** Goes on with the runs an earlier process left, and closes applies it cut off. For the start, before anything else can start a run. */
     resume() {
       for (const a of store.unfinishedApplies())
         store.tx(() => {
           if (store.task(a.taskId)) store.append(a.taskId, "action.applied", { actionId: a.id, callId: a.callId, ok: false, maybeRan: true, output: MAYBE_RAN });
           store.markApplied(a.id);
         });
-      for (const run of store.orphans(bootId)) if (store.takeOver(run.id, run.owner, bootId)) drive({ ...run, status: "running", owner: bootId });
+      for (const run of store.unfinishedRuns()) {
+        if (live.has(run.taskId)) continue;
+        store.claimRun(run.id);
+        drive({ ...run, status: "running" });
+      }
     },
 
     /**

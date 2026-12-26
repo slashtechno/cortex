@@ -18,7 +18,7 @@ test("bash with background starts a job; its end is told to the task once, which
   expect(item).toMatchObject({ state: "ok", job: { state: "running" } });
   const id = item.kind === "tool" ? item.job!.id : "";
   expect(r.store.job(id)).toMatchObject({ state: "running", taskId: t.id, command: "sleep 20; echo done" });
-  expect(r.box.boxJobs.get(id)?.owner).toEqual({ projectId: "p_home", taskId: t.id, jobId: id });
+  expect(r.box.boxJobs.get(id)?.owner).toEqual({ taskId: t.id, jobId: id });
 
   r.box.endJob(id, 0, "done\n");
   await r.jobs.sync();
@@ -29,7 +29,7 @@ test("bash with background starts a job; its end is told to the task once, which
   expect(told[0]).toMatchObject({ source: "job", ref: id, job: { id, state: "done", exitCode: 0 } });
   expect(told[0]!.text).toContain(`Job ${id} finished with exit code 0`);
   expect(told[0]!.text).toContain("done");
-  expect(r.store.job(id)).toMatchObject({ state: "done", notified: true });
+  expect(r.store.job(id)).toMatchObject({ state: "done" });
   // The line that started the job now shows how it ended.
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ job: { id, state: "done", exitCode: 0 } });
   expect(recentRuns(r.store).map((x) => x.trigger)).toEqual(["job", "message"]);
@@ -40,7 +40,7 @@ test("a job that ends while core is down is still told exactly once after restar
   const box = fakeBox();
   const first = rig([], { box });
   const t = first.store.createTask({ model: "fake" });
-  const job = await first.jobs.start(t, { id: "j_restart1", command: "make", cwd: `projects/home/${t.id}` });
+  const job = await first.jobs.start(t, { id: "j_restart1", command: "make", cwd: `tasks/${t.id}` });
   first.store.close();
 
   box.endJob(job.id, 2, "error: missing target\n");
@@ -114,7 +114,7 @@ test("wait returns when the job ends, and stop ends it; neither leaves a notice 
   const [wait, stop] = v.items.filter((i) => i.kind === "tool");
   expect(wait).toMatchObject({ output: expect.stringContaining("built"), state: "ok" });
   expect(stop).toMatchObject({ state: "ok", output: expect.stringContaining("was stopped") });
-  expect(r.store.job("j_stop0001")).toMatchObject({ state: "stopped", notified: true });
+  expect(r.store.job("j_stop0001")).toMatchObject({ state: "stopped" });
   await r.jobs.sync();
   expect(notices(r.store.events(t.id))).toEqual([]);
 });
