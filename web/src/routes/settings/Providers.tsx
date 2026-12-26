@@ -1,10 +1,11 @@
 // Settings, Providers: the model servers, each with its model count or the error it answered with.
 import { useState } from "react";
 import { count } from "../../lib/format.ts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ProviderSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
+import { refresh } from "../../lib/queries.ts";
 import { Button, Dialog, IconButton, Row } from "../../components/Form.tsx";
 import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { KIND_LABEL, ProviderForm } from "../../components/ProviderForm.tsx";
@@ -13,13 +14,11 @@ import { Confirm } from "../../components/Confirm.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 export function Providers() {
-  const qc = useQueryClient();
   const toast = useToast();
   const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers });
   const lists = useModelLists();
   const [editing, setEditing] = useState<ProviderSummary | "new" | null>(null);
   const [removing, setRemoving] = useState<ProviderSummary | null>(null);
-  const refresh = () => Promise.all(["providers", "models", "choices", "setup"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   return (
     <>
@@ -74,7 +73,7 @@ export function Providers() {
             onCancel={() => setEditing(null)}
             onSaved={async (r) => {
               setEditing(null);
-              await refresh();
+              await refresh("provider");
               // The row shows the reason.
               toast.add(r.models.error ? { title: `${r.provider.name} saved, but it did not answer`, type: "error" } : { title: `${r.provider.name} saved` });
             }}
@@ -91,7 +90,7 @@ export function Providers() {
           action="Remove"
           onConfirm={async () => {
             await api.deleteProvider(removing.id);
-            await refresh();
+            await refresh("provider");
           }}
         />
       )}

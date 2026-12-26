@@ -1,7 +1,14 @@
 // Checks and tidies what a user types for a connection: its name, headers, mail folders and address patterns.
-import { EVERY_MAILBOX, FieldError, badAddressPattern } from "@cortex/shared";
+import { EVERY_MAILBOX, FieldError, MAX_CONNECTION_NAME, badAddressPattern } from "@cortex/shared";
 
 export class Invalid extends FieldError {}
+
+export function cleanName(raw: string): string {
+  const name = raw.replace(/\s+/g, " ").trim();
+  if (!name) throw new Invalid("Give the connection a name.", "name");
+  if (name.length > MAX_CONNECTION_NAME) throw new Invalid(`Keep the name to at most ${MAX_CONNECTION_NAME} characters.`, "name");
+  return name;
+}
 
 /** Address patterns, each checked; one that is not an address or matches nearly everything is refused. */
 export const cleanAddresses = (list: string[]): string[] => {

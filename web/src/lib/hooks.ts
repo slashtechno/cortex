@@ -1,41 +1,18 @@
 // React bindings over the framework-free client and stream.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { openStream, type StreamState } from "./stream.ts";
+import type { Resource } from "@cortex/shared";
+import { IDLE, openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
-import { useTasks } from "./ownership.ts";
+import { TOUCHES } from "./queries.ts";
 
-/** Which queries a changed row touches. */
-const TOUCHES: Record<string, string[]> = {
-  // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
-  // A deleted task clears the schedule rows that linked to it. Search is left out: hits that reload under the reader move what Enter opens.
-  task: ["tasks", "jobs", "needs", "updates", "searchIndex", "schedules"],
-  // A job writes files as it runs, and only foreground calls report the files they changed.
-  job: ["jobs", "apps", "files", "preview"],
-  // Schedules, notes, connections and apps go with a deleted project.
-  project: ["projects", "tasks", "files", "needs", "schedules", "memory", "connections", "apps"],
-  file: ["files", "trash", "preview"],
-  provider: ["providers", "models", "choices", "setup"],
-  models: ["models", "choices", "setup", "searchIndex"],
-  index: ["searchIndex"],
-  connection: ["connections"],
-  action: ["needs"],
-  // A schedule that fails, or succeeds again, changes Needs you; a deleted one leaves its updates unlinked.
-  schedule: ["schedules", "needs", "updates"],
-  note: ["memory", "needs"],
-  skill: ["skillSuggestions", "builtinSkills", "skills", "needs"],
-  // Schedule texts and previews are written in the zone on the server.
-  zone: ["timezone", "schedules", "schedule"],
-  backup: ["storage", "about"],
-  access: ["access", "about"],
-};
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // A streaming run changes its task many times a second; refetch each list at most every 300 ms.
-function invalidate(qc: QueryClient, resource: string) {
+function invalidate(qc: QueryClient, resource: Resource | "*") {
   // "*": the stream came back after a gap, so every list on screen may be stale.
   if (resource === "*") return void qc.invalidateQueries();
-  for (const key of TOUCHES[resource] ?? [`${resource}s`]) {
+  for (const key of TOUCHES[resource]) {
     if (timers.has(key)) continue;
     timers.set(
       key,
@@ -43,8 +20,6 @@ function invalidate(qc: QueryClient, resource: string) {
     );
   }
 }
-
-const IDLE: StreamState = { view: null, connected: false, dropped: false };
 
 /** The open task's live view; list queries are invalidated by the same connection. `loadEarlier` resolves to whether a page joined the items. */
 export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<boolean> } {
@@ -88,21 +63,6 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
     return page;
   }, [taskId, state.view]);
   return { ...state, loadEarlier };
-}
-
-/** Whether the open task is gone: missing from a list fetched after it was opened, so a task made a moment ago is not taken for a deleted one. */
-export function useTaskGone(taskId: string | null): boolean {
-  const tasks = useTasks();
-  const { refetch } = tasks;
-  const missing = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
-  const [checked, setChecked] = useState<string | null>(null);
-  useEffect(() => {
-    if (!missing || checked === taskId) return;
-    let current = true;
-    void refetch().finally(() => current && setChecked(taskId));
-    return () => void (current = false);
-  }, [missing, taskId, checked, refetch]);
-  return missing && checked === taskId;
 }
 
 /** How long typing pauses before a search or a preview asks the server. */

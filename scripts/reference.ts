@@ -120,7 +120,13 @@ function render(): string {
   for (const [k, l] of Object.entries(LIMITS) as [keyof Limits, (typeof LIMITS)[keyof Limits]][])
     out.push(`| ${l.label} | \`${k}\` | ${RECOMMENDED_LIMITS[k]} | ${range(k)} ${l.unit} | ${cell([l.detail, Settings.shape[k].minValue === 0 && "0 is no limit."].filter(Boolean).join(" "))} |`);
 
-  out.push("", "## Built-in tools", "", "Connection tools are added per project as `mcp__<connection>__<tool>`, and `user_browser` replaces `browser` in a task set to the user's own browser.", "");
+  out.push(
+    "",
+    "## Built-in tools",
+    "",
+    "Connection tools are added per project as `mcp__<slug>__<tool>`, where the slug is made from the connection's first name and never changes, and `user_browser` replaces `browser` in a task set to the user's own browser.",
+    "",
+  );
   out.push("| Tool | Reruns after a crash | Description |", "|---|---|---|");
   // Only its name and description are read here.
   for (const t of [...builtinTools().values(), userBrowser({} as OtherBrowser)]) out.push(`| \`${t.name}\` | ${t.replay === "safe" ? "yes" : "no"} | ${cell(toToolDef(t).description)} |`);

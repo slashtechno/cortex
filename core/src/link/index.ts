@@ -1,5 +1,5 @@
 // The link: the connection a program on one of the user's devices keeps to core. It arrives with the user's sign-in, so it is only told apart here, not checked.
-import { CONNECTION_NAME, LINK_PING_MS, LINK_VERSION, type LinkFromCore, type LinkRefusal, type LinkState } from "@cortex/shared";
+import { LINK_PING_MS, LINK_VERSION, MAX_CONNECTION_NAME, type LinkFromCore, type LinkRefusal, type LinkState } from "@cortex/shared";
 import { z } from "zod";
 import { LinkLost, type Link as Port } from "../ports/link.ts";
 
@@ -8,7 +8,7 @@ const REQUEST_MS = 30_000;
 const text = z.string().min(1).max(200);
 const Hello = z.intersection(
   z.object({ type: z.literal("hello"), version: z.number(), boot: text }),
-  z.union([z.object({ connection: text }), z.object({ name: z.string().regex(CONNECTION_NAME), label: text })]),
+  z.union([z.object({ connection: text }), z.object({ name: z.string().trim().min(1).max(MAX_CONNECTION_NAME), label: text })]),
 );
 const Message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pong") }),

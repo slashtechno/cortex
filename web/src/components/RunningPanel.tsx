@@ -1,7 +1,8 @@
 // The side panel's list of what a task keeps running: its apps, then the commands the agent checks on.
 import { useLocation } from "react-router";
 import { useOwnership } from "../lib/ownership.ts";
-import { startedAt, useRunning } from "../lib/running.ts";
+import { useRunning } from "../lib/running.ts";
+import { callLink } from "../lib/threadScroll.ts";
 import { AppRow } from "./AppRow.tsx";
 import { CommandRow } from "./CommandRow.tsx";
 import { FormError } from "./Form.tsx";
@@ -12,7 +13,7 @@ export function RunningPanel({ taskId, covering }: { taskId: string; covering: b
   const { apps, commands, error } = useRunning(taskId);
   const pathOf = useOwnership();
   const { search } = useLocation();
-  const from = (j: { id: string; taskId: string | null }) => startedAt(j, covering || j.taskId !== taskId ? "" : search);
+  const from = (j: { id: string; taskId: string | null }) => callLink(j.taskId, j.id, covering || j.taskId !== taskId ? "" : search);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-[var(--gutter)] py-4">
       <FormError error={error} />

@@ -1,7 +1,7 @@
 // Projects: create, rename and delete, and moving a task or an app between them. Folders follow rows, under the lifecycle lock.
-import slugify from "@sindresorhus/slugify";
 import { MAX_PROJECT_NAME, type BulkResult } from "@cortex/shared";
 import type { Store, Project } from "../store/index.ts";
+import { freeSlug } from "../store/slug.ts";
 import type { Box } from "../ports/box.ts";
 import { NotAllowed, type Lifecycle } from "../lifecycle/index.ts";
 
@@ -23,9 +23,7 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
     /** The row first, then its folder and `shared/`. */
     async create(name: string): Promise<Project> {
       const n = cleanName(name);
-      const base = slugify(n) || "project";
-      let slug = base;
-      for (let i = 2; store.slugTaken(slug); i++) slug = `${base}-${i}`;
+      const slug = freeSlug(n, { fallback: "project", taken: store.slugTaken });
       const p = store.createProject({ slug, name: n });
       await box.fs({ op: "mkdir", cwd: ".", path: `projects/${slug}/shared` }).catch(() => {});
       return p;

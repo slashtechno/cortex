@@ -1,9 +1,9 @@
 // The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { useProjects } from "../lib/ownership.ts";
+import { useConnections, useProjects } from "../lib/ownership.ts";
 import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { initialWhen, toTiming } from "../lib/timing.ts";
@@ -19,7 +19,7 @@ const NONE = "none";
 
 export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary; onDone: () => void }) {
   const projects = useProjects();
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const connections = useConnections();
   const [title, setTitle] = useState(schedule?.title ?? "");
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
   const [filter, setFilter] = useState(schedule?.filter ?? "");

@@ -1,9 +1,10 @@
 // Actions on the picked rows of a list: a button that acts at once, and Delete, which confirms first.
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Trash2, type LucideIcon } from "lucide-react";
-import type { BulkResult } from "@cortex/shared";
+import type { BulkResult, Resource } from "@cortex/shared";
 import { count } from "../lib/format.ts";
+import { refresh } from "../lib/queries.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Button } from "./Form.tsx";
@@ -11,13 +12,12 @@ import { useToast } from "./Toaster.tsx";
 
 type Act = { done: string; run: () => Promise<{ count: number; failed?: BulkResult["failed"] }> };
 
-/** What every action on a list ends with: `keys` read again, a toast of how many it changed, and select mode off. */
-export function useBulk({ noun, keys, selection }: { noun: string; keys: string[]; selection: Selection }) {
-  const qc = useQueryClient();
+/** What every action on a list ends with: the lists `changes` touches read again, a toast of how many it changed, and select mode off. */
+export function useBulk({ noun, changes, selection }: { noun: string; changes: Resource; selection: Selection }) {
   const toast = useToast();
   const perform = async ({ done, run }: Act) => {
     const r = await run();
-    await Promise.all(keys.map((key) => qc.invalidateQueries({ queryKey: [key] })));
+    await refresh(changes);
     toast.add({ title: `${done} ${count(r.count, noun)}` });
     for (const f of r.failed ?? []) toast.add({ title: `Could not change ${f.name}`, description: f.error, type: "error" });
     selection.setOn(false);

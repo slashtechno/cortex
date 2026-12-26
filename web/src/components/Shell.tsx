@@ -6,8 +6,9 @@ import { CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, Squar
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
-import { useLive, useTaskGone } from "../lib/hooks.ts";
+import { useLive } from "../lib/hooks.ts";
 import { closeRun, closeStale } from "../lib/push.ts";
+import { IDLE } from "../lib/stream.ts";
 import { needsCount, projectLabel, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError, IconButton } from "./Form.tsx";
@@ -16,8 +17,8 @@ import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { SEARCH_KEY } from "../lib/keys.ts";
 
-/** The open task's live view, and whether it is `gone`. */
-const LiveContext = createContext<ReturnType<typeof useLive> & { gone: boolean }>({ view: null, connected: false, dropped: false, loadEarlier: async () => false, gone: false });
+/** The open task's live view. */
+const LiveContext = createContext<ReturnType<typeof useLive>>({ ...IDLE, loadEarlier: async () => false });
 export const useLiveView = () => useContext(LiveContext);
 
 const SearchContext = createContext<() => void>(() => {});
@@ -156,15 +157,13 @@ export function Shell() {
         () => {},
       );
   }, [zone.data, qc]);
-  // A deleted task has no stream; the page says so instead of reconnecting forever.
-  const gone = useTaskGone(taskId);
   // A task page streams its task; every page streams the changes that refresh its lists.
-  const live = useLive(gone ? null : taskId);
+  const live = useLive(taskId);
   useEffect(() => {
     if (taskId) void closeRun(taskId).catch(() => {});
   }, [taskId]);
   return (
-    <LiveContext value={{ ...live, gone }}>
+    <LiveContext value={live}>
       <ZoneContext value={zone.data?.zone ?? null}>
         <SearchHost taskId={taskId}>
           <div className="flex h-[var(--screen)]">

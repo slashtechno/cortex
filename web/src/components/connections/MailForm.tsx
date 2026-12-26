@@ -1,7 +1,7 @@
 // Adding a mail account: provider, address and app password, then a sign-in check that lists the folders to choose from.
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ConnectionSummary, MailboxInfo } from "@cortex/shared";
+import { MAX_CONNECTION_NAME, type ConnectionSummary, type MailboxInfo } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { MAIL_PRESETS, firstChoice, mailUrl } from "../../lib/mail.ts";
 import { Field, fieldErrors, FormActions, Select, TextInput, FormError } from "../Form.tsx";
@@ -10,7 +10,7 @@ import { MailboxPicker } from "./MailboxPicker.tsx";
 
 export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) => void; onCancel: () => void }) {
   const [provider, setProvider] = useState("gmail");
-  const [name, setName] = useState("mail");
+  const [name, setName] = useState("Mail");
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [server, setServer] = useState("");
@@ -52,7 +52,7 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
           <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={edit(setProvider)} options={MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />}</Field>
           <Field label="Name" error={errors.name}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} mono />}
+            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_CONNECTION_NAME} />}
           </Field>
         </div>
         {!preset.host && (
@@ -89,7 +89,7 @@ export function MailForm({ onDone, onCancel }: { onDone: (c: ConnectionSummary) 
         submit={folders ? "Add connection" : "Sign in and list folders"}
         busy={folders ? "Adding" : "Signing in"}
         pending={submit.isPending}
-        disabled={!name || !url || !pass}
+        disabled={!name.trim() || !url || !pass}
         onCancel={onCancel}
         note="Sending asks first unless you allow it."
       />

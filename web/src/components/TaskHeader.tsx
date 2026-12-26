@@ -111,8 +111,8 @@ export function TaskHeader({
           path={path}
           live={!!view?.run}
           moveFrom={task && !task.parentId && (projects.data?.length ?? 0) > 1 ? task.projectId : undefined}
-          // Replaces the entry, so Back does not return to the deleted task.
-          onDeleted={() => navigate("/", { replace: true })}
+          // Replaces the entry, so Back does not return to the deleted task; at once, so its page never says it is gone.
+          onDeleted={() => navigate("/", { replace: true, flushSync: true })}
           rename={task && { title: task.title, onRename: rename }}
           onFiles={folder ? () => side.open({ kind: "folder", path: folder }) : undefined}
           onBrowser={openBrowser}

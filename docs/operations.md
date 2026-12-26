@@ -53,7 +53,7 @@ Tasks lists every app a task made for you.
 Settings, Connections adds a mail account, a calendar link, an MCP server or your own browser. **Available in** on a row sets which projects can use it.
 
 - **MCP server:** enter its address, and any headers it needs. If it asks for a sign-in, press Connect.
-- **Rename:** press the pencil on the row. Its rules and schedules follow; if one cannot, the rename is refused and names it.
+- **Rename:** press the pencil on the row. Its tools' names stay as they were made, so rules and schedules keep working.
 - **Which calls ask:** each tool on the row can be set to Allow, Ask or Deny. **Always allow** on an approval card sets that tool to Allow; change it back here. [Security](security.md#approvals) lists the defaults.
 
 ## Web search

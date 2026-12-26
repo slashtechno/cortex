@@ -48,6 +48,8 @@ export const STORED = {
   skillDraft: (name = "") => key<string | null>(`skill:${name}`, "session", null, str),
   /** This tab's id for a task's live browser, so a reload keeps its control. */
   viewer: (taskId: string) => key(`viewer:${taskId}`, "session", "", str),
+  /** When a sign-in proxy's redirect last reloaded the page. */
+  proxyReload: key("proxy-reload", "session", 0, num),
   /** When a missing chunk last reloaded the page. */
   chunkReload: key("chunk-reload", "session", 0, num),
   /** Folders open in Files, and the one uploads go to. */

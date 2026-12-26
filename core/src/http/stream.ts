@@ -14,15 +14,14 @@ export function streamRoutes(o: ApiDeps) {
   const { store } = o;
   const app = new Hono();
 
-  const snapshot = (id: string): StreamFrame | null => {
+  const snapshot = (id: string): StreamFrame => {
     const task = store.task(id);
-    if (!task) return null;
+    if (!task) return { type: "gone" };
     return { type: "snapshot", view: { ...windowed(replay(store.events(id), emptyView(task.epoch)), SNAPSHOT_ITEMS), live: o.deltas.get(id) ?? null } };
   };
 
   app.get("/stream", (c) => {
     const id = c.req.query("task") || null;
-    if (id && !store.task(id)) return c.json({ error: "No such task" }, 404);
     return streamSSE(c, async (sse) => {
       const queue: StreamFrame[] = [];
       let wake = () => {};
@@ -34,13 +33,19 @@ export function streamRoutes(o: ApiDeps) {
       // Edit-and-retry rewrote the log: the client starts again from a snapshot.
       const offReset = store.onReset((taskId) => {
         push({ type: "changed", resource: "task", id: taskId });
-        const s = taskId === id ? snapshot(id) : null;
-        if (s) push(s);
+        if (taskId === id) push(snapshot(id));
       });
-      const offChanged = store.onChanged((resource, rid) => push({ type: "changed", resource, id: rid }));
+      let there = !!id && !!store.task(id);
+      const offChanged = store.onChanged((resource, rid) => {
+        push({ type: "changed", resource, id: rid });
+        // A deleted project takes its tasks and names only itself.
+        if (!there || (resource !== "task" && resource !== "project") || store.task(id!)) return;
+        there = false;
+        push({ type: "gone" });
+      });
       const onDelta = (taskId: string, delta: Delta | null) => taskId === id && push({ type: "delta", delta });
       o.onDelta.add(onDelta);
-      if (id) o.push.opened(id);
+      if (there) o.push.opened(id!);
       sse.onAbort(() => {
         offEvent();
         offReset();
@@ -50,10 +55,7 @@ export function streamRoutes(o: ApiDeps) {
       });
       // The browser hears that the stream is open only with its first byte.
       await sse.writeSSE({ event: "ping", data: "" });
-      if (id) {
-        const s = snapshot(id);
-        if (s) await sse.writeSSE({ data: JSON.stringify(s) });
-      }
+      if (id) await sse.writeSSE({ data: JSON.stringify(snapshot(id)) });
       while (!sse.aborted) {
         if (!queue.length) await Promise.race([new Promise<void>((r) => (wake = r)), sse.sleep(PING_MS)]);
         if (!queue.length && !sse.aborted) await sse.writeSSE({ event: "ping", data: "" });

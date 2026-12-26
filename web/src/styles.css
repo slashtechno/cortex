@@ -166,11 +166,14 @@
   }
 }
 
-/* A message a /t/<id>#<seq> link points at: a wash behind it that fades in, then out. */
-.entry[data-seq] > div:last-child {
+/* The message or call a link points at: a wash behind it that fades in, then out. */
+.entry[data-seq] > div:last-child,
+[data-call] {
+  position: relative;
   isolation: isolate;
 }
-.entry[data-seq] > div:last-child::after {
+.entry[data-seq] > div:last-child::after,
+[data-call]::after {
   content: "";
   position: absolute;
   inset: -0.25rem -0.5rem 0.75rem;
@@ -181,7 +184,11 @@
   pointer-events: none;
   transition: opacity var(--dur-toast) var(--ease-out);
 }
-.entry[data-found] > div:last-child::after {
+[data-call]::after {
+  inset: 0 -0.375rem 0 -0.875rem;
+}
+.entry[data-found] > div:last-child::after,
+[data-call][data-found]::after {
   opacity: 1;
 }
 

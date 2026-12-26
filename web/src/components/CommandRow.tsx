@@ -3,12 +3,12 @@ import { Link, type To } from "react-router";
 import type { JobSummary } from "@cortex/shared";
 import { duration } from "../lib/format.ts";
 import { useNow } from "../lib/hooks.ts";
-import { startedAt } from "../lib/running.ts";
+import { callLink } from "../lib/threadScroll.ts";
 import { Clamp } from "./Clamp.tsx";
 import { Words } from "./CopyButton.tsx";
 import { JobControls } from "./JobLog.tsx";
 
-export function CommandRow({ job, from = startedAt(job) }: { job: JobSummary; from?: To }) {
+export function CommandRow({ job, from = callLink(job.taskId, job.id) }: { job: JobSummary; from?: To }) {
   const now = useNow(true);
   return (
     <li className="py-1.5">

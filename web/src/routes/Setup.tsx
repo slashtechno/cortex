@@ -6,6 +6,7 @@ import { Check, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
+import { refresh } from "../lib/queries.ts";
 import { Button, FormError } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
@@ -37,12 +38,11 @@ export function Setup() {
 
   const s = setup.data;
   const step = !s ? -1 : s.providers === 0 ? 0 : !s.defaultModel && !saved ? 1 : 2;
-  const refresh = () => Promise.all(["setup", "models", "providers", "choices"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   const addDetected = useMutation({
     mutationFn: async (url: string) => {
       await api.addProvider({ kind: "ollama", name: "Ollama", url });
-      await refresh();
+      await refresh("provider");
     },
   });
   const chooseModel = useMutation({
@@ -50,7 +50,7 @@ export function Setup() {
       const reviewer = setupReviewer(lists.data ?? [], model);
       await api.setChoices({ default: model, ...(reviewer ? { reviewer } : {}) });
       setSaved(true);
-      await refresh();
+      await refresh("provider");
     },
   });
 
@@ -82,7 +82,7 @@ export function Setup() {
             ) : (
               <>
                 <p className="mb-4 text-3 text-ink-2">Add the server your models run on.</p>
-                <ProviderForm onSaved={() => void refresh()} submitLabel="Add and continue" />
+                <ProviderForm onSaved={() => void refresh("provider")} submitLabel="Add and continue" />
               </>
             )}
           </div>

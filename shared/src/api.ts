@@ -187,6 +187,8 @@ export type ConnectionToolSummary = {
 
 export type ConnectionSummary = {
   id: string;
+  /** Its part of its tools' names, mcp__<slug>__<tool>, which stays when `name` changes. */
+  slug: string;
   name: string;
   kind: ConnectionKind;
   /** A calendar link shows only its host; the full address is a credential. */
@@ -213,8 +215,7 @@ export type ConnectionSummary = {
 /** `sites`: what the user allows there, as it last said; null until it has. `outdated`: the extension is older than this Cortex. */
 export type LinkState = { online: boolean; sites: { always: string[]; now: string[] } | null; outdated: boolean };
 
-/** What a connection may be named: its tools carry the name. */
-export const CONNECTION_NAME = /^[a-z][a-z0-9_-]{0,23}$/;
+export const MAX_CONNECTION_NAME = 40;
 
 /** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `webcals://`. */
 export type ConnectionInput = { name: string; url: string; headers?: Record<string, string>; token?: string | null; mailboxes?: string[]; addresses?: string[] };
@@ -418,6 +419,8 @@ export type SearchIndex = { done: number; total: number; error: string | null };
 /** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
 export type StreamFrame =
   | { type: "snapshot"; view: TaskView }
+  /** The task was deleted, or never was; sent in place of a snapshot or once it happens. */
+  | { type: "gone" }
   | { type: "event"; epoch: number; event: TaskEvent }
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };

@@ -1,7 +1,9 @@
 // A task's log: its turns down one column, each ending with the files it wrote, and the live line while a run goes.
+import { useLocation } from "react-router";
 import type { TaskView } from "@cortex/shared";
 import { duration } from "../../lib/format.ts";
 import { useNow } from "../../lib/hooks.ts";
+import { linkedItem } from "../../lib/threadScroll.ts";
 import { dayBreak, useZone } from "../../lib/time.ts";
 import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../Entry.tsx";
 import { Markdown } from "../Markdown.tsx";
@@ -18,11 +20,11 @@ function Retrying({ error, at }: { error: string; at: number }) {
   );
 }
 
-export function Log({ view, ...o }: { view: TaskView } & RowOptions) {
+export function Log({ view, ...o }: { view: TaskView } & Omit<RowOptions, "linked">) {
   const zone = useZone();
   const now = Date.now();
   const toolRunning = !o.zen && view.items.some((i) => i.kind === "tool" && i.state === "running");
-  const list = rows(view, o);
+  const list = rows(view, { ...o, linked: linkedItem(view.items, useLocation().hash) });
   if (view.run && view.status === "running" && !toolRunning)
     list.push({
       key: "live",

@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
 import { QueryClient } from "@tanstack/react-query";
-import type { NeedsYou, TaskSummary, TaskView } from "@cortex/shared";
+import type { NeedsYou, TaskView } from "@cortex/shared";
 import { FakeEventSource, useDom } from "./dom.ts";
 
 const rtl = useDom();
@@ -252,38 +252,6 @@ test("a change on the stream refetches what it touches: a task Needs you, a time
   r.unmount();
 });
 
-const summary = (id: string): TaskSummary => ({
-  id,
-  projectId: "p_home",
-  kind: "chat",
-  parentId: null,
-  scheduleId: null,
-  title: "",
-  status: "idle",
-  updatedAt: 1,
-  mode: "strict",
-  browser: null,
-  providerId: null,
-  model: "m",
-  userWrote: false,
-});
-
-test("a task missing from a stale list is looked up again before it is called gone", async () => {
-  let lists = 0;
-  globalThis.fetch = (async () => (lists++, Response.json([summary("t_new")]))) as never;
-  const qc = client(true);
-  qc.setQueryData(["tasks"], [summary("t_old")]);
-  const made = rtl.renderHook(() => hooks.useTaskGone("t_new"), { wrapper: rtl.providers(qc) });
-  expect(made.result.current).toBe(false);
-  await rtl.waitFor(() => expect(lists).toBeGreaterThan(0));
-  expect(made.result.current).toBe(false);
-  made.unmount();
-
-  const deleted = rtl.renderHook(() => hooks.useTaskGone("t_old"), { wrapper: rtl.providers(qc) });
-  await rtl.waitFor(() => expect(deleted.result.current).toBe(true));
-  deleted.unmount();
-});
-
 test("children started together read as one block with a tally, and children that end together as one entry, each reply behind its own fold", () => {
   const qc = client();
   // The child that waits on the user is the one Needs you names.
@@ -361,4 +329,25 @@ test("a run still working folds what is finished and shows what runs or waits, w
   const keys = (...states: string[]) => rows({ items: states.map((s, n) => step(n + 1, s)), run: { model: "fake" }, live: null } as unknown as TaskView, {}).map((r) => r.key);
   expect(keys("ok", "ok", "running", "queued", "queued")).toEqual(["steps:c1", "c3", "queued"]);
   expect(keys("ok", "ok", "waiting", "queued", "ok", "ok")).toEqual(["steps:c1", "c3", "steps:c5", "queued"]);
+});
+
+test("a link to a call opens the fold that holds it, by the call's id or its job's, and one to the step's text does not", async () => {
+  const { Navigate } = await import("react-router");
+  const view: TaskView = {
+    ...base,
+    seq: 3,
+    items: [
+      { kind: "user", seq: 1, at: TODAY, text: "Build it" },
+      { kind: "assistant", seq: 2, at: TODAY, text: "Starting." },
+      { kind: "tool", seq: 2, callId: "functions.write:0", tool: "write", args: { path: "a.ts" }, state: "ok", output: "" },
+      { kind: "tool", seq: 2, callId: "c2", tool: "bash", args: { command: "bun a.ts" }, state: "ok", output: "", job: { id: "j_1", state: "done", exitCode: 0 } },
+    ],
+  };
+  const folded = (hash: string) => {
+    const r = rtl.render(utc([React.createElement(Navigate, { key: "to", to: `/t/t_1${hash}` }), React.createElement(Log, { key: "log", view })]));
+    const open = r.container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded");
+    r.unmount();
+    return open;
+  };
+  expect(["", "#2", "#j_1", `#${encodeURIComponent("functions.write:0")}`].map(folded)).toEqual(["false", "false", "true", "true"]);
 });

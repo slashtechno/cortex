@@ -3,11 +3,12 @@ import { cn } from "../lib/cn.ts";
 import { floatClass } from "../lib/control.ts";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown } from "lucide-react";
 import type { Mode } from "@cortex/shared";
 import { Composer } from "../components/Composer.tsx";
+import { CONFIRM } from "../components/Confirm.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { buttonClass } from "../components/Form.tsx";
 import { Inspector } from "../components/Inspector.tsx";
@@ -28,7 +29,7 @@ import { newTaskLink } from "../lib/nav.ts";
 import { taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import { FileLinks, useKnownFiles, usePanel } from "../lib/panel.ts";
 import { STORED, useStored } from "../lib/stored.ts";
-import { useKeepPlace, useScrollToSeq } from "../lib/threadScroll.ts";
+import { useKeepPlace, useScrollToLinked } from "../lib/threadScroll.ts";
 
 // A snapshot (first load, reconnect, retry) renders statically; only entries that join afterwards animate in.
 function useStaticBatch(key: string) {
@@ -67,6 +68,7 @@ export function Task() {
 function TaskPage({ taskId }: { taskId: string }) {
   const { view, loadEarlier, gone } = useLiveView();
   const qc = useQueryClient();
+  const confirming = useIsMutating({ mutationKey: CONFIRM }) > 0;
   const task = useTasks().data?.find((t) => t.id === taskId);
   const slug = useProjects().data?.find((p) => p.id === task?.projectId)?.slug;
   const side = usePanel();
@@ -79,7 +81,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}:${view?.items[0]?.seq ?? 0}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: "instant", resize: "instant" });
   const keepPlace = useKeepPlace(scrollRef, contentRef, view, isAtBottom);
-  const linkedEarlier = useScrollToSeq(contentRef, view, stopScroll);
+  const linkedEarlier = useScrollToLinked(contentRef, view, stopScroll);
 
   async function setMode(mode: Mode) {
     await api.setTaskMode(taskId, mode);
@@ -96,7 +98,8 @@ function TaskPage({ taskId }: { taskId: string }) {
   const known = useKnownFiles(view?.items, folder);
   const links = folder ? { folder, known, open: (path: string, at?: string) => side.open({ kind: "file", path, at }), browser: () => side.open({ kind: "browser" }) } : null;
 
-  if (gone) return <TaskGone />;
+  // Deleted from this page, its dialog finishes and leads away.
+  if (gone && !confirming) return <TaskGone />;
 
   return (
     <FileLinks.Provider value={links}>

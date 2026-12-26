@@ -6,9 +6,11 @@ import { CalendarDays, Globe, Mail, Pencil, Plug, Plus, RefreshCw, Trash2 } from
 import { cn } from "../../lib/cn.ts";
 import { browserStatus } from "../../lib/browserStatus.ts";
 import { count } from "../../lib/format.ts";
-import type { ConnectionKind, ConnectionSummary, InAuto, RuleVerdict } from "@cortex/shared";
+import { MAX_CONNECTION_NAME, type ConnectionKind, type ConnectionSummary, type InAuto, type RuleVerdict } from "@cortex/shared";
 import { api, loadError } from "../../lib/api.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
+import { useConnections } from "../../lib/ownership.ts";
+import { refresh } from "../../lib/queries.ts";
 import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { Segmented } from "../../components/Segmented.tsx";
@@ -139,7 +141,7 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
           <Chevron open={open} className="mt-0.5 text-ink-3" />
           <Icon size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
           <span className="min-w-0">
-            <span className="block font-mono text-2 text-ink">{c.name}</span>
+            <span className="block text-3 break-words text-ink">{c.name}</span>
             <span className="block font-mono text-1 break-all text-ink-3">{whereOf(c)}</span>
           </span>
         </button>
@@ -209,7 +211,7 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
           label="Name"
           initial={c.name}
           action="Rename"
-          maxLength={24}
+          maxLength={MAX_CONNECTION_NAME}
           onSave={async (name) => put(await api.renameConnection(c.id, name))}
         />
       )}
@@ -222,7 +224,7 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
         action="Remove"
         onConfirm={async () => {
           await api.deleteConnection(c.id);
-          await Promise.all(["connections", "rules"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+          await refresh("connection", "rule");
         }}
       />
     </section>
@@ -239,7 +241,7 @@ const KINDS: { value: ConnectionKind; label: string }[] = [
 export function Connections() {
   const qc = useQueryClient();
   const toast = useToast();
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const connections = useConnections();
   const [params, setParams] = useSearchParams();
   // In the address, where the extension sees that a browser is being connected; `again`: the row to connect it to.
   const add = params.get("add");

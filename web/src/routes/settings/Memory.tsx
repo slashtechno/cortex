@@ -1,12 +1,13 @@
 // Memory: what tasks suggested, to keep or delete; each scope's notes, how much of every task's prefix they take, adding, editing and deleting one.
 import { useState } from "react";
 import { Link } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { NOTE_CHARS, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { projectLabel, useProjects } from "../../lib/ownership.ts";
+import { refresh } from "../../lib/queries.ts";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Button, Dialog, Field, FormActions, IconButton, Row, Select, TextInput } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
@@ -94,13 +95,12 @@ function NoteRow({
 
 /** Adds a note to the project, or edits `note`. */
 function NoteForm({ projectId, note, onClose }: { projectId: string; note?: NoteSummary; onClose: () => void }) {
-  const qc = useQueryClient();
   const [kind, setKind] = useState<NoteKind>(note?.kind ?? "instruction");
   const [text, setText] = useState(note?.text ?? "");
   const save = useMutation({
     mutationFn: () => (note ? api.editNote(note.id, { kind, text }) : api.addNote({ projectId, kind, text })),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["memory"] });
+      await refresh("note");
       onClose();
     },
   });
@@ -146,7 +146,6 @@ function NoteForm({ projectId, note, onClose }: { projectId: string; note?: Note
 export function Memory() {
   const projects = useProjects();
   const [projectId, setProjectId] = useState("p_home");
-  const qc = useQueryClient();
   const toast = useToast();
   const memory = useQuery({ queryKey: ["memory", projectId], queryFn: () => api.memory(projectId) });
   const [form, setForm] = useState<{ note?: NoteSummary } | null>(null);
@@ -158,7 +157,7 @@ export function Memory() {
   const keep = useMutation({
     mutationFn: (ids: string[]) => api.keepNotes(projectId, ids),
     // A kept suggestion may load in another scope than the one shown.
-    onSuccess: () => Promise.all(["memory", "needs"].map((key) => qc.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => refresh("note"),
     onError: toast.failed("Not kept"),
   });
   const suggested = memory.data?.suggested ?? [];
@@ -166,7 +165,7 @@ export function Memory() {
   async function remove(n: NoteSummary) {
     // A suggestion may be in another scope than the one shown, so every scope's list is read again.
     await api.deleteNote(n.id);
-    for (const key of ["memory", "needs"]) void qc.invalidateQueries({ queryKey: [key] });
+    void refresh("note");
   }
 
   return (
