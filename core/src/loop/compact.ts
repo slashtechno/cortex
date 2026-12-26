@@ -6,6 +6,7 @@ import { resultLimit } from "./cap.ts";
 import { imagesOf, latestSummary, latestUpdate, messagesTokens, readUpTo, toMessages, type Clock } from "./context.ts";
 import type { ModelFor } from "./index.ts";
 import { readTask } from "../tools/search.ts";
+import { isContextError } from "./retry.ts";
 
 const INSTRUCTION =
   "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Quote every instruction and limit the user gave that still holds, such as what not to do or what to ask first, word for word. Keep every time and deadline as it was written, with its UTC offset, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
@@ -63,7 +64,7 @@ export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[], clock: 
 
 /** `runId` and `keep` come from the loop compacting on its own; `keep` lets it cut inside the latest turn. */
 export async function compact(
-  deps: { store: Store; background: ModelFor; clock: Clock; backgroundWindow: (task: Task) => Promise<number>; limits: () => Settings },
+  deps: { store: Store; model: ModelFor; background: ModelFor; clock: Clock; backgroundWindow: (task: Task) => Promise<number>; limits: () => Settings },
   taskId: string,
   signal: AbortSignal,
   o: { runId?: string; keep?: number } = {},
@@ -85,10 +86,16 @@ export async function compact(
   const images = [...new Set(events.filter((e) => e.seq < cut).flatMap(imagesOf))].filter((p) => !p.startsWith(".cortex/"));
   const messages = rendered.map(clip(resultLimit(await deps.backgroundWindow(task), deps.limits())));
   messages.push({ role: "user", text: INSTRUCTION });
-  let summary = "";
-  const { provider, model } = deps.background(task);
-  for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") summary += c.delta;
-  summary = summary.trim();
+  const ask = async ({ provider, model }: ReturnType<ModelFor>) => {
+    let text = "";
+    for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") text += c.delta;
+    return text.trim();
+  };
+  // A background model with a smaller window than the task's may refuse the history; the task's own model then summarizes it.
+  let summary = await ask(deps.background(task)).catch((e) => {
+    if (!isContextError(e)) throw e;
+    return ask(deps.model(task));
+  });
   if (!summary) throw new Error("The model returned an empty summary; the context is unchanged.");
   // Edit-and-retry replaced what was summarized, or the task was deleted.
   if (store.task(taskId)?.epoch !== task.epoch) return { compacted: false, reason: "The conversation changed meanwhile, so it was not compacted." };

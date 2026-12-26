@@ -99,7 +99,8 @@ test("an image stays attached into the next turn, and compaction names it in the
     (await compact(
       {
         store: r.store,
-        background: () => ({ provider: r.model, model: "fake" }),
+        model: (t) => r.models.forTask(t),
+        background: (t) => r.models.forBackground(t),
         clock: () => "now",
         backgroundWindow: (t) => r.models.backgroundWindow(t),
         limits: () => r.settings.get(),
