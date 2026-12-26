@@ -16,9 +16,9 @@ export type GateInput =
   /** Starting or stopping an app by name, or deleting the task's own. */
   | { kind: "app" }
   /** Saved as a suggestion that does nothing until the user keeps it, or the task's own follow-up. */
-  | { kind: "suggest" }
+  | { kind: "suggest"; target?: GateTarget }
   /** Forgetting a note, changing a schedule that is not the task's own, or deleting an app another task made. */
-  | { kind: "kept"; summary: string; args: Record<string, unknown> }
+  | { kind: "kept"; summary: string; args: Record<string, unknown>; target?: GateTarget }
   /** Only the user can do it, such as a captcha or a sign-in in the browser. */
   | { kind: "user" }
   /** Looking at a page in the user's own browser on a site they allowed; the log keeps where. */

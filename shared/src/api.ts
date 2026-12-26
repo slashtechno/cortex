@@ -251,7 +251,7 @@ export type Updates = { updates: Update[]; earlier: string | null };
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
 
-/** A stored read call: `web_fetch` or a connection tool that only reads. */
+/** A stored read call: `web_fetch`, `web_search` or a connection tool that only reads. */
 export type ScheduleSource = { tool: string; args: Record<string, unknown> };
 
 export type ScheduleSummary = {

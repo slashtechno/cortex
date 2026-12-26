@@ -2,7 +2,7 @@
 // a reply in it replaces what waited; a follow-up in its chat is set at once, anything else is a suggestion.
 import { expect, test } from "bun:test";
 import { z } from "zod";
-import { scheduleState, type Timing, type Update } from "@cortex/shared";
+import { scheduleState, toolSubject, type Timing, type Update } from "@cortex/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
@@ -360,7 +360,7 @@ test("a one-off follow-up in this chat starts without asking, even in Strict and
   expect(agentSet().filter((w) => scheduleState(w) === "suggested")).toHaveLength(1);
 });
 
-test("a task changes or deletes a schedule only by its real title; one it did not set asks in Strict and goes to the reviewer in Auto, its own follow-up or suggestion does neither, and a new time never starts a suggestion", async () => {
+test("a task changes or deletes a schedule by its id and the approval has its real title; one it did not set asks in Strict and goes to the reviewer in Auto, its own follow-up or suggestion does neither, and a new time never starts a suggestion", async () => {
   let calls: Record<string, unknown>[] = [];
   await using r = rig(() => (calls.length ? { text: "", calls: [{ tool: "schedule_edit", args: calls.shift()! }] } : { text: "ok" }));
   const daily = { instruction: "Summarise the news.", timing: { kind: "every", minutes: 1440 } as Timing };
@@ -370,27 +370,26 @@ test("a task changes or deletes a schedule only by its real title; one it did no
   const theirs = r.schedules.create({ title: "Theirs", ...daily }, { createdBy: "agent", originTaskId: r.store.createTask({ model: "fake" }).id });
   const later = r.schedules.create({ title: "Check", instruction: "Check it.", timing: { kind: "once", at: Date.now() + HOUR }, targetTaskId: t.id }, { createdBy: "agent", originTaskId: t.id });
   calls = [
-    { action: "delete", id: live.id, title: "Old test schedule" },
-    { action: "delete", id: later.id, title: "Check" },
-    { action: "change", id: idea.id, title: "Idea", every_minutes: 60 },
+    { action: "delete", id: later.id },
+    { action: "change", id: idea.id, every_minutes: 60 },
   ];
   r.send(t.id, "tidy up");
   await settled(r.store, t.id);
-  expect(r.schedules.get(live.id)).not.toBeNull();
   expect(r.schedules.get(later.id)).toBeNull();
   expect(r.schedules.get(idea.id)).toMatchObject({ timing: { kind: "every", minutes: 60 }, instruction: daily.instruction, enabled: false });
 
   expect(r.reviewer.calls).toHaveLength(0);
-  calls = [{ action: "delete", id: live.id, title: live.title }];
+  calls = [{ action: "delete", id: live.id, title: "Old test schedule" }];
   r.send(t.id, "delete it");
   await settled(r.store, t.id);
   expect(r.reviewer.calls).toMatchObject([{ tool: "schedule_edit", summary: "Delete a schedule the user has", args: { title: "Digest" } }]);
   expect(r.schedules.get(live.id)).toBeNull();
 
   const strict = r.store.createTask({ model: "fake", mode: "strict" });
-  calls = [{ action: "delete", id: theirs.id, title: theirs.title }];
+  calls = [{ action: "delete", id: theirs.id, title: "Old test schedule" }];
   r.send(strict.id, "delete it");
-  await waiting(r.store, strict.id);
+  const v = await waiting(r.store, strict.id);
+  expect(v.items.flatMap((i) => (i.kind === "tool" ? [toolSubject(i)] : []))).toEqual(["Theirs"]);
   expect(r.schedules.get(theirs.id)).not.toBeNull();
 });
 
@@ -413,20 +412,20 @@ test("a task pauses, resumes and runs a schedule by what it does, not what the c
   const old = r.schedules.create({ title: "Old", instruction: "Check it.", timing: { kind: "once", at: Date.now() - HOUR } }, { createdBy: "user" });
   r.schedules.setEnabled(old.id, false);
 
-  for (const action of ["resume", "run"]) expect(await say({ action, id: idea.id, title: "Idea" })).toMatchObject({ output: expect.stringContaining("the user starts it") });
+  for (const action of ["resume", "run"]) expect(await say({ action, id: idea.id })).toMatchObject({ output: expect.stringContaining("the user starts it") });
   expect(r.reviewer.calls).toHaveLength(0);
   r.schedules.setEnabled(idea.id, true);
-  const ran = await say({ action: "run", id: idea.id, title: "Idea" });
+  const ran = await say({ action: "run", id: idea.id });
   const run = runsOf(r, idea.id)[0]!;
   expect(ran).toMatchObject({ state: "ok", output: `Ran "Idea": ran, in /t/${run.id}.` });
   await settled(r.store, run.id);
-  await say({ action: "pause", id: idea.id, title: "Idea" });
+  await say({ action: "pause", id: idea.id });
   r.reviewer.calls.length = 0;
-  await say({ action: "resume", id: idea.id, title: "Idea", instruction: "Say hello." });
+  await say({ action: "resume", id: idea.id, instruction: "Say hello." });
   expect(r.reviewer.calls).toMatchObject([{ kind: "kept", summary: "Resume a schedule the user has", args: { instruction: daily.instruction } }]);
   expect(scheduleState(r.schedules.get(idea.id)!)).toBe("active");
 
-  const late = await say({ action: "resume", id: old.id, title: "Old" });
+  const late = await say({ action: "resume", id: old.id });
   expect(late).toMatchObject({ state: "error", output: "NOT RUN: Its time has passed. Set a new one." });
   expect(r.schedules.bulk("resume", [old.id])).toBe(0);
 });
@@ -455,7 +454,7 @@ test("a cron given with a first run as well is set as the cron; two repeats are 
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "NOT RUN: Give exactly one of in_minutes, at, every_minutes or cron." });
 });
 
-test("a schedule's source must be a read that runs without asking", async () => {
+test("a schedule's source must be a web read or a connection tool that only reads, and is refused when it is saved", async () => {
   const f = inbox([]);
   await using r = rig([], { connections: f.port });
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp" });
@@ -463,9 +462,10 @@ test("a schedule's source must be a read that runs without asking", async () => 
     (tool: string, args: Record<string, unknown> = {}) =>
     () =>
       r.schedules.create({ title: "W", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool, args } }, { createdBy: "user" });
-  expect(make("mcp__mail__send_reply", { id: "1", body: "x" })).toThrow("must only read");
-  expect(make("bash", { command: "ls" })).toThrow("must only read");
+  expect(make("mcp__mail__send_reply", { id: "1", body: "x" })).toThrow("must be web_fetch");
+  expect(make("bash", { command: "ls" })).toThrow("must be web_fetch");
   expect(make("nope")).toThrow("no tool named nope");
+  expect(make("agent", { title: "x", prompt: "y" })).toThrow("must be web_fetch");
   expect(make("web_fetch", { url: "https://example.com" })).not.toThrow();
   expect(make("mcp__mail__list_inbox")).not.toThrow();
   expect(() => r.schedules.create({ title: "W", instruction: "x", timing: { kind: "cron", expr: "61 * * * *" } }, { createdBy: "user" })).toThrow("does not parse");

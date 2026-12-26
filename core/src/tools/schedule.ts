@@ -1,7 +1,7 @@
 // Sets, lists, changes, pauses, runs and deletes schedules: visible rows under Scheduled. A one-off follow-up in this task starts at once; the rest waits for the user to start it.
 import { parseAbsolute } from "@internationalized/date";
 import { z } from "zod";
-import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, scheduleState, type ScheduleInput, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, scheduleState, type ScheduleInput, type ScheduleSummary, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
 import { defineTool, type ToolServices } from "./spec.ts";
 
@@ -84,22 +84,22 @@ export const schedule = defineTool({
   },
 });
 
-const Edit = Schema.partial().extend({
-  action: z.enum(["list", "change", "pause", "resume", "run", "delete"]).describe("run fires it once now, whatever its time"),
-  id: z.string().optional().describe("The schedule's id from list, such as w_..."),
-  title: z.string().optional().describe("Its current title, shown to the user"),
-  new_title: z.string().min(1).max(MAX_TITLE).optional(),
-});
+const Edit = Schema.omit({ title: true })
+  .partial()
+  .extend({
+    action: z.enum(["list", "change", "pause", "resume", "run", "delete"]).describe("run fires it once now, whatever its time"),
+    id: z.string().optional().describe("The schedule's id from list, such as w_..."),
+    new_title: z.string().min(1).max(MAX_TITLE).optional(),
+  });
 
-/** What the call acts on, with the fields it changes, or why it cannot be done. The title must be the schedule's own, since the approval names it by that. */
-function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"]): { id: string; patch: Partial<ScheduleInput> } | string {
+/** What the call acts on, with the fields it changes, or why it cannot be done. */
+function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"]): { w: ScheduleSummary; patch: Partial<ScheduleInput> } | string {
   const w = a.id ? schedules.get(a.id) : null;
   if (!w) return 'No such schedule. Use action "list" to see their ids.';
-  if (a.title !== w.title) return `${w.id} is titled "${w.title}". Give that as title if it is the one you mean.`;
   const starts = a.action === "resume" || a.action === "run";
   if (starts && scheduleState(w) === "suggested") return "It is a suggestion: the user starts it, under Scheduled.";
-  if (a.action === "resume") return schedules.missed(w) ?? { id: w.id, patch: {} };
-  if (a.action !== "change") return { id: w.id, patch: {} };
+  if (a.action === "resume") return schedules.missed(w) ?? { w, patch: {} };
+  if (a.action !== "change") return { w, patch: {} };
   const timing = TIMES.some((k) => a[k] !== undefined) ? timingOf(a, Date.now(), schedules.clock) : undefined;
   if (typeof timing === "string") return timing;
   const patch = {
@@ -110,7 +110,7 @@ function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"])
     ...(timing ? { timing } : {}),
   };
   if (!Object.keys(patch).length) return "Give at least one field to change.";
-  return schedules.check(patch, w.id) ?? { id: w.id, patch };
+  return schedules.check(patch, w.id) ?? { w, patch };
 }
 
 const VERB = { change: "Change", pause: "Pause", resume: "Resume", run: "Run", delete: "Delete" };
@@ -125,11 +125,12 @@ export const scheduleEdit = defineTool({
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
     const own = w?.createdBy === "agent" && at.own?.(w.originTaskId) && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
-    if (own) return { kind: "suggest" };
-    const { action, ...change } = a;
+    const target = w ? { target: { name: w.title } } : {};
+    if (own) return { kind: "suggest", ...target };
+    const { action, id, ...change } = a;
     // Anything but a change is judged by what the schedule does, never by what the call says of it.
-    const args = action === "change" || !w ? change : { title: w.title, when: w.timingText, instruction: w.instruction, filter: w.filter, source: w.source };
-    return { kind: "kept", summary: `${VERB[action]} a schedule the user has`, args };
+    const args = action === "change" || !w ? { id, title: w?.title, ...change } : { title: w.title, when: w.timingText, instruction: w.instruction, filter: w.filter, source: w.source };
+    return { kind: "kept", summary: `${VERB[action]} a schedule the user has`, args, ...target };
   },
   check(a, ctx) {
     const c = a.action === "list" ? null : changeOf(a, ctx.services.schedules);
@@ -154,23 +155,24 @@ export const scheduleEdit = defineTool({
     }
     const c = changeOf(a, schedules);
     if (typeof c === "string") return { ok: false, output: c };
+    const { id, title } = c.w;
     if (a.action === "delete") {
-      schedules.remove(c.id);
-      return { ok: true, output: `Deleted "${a.title}".` };
+      schedules.remove(id);
+      return { ok: true, output: `Deleted "${title}".` };
     }
     if (a.action === "run") {
       try {
-        await schedules.runNow(c.id);
+        await schedules.runNow(id);
       } catch (e) {
-        return { ok: false, output: `"${a.title}" did not run: ${e instanceof Error ? e.message : e}` };
+        return { ok: false, output: `"${title}" did not run: ${e instanceof Error ? e.message : e}` };
       }
-      const w = schedules.get(c.id);
-      if (!w) return { ok: false, output: `"${a.title}" was deleted while it ran.` };
+      const w = schedules.get(id);
+      if (!w) return { ok: false, output: `"${title}" was deleted while it ran.` };
       return { ok: w.lastStatus !== "failed", output: `Ran "${w.title}": ${w.lastResult ?? w.lastStatus}${w.lastTaskId ? `, in /t/${w.lastTaskId}` : ""}.` };
     }
-    if (a.action !== "change") return { ok: true, output: `"${a.title}" is ${scheduleState(schedules.setEnabled(c.id, a.action === "resume"))}.` };
+    if (a.action !== "change") return { ok: true, output: `"${title}" is ${scheduleState(schedules.setEnabled(id, a.action === "resume"))}.` };
     // One the user has not started, or paused, stays so.
-    const w = schedules.update(c.id, c.patch, ["active", "done"].includes(scheduleState(schedules.get(c.id)!)));
+    const w = schedules.update(id, c.patch, ["active", "done"].includes(scheduleState(c.w)));
     return { ok: true, output: `Changed "${w.title}": ${w.timingText}, ${scheduleState(w)}.` };
   },
 });
