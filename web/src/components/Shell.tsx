@@ -9,7 +9,7 @@ import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
 import { closeRun, closeStale } from "../lib/push.ts";
 import { IDLE } from "../lib/stream.ts";
-import { needsCount, projectLabel, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
+import { needsCount, useNeeds, useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError, IconButton } from "./Form.tsx";
 import { useModelLists } from "./ModelPicker.tsx";
@@ -45,7 +45,7 @@ function SearchHost({ taskId, children }: { taskId: string | null; children: Rea
   return (
     <SearchContext value={() => setOpen(true)}>
       {children}
-      <SearchPalette open={open} onOpenChange={setOpen} project={p ? { id: p.id, name: projectLabel(p) } : null} />
+      <SearchPalette open={open} onOpenChange={setOpen} project={p && !p.isHome ? { id: p.id, name: p.name } : null} />
     </SearchContext>
   );
 }

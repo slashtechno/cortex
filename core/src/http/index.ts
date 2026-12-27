@@ -20,7 +20,7 @@ import { ruleRoutes } from "./rules.ts";
 import { connectionRoutes } from "./connections.ts";
 import { homeRoutes } from "./home.ts";
 import { scheduleRoutes } from "./schedules.ts";
-import { memoryRoutes } from "./memory.ts";
+import { noteRoutes } from "./notes.ts";
 import { searchRoutes } from "./search.ts";
 import { skillRoutes } from "./skills.ts";
 import { pushRoutes } from "./push.ts";
@@ -96,7 +96,7 @@ export function createApi(o: ApiDeps) {
   app.route("/", connectionRoutes(o));
   app.route("/", homeRoutes(o));
   app.route("/", scheduleRoutes(o));
-  app.route("/", memoryRoutes(o));
+  app.route("/", noteRoutes(o));
   app.route("/", searchRoutes(o));
   app.route("/", skillRoutes(o));
   app.route("/", pushRoutes(o, auth.device));

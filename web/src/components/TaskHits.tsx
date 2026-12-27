@@ -4,7 +4,7 @@ import { Folder, MessageSquare } from "lucide-react";
 import { byMeaningOnly, type ProjectSummary, type TaskHit } from "@cortex/shared";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
-import { projectLabel, taskTitle, useProjects } from "../lib/ownership.ts";
+import { taskTitle, useProjects } from "../lib/ownership.ts";
 
 /** The id the text field names in aria-activedescendant for the highlighted row. */
 export const hitId = (listId: string, i: number) => `${listId}-${i}`;
@@ -32,7 +32,7 @@ export function TaskHits({
   const all = useProjects().data;
   const projectOf = (h: TaskHit) => {
     const p = all?.find((x) => x.id === h.projectId);
-    return p ? projectLabel(p) : h.projectName;
+    return p?.isHome ? null : (p?.name ?? h.projectName);
   };
   // Keys reach the rows through the text field that owns them, and the field keeps focus so typing and the arrow keys go on working.
   const option = (i: number, onClick: () => void) => ({
@@ -54,7 +54,7 @@ export function TaskHits({
         <div key={p.id} {...option(i, () => onPickProject?.(p))}>
           <Folder size={14} strokeWidth={1.75} aria-hidden className="mt-[3px] text-ink-3" />
           <div className="min-w-0">
-            <span className="block truncate text-3 text-ink">{projectLabel(p)}</span>
+            <span className="block truncate text-3 text-ink">{p.name}</span>
             <p className="font-mono text-1 text-ink-3">Project</p>
           </div>
         </div>
@@ -72,9 +72,7 @@ export function TaskHits({
               <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{ago(h.at)}</span>
             </div>
             <p className="truncate font-mono text-1 text-ink-3">
-              {projectOf(h)}
-              {h.role && <> · {h.role === "user" ? "you wrote" : "reply"}</>}
-              {byMeaningOnly(h) && <> · close in meaning</>}
+              {[projectOf(h), h.role && (h.role === "user" ? "you wrote" : "reply"), byMeaningOnly(h) && "close in meaning"].filter(Boolean).join(" · ")}
             </p>
             {h.snippet && <Snippet text={h.snippet} className="mt-0.5" />}
           </div>

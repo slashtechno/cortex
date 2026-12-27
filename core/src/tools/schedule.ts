@@ -79,7 +79,7 @@ export const schedule = defineTool({
       ok: true,
       output: w.enabled
         ? `Set ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.`
-        : `Suggested ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it under Scheduled; carry on.`,
+        : `Suggested ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it; carry on.`,
     };
   },
 });
@@ -97,7 +97,7 @@ function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"])
   const w = a.id ? schedules.get(a.id) : null;
   if (!w) return 'No such schedule. Use action "list" to see their ids.';
   const starts = a.action === "resume" || a.action === "run";
-  if (starts && scheduleState(w) === "suggested") return "It is a suggestion: the user starts it, under Scheduled.";
+  if (starts && scheduleState(w) === "suggested") return "It is a suggestion: only the user starts it.";
   if (a.action === "resume") return schedules.missed(w) ?? { w, patch: {} };
   if (a.action !== "change") return { w, patch: {} };
   const timing = TIMES.some((k) => a[k] !== undefined) ? timingOf(a, Date.now(), schedules.clock) : undefined;

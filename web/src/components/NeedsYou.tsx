@@ -11,7 +11,7 @@ import { SectionTitle } from "./Page.tsx";
 import { loadError } from "../lib/api.ts";
 import { RowLink } from "./RowLink.tsx";
 
-/** The project a task is in, by its shown name; null for General and while the lists load. */
+/** The project a task is in, by its shown name; null without one and while the lists load. */
 type ProjectOf = (taskId: string) => string | null;
 
 function Row({ error, ...row }: ComponentProps<typeof RowLink> & { error?: string }) {
@@ -31,7 +31,7 @@ function Row({ error, ...row }: ComponentProps<typeof RowLink> & { error?: strin
 
 export function NeedsYouList({ data, projectOf = () => null, providers = [] }: { data: Needs; projectOf?: ProjectOf; providers?: { id: string; name: string; error: string }[] }) {
   const { notes, skills, schedules } = data.suggested;
-  const memory = [notes && count(notes, "note"), skills && count(skills, "skill")].filter(Boolean).join(" and ");
+  const saved = [notes && count(notes, "note"), skills && count(skills, "skill")].filter(Boolean).join(" and ");
   const n = needsCount(data, providers.length);
   if (!n) return null;
   return (
@@ -44,7 +44,7 @@ export function NeedsYouList({ data, projectOf = () => null, providers = [] }: {
         const detail = [t.count > 1 && `${t.count} waiting`, projectOf(t.taskId)].filter(Boolean).join(" · ");
         return <Row key={t.taskId} state="waiting" to={`/t/${t.taskId}`} title={taskTitle(t)} detail={detail} at={t.since} />;
       })}
-      {memory && <Row state="waiting" to="/settings/memory" title={`${memory} suggested`} detail="Memory & skills" />}
+      {saved && <Row state="waiting" to="/settings/notes" title={`${saved} suggested`} detail="Notes & skills" />}
       {schedules > 0 && <Row state="waiting" to="/scheduled" title={`${count(schedules, "schedule")} suggested`} detail="Scheduled" />}
       {data.failed.map((f) => (
         <Row

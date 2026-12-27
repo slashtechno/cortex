@@ -62,7 +62,6 @@ export function openDb(path: string, version?: { version: string; snapshots: str
   return db;
 }
 
-/** The Home project's id, made with the database. */
-export const HOME_PROJECT = "p_home";
+export { HOME_PROJECT } from "@cortex/shared";
 
 export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k") => `${prefix}_${Bun.randomUUIDv7()}`;

@@ -16,7 +16,7 @@ export const TOUCHES: Record<Resource, string[]> = {
   // A job writes files as it runs, and only foreground calls report the files they changed.
   job: ["jobs", "apps", "files", "preview"],
   // Schedules, notes, connections and apps go with a deleted project.
-  project: ["projects", "tasks", "files", "needs", "schedules", "memory", "connections", "apps"],
+  project: ["projects", "tasks", "files", "needs", "schedules", "notes", "connections", "apps"],
   file: ["files", "trash", "preview"],
   provider: ["providers", "models", "choices", "setup"],
   models: ["models", "choices", "setup", "searchIndex"],
@@ -25,7 +25,7 @@ export const TOUCHES: Record<Resource, string[]> = {
   action: ["needs"],
   // A schedule that fails, or succeeds again, changes Needs you; a deleted one leaves its updates unlinked.
   schedule: ["schedules", "needs", "updates"],
-  note: ["memory", "needs"],
+  note: ["notes", "needs"],
   skill: ["skillSuggestions", "builtinSkills", "skills", "needs"],
   rule: ["rules"],
   variable: ["variables"],

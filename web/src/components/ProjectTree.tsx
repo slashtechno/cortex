@@ -1,5 +1,5 @@
-// Projects with their tasks beneath, child tasks indented under their parent; create, rename, set defaults and delete.
-import { useEffect, useId, useRef, useState } from "react";
+// Projects with their tasks beneath, then the tasks in none, child tasks indented under their parent; create, rename, set defaults and delete.
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useMatch } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
@@ -16,6 +16,7 @@ import { SelectRow } from "./SelectionBar.tsx";
 import { StatusGlyph } from "./Status.tsx";
 import { ChildTasks } from "./ChildTasks.tsx";
 import { NameDialog } from "./NameDialog.tsx";
+import { NewProject } from "./NewProject.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
@@ -44,15 +45,19 @@ function TaskRow({ task: t, child = false, selection, implied }: { task: Pick<Ta
   );
 }
 
-/** `focused`: the project opened from search, unfolded and scrolled into view. */
+/** `title`: its heading. `aside`: a control before its own. `focused`: the project opened from search, unfolded and scrolled into view. */
 function ProjectSection({
   project: p,
+  title,
+  aside,
   tasks,
   projects,
   focused = false,
   selection,
 }: {
   project: ProjectSummary;
+  title: string;
+  aside?: ReactNode;
   tasks: TaskSummary[];
   projects: ProjectSummary[];
   focused?: boolean;
@@ -85,7 +90,7 @@ function ProjectSection({
     section.current?.scrollIntoView({ block: "start" });
   }, [focused, p.id, setFolded]);
   return (
-    <section ref={section} aria-label={projectLabel(p)} className="mt-2 scroll-mt-4">
+    <section ref={section} aria-label={title} className="mt-2 scroll-mt-4">
       <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
         {picking && !p.isHome && (
           <Checkbox
@@ -104,16 +109,17 @@ function ProjectSection({
             className="press -ml-1.5 flex h-7 pointer-coarse:h-8 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
           >
             <Chevron open={open} size={12} />
-            <span className="truncate">{projectLabel(p)}</span>
+            <span className="truncate">{title}</span>
             {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
           </button>
         </h2>
         {!picking && (
           <>
-            <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className={iconClass("sm")}>
+            {aside}
+            <Link {...newTaskLink(p.id)} aria-label={p.isHome ? "New task without a project" : `New task in ${title}`} title="New task" className={iconClass("sm")}>
               <Plus size={14} strokeWidth={1.75} aria-hidden />
             </Link>
-            <MenuButton label={`${projectLabel(p)} menu`} size="sm">
+            <MenuButton label={`${title} menu`} size="sm">
               <MenuGroupLabel>New tasks start in</MenuGroupLabel>
               {MODES.map((m) => (
                 <MenuItem key={m.value} className={menuItem} disabled={setMode.isPending} onClick={() => setMode.mutate(m.value)}>
@@ -177,36 +183,31 @@ function ProjectSection({
   );
 }
 
-/** `focus`: a project to unfold and scroll to. */
+/** Projects, then the tasks in none, which alone need no projects heading. `focus`: a project to unfold and scroll to. */
 export function ProjectTree({ className, focus, selection }: { className?: string; focus?: string | null; selection?: Selection }) {
-  const qc = useQueryClient();
   const projects = useProjects();
   const tasks = useTasks();
   const [creating, setCreating] = useState(false);
   const error = loadError(projects) ?? loadError(tasks);
+  const all = projects.data ?? [];
+  const own = all.filter((p) => !p.isHome);
+  const home = all.find((p) => p.isHome);
+  const add = <IconButton icon={FolderPlus} label="New project" size="sm" onClick={() => setCreating(true)} />;
+  const section = (p: ProjectSummary, o: { title: string; aside?: ReactNode }) => (
+    <ProjectSection key={p.id} project={p} {...o} tasks={tasks.data ?? []} projects={all} focused={p.id === focus} selection={selection} />
+  );
   return (
     <nav aria-label="Projects and tasks" className={cn("flex flex-col", className)}>
-      <div className="flex h-8 items-center pr-1 pl-3">
-        <span className="flex-1 text-2 font-medium text-ink-3">Projects</span>
-        <IconButton icon={FolderPlus} label="New project" size="sm" onClick={() => setCreating(true)} />
-      </div>
-      {creating && (
-        <NameDialog
-          onOpenChange={setCreating}
-          title="New project"
-          label="Project name"
-          action="Create"
-          maxLength={MAX_PROJECT_NAME}
-          onSave={async (name) => {
-            await api.createProject(name);
-            await qc.invalidateQueries({ queryKey: ["projects"] });
-          }}
-        />
-      )}
+      {creating && <NewProject onOpenChange={setCreating} />}
       <FormError error={error} className="px-3 py-2" />
-      {projects.data?.map((p) => (
-        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} focused={p.id === focus} selection={selection} />
-      ))}
+      {own.length > 0 && (
+        <div className="flex h-8 items-center pr-1 pl-3">
+          <span className="flex-1 text-2 font-medium text-ink-3">Projects</span>
+          {add}
+        </div>
+      )}
+      {own.map((p) => section(p, { title: p.name }))}
+      {home && section(home, own.length ? { title: "Other tasks" } : { title: "Tasks", aside: add })}
     </nav>
   );
 }

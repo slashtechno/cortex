@@ -13,7 +13,7 @@ import { backdrop, floatClass } from "../lib/control.ts";
 import { FormError, iconClass } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
-import { projectLabel, useProjects } from "../lib/ownership.ts";
+import { useProjects } from "../lib/ownership.ts";
 
 /** `project`: the project the user is in, offered as a narrower scope. */
 export function SearchPalette({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project: { id: string; name: string } | null }) {
@@ -24,7 +24,7 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
   const hits = search.q && search.data ? search.data.hits : [];
   // Projects whose name holds the query, most recent first; all of them before anything is typed.
   const words = query.trim().toLowerCase();
-  const projects = (useProjects().data ?? []).filter((p) => projectLabel(p).toLowerCase().includes(words));
+  const projects = (useProjects().data ?? []).filter((p) => !p.isHome && p.name.toLowerCase().includes(words));
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();

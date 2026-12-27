@@ -1,4 +1,4 @@
-// Note rows (memory): instructions and facts per project, searched with FTS5.
+// Note rows: instructions and facts per project, searched with FTS5.
 import type { Database } from "bun:sqlite";
 import type { NoteKind, Resource } from "@cortex/shared";
 import { newId } from "./db.ts";
@@ -79,9 +79,11 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
       return note(id)!;
     },
 
-    /** Keeps these suggested notes, so tasks load them from their next turn. */
-    keepNotes(ids: string[]) {
-      for (const id of ids) if (db.run("UPDATE notes SET kept_at = ? WHERE id = ? AND kept_at IS NULL", [now(), id]).changes) changed("note", id);
+    /** Keeps a suggested note, so tasks load it from their next turn. */
+    keepNote(id: string): boolean {
+      const ok = db.run("UPDATE notes SET kept_at = ? WHERE id = ? AND kept_at IS NULL", [now(), id]).changes > 0;
+      if (ok) changed("note", id);
+      return ok;
     },
 
     /** A note with this text in these projects, kept or suggested, so the same suggestion is not saved twice. */
@@ -95,8 +97,8 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
       return db.query<Row, []>(`${SELECT} WHERE n.kept_at IS NULL ORDER BY n.n`).all().map(toNote);
     },
 
-    updateNote(id: string, n: { kind: NoteKind; text: string }) {
-      db.run("UPDATE notes SET kind = ?, text = ? WHERE id = ?", [n.kind, n.text, id]);
+    updateNote(id: string, n: { projectId: string; kind: NoteKind; text: string }) {
+      db.run("UPDATE notes SET project_id = ?, kind = ?, text = ? WHERE id = ?", [n.projectId, n.kind, n.text, id]);
       changed("note", id);
     },
 
@@ -115,15 +117,15 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
         .map(toNote);
     },
 
-    searchNotes(query: string, projectIds: string[], limit = 10): Note[] {
+    searchNotes(query: string, first: string[], limit = 10): Note[] {
       const match = matchQuery(query);
       if (!match) return [];
-      const marks = projectIds.map(() => "?").join(",");
+      const marks = first.map(() => "?").join(",");
       return db
         .query<Row, (string | number)[]>(
-          `${SELECT} JOIN notes_fts ON notes_fts.rowid = n.n WHERE notes_fts MATCH ? AND n.project_id IN (${marks}) AND n.kept_at IS NOT NULL ORDER BY bm25(notes_fts) LIMIT ?`,
+          `${SELECT} JOIN notes_fts ON notes_fts.rowid = n.n WHERE notes_fts MATCH ? AND n.kept_at IS NOT NULL ORDER BY n.project_id IN (${marks}) DESC, bm25(notes_fts) LIMIT ?`,
         )
-        .all(match, ...projectIds, limit)
+        .all(match, ...first, limit)
         .map(toNote);
     },
   };

@@ -3,8 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 
-/** A project's shown name; the default project is General whatever its row says. */
-export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
+/** A project's shown name; the default one is where tasks without a project are, whatever its row says. `none`: its name where "No project" would mislead. */
+export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">, none = "No project") => (p.isHome ? none : p.name);
+
+/** The default project's name as a place for notes, which every task loads. */
+export const NOTES_IN_ALL = "Every task";
 
 /** A project's name for a list row; Home goes unnamed there. */
 export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string | undefined) => {
@@ -23,7 +26,7 @@ export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], 
   const project = projects.find((p) => p.id === (o.projectId ?? task?.projectId));
   const parent = task?.parentId ? tasks.find((t) => t.id === task.parentId) : undefined;
   const parts = [ROOT];
-  if (project) parts.push(projectLabel(project));
+  if (project && !(project.isHome && o.taskId)) parts.push(projectLabel(project));
   if (parent) parts.push(taskTitle(parent));
   if (o.taskId) parts.push(task ? taskTitle(task) : o.taskId);
   // The file's own folders read like the owners before them.

@@ -1,11 +1,9 @@
-// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Export, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Scheduled, Files, the notes and skills it loaded, Export, Move to another project, and Delete.
 import { useState } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
 import { MAX_TITLE } from "@cortex/shared";
-import { Dialog } from "./Form.tsx";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
-import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { MoveDialog } from "./MoveDialog.tsx";
@@ -15,19 +13,21 @@ export function TaskMenu(o: {
   taskId: string;
   path: string;
   live: boolean;
-  /** The project it can move from; omitted for a child task, which moves with its parent, and with nowhere to go. */
+  /** The project it can move from; omitted for a child task, which moves with its parent. */
   moveFrom?: string;
   onDeleted: () => void | Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
   onBrowser: () => void;
+  /** Opens the task's schedules, where a follow-up is set. */
+  onScheduled: () => void;
   /** Tool calls and reasoning hidden from the log. */
   zen: { on: boolean; onChange: (on: boolean) => void };
   /** Opens the notes and skills the task loaded. */
   onLoaded: () => void;
 }) {
-  const [open, setOpen] = useState<"rename" | "follow-up" | "export" | "move" | "delete" | null>(null);
+  const [open, setOpen] = useState<"rename" | "export" | "move" | "delete" | null>(null);
   const close = (o: boolean) => !o && setOpen(null);
   const stop = useStop({ ids: [o.taskId] });
 
@@ -48,8 +48,8 @@ export function TaskMenu(o: {
             <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
           </MenuItem>
         )}
-        <MenuItem className={menuItem} onClick={() => setOpen("follow-up")}>
-          <CalendarClock size={16} strokeWidth={1.75} aria-hidden /> Follow up later
+        <MenuItem className={menuItem} onClick={o.onScheduled}>
+          <CalendarClock size={16} strokeWidth={1.75} aria-hidden /> Scheduled
         </MenuItem>
         {o.onFiles && (
           <MenuItem className={menuItem} onClick={o.onFiles}>
@@ -67,7 +67,7 @@ export function TaskMenu(o: {
         </MenuItem>
         {o.moveFrom && (
           <MenuItem className={menuItem} onClick={() => setOpen("move")}>
-            <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
+            <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to project
           </MenuItem>
         )}
         <MenuSeparator />
@@ -80,9 +80,6 @@ export function TaskMenu(o: {
       )}
       {o.moveFrom && <MoveDialog noun="task" items={[{ id: o.taskId, projectId: o.moveFrom }]} open={open === "move"} onOpenChange={close} />}
       <ExportDialog taskId={o.taskId} open={open === "export"} onOpenChange={close} />
-      <Dialog open={open === "follow-up"} onOpenChange={close} title="Follow up later">
-        {open === "follow-up" && <FollowUpForm taskId={o.taskId} onDone={() => setOpen(null)} />}
-      </Dialog>
       <DeleteConfirm what={{ tasks: [o.taskId] }} path={o.path} open={open === "delete"} onOpenChange={close} onDeleted={o.onDeleted} />
     </>
   );

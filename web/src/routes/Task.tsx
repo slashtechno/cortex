@@ -19,6 +19,7 @@ import { Log } from "../components/log/Log.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { Empty, Loading, TabTitle } from "../components/Page.tsx";
 import { useLiveView } from "../components/Shell.tsx";
+import { Suggested } from "../components/Suggested.tsx";
 import { TaskHeader } from "../components/TaskHeader.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
@@ -120,6 +121,7 @@ function TaskPage({ taskId }: { taskId: string }) {
                     folder={folder}
                     onLoaded={() => setLoaded(true)}
                   />
+                  {view.status !== "running" && <Suggested taskId={taskId} />}
                 </>
               ) : (
                 <Loading className="py-10 text-center" />

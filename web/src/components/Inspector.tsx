@@ -43,8 +43,8 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
           </ul>
         </section>
       )}
-      <Link to="/settings/memory" className="justify-self-start text-2 text-ink-3 underline underline-offset-2">
-        Memory settings
+      <Link to="/settings/notes" className="justify-self-start text-2 text-ink-3 underline underline-offset-2">
+        Notes & skills
       </Link>
     </div>
   );

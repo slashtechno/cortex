@@ -14,7 +14,7 @@ export const Settings = z.object({
   compactAt: n(50, 95),
   resultShare: n(5, 50),
   hostedWindow: n(4000, 10_000_000),
-  memoryTokens: n(100, 20_000),
+  noteTokens: n(100, 20_000),
   trashDays: n(1, 36_500),
   runDays: n(1, 36_500),
   backupsKept: n(1, 365),

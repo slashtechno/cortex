@@ -31,7 +31,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/` | Background jobs and their notices; schedules and the tick that fires them. |
-| `notes/`, `skills/`, `search/` | Memory; suggested and built-in skills; task search. |
+| `notes/`, `skills/`, `search/` | Notes; suggested and built-in skills; task search. |
 | `sources/` | What a schedule reads: whether a tool call may be a source, and its read through the gate. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
@@ -96,9 +96,9 @@ The settings named here are in Settings, Limits ([reference](reference.md#limits
 - **Held and asked calls settle through one path** (`runner.decide`). A user message drops the held ones, so the checklist is always the calls since the user last wrote.
 - **One time zone** places cron schedules and every time shown or sent to the model.
 
-## Memory
+## Notes
 
-Notes are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Home's and its project's notes into its prefix, instructions first and then the newest facts, within a share of the model's window. `memory_search` finds the rest. A running task gets changed notes at its next turn.
+Notes are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Home's and its project's notes into its prefix, instructions first and then the newest facts, within `noteTokens`. `search_notes` finds the rest, in every project. A suggestion is for the task's project; a task without one must choose every task, so a note about one piece of work does not sway the others. A running task gets changed notes at its next turn.
 
 ## Task search
 

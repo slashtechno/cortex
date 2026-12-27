@@ -42,7 +42,7 @@ const TOOLS: Record<string, Spec> = {
   agent: { icon: Split, verb: ["Start", "Started"], noun: "child task" },
   remember: { icon: BookmarkPlus, verb: ["Suggest note", "Suggested note"], noun: "note", sum: (n) => `suggested ${count(n, "note")}` },
   forget: { icon: BookmarkMinus, verb: ["Forget", "Forgot"], noun: "note" },
-  memory_search: { icon: BookOpen, verb: ["Search notes", "Searched notes"], noun: "note search", sum: times("searched notes") },
+  search_notes: { icon: BookOpen, verb: ["Search notes", "Searched notes"], noun: "note search", sum: times("searched notes") },
   schedule: { icon: CalendarClock, verb: ["Suggest schedule", "Suggested schedule"], noun: "schedule", sum: (n) => `suggested ${count(n, "schedule")}` },
   message_task: { icon: Send, verb: ["Message", "Messaged"], noun: "message" },
   search_tasks: { icon: ListFilter, verb: ["Search tasks", "Searched tasks"], noun: "task search", sum: times("searched tasks") },

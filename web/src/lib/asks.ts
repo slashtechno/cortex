@@ -36,8 +36,8 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">, connections
     const verb = t.args.action === "delete" ? "Delete" : t.args.action === "start" ? "Start" : "Stop";
     return { title: `${verb} the app ${t.args.app}${verb === "Delete" ? " and its files" : ""}`, verb };
   }
-  // Where a note would load is part of what is approved; unset means every task, as the tool defaults.
-  if (t.tool === "remember") return { title: t.args.scope === "project" ? "Suggest a note for this project" : "Suggest a note for every task", verb: "Suggest" };
+  // Where a note would load is part of what is approved; unset means this project, as the tool defaults.
+  if (t.tool === "remember") return { title: t.args.scope === "everywhere" ? "Suggest a note for every task" : "Suggest a note for this project", verb: "Suggest" };
   if (t.tool === "user_browser" && t.target?.browser) return { title: `Take this step in ${t.target.browser}`, verb: "Allow" };
   // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in Notion".
   const c = connectionTool(t.tool, connections);

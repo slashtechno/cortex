@@ -1,4 +1,4 @@
-// The task page's side panel: a file's preview, the file tree open at the task's folder, the live browser, or what the task keeps running. Beside the conversation from xl, over it below.
+// The task page's side panel: a file's preview, the file tree open at the task's folder, the live browser, what the task keeps running, or its schedules. Beside the conversation from xl, over it below.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ExternalLink, X } from "lucide-react";
@@ -11,6 +11,7 @@ import { hm, useZone } from "../lib/time.ts";
 import type { Panel, usePanel } from "../lib/panel.ts";
 import { BrowserPanel } from "./BrowserPanel.tsx";
 import { RunningPanel } from "./RunningPanel.tsx";
+import { SchedulesPanel } from "./SchedulesPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
 import { FileTree } from "./files/FileTree.tsx";
 import { buttonClass, IconButton } from "./Form.tsx";
@@ -33,7 +34,7 @@ function WrittenBy({ taskId, item, covering }: { taskId: string; item: ToolItem;
   );
 }
 
-const NAME = { file: "File", folder: "Files", browser: "Browser", running: "Running" } satisfies Record<Panel["kind"], string>;
+const NAME = { file: "File", folder: "Files", browser: "Browser", running: "Running", scheduled: "Scheduled" } satisfies Record<Panel["kind"], string>;
 
 /** `covering`: it lies over the conversation, so it takes the focus and Escape closes it. */
 type Props = { covering: boolean; taskId: string; items: TaskItem[]; panel: Panel; side: Omit<ReturnType<typeof usePanel>, "panel"> };
@@ -93,7 +94,13 @@ export function TaskPanel({ covering, taskId, items, panel, side }: Props) {
             )}
             <IconButton icon={X} label="Close" size="lg" onClick={side.close} className="-mr-2" />
           </div>
-          {panel.kind === "running" ? <RunningPanel taskId={taskId} covering={covering} /> : <FileTree selected={null} onSelect={(path) => side.open({ kind: "file", path })} initial={initial} />}
+          {panel.kind === "running" ? (
+            <RunningPanel taskId={taskId} covering={covering} />
+          ) : panel.kind === "scheduled" ? (
+            <SchedulesPanel taskId={taskId} />
+          ) : (
+            <FileTree selected={null} onSelect={(path) => side.open({ kind: "file", path })} initial={initial} />
+          )}
         </>
       )}
     </aside>

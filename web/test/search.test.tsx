@@ -70,13 +70,13 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
     qc,
   );
   const input = await view.findByRole("combobox", { name: "Search tasks and projects" });
-  await rtl.waitFor(() => expect(view.getAllByRole("option").map((o) => o.textContent)).toEqual(["GeneralProject", "GardenProject"]));
+  await rtl.waitFor(() => expect(view.getAllByRole("option").map((o) => o.textContent)).toEqual(["GardenProject"]));
   rtl.fireEvent.change(input, { target: { value: "tomatoes" } });
   expect(asked).toEqual([]);
   await view.findByText("Tomatoes");
   expect(asked).toEqual(["/api/search?q=tomatoes"]);
   expect(view.getByText("tomatoes").tagName).toBe("MARK");
-  expect(view.getAllByRole("option")[1]!.textContent).toContain("General");
+  expect(view.getAllByRole("option")[1]!.textContent).not.toContain("Home");
   expect(view.getAllByRole("option")[0]!.getAttribute("aria-selected")).toBe("true");
 
   rtl.fireEvent.click(view.getByRole("radio", { name: "Garden" }));

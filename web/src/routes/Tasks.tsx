@@ -2,12 +2,12 @@
 import { cn } from "../lib/cn.ts";
 import { Link, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
 import { runState, STATE_WORD, type JobSummary, type State, type TaskSummary } from "@cortex/shared";
-import { api, loadError } from "../lib/api.ts";
+import { loadError } from "../lib/api.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { childActive, listed, projectNameOf, rootOf, taskTitle, useOwnership, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
+import { useSchedules } from "../lib/schedules.ts";
 import { useSelection, type Selection } from "../lib/selection.ts";
 import { STORED, useStored } from "../lib/stored.ts";
 import { useApps, useCommands } from "../lib/running.ts";
@@ -149,7 +149,7 @@ export function Tasks() {
   // Search opens a project here by its address, whichever way the page was left.
   const by = params.get("project") ? "project" : stored;
   const schedule = params.get("schedule");
-  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules, enabled: !!schedule });
+  const schedules = useSchedules();
   const title = schedules.data?.find((w) => w.id === schedule)?.title;
   const grouping = (
     <Segmented

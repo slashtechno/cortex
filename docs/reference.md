@@ -72,7 +72,7 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | One tool result, at most | `resultShare` | 25 | 5 to 50 % | Of the window. The rest is saved to a file. |
 | Window when unknown | `hostedWindow` | 128000 | 4000 to 10000000 tokens | Used when the provider does not report a model's window. |
 | Compaction time | `compactMinutes` | 20 | 2 to 60 min | For the background model. A laptop CPU needs about 10. |
-| Notes loaded into a new task | `memoryTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
+| Notes loaded into a new task | `noteTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
 | Judging one new item | `noticeSeconds` | 120 | 10 to 600 s | For a schedule with Only when. Past it, the run fails. |
 | Keep unanswered runs for | `runDays` | 30 | 1 to 36500 days | A run you never wrote in is then deleted. |
 | One file, at most | `uploadMb` | 2048 | 10 to 10240 MB | Uploads, and files the browser moves. |
@@ -100,9 +100,9 @@ Connection tools are added per project as `mcp__<slug>__<tool>`, where the slug 
 | `browser` | no | A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in). |
 | `schedule` | no | Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
 | `schedule_edit` | no | List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out. |
-| `remember` | no | Save a short note that later tasks load once the user keeps it. Call it when the user states a lasting preference or asks to remember something. |
-| `forget` | no | Delete a kept note. Find its id with memory_search. |
-| `memory_search` | yes | Search saved notes, including ones too many to load into this task, or list them all. |
+| `remember` | no | Save a short note that later tasks load once the user keeps it. Only for a lasting preference or fact the user states, or what they ask to remember. Leave out progress, findings and how something was done: those belong in a file. |
+| `forget` | no | Delete a kept note. Find its id with search_notes. |
+| `search_notes` | yes | Search every saved note, including other projects' notes and ones too many to load into this task, or list them all. |
 | `search_tasks` | yes | Search other tasks' messages and replies, or list the latest tasks. A search returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's state, folder, messages and final replies, oldest first. |
 | `message_task` | no | Send a message to another of the user's tasks. That task runs on it. |

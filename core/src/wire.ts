@@ -138,7 +138,7 @@ export function wireCore(o: WireOptions) {
   const projectTools = (projectId: string): Map<string, ToolSpec> =>
     new Map([...[...builtins].filter(([name]) => name !== "web_search" || webSearch.on()), ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
   const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
-  const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
+  const notes = createNotes({ store, maxTokens: () => settings.get().noteTokens });
 
   const tasks = createTasks({ store, onQueued: (run) => runner.start(run), maxHops: () => settings.get().taskMessages });
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv: variables.env, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
@@ -227,7 +227,7 @@ export function wireCore(o: WireOptions) {
     prefix: async (task) => ({
       notes: notes.render(task.projectId),
       skills: await builtinSkills.forTasks(),
-      project: store.project(task.projectId)?.name,
+      project: task.projectId === HOME_PROJECT ? undefined : store.project(task.projectId)?.name,
       browser: userBrowser.chosen(task.id),
       variables: variables.names(task.projectId),
     }),

@@ -21,12 +21,12 @@ export function AvailableIn({ name, projectIds, onChange, disabled }: { name: st
           // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
           <label key={p.id} className="flex items-center gap-2 text-2 text-ink-2">
             <Switch
-              label={`${name} in ${projectLabel(p)}`}
+              label={`${name} in ${projectLabel(p, "Tasks without a project")}`}
               checked={projectIds.includes(p.id)}
               disabled={disabled}
               onChange={(on) => onChange(on ? [...projectIds, p.id] : projectIds.filter((x) => x !== p.id))}
             />
-            {projectLabel(p)}
+            {projectLabel(p, "Tasks without a project")}
           </label>
         ))}
       </div>

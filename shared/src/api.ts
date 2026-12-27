@@ -30,6 +30,9 @@ export type TaskSummary = {
   compacting?: true;
 };
 
+/** The project of tasks without one; every task loads its notes. */
+export const HOME_PROJECT = "p_home";
+
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
 export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
 
@@ -41,8 +44,8 @@ export type AuthState = { signedIn: boolean; firstLogin: boolean };
 /** Projects and tasks named by id, for one action on all of them. */
 export type Owned = { projects?: string[]; tasks?: string[] };
 
-/** What a delete removes, for the confirmation. `apps`: the names of apps the projects and tasks have, which stay; `runningJobs`: background commands. `notes`: active notes the named tasks' calls saved. */
-export type Impact = { tasks: number; apps: string[]; runningJobs: number; files: number; bytes: number; notes: number };
+/** What a delete removes, for the confirmation. `apps`: the names of apps the projects and tasks have, which stay; `runningJobs`: background commands. `notes`: active notes the named tasks' calls saved. `schedules`: those that go too, a task's follow-ups and a project's own, unless already done. */
+export type Impact = { tasks: number; apps: string[]; runningJobs: number; files: number; bytes: number; notes: number; schedules: number };
 
 /** How an action on several things went: each goes on alone, so one failure leaves the rest done. */
 export type BulkResult = { count: number; failed: { name: string; error: string }[] };
@@ -67,7 +70,7 @@ export const RECOMMENDED_LIMITS = {
   compactAt: 80,
   resultShare: 25,
   hostedWindow: 128_000,
-  memoryTokens: 1500,
+  noteTokens: 1500,
   trashDays: 30,
   // A month of a daily schedule's unanswered runs, like Trash.
   runDays: 30,
@@ -97,7 +100,7 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   resultShare: { group: "Context", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
   hostedWindow: { group: "Context", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
   compactMinutes: { group: "Context", label: "Compaction time", unit: "min", detail: "For the background model. A laptop CPU needs about 10." },
-  memoryTokens: { group: "Memory", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
+  noteTokens: { group: "Notes", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
   noticeSeconds: { group: "Schedules", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
   runDays: { group: "Schedules", label: "Keep unanswered runs for", unit: "days", detail: "A run you never wrote in is then deleted." },
   uploadMb: { group: "Files and browser", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
@@ -331,8 +334,11 @@ export type NoteSummary = {
   tokens: number;
 };
 
+/** An action on picked notes: keep suggestions, or delete. */
+export type NoteBulkAction = "keep" | "delete";
+
 /** A project's kept notes, every project's suggestions that no task loads yet, and the share of the budget every task's prefix loads; token counts are estimates. */
-export type MemoryState = { projectId: string; notes: NoteSummary[]; suggested: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+export type NotesState = { projectId: string; notes: NoteSummary[]; suggested: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
 /** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
 export type PushState = { publicKey: string; subscribed: boolean };

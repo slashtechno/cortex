@@ -45,7 +45,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 Tasks lists every app a task made for you.
 
 - An app keeps its code and data in `apps/<name>`, and stays when its task or project is deleted. To change it, ask any task.
-- An app gets the environment variables of its project. **Move to** changes the project; the app has the new variables once it starts again. If its project is deleted, the app keeps running where it is, with General's variables from its next start.
+- An app gets the environment variables of its project. **Move to** changes the project; the app has the new variables once it starts again. If its project is deleted, the app keeps running where it is, with the variables of tasks without a project from its next start.
 - **Delete** moves its folder to Trash.
 
 ## Connections
@@ -132,7 +132,7 @@ docker compose exec core cortex passkeys clear   # removes every passkey; the pa
 |---|---|
 | `data` | `cortex.db` (every row and the event log), `secrets-key` when `CORTEX_SECRETS_KEY` is unset, `initial-password` until the first sign-in, `backups/` |
 | `work` | The workspace: files of projects, tasks and apps, job logs, Trash |
-| `skills` | Skill folders; core writes them (Settings, Memory & skills, including a suggested skill kept there), the box reads them at `/work/skills` |
+| `skills` | Skill folders; core writes them (Settings, Notes & skills, including a suggested skill kept there), the box reads them at `/work/skills` |
 | `boxkey` | The token core and the box share |
 | `tsstate`, `tssocket`, `tsserve` | The Tailscale sidecar's state, socket and serve config |
 

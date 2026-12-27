@@ -1,4 +1,4 @@
-// Memory: notes and skills need the user's decision, notes load in budget and order, search finds notes and earlier tasks.
+// Notes: notes and skills need the user's decision, notes load in budget and order, search finds notes and earlier tasks.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
@@ -7,7 +7,7 @@ import { renderNotes } from "../src/notes/index.ts";
 import { HOME_PROJECT, type Note } from "../src/store/index.ts";
 import { rig, settled, signIn, unattended, view, waiting } from "./helpers.ts";
 
-const remember = (text: string, extra: object = {}) => ({ tool: "remember", args: { text, ...extra } });
+const remember = (text: string, extra: object = {}) => ({ tool: "remember", args: { text, scope: "everywhere", ...extra } });
 
 test("no note or skill becomes active without the user: in Strict, Auto and an unattended run each is a suggestion no task loads or finds until kept", async () => {
   await using r = rig([
@@ -43,7 +43,7 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(r.store.stagedActions(u.id)).toEqual([]);
   expect(r.store.suggestedNotes().map((n) => n.text)).toEqual(["Prefers metric units.", "Nightly note."]);
 
-  r.notes.keep([note!.id]);
+  r.notes.bulk("keep", [note!.id]);
   // Keep takes only the text the user read, never a later suggestion of that name.
   await expect(r.skillSuggestions.keep("weekly", { text: skill!.text, files: {} })).rejects.toThrow("changed since it was shown");
   await r.skillSuggestions.keep("weekly", skill!);
@@ -52,6 +52,34 @@ test("no note or skill becomes active without the user: in Strict, Auto and an u
   expect(await r.skillFiles.list()).toEqual([{ name: "weekly", description: "Weekly report" }]);
   expect(readFileSync(join(r.dir, "skills/weekly/scripts/run.sh"), "utf8")).toBe("echo hi");
   expect((await r.skillSuggestions.list()).map((s) => s.name)).not.toContain("weekly");
+});
+
+test("a note about one piece of work stays with its project, and without a project is refused instead of loading in every task", async () => {
+  await using r = rig([
+    { text: "", calls: [remember("The herb app uses port 3000.", { scope: "project" })] },
+    { text: "ok" },
+    { text: "", calls: [remember("The herb app uses port 3000.", { scope: "project" })] },
+    { text: "ok" },
+  ]);
+  const loose = r.store.createTask({ model: "fake" });
+  r.send(loose.id, "build it");
+  await settled(r.store, loose.id);
+  expect(r.store.suggestedNotes()).toEqual([]);
+  const herbs = r.store.createProject({ slug: "herbs", name: "Herbs" });
+  const filed = r.store.createTask({ model: "fake", projectId: herbs.id });
+  r.send(filed.id, "build it");
+  await settled(r.store, filed.id);
+  expect(r.store.suggestedNotes()).toMatchObject([{ projectId: herbs.id }]);
+});
+
+test("moving notes together leaves behind only one whose words the project already has, and says so", async () => {
+  await using r = rig([]);
+  const herbs = r.store.createProject({ slug: "herbs", name: "Herbs" });
+  const add = (projectId: string, text: string) => r.notes.create({ projectId, kind: "fact", text, origin: "user", kept: true }).id;
+  add(herbs.id, "Basil needs sun.");
+  const ids = [add("p_home", "Basil needs sun."), add("p_home", "Mint spreads.")];
+  expect(r.notes.move(ids, herbs.id)).toMatchObject({ count: 1, failed: [{ name: "“Basil needs sun.”" }] });
+  expect(r.store.projectNotes(["p_home"]).map((n) => n.text)).toEqual(["Basil needs sun."]);
 });
 
 test("a kept skill is listed by name and description in new tasks' prefix, never its body", async () => {
@@ -100,7 +128,7 @@ test("notes load instructions first, then the newest facts, within the budget, a
   expect(r.loaded.length + r.more).toBe(42);
   expect(r.more).toBeGreaterThan(0);
   expect(r.text.indexOf("Instructions:")).toBeLessThan(r.text.indexOf("Facts:"));
-  expect(r.text).toEndWith(`${r.more} more notes: use memory_search.`);
+  expect(r.text).toEndWith(`${r.more} more notes: use search_notes.`);
   expect(renderNotes([], 250)).toMatchObject({ text: "", tokens: 0 });
 });
 
@@ -132,18 +160,19 @@ test("a task loads Home's and its project's notes; a later change reaches its ne
   const v = view(r.store, t.id);
   expect(v.context?.notes.map((n) => n.text)).toEqual(["Use the garden journal.", "Added later.", "Has a cat.", "Lives in Lisbon."]);
   expect(v.items.filter((i) => i.kind === "context")).toHaveLength(1);
-  // A task in another project does not load the garden's notes.
+  // A task outside the project loads none of its notes, and can still find them.
   const o = r.store.createTask({ model: "fake" });
-  expect(r.notes.render(o.projectId).text).not.toContain("garden");
+  expect(r.notes.render(o.projectId).text).not.toContain("journal");
+  expect(r.notes.find("journal", "p_home")).toMatchObject([{ project: "Garden" }]);
 });
 
-test("the memory budget in Settings, Limits bounds what a new task loads", async () => {
+test("the notes budget in Settings, Limits bounds what a new task loads", async () => {
   await using r = rig([]);
   for (let i = 0; i < 30; i++) r.notes.create({ projectId: "p_home", kind: "fact", text: `Fact number ${i} with some words to take space.`, origin: "user", kept: true });
   const before = r.notes.render("p_home");
-  expect(before.budget).toBe(RECOMMENDED_LIMITS.memoryTokens);
+  expect(before.budget).toBe(RECOMMENDED_LIMITS.noteTokens);
   expect(before.more).toBe(0);
-  r.settings.update({ memoryTokens: 100 });
+  r.settings.update({ noteTokens: 100 });
   const after = r.notes.render("p_home");
   expect(after.budget).toBe(100);
   expect(after.tokens).toBeLessThanOrEqual(100);
@@ -172,14 +201,14 @@ test("the approval and the reviewer for forgetting a note have its real text, wh
   expect(r.store.note(n.id)).toBeNull();
 });
 
-test("memory_search finds notes by word, and search_tasks finds earlier messages and replies with a link", async () => {
+test("search_notes finds notes by word, and search_tasks finds earlier messages and replies with a link", async () => {
   await using r = rig([
     { text: "The invoice from Acme is due Friday." },
     {
       text: "",
       calls: [
         { tool: "search_tasks", args: { query: "acme invoices" } },
-        { tool: "memory_search", args: { query: "dentist" } },
+        { tool: "search_notes", args: { query: "dentist" } },
       ],
     },
     { text: "found" },
@@ -206,7 +235,7 @@ test("memory_search finds notes by word, and search_tasks finds earlier messages
   expect((await r.search.search("acme", {}, 5)).hits).toEqual([]);
 });
 
-test("Memory over HTTP: suggestions and Keep, the meter, editing, delete, and deleting a task can delete its notes", async () => {
+test("Notes over HTTP: suggestions and Keep, the meter, editing, delete, and deleting a task can delete its notes", async () => {
   await using r = rig([{ text: "", calls: [remember("Likes tea.")] }, { text: "ok" }]);
   const call = await signIn(r);
   const add = await call("POST", "/notes", { projectId: "p_home", kind: "instruction", text: "Reply briefly." });
@@ -215,22 +244,23 @@ test("Memory over HTTP: suggestions and Keep, the meter, editing, delete, and de
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "remember tea");
   await settled(r.store, t.id);
-  let m = await (await call("GET", "/memory")).json();
+  let m = await (await call("GET", "/notes")).json();
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
   expect(m.suggested.map((n: { text: string }) => n.text)).toEqual(["Likes tea."]);
   expect((await (await call("GET", "/needs")).json()).suggested).toMatchObject({ notes: 1, schedules: 0 });
-  m = await (await call("POST", "/notes/keep", { projectId: "p_home", ids: [m.suggested[0].id] })).json();
+  expect(await (await call("POST", "/notes/bulk", { action: "keep", ids: [m.suggested[0].id, "n_gone"] })).json()).toEqual({ count: 1 });
+  m = await (await call("GET", "/notes")).json();
   expect(m.suggested).toEqual([]);
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly.", "Likes tea."]);
-  expect(m.loaded).toMatchObject({ notes: 2, more: 0, budget: RECOMMENDED_LIMITS.memoryTokens });
+  expect(m.loaded).toMatchObject({ notes: 2, more: 0, budget: RECOMMENDED_LIMITS.noteTokens });
   expect(m.loaded.tokens).toBeGreaterThan(0);
 
   expect(await (await call("POST", "/delete/impact", { tasks: [t.id] })).json()).toMatchObject({ notes: 1 });
   const tea = m.notes[1];
   m = await (await call("PATCH", `/notes/${tea.id}`, { kind: "fact", text: "Likes coffee." })).json();
   expect(m.notes[1]).toMatchObject({ id: tea.id, text: "Likes coffee.", origin: "agent", sourceTaskId: t.id });
-  expect(r.notes.search("tea", "p_home")).toEqual([]);
-  expect(r.notes.search("coffee", "p_home")).toHaveLength(1);
+  expect(r.notes.find("tea", "p_home")).toEqual([]);
+  expect(r.notes.find("coffee", "p_home")).toHaveLength(1);
   // Another note's words are refused; its own are not, so its kind can change alone.
   expect((await call("PATCH", `/notes/${tea.id}`, { kind: "fact", text: "Reply briefly." })).status).toBe(400);
   expect((await call("PATCH", `/notes/${tea.id}`, { kind: "instruction", text: "Likes coffee." })).status).toBe(200);
@@ -238,6 +268,6 @@ test("Memory over HTTP: suggestions and Keep, the meter, editing, delete, and de
   expect((await call("DELETE", `/notes/${m.notes[0].id}`)).status).toBe(404);
 
   expect((await call("POST", "/delete", { tasks: [t.id], deleteNotes: true })).status).toBe(204);
-  m = await (await call("GET", "/memory")).json();
+  m = await (await call("GET", "/notes")).json();
   expect(m.notes).toEqual([]);
 });

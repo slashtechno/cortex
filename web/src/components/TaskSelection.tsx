@@ -41,7 +41,7 @@ export function TaskSelectionBar({ selection, tasks, projects = [], all, picks }
       <MoveDialog noun="task" items={picked} open={open === "move"} onOpenChange={close} onMoved={() => selection.setOn(false)} />
       <DeleteConfirm
         what={what}
-        path={[...pickedProjects.map(projectLabel), ...picked.map(taskTitle)].join(", ")}
+        path={[...pickedProjects.map((p) => projectLabel(p)), ...picked.map(taskTitle)].join(", ")}
         open={open === "delete"}
         onOpenChange={close}
         onDeleted={() => {

@@ -94,7 +94,7 @@ test("search_tasks looks everywhere by default, in its own project or in one it 
   expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no task t_nope.");
 });
 
-test("without a query, search_tasks lists the latest tasks of a project and memory_search every kept note", async () => {
+test("without a query, search_tasks lists the latest tasks of a project and search_notes every kept note", async () => {
   await using r = rig([]);
   const garden = r.store.createProject({ slug: "garden", name: "Garden" });
   const beds = r.store.createTask({ model: "fake", title: "Beds", projectId: garden.id });
@@ -110,7 +110,7 @@ test("without a query, search_tasks lists the latest tasks of a project and memo
   expect(all).toStartWith("All 2 tasks:\n");
   expect(all).not.toContain("Asking");
   expect(await run("search_tasks", { project: "garden" })).toMatch(new RegExp(`^All 1 task:\\n- "Beds" in Garden, [\\d-]+, idle \\(/t/${beds.id}\\)$`));
-  const notes = await run("memory_search", {});
+  const notes = await run("search_notes", {});
   expect(notes).toContain("Prefers metric.");
   expect(notes).not.toContain("Only suggested.");
 });

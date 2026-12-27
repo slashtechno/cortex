@@ -191,7 +191,7 @@ const NEEDS: NeedsYou = {
 test("Needs you has one row per waiting task, linking to it with its project and count; suggestions link to where they are kept; a failing schedule links to Scheduled", () => {
   const r = rtl.render(utc(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
   expect(r.getByRole("heading").textContent).toBe("Needs you · 4");
-  expect(r.container.querySelector('a[href="/settings/memory"]')?.textContent).toContain("2 notes and 1 skill suggested");
+  expect(r.container.querySelector('a[href="/settings/notes"]')?.textContent).toContain("2 notes and 1 skill suggested");
   expect(r.container.querySelector('a[href="/scheduled"]')).toBeNull();
   expect(r.container.querySelector('a[href="/scheduled#w_1"]')).not.toBeNull();
   expect(r.container.textContent).toContain("The connection mail is not connected.");

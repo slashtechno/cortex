@@ -1,49 +1,34 @@
 // Scheduled: every run Cortex starts on its own, and the forms to set and edit them.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import type { ScheduleSummary } from "@cortex/shared";
-import { api } from "../lib/api.ts";
+import { useSchedules } from "../lib/schedules.ts";
 import { useSelection } from "../lib/selection.ts";
-import { Button, Dialog } from "../components/Form.tsx";
+import { Button } from "../components/Form.tsx";
 import { SearchButton } from "../components/Shell.tsx";
 import { PageBody, PageHeader } from "../components/Page.tsx";
-import { FollowUpForm } from "../components/FollowUpForm.tsx";
-import { ScheduleForm } from "../components/ScheduleForm.tsx";
+import { ScheduleDialog, type ScheduleEdit } from "../components/ScheduleDialog.tsx";
 import { ScheduleList } from "../components/ScheduleList.tsx";
 import { SelectToggle } from "../components/SelectionBar.tsx";
 
 export function Scheduled() {
-  const qc = useQueryClient();
-  const [form, setForm] = useState<{ schedule?: ScheduleSummary } | null>(null);
-  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
+  const [edit, setEdit] = useState<ScheduleEdit | null>(null);
+  const schedules = useSchedules();
   const selection = useSelection((schedules.data ?? []).map((w) => w.id));
-  const done = () => {
-    setForm(null);
-    void qc.invalidateQueries({ queryKey: ["schedules"] });
-  };
   return (
     <>
       <PageHeader title="Scheduled">
         <SearchButton />
         {(schedules.data?.length ?? 0) > 1 && <SelectToggle selection={selection} />}
         {!selection.on && (
-          <Button variant="primary" size="sm" onClick={() => setForm({})}>
+          <Button variant="primary" size="sm" onClick={() => setEdit({})}>
             <Plus size={14} strokeWidth={1.75} aria-hidden /> New
           </Button>
         )}
       </PageHeader>
       <PageBody>
-        <ScheduleList onEdit={(schedule) => setForm({ schedule })} selection={selection} />
+        <ScheduleList onEdit={(schedule) => setEdit({ schedule })} selection={selection} />
       </PageBody>
-      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)} title={form?.schedule ? "Edit schedule" : "New schedule"}>
-        {form &&
-          (form.schedule?.targetTaskId ? (
-            <FollowUpForm key={form.schedule.id} taskId={form.schedule.targetTaskId} schedule={form.schedule} onDone={done} />
-          ) : (
-            <ScheduleForm key={form.schedule?.id ?? "new"} schedule={form.schedule} onDone={done} />
-          ))}
-      </Dialog>
+      <ScheduleDialog edit={edit} onClose={() => setEdit(null)} />
     </>
   );
 }

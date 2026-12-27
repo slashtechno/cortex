@@ -1,6 +1,6 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
 import { posix } from "node:path";
-import { APPS, createTurns, DAY_MS, ownerId, PROJECTS, projectFolder, TASKS, taskFolder, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
+import { APPS, createTurns, DAY_MS, ownerId, PROJECTS, projectFolder, TASKS, taskFolder, scheduleState, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
 import { HOME_PROJECT, type Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { confine, parts, Refused } from "./paths.ts";
@@ -128,6 +128,7 @@ export function createLifecycle(o: {
         files,
         bytes,
         notes: store.notesFrom(families).length,
+        schedules: store.schedules().filter((w) => ((w.targetTaskId && ids.includes(w.targetTaskId)) || projects.some((p) => p.id === w.projectId)) && scheduleState(w) !== "done").length,
       };
     },
 

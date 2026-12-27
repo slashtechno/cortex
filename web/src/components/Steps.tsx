@@ -40,11 +40,13 @@ export function Steps({ items, linked }: { items: Step[]; linked: boolean }) {
     setFollowed(key);
     setOpen(true);
   }
-  // A call refused before it ran, then made right by the same tool, reads as retried; anything that ran and failed stays failed.
-  const recovered = (i: ToolItem, n: number) => (i.output ?? "").startsWith(NOT_RUN) && calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok");
+  // A call refused before it ran did nothing, so it is counted apart: as retried when the same tool then worked.
+  const refused = (i: ToolItem) => i.state === "error" && (i.output ?? "").startsWith(NOT_RUN);
+  const retried = calls.filter((i, n) => refused(i) && calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok")).length;
+  const notRun = calls.filter(refused).length - retried;
+  const ran = calls.filter((i) => !refused(i));
   // A call that ran but whose job or child task failed counts as failed too.
-  const failed = calls.filter((i, n) => toolState(i) === "failed" && !(i.state === "error" && recovered(i, n))).length;
-  const retried = calls.filter((i, n) => i.state === "error" && recovered(i, n)).length;
+  const failed = ran.filter((i) => toolState(i) === "failed").length;
   const starts = calls.flatMap((i) => (i.startedAt ? [i.startedAt] : []));
   const ends = calls.flatMap((i) => (i.finishedAt ? [i.finishedAt] : []));
   const span = starts.length && ends.length ? Math.max(...ends) - Math.min(...starts) : 0;
@@ -54,9 +56,15 @@ export function Steps({ items, linked }: { items: Step[]; linked: boolean }) {
         <Chevron open={open} size={12} className="-mr-1.5 text-ink-3" />
         {/* The counts keep their room when a narrow screen cuts the words. */}
         <span className="flex min-w-0 flex-1 whitespace-pre text-ink-2">
-          <span className="truncate">{summarize(calls.filter((i, n) => !(i.state === "error" && recovered(i, n))))}</span>
+          <span className="truncate">{summarize(ran)}</span>
           {failed > 0 && <span className="shrink-0 text-fail"> · {failed} failed</span>}
           {retried > 0 && <span className="shrink-0 text-ink-3"> · {retried} retried</span>}
+          {notRun > 0 && (
+            <span className="shrink-0 text-ink-3">
+              {ran.length ? " · " : ""}
+              {notRun} not run
+            </span>
+          )}
         </span>
         {span >= 1000 && <Measure>{duration(span)}</Measure>}
       </button>

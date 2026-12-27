@@ -1,14 +1,15 @@
-// The task page's header: its title under its parent, its state and menu, and what it has open (apps, commands, the browser).
+// The task page's header: its title under its parent, its state and menu, and what it has open or due (apps, commands, the browser, schedules).
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
-import { AppWindow, ChevronLeft, CornerLeftUp, Globe, SquareTerminal } from "lucide-react";
-import { isBrowserTool, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
+import { AppWindow, CalendarClock, ChevronLeft, CornerLeftUp, Globe, SquareTerminal } from "lucide-react";
+import { isBrowserTool, scheduleState, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ownershipPath, projectNameOf, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import type { usePanel } from "../lib/panel.ts";
 import { useRunning } from "../lib/running.ts";
+import { useTaskSchedules } from "../lib/schedules.ts";
 import { chipClass } from "../lib/control.ts";
 import { iconClass } from "./Form.tsx";
 import { StatusGlyph } from "./Status.tsx";
@@ -49,6 +50,12 @@ export function TaskHeader({
   const browsed = browserOpen || view?.items.some((i) => i.kind === "tool" && isBrowserTool(i.tool));
   const handingOver = view?.items.some((i) => i.kind === "tool" && isHandover(i) && i.state === "waiting");
 
+  const due = useTaskSchedules(taskId)
+    .map(scheduleState)
+    .filter((s) => s === "active" || s === "suggested");
+  const scheduledOpen = side.panel?.kind === "scheduled";
+  const openScheduled = () => side.open({ kind: "scheduled" });
+
   async function rename(title: string) {
     await api.renameTask(taskId, title);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -76,7 +83,11 @@ export function TaskHeader({
           </Link>
         )}
         <span className="min-w-0 truncate font-medium text-ink">{taskTitle(task)}</span>
-        {project && !parent && <span className="shrink-0 text-ink-3 @max-3xl:hidden">&nbsp;· {project}</span>}
+        {project && !parent && (
+          <Link to={`/tasks?project=${task!.projectId}`} className="press ml-1 max-w-48 shrink-0 truncate rounded-1 px-1 text-ink-3 @max-3xl:hidden">
+            · {project}
+          </Link>
+        )}
       </p>
       {state && <StatusGlyph state={state} className="shrink-0" />}
       <div className="flex items-center gap-1 @lg:order-last">
@@ -91,6 +102,19 @@ export function TaskHeader({
           >
             <SquareTerminal size={18} strokeWidth={1.75} aria-hidden />
             {commands.length > 0 && <span className="font-mono text-1 tabular-nums">{commands.length}</span>}
+          </button>
+        )}
+        {(due.length > 0 || scheduledOpen) && (
+          <button
+            type="button"
+            onClick={() => (scheduledOpen ? side.close() : openScheduled())}
+            aria-label={`Scheduled, ${due.length}`}
+            aria-pressed={scheduledOpen}
+            title={due.includes("suggested") ? "A suggested schedule waits for you" : "Scheduled"}
+            className={cn(iconClass("lg"), "relative aria-pressed:bg-ink-wash aria-pressed:text-ink")}
+          >
+            <CalendarClock size={18} strokeWidth={1.75} aria-hidden />
+            {due.includes("suggested") && <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-signal" />}
           </button>
         )}
         {browsed && (
@@ -110,12 +134,13 @@ export function TaskHeader({
           taskId={taskId}
           path={path}
           live={!!view?.run}
-          moveFrom={task && !task.parentId && (projects.data?.length ?? 0) > 1 ? task.projectId : undefined}
+          moveFrom={task && !task.parentId ? task.projectId : undefined}
           // Replaces the entry, so Back does not return to the deleted task; at once, so its page never says it is gone.
           onDeleted={() => navigate("/", { replace: true, flushSync: true })}
           rename={task && { title: task.title, onRename: rename }}
           onFiles={folder ? () => side.open({ kind: "folder", path: folder }) : undefined}
           onBrowser={openBrowser}
+          onScheduled={openScheduled}
           zen={zen}
           onLoaded={onLoaded}
         />

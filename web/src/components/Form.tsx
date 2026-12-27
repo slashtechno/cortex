@@ -168,10 +168,11 @@ export function Dialog({ open, onOpenChange, title, children }: { open: boolean;
   );
 }
 
-/** A row in a settings list: content on the left, controls on the right. `stack`: on phones the aside takes its own full-width line. */
-export function Row({ children, aside, stack, className }: { children: ReactNode; aside?: ReactNode; stack?: boolean; className?: string }) {
+/** A row in a settings list: content on the left, controls on the right. `lead`: a checkbox before both. `stack`: on phones the aside takes its own full-width line. */
+export function Row({ children, lead, aside, stack, className }: { children: ReactNode; lead?: ReactNode; aside?: ReactNode; stack?: boolean; className?: string }) {
   return (
     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule py-3", className)}>
+      {lead}
       <div className="min-w-0 flex-1 basis-60">{children}</div>
       {aside && <div className={cn("flex shrink-0 flex-wrap items-center gap-2", stack && "max-sm:w-full")}>{aside}</div>}
     </div>

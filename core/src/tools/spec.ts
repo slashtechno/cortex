@@ -18,7 +18,7 @@ export type ChildOrder = { task: string; prompt: string } | { task: string; stop
 /** What the order did. */
 export type ContinuedChild = { ok: true; task: Task } | { ok: false; output: string };
 
-/** The live browser view, memory, schedules, skills, task search and messages to other tasks, for the tools that use them. */
+/** The live browser view, notes, schedules, skills, task search and messages to other tasks, for the tools that use them. */
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;

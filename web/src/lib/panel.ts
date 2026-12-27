@@ -1,4 +1,4 @@
-// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser` or `running`): Back shows what it showed before, reload keeps it.
+// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>`, `browser`, `running` or `scheduled`): Back shows what it showed before, reload keeps it.
 import { createContext, useContext, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { APPS, PROJECTS, TASKS, type TaskItem } from "@cortex/shared";
@@ -6,7 +6,7 @@ import { marker } from "./marker.ts";
 import { parent } from "./files.ts";
 
 /** `at`: the part of a file to show, as a link names it after #: a line (L12) or a heading. */
-export type Panel = { kind: "file"; path: string; at?: string } | { kind: "folder"; path: string } | { kind: "browser" } | { kind: "running" };
+export type Panel = { kind: "file"; path: string; at?: string } | { kind: "folder"; path: string } | { kind: "browser" } | { kind: "running" } | { kind: "scheduled" };
 
 /** A positive line number from text, or undefined. */
 export const lineNumber = (v: string | null | undefined) => {
@@ -18,7 +18,7 @@ export const lineNumber = (v: string | null | undefined) => {
 export const lineOf = (at: string | undefined) => (at?.startsWith("L") ? lineNumber(at.slice(1).split("-")[0]) : undefined);
 
 export function parsePanel(v: string | null, at?: string | null): Panel | null {
-  if (v === "browser" || v === "running") return { kind: v };
+  if (v === "browser" || v === "running" || v === "scheduled") return { kind: v };
   const colon = v ? v.indexOf(":") : -1;
   const kind = colon > 0 ? v!.slice(0, colon) : "";
   const path = colon > 0 ? v!.slice(colon + 1) : "";

@@ -23,6 +23,7 @@ export function impactText(what: Owned, i: Impact | undefined): string {
   const parts = [removed(what, i.tasks)];
   if (i.apps.length) parts.push(`Keeps the ${i.apps.length === 1 ? "app" : "apps"} ${new Intl.ListFormat("en").format(i.apps)}.`);
   if (i.runningJobs) parts.push(`Stops ${count(i.runningJobs, "running job")}.`);
+  if (i.schedules) parts.push(`Deletes ${count(i.schedules, "schedule")}.`);
   parts.push(i.files ? `Moves ${count(i.files, "file")} (${bytes(i.bytes)}) to Trash.` : "No files to move to Trash.");
   return parts.join(" ");
 }
@@ -69,7 +70,7 @@ export function DeleteConfirm({
           <Checkbox checked={withNotes} onChange={setWithNotes} label={`Also delete the ${count(notes, "note")} saved`} />
           <span>
             Also delete the {count(notes, "note")} {what.tasks?.length === 1 ? "it" : "they"} saved
-            <span className="block text-2 text-ink-3">Otherwise {notes === 1 ? "it stays" : "they stay"} in Memory.</span>
+            <span className="block text-2 text-ink-3">Otherwise {notes === 1 ? "it stays" : "they stay"} in Notes.</span>
           </span>
         </label>
       )}

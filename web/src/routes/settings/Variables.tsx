@@ -71,7 +71,7 @@ function VariableRow({ v }: { v: VariableSummary }) {
     : on.length === all.length
       ? "Available in every project"
       : on.length <= 2
-        ? `Available in ${on.map(projectLabel).join(" and ")}`
+        ? `Available in ${on.map((p) => projectLabel(p, "tasks without a project")).join(" and ")}`
         : `Available in ${on.length} projects`;
   return (
     <Row
