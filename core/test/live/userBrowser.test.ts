@@ -35,7 +35,7 @@ test.skipIf(!executablePath)(
         const { pathname } = new URL(req.url);
         reached.push(host);
         if (pathname === "/away") return Response.redirect("https://other.example.org/redirected");
-        const html = `<title>${host}</title><input aria-label="Name"><button onclick="document.title = 'Clicked ' + event.isTrusted">Save</button>
+        const html = `<title>${host}</title><input aria-label="Name"><button onclick="document.title = 'Clicked ' + event.isTrusted"><span>Save</span></button>
           <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a><button style="position:fixed;bottom:0;left:0;width:100%;height:80px" onclick="document.title = 'Under the label'">Covered</button><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
         return new Response(html, { headers: { "content-type": "text/html" } });
       },

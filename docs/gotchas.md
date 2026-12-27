@@ -48,6 +48,7 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 - Test it with a throwaway profile and `--use-mock-keychain`, or macOS asks for the user's keychain. Google Chrome ignores `--load-extension`; use Chromium or Chrome for Testing. After a change to `extension/`, run the live test (`docs/development.md`).
 - A reload leaves the old script running in open tabs with no `chrome.runtime.id`. It must end by itself, or it keeps the lock and the new one never connects.
 - A tab a page opens is created inside its opener's group; one the user adds changes group later (`onUpdated` with `groupId`). Never treat being in the group as leave. A drag passes over groups, and Chrome refuses tab edits until the drop, which `settle` in `extension/src/tabs.ts` waits for.
+- agent-browser may send only the CDP methods in `extension/src/policy.ts`, and an update can start using another: run the live test after updating it.
 - Raise `LINK_VERSION` when either side would misread the other: a sideloaded extension does not update itself, and the row then says it is out of date.
 - The link's socket needs `LINK_MAX_BYTES` on the one handler in `http/front.ts`: Bun's 16 MB default closes the connection on a very large page, and the step then looks cut off.
 
