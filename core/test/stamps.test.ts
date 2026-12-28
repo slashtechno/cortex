@@ -25,7 +25,7 @@ test("each input from the log says its own event's time on the user's clock; rep
 });
 
 test("the system text names the project and the folder, and carries no time of its own", () => {
-  const text = systemText({ notes: "Notes.", skills: [], project: "Garden", folder: "tasks/t1" });
+  const text = systemText({ memories: "Notes.", skills: [], project: "Garden", folder: "tasks/t1" });
   expect(text).toContain("This task is in the project Garden.");
   expect(text).toContain("tasks/t1/");
   // A prefix is frozen for the task's life, so a time in it would be read as the time now, however old it is.

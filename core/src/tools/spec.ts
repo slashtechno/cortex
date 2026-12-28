@@ -7,7 +7,7 @@ import type { Jobs } from "../jobs/index.ts";
 import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
 import type { GateInput } from "../gate/index.ts";
-import type { Notes } from "../notes/index.ts";
+import type { Memories } from "../memories/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { SkillSuggestions } from "../skills/index.ts";
 import type { BrowserLive } from "../browser/live.ts";
@@ -18,10 +18,10 @@ export type ChildOrder = { task: string; prompt: string } | { task: string; stop
 /** What the order did. */
 export type ContinuedChild = { ok: true; task: Task } | { ok: false; output: string };
 
-/** The live browser view, notes, schedules, skills, task search and messages to other tasks, for the tools that use them. */
+/** The live browser view, memories, schedules, skills, task search and messages to other tasks, for the tools that use them. */
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
-  notes: Notes;
+  memories: Memories;
   schedules: Pick<Schedules, "list" | "get" | "create" | "update" | "setEnabled" | "runNow" | "remove" | "check" | "missed" | "clock">;
   skills: Pick<SkillSuggestions, "suggest">;
   search: Search;
@@ -72,7 +72,7 @@ export type GateAt = {
   browser: Browser;
   /** Whether the task made it, by the task that did: the one test of "its own" for every tool. */
   own?: (maker: string | null) => boolean;
-  note?: Notes["get"];
+  memory?: Memories["get"];
   schedule?: Schedules["get"];
   app?: Jobs["appByName"];
 };

@@ -51,7 +51,7 @@ function RuleForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
       <Field
         label="Tool"
         error={errors.tool}
-        hint={verdict === "allow" ? "* matches anything: sending mail, forgetting notes and changing schedules too." : "* matches anything. File and web reads and searches always run."}
+        hint={verdict === "allow" ? "* matches anything: sending mail, forgetting memories and changing schedules too." : "* matches anything. File and web reads and searches always run."}
       >
         {(id, d) => (
           <>

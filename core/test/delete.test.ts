@@ -58,7 +58,7 @@ for (const by of ["task", "project"] as const)
     await Bun.sleep(20);
     store.append(child.id, "message.assistant", { text: "zebrafinch found", toolCalls: [], reasoning: "" } as never);
     store.createJob({ id: "j_gone", projectId: p.id, taskId: child.id, command: "true" });
-    store.createNote({ projectId: "p_home", kind: "fact", text: "Likes tea", origin: "agent", kept: true, sourceTaskId: child.id, sourceSeq: 1 });
+    store.createMemory({ projectId: "p_home", kind: "fact", text: "Likes tea", origin: "agent", kept: true, sourceTaskId: child.id, sourceSeq: 1 });
     store.suggestSkill({ name: "tea", text: "tea", files: {}, sourceTaskId: t.id });
     const timing = { kind: "once", at: Date.now() + 3_600_000 } as const;
     r.schedules.create({ title: "Follow up", instruction: "Look", timing, targetTaskId: t.id }, { createdBy: "user" });
@@ -73,10 +73,10 @@ for (const by of ["task", "project"] as const)
     store.tidySearch();
     expect(holding(store, gone)).toEqual([]);
     expect(store.db.query("PRAGMA foreign_key_check").all()).toEqual([]);
-    for (const fts of ["chat_fts", "chat_tri", "notes_fts"]) store.db.run(`INSERT INTO ${fts}(${fts}, rank) VALUES ('integrity-check', 1)`);
+    for (const fts of ["chat_fts", "chat_tri", "memories_fts"]) store.db.run(`INSERT INTO ${fts}(${fts}, rank) VALUES ('integrity-check', 1)`);
     expect(browser.calls.at(-1)).toBe(`${t.id} close`);
     // What it saved for the user stays.
-    expect(store.projectNotes(["p_home"]).map((n) => n.text)).toEqual(["Likes tea"]);
+    expect(store.projectMemories(["p_home"]).map((n) => n.text)).toEqual(["Likes tea"]);
   });
 
 test("a delete while the box is away succeeds, and the reconciler removes the files when it is back", async () => {

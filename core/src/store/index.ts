@@ -13,7 +13,7 @@ import { createRuleRows } from "./rules.ts";
 import { createProviderRows } from "./providers.ts";
 import { createConnectionRows } from "./connections.ts";
 import { createScheduleRows } from "./schedules.ts";
-import { createNoteRows } from "./notes.ts";
+import { createMemoryRows } from "./memories.ts";
 import { createSkillRows } from "./skills.ts";
 import { createSearchRows } from "./search.ts";
 import { createPasskeyRows } from "./passkeys.ts";
@@ -32,7 +32,7 @@ export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
 export { readVaultHeader, type VaultHeader } from "./sealed.ts";
 export { isQuietReply, withoutQuietToken, runReply, QUIET_REPLY, type Schedule } from "./schedules.ts";
-export type { Note } from "./notes.ts";
+export type { Memory } from "./memories.ts";
 export type { ChatMatch, ChatScope } from "./search.ts";
 
 export type Store = ReturnType<typeof createStore>;
@@ -61,7 +61,7 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createProviderRows(db, now, log.changed),
     ...createConnectionRows(db, now, log.changed),
     ...createScheduleRows(db, now, log.changed),
-    ...createNoteRows(db, now, log.changed),
+    ...createMemoryRows(db, now, log.changed),
     ...createSkillRows(db, now, log.changed),
     ...createSearchRows(db),
     ...createPasskeyRows(db, now),

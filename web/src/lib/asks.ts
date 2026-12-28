@@ -8,7 +8,7 @@ const ASKS: Record<string, Ask> = {
   bash: { title: "Run this command", verb: "Run" },
   write: { title: "Write this file", verb: "Write" },
   edit: { title: "Edit this file", verb: "Edit" },
-  forget: { title: "Forget this note", verb: "Forget" },
+  forget: { title: "Forget this memory", verb: "Forget" },
   skill_write: { title: "Suggest this skill", verb: "Suggest" },
   schedule: { title: "Schedule this", verb: "Schedule" },
   message_task: { title: "Message another task", verb: "Send" },
@@ -36,8 +36,8 @@ export function askOf(t: Pick<ToolItem, "tool" | "args" | "target">, connections
     const verb = t.args.action === "delete" ? "Delete" : t.args.action === "start" ? "Start" : "Stop";
     return { title: `${verb} the app ${t.args.app}${verb === "Delete" ? " and its files" : ""}`, verb };
   }
-  // Where a note would load is part of what is approved; unset means this project, as the tool defaults.
-  if (t.tool === "remember") return { title: t.args.scope === "everywhere" ? "Suggest a note for every task" : "Suggest a note for this project", verb: "Suggest" };
+  // Where a memory would load is part of what is approved; unset means this project, as the tool defaults.
+  if (t.tool === "remember") return { title: t.args.scope === "everywhere" ? "Suggest a memory for every task" : "Suggest a memory for this project", verb: "Suggest" };
   if (t.tool === "user_browser" && t.target?.browser) return { title: `Take this step in ${t.target.browser}`, verb: "Allow" };
   // A connection's tool by its own name: "mcp__notion__update_page" asks "Update page in Notion".
   const c = connectionTool(t.tool, connections);

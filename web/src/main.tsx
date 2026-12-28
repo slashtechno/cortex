@@ -10,7 +10,7 @@ import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Scheduled } from "./routes/Scheduled.tsx";
 import { SkillEditor } from "./routes/settings/Skills.tsx";
-import { General, NotesAndSkills, Permissions } from "./routes/settings/Combined.tsx";
+import { General, MemoriesAndSkills, Permissions } from "./routes/settings/Combined.tsx";
 import { Account } from "./routes/settings/Account.tsx";
 import { Notifications } from "./routes/settings/Notifications.tsx";
 import { Storage } from "./routes/settings/Storage.tsx";
@@ -60,8 +60,8 @@ const router = createBrowserRouter([
                   { index: true, element: null },
                   { path: "models", element: <Models /> },
                   { path: "connections", element: <Connections /> },
-                  { path: "notes", element: <NotesAndSkills /> },
-                  { path: "notes/skills/:name", element: <SkillEditor /> },
+                  { path: "memories", element: <MemoriesAndSkills /> },
+                  { path: "memories/skills/:name", element: <SkillEditor /> },
                   { path: "permissions", element: <Permissions /> },
                   { path: "general", element: <General /> },
                   { path: "access", element: <Access /> },

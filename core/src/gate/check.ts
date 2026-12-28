@@ -17,7 +17,7 @@ export type GateInput =
   | { kind: "app" }
   /** Saved as a suggestion that does nothing until the user keeps it, or the task's own follow-up. */
   | { kind: "suggest"; target?: GateTarget }
-  /** Forgetting a note, changing a schedule that is not the task's own, or deleting an app another task made. */
+  /** Forgetting a memory, changing a schedule that is not the task's own, or deleting an app another task made. */
   | { kind: "kept"; summary: string; args: Record<string, unknown>; target?: GateTarget }
   /** Only the user can do it, such as a captcha or a sign-in in the browser. */
   | { kind: "user" }
@@ -55,7 +55,7 @@ const CHANGE_NAMES = {
   app: "change to an app",
   browser: "browser step that may change a site",
   connection: "change through a connection",
-  kept: "change to a kept note, schedule or app",
+  kept: "change to a kept memory, schedule or app",
 };
 const SETTING = "this tool's setting in Settings, Connections";
 

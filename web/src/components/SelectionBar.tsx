@@ -1,7 +1,7 @@
 // Select mode's parts: the button that turns it on, the bar over the list (a select-all box, the count, quick picks and the actions), and a row's checkbox.
 import type { ReactNode } from "react";
 import { ListChecks } from "lucide-react";
-import { count } from "../lib/format.ts";
+import { count, plural } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Button, Checkbox } from "./Form.tsx";
 import { cn } from "../lib/cn.ts";
@@ -18,7 +18,7 @@ export function SelectionBar({ all, selection, picks = [], noun, children }: { a
     <div className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper px-2 py-2">
       <Checkbox label={every ? "Select none" : "Select all"} checked={every} mixed={n > 0 && !every} onChange={() => selection.set(every ? [] : all)} />
       <span className="min-w-20 text-3 text-ink tabular-nums" aria-live="polite">
-        {n ? `${count(n, noun)} selected` : `Select ${noun}s`}
+        {n ? `${count(n, noun)} selected` : `Select ${plural(noun)}`}
       </span>
       {picks.some((p) => p.ids.length) && (
         <fieldset className="flex flex-wrap gap-1.5 border-0 p-0" aria-label="Select by group">

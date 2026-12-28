@@ -8,6 +8,10 @@
   },
   "dependencies": {
     "cron-parser": "5.10.1",
-    "cronstrue": "3.67.0"
+    "cronstrue": "3.67.0",
+    "pluralize": "8.0.0"
+  },
+  "devDependencies": {
+    "@types/pluralize": "0.0.33"
   }
 }

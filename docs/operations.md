@@ -132,7 +132,7 @@ docker compose exec core cortex passkeys clear   # removes every passkey; the pa
 |---|---|
 | `data` | `cortex.db` (every row and the event log), `secrets-key` when `CORTEX_SECRETS_KEY` is unset, `initial-password` until the first sign-in, `backups/` |
 | `work` | The workspace: files of projects, tasks and apps, job logs, Trash |
-| `skills` | Skill folders; core writes them (Settings, Notes & skills, including a suggested skill kept there), the box reads them at `/work/skills` |
+| `skills` | Skill folders; core writes them (Settings, Memories & skills, including a suggested skill kept there), the box reads them at `/work/skills` |
 | `boxkey` | The token core and the box share |
 | `tsstate`, `tssocket`, `tsserve` | The Tailscale sidecar's state, socket and serve config |
 
@@ -159,7 +159,7 @@ Settings, Storage, Back up now writes one file; a nightly backup is made once a 
 - `skills.tar` and `workspace.tar.gz`;
 - `manifest.json` with the version and time.
 
-Backups are not encrypted: the database inside, with tasks, notes and mail text, is readable. Only saved keys and tokens are sealed, and in a backup that holds `secrets-key` they open too. Store backups privately either way; with `CORTEX_SECRETS_KEY` set, they hold no key.
+Backups are not encrypted: the database inside, with tasks, memories and mail text, is readable. Only saved keys and tokens are sealed, and in a backup that holds `secrets-key` they open too. Store backups privately either way; with `CORTEX_SECRETS_KEY` set, they hold no key.
 
 To copy backups off the machine:
 

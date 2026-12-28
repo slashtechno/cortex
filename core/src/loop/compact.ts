@@ -107,10 +107,10 @@ export async function compact(
   const kids = describeChildren(store.children(taskId), taskId, CHILDREN_NAMED);
   if (kids) summary += `\n\n${kids}`;
   if (ctx.data.tools.some((t) => t.name === readTask.name)) summary += `\n\nEarlier log, before [${cut}]: read_task /t/${taskId} (steps true adds tool output).`;
-  // The prefix changes here anyway, so it takes the notes, skills and project the task was last given.
+  // The prefix changes here anyway, so it takes the memories, skills and project the task was last given.
   const { auto: _auto, ...base } = ctx.data;
   const update = latestUpdate(events);
-  const given = update ? { system: update.data.system, notes: update.data.notes, notesMore: update.data.notesMore, skills: update.data.skills } : {};
+  const given = update ? { system: update.data.system, memories: update.data.memories, memoriesMore: update.data.memoriesMore, skills: update.data.skills } : {};
   store.append(taskId, "context.set", { ...base, ...given, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);
   return { compacted: true };
 }

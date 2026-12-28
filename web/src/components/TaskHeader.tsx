@@ -15,7 +15,7 @@ import { iconClass } from "./Form.tsx";
 import { StatusGlyph } from "./Status.tsx";
 import { TaskMenu } from "./TaskMenu.tsx";
 
-/** `folder`: the task's folder, once known. `zen`: tool calls and reasoning hidden from the log. `onLoaded`: opens the notes and skills the task loaded. */
+/** `folder`: the task's folder, once known. `zen`: tool calls and reasoning hidden from the log. `onLoaded`: opens the memories and skills the task loaded. */
 export function TaskHeader({
   taskId,
   task,

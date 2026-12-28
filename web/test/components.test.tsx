@@ -74,10 +74,10 @@ test("a read of another task links to it, at the message the read started from",
 });
 
 test("the delete confirmation counts what goes", () => {
-  expect(impactText({ projects: ["p"] }, { tasks: 2, apps: ["notes", "herbs"], runningJobs: 1, files: 14, bytes: 482_113, notes: 0, schedules: 2 })).toBe(
+  expect(impactText({ projects: ["p"] }, { tasks: 2, apps: ["notes", "herbs"], runningJobs: 1, files: 14, bytes: 482_113, memories: 0, schedules: 2 })).toBe(
     "Deletes its 2 tasks and their logs. Keeps the apps notes and herbs. Stops 1 running job. Deletes 2 schedules. Moves 14 files (482 kB) to Trash.",
   );
-  expect(impactText({ tasks: ["t"] }, { tasks: 1, apps: ["notes"], runningJobs: 0, files: 0, bytes: 0, notes: 0, schedules: 0 })).toBe(
+  expect(impactText({ tasks: ["t"] }, { tasks: 1, apps: ["notes"], runningJobs: 0, files: 0, bytes: 0, memories: 0, schedules: 0 })).toBe(
     "Deletes the task and its log. Keeps the app notes. No files to move to Trash.",
   );
 });

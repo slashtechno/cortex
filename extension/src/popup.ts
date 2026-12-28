@@ -1,5 +1,5 @@
 // The popup: connects from a Cortex page, shares the tab in front, and lists the sites Cortex may use.
-import { CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, CONNECT_PAGE, LINK_VERSION, VERSION_ATTRIBUTE } from "@cortex/shared";
+import { count, CONNECT_ATTRIBUTE, CONNECTION_ATTRIBUTE, CONNECT_PAGE, LINK_VERSION, VERSION_ATTRIBUTE } from "@cortex/shared";
 import type { Cortex, PopupReply, PopupRequest, PopupState } from "./state.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -131,7 +131,7 @@ function show(s: PopupState) {
     return actions.replaceChildren();
   }
   $("title").textContent = host;
-  const inTabs = s.tabs === 1 ? "1 tab" : `${s.tabs} tabs`;
+  const inTabs = count(s.tabs, "tab");
   $("detail").textContent = s.off
     ? "Off. Tasks wait until you turn it on."
     : s.working

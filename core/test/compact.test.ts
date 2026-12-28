@@ -36,12 +36,12 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   expect(await r.runner.compact(t.id)).toMatchObject({ compacted: false, reason: expect.stringContaining("Nothing to compact") });
 });
 
-test("a compaction takes the notes the task was last given into its prefix, and the next turn is not told again", async () => {
+test("a compaction takes the memories the task was last given into its prefix, and the next turn is not told again", async () => {
   await using r = rig([{ text: "a1" }, { text: "a2" }, { text: "summary" }, { text: "a3" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
   await settled(r.store, t.id);
-  r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user", kept: true });
+  r.memories.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user", kept: true });
   r.send(t.id, "two");
   await settled(r.store, t.id);
   expect(r.model.requests[1]!.messages[0]!.text).not.toContain("Has a cat.");
@@ -408,7 +408,7 @@ test("a task offered fewer tools gets the current ones at its next run with the 
   r.store.append(t.id, "context.set", { ...first, tools: first.tools.slice(1), summary: "- earlier", keepFrom: r.store.events(t.id).at(-1)!.seq + 1 });
   r.send(t.id, "two");
   await settled(r.store, t.id);
-  expect(contexts().at(-1)).toEqual({ system: first.system, tools: first.tools, notes: first.notes, notesMore: first.notesMore, skills: first.skills });
+  expect(contexts().at(-1)).toEqual({ system: first.system, tools: first.tools, memories: first.memories, memoriesMore: first.memoriesMore, skills: first.skills });
   expect(r.model.requests.at(-1)!.tools.map((x) => x.name)).toEqual(first.tools.map((x) => x.name));
   expect(texts(r.model.requests.at(-1)!)[1]).toContain("Summary of the earlier conversation:\n- earlier");
   const count = contexts().length;

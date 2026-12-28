@@ -7,7 +7,7 @@ import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
 import { attachedImages, givenSystem, readUpTo, systemText, toMessages, updateText, type Clock } from "./context.ts";
-import type { Rendered } from "../notes/index.ts";
+import type { Rendered } from "../memories/index.ts";
 import { settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
 import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, nextRequestTokens } from "./compact.ts";
@@ -31,8 +31,8 @@ export function repeating(events: TaskEvent[], runId: string): boolean {
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
-/** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and its project. */
-type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string; browser?: string | undefined; variables: string[] }>;
+/** What a task's prefix loads: its memories within the budget, the skills' names and descriptions, and its project. */
+type Prefix = (task: Task) => Promise<{ memories: Rendered; skills: SkillInfo[]; project?: string; browser?: string | undefined; variables: string[] }>;
 /** `vision`: whether a task's model can view images, as its server reports; `retry`: how a failed model request is tried again. */
 export type LoopDeps = CallDeps & {
   model: ModelFor;
@@ -66,7 +66,7 @@ function needsModel(events: TaskEvent[]): boolean {
 }
 
 /**
- * A task's first run sets its prefix. Later runs keep it byte for byte, so a local server's cache holds: changed notes, skills,
+ * A task's first run sets its prefix. Later runs keep it byte for byte, so a local server's cache holds: changed memories, skills,
  * project, browser or variables are sent after the conversation as a context.updated, and tools, which are code, get a context.set with the same system text.
  */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
@@ -79,27 +79,27 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   try {
     prefix = await deps.prefix(task);
   } catch (e) {
-    console.error(`core: loading notes and skills failed: ${e instanceof Error ? e.message : e}`);
+    console.error(`core: loading memories and skills failed: ${e instanceof Error ? e.message : e}`);
   }
   const parts = prefix && {
-    notes: prefix.notes.text,
+    memories: prefix.memories.text,
     skills: prefix.skills,
     folder: taskFolder(task),
     ...(prefix.project ? { project: prefix.project } : {}),
     ...(prefix.browser ? { browser: prefix.browser } : {}),
     variables: prefix.variables,
   };
-  const loaded = prefix ? { notes: prefix.notes.loaded, notesMore: prefix.notes.more, skills: prefix.skills } : { notes: [], notesMore: 0, skills: [] };
+  const loaded = prefix ? { memories: prefix.memories.loaded, memoriesMore: prefix.memories.more, skills: prefix.skills } : { memories: [], memoriesMore: 0, skills: [] };
   if (!last) {
-    // A first prefix that failed to load goes without notes and skills rather than holding the run.
-    deps.store.append(task.id, "context.set", { system: systemText(parts ?? { notes: "", skills: [], folder: taskFolder(task) }), tools, ...loaded }, run.id);
+    // A first prefix that failed to load goes without memories and skills rather than holding the run.
+    deps.store.append(task.id, "context.set", { system: systemText(parts ?? { memories: "", skills: [], folder: taskFolder(task) }), tools, ...loaded }, run.id);
     return;
   }
   // A failed load says nothing: the task keeps what it was given.
   const changed = !!parts && systemText(parts) !== givenSystem(events);
   if (changed) deps.store.append(task.id, "context.updated", { system: systemText(parts), text: updateText(parts), ...loaded }, run.id);
   if (JSON.stringify(last.data.tools) === JSON.stringify(tools)) return;
-  // Same system text; the notes and skills listed are the ones the task now has.
+  // Same system text; the memories and skills listed are the ones the task now has.
   const { summary: _s, keepFrom: _k, auto: _a, ...kept } = last.data;
   deps.store.append(task.id, "context.set", { ...kept, ...(changed ? loaded : {}), tools }, run.id);
 }

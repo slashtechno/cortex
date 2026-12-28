@@ -43,7 +43,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args" | "target">): stri
   if (mail) return mail.to ? `${mail.to} · ${mail.subject}` : mail.subject;
   if (t.tool === "agent") return str(t.args.title);
   if (t.tool === "remember") return str(t.args.text);
-  // Older log entries name the note or schedule only in their arguments.
+  // Older log entries name the memory or schedule only in their arguments.
   if (t.tool === "forget" || t.tool === "schedule_edit") return str(t.target?.name ?? t.args.text ?? t.args.title ?? t.args.id);
   if (t.tool === "schedule") return str(t.args.title);
   if (t.tool === "message_task") return str(t.args.text);

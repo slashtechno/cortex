@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Impact, Owned } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { bytes, count } from "../lib/format.ts";
+import { bytes, count, plural } from "../lib/format.ts";
 import { refresh } from "../lib/queries.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Checkbox } from "./Form.tsx";
@@ -21,14 +21,14 @@ function removed({ projects = [], tasks = [] }: Owned, all: number): string {
 export function impactText(what: Owned, i: Impact | undefined): string {
   if (!i) return "Counting what this removes.";
   const parts = [removed(what, i.tasks)];
-  if (i.apps.length) parts.push(`Keeps the ${i.apps.length === 1 ? "app" : "apps"} ${new Intl.ListFormat("en").format(i.apps)}.`);
+  if (i.apps.length) parts.push(`Keeps the ${plural("app", i.apps.length)} ${new Intl.ListFormat("en").format(i.apps)}.`);
   if (i.runningJobs) parts.push(`Stops ${count(i.runningJobs, "running job")}.`);
   if (i.schedules) parts.push(`Deletes ${count(i.schedules, "schedule")}.`);
   parts.push(i.files ? `Moves ${count(i.files, "file")} (${bytes(i.bytes)}) to Trash.` : "No files to move to Trash.");
   return parts.join(" ");
 }
 
-/** Tasks whose calls saved notes offer to delete them too. */
+/** Tasks whose calls saved memories offer to delete them too. */
 export function DeleteConfirm({
   what,
   path,
@@ -42,16 +42,16 @@ export function DeleteConfirm({
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void | Promise<void>;
 }) {
-  const [withNotes, setWithNotes] = useState(false);
+  const [withMemories, setWithMemories] = useState(false);
   const impact = useQuery({ queryKey: ["impact", what], queryFn: () => api.impact(what), enabled: open, staleTime: 0 });
   const many = (what.projects?.length ?? 0) + (what.tasks?.length ?? 0) > 1;
-  const notes = impact.data?.notes ?? 0;
+  const memories = impact.data?.memories ?? 0;
   return (
     <Confirm
       open={open}
       onOpenChange={(o) => {
         // A tick is for one delete, never carried to the next.
-        setWithNotes(false);
+        setWithMemories(false);
         onOpenChange(o);
       }}
       title={many ? `Delete ${ownedText(what)}` : `Delete ${what.projects?.length ? "project" : "task"}`}
@@ -59,18 +59,18 @@ export function DeleteConfirm({
       detail={impact.error ? `Deletes everything in ${many ? "them" : "it"}. ${impact.error.message}` : impactText(what, impact.data)}
       action="Delete"
       onConfirm={async () => {
-        await api.delete(what, notes > 0 && withNotes);
+        await api.delete(what, memories > 0 && withMemories);
         await refresh("project", "task");
         await onDeleted?.();
       }}
     >
-      {notes > 0 && (
+      {memories > 0 && (
         // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox renders its control inside the label
         <label className="mt-3 flex items-start gap-2 text-3 text-ink">
-          <Checkbox checked={withNotes} onChange={setWithNotes} label={`Also delete the ${count(notes, "note")} saved`} />
+          <Checkbox checked={withMemories} onChange={setWithMemories} label={`Also delete the ${count(memories, "memory")} saved`} />
           <span>
-            Also delete the {count(notes, "note")} {what.tasks?.length === 1 ? "it" : "they"} saved
-            <span className="block text-2 text-ink-3">Otherwise {notes === 1 ? "it stays" : "they stay"} in Notes.</span>
+            Also delete the {count(memories, "memory")} {what.tasks?.length === 1 ? "it" : "they"} saved
+            <span className="block text-2 text-ink-3">Otherwise {memories === 1 ? "it stays" : "they stay"} in Memories.</span>
           </span>
         </label>
       )}

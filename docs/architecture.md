@@ -31,7 +31,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/` | Background jobs and their notices; schedules and the tick that fires them. |
-| `notes/`, `skills/`, `search/` | Notes; suggested and built-in skills; task search. |
+| `memories/`, `skills/`, `search/` | Memories; suggested and built-in skills; task search. |
 | `sources/` | What a schedule reads: whether a tool call may be a source, and its read through the gate. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
@@ -96,9 +96,9 @@ The settings named here are in Settings, Limits ([reference](reference.md#limits
 - **Held and asked calls settle through one path** (`runner.decide`). A user message drops the held ones, so the checklist is always the calls since the user last wrote.
 - **One time zone** places cron schedules and every time shown or sent to the model.
 
-## Notes
+## Memories
 
-Notes are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Home's and its project's notes into its prefix, instructions first and then the newest facts, within `noteTokens`. `search_notes` finds the rest, in every project. A suggestion is for the task's project; a task without one must choose every task, so a note about one piece of work does not sway the others. A running task gets changed notes at its next turn.
+Memories are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Home's and its project's memories into its prefix, instructions first and then the newest facts, within `memoryTokens`. `search_memories` finds the rest, in every project. A suggestion is for the task's project; a task without one must choose every task, so a memory about one piece of work does not sway the others. A running task gets changed memories at its next turn.
 
 ## Task search
 
@@ -138,10 +138,10 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. Funnel c
 
 ## Design decisions
 
-- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
+- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `memories` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
 - Models are provider-agnostic: the model port has `list`, `stream`, `object` and `embed`, and `loadedWindow` where the server can report it. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
 - The prompt prefix is byte-stable, so local servers reuse their cache. Its system text is fixed when the task starts, and it holds no time ([gotchas](gotchas.md#log-and-loop)).
-- No text a task wrote reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`notes.kept_at`, `skill_suggestions`). Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
+- No text a task wrote reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`memories.kept_at`, `skill_suggestions`). Memories and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
 - Updates are `git pull` and a rebuild; there is no self-update, since that needs the Docker socket.
 - The UI is the Logbook: a margin and a rail hold state, content sits in one column, and a box means something waits on you. Each state is a rail, a lucide glyph, a word and a color; amber is only for waiting, red and green only for glyphs, words and rails. Tokens are in `web/src/styles.css`.
 - State has one home each, and is read there rather than copied: what the server holds is a query, where the user is is the address, what several components share or must outlive one (a draft, folded projects, uploads) is a key in `web/src/lib/stored.ts`, and only what one component uses is its own state. A module's bookkeeping that nothing shows, such as the request id a retry sends again, stays in that module.

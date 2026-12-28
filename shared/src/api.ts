@@ -30,7 +30,7 @@ export type TaskSummary = {
   compacting?: true;
 };
 
-/** The project of tasks without one; every task loads its notes. */
+/** The project of tasks without one; every task loads its memories. */
 export const HOME_PROJECT = "p_home";
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
@@ -44,8 +44,8 @@ export type AuthState = { signedIn: boolean; firstLogin: boolean };
 /** Projects and tasks named by id, for one action on all of them. */
 export type Owned = { projects?: string[]; tasks?: string[] };
 
-/** What a delete removes, for the confirmation. `apps`: the names of apps the projects and tasks have, which stay; `runningJobs`: background commands. `notes`: active notes the named tasks' calls saved. `schedules`: those that go too, a task's follow-ups and a project's own, unless already done. */
-export type Impact = { tasks: number; apps: string[]; runningJobs: number; files: number; bytes: number; notes: number; schedules: number };
+/** What a delete removes, for the confirmation. `apps`: the names of apps the projects and tasks have, which stay; `runningJobs`: background commands. `memories`: active memories the named tasks' calls saved. `schedules`: those that go too, a task's follow-ups and a project's own, unless already done. */
+export type Impact = { tasks: number; apps: string[]; runningJobs: number; files: number; bytes: number; memories: number; schedules: number };
 
 /** How an action on several things went: each goes on alone, so one failure leaves the rest done. */
 export type BulkResult = { count: number; failed: { name: string; error: string }[] };
@@ -70,7 +70,7 @@ export const RECOMMENDED_LIMITS = {
   compactAt: 80,
   resultShare: 25,
   hostedWindow: 128_000,
-  noteTokens: 1500,
+  memoryTokens: 1500,
   trashDays: 30,
   // A month of a daily schedule's unanswered runs, like Trash.
   runDays: 30,
@@ -100,7 +100,7 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   resultShare: { group: "Context", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
   hostedWindow: { group: "Context", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
   compactMinutes: { group: "Context", label: "Compaction time", unit: "min", detail: "For the background model. A laptop CPU needs about 10." },
-  noteTokens: { group: "Notes", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
+  memoryTokens: { group: "Memories", label: "Memories loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
   noticeSeconds: { group: "Schedules", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
   runDays: { group: "Schedules", label: "Keep unanswered runs for", unit: "days", detail: "A run you never wrote in is then deleted." },
   uploadMb: { group: "Files and browser", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
@@ -127,7 +127,7 @@ export type Resource =
   | "models"
   | "action"
   | "schedule"
-  | "note"
+  | "memory"
   | "skill"
   | "zone"
   | "backup"
@@ -241,7 +241,7 @@ export type FailedRun = { runId: string; taskId: string; taskTitle: string; erro
 export type FailedSchedule = { id: string; title: string; error: string; at: number };
 
 /** What tasks suggested that the user has not kept or started. */
-export type Suggested = { notes: number; skills: number; schedules: number };
+export type Suggested = { memories: number; skills: number; schedules: number };
 
 /** What waits on the user, on Home and in the nav's count. */
 export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[]; suggested: Suggested };
@@ -313,15 +313,15 @@ export type ScheduleInput = {
 /** The next run times of a schedule, for the form. */
 export type TimingPreview = { text: string; next: number[] } | { error: string };
 
-export type NoteKind = "instruction" | "fact";
+export type MemoryKind = "instruction" | "fact";
 
-/** A note's length in characters, at most: short enough that many fit in a small window's budget. */
-export const NOTE_CHARS = 300;
+/** A memory's length in characters, at most: short enough that many fit in a small window's budget. */
+export const MEMORY_CHARS = 300;
 
-export type NoteSummary = {
+export type MemorySummary = {
   id: string;
   projectId: string;
-  kind: NoteKind;
+  kind: MemoryKind;
   text: string;
   origin: "user" | "agent";
   sourceTaskId: string | null;
@@ -334,11 +334,11 @@ export type NoteSummary = {
   tokens: number;
 };
 
-/** An action on picked notes: keep suggestions, or delete. */
-export type NoteBulkAction = "keep" | "delete";
+/** An action on picked memories: keep suggestions, or delete. */
+export type MemoryBulkAction = "keep" | "delete";
 
-/** A project's kept notes, every project's suggestions that no task loads yet, and the share of the budget every task's prefix loads; token counts are estimates. */
-export type NotesState = { projectId: string; notes: NoteSummary[]; suggested: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+/** A project's kept memories, every project's suggestions that no task loads yet, and the share of the budget every task's prefix loads; token counts are estimates. */
+export type MemoryState = { projectId: string; memories: MemorySummary[]; suggested: MemorySummary[]; loaded: { tokens: number; budget: number; memories: number; more: number } };
 
 /** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
 export type PushState = { publicKey: string; subscribed: boolean };

@@ -42,7 +42,7 @@ test("a child's command shows on its parent's row, and a task with calls waiting
     tasks: [{ taskId: "t_staged", title: "t_staged", count: 1, since: 1 }],
     failed: [],
     schedules: [],
-    suggested: { notes: 0, skills: 0, schedules: 0 },
+    suggested: { memories: 0, skills: 0, schedules: 0 },
   } satisfies NeedsYou);
 
   const r = rtl.render(React.createElement(Tasks), qc);

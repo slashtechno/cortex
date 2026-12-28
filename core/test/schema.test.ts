@@ -17,7 +17,7 @@ test("every table reaches home through NOT NULL ON DELETE CASCADE keys", () => {
   try {
     const all = db.query<{ name: string; sql: string }, []>("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
     const fts = all.filter((t) => /^CREATE VIRTUAL TABLE .* USING fts5/i.test(t.sql)).map((t) => t.name);
-    expect(fts.sort()).toEqual(["chat_fts", "chat_tri", "notes_fts"]);
+    expect(fts.sort()).toEqual(["chat_fts", "chat_tri", "memories_fts"]);
     const index = new Set(fts.flatMap((f) => [f, ...FTS_SHADOW.map((s) => `${f}_${s}`)]));
     const tables = all.map((t) => t.name).filter((t) => !index.has(t));
     const owner = new Map<string, string>();

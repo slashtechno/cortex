@@ -1,14 +1,15 @@
-// What a task has: the notes its prefix loaded, in the order the model sees them, and the skills it lists.
+// What a task has: the memories its prefix loaded, in the order the model sees them, and the skills it lists.
 import { Link } from "react-router";
 import type { TaskView } from "@cortex/shared";
+import { count } from "../lib/format.ts";
 import { Dialog } from "./Form.tsx";
 
 function InspectorBody({ context }: { context: TaskView["context"] }) {
-  const notes = context?.notes ?? [];
+  const memories = context?.memories ?? [];
   const skills = context?.skills ?? [];
-  if (!notes.length && !skills.length && !context?.more) return <p className="text-3 text-ink-2">This task loaded no notes and no skills.</p>;
+  if (!memories.length && !skills.length && !context?.more) return <p className="text-3 text-ink-2">This task loaded no memories and no skills.</p>;
   const group = (kind: "instruction" | "fact", title: string) => {
-    const xs = notes.filter((n) => n.kind === kind);
+    const xs = memories.filter((n) => n.kind === kind);
     return xs.length ? (
       <section>
         <h3 className="mb-1 text-2 font-medium text-ink-2">{title}</h3>
@@ -26,11 +27,7 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
     <div className="grid gap-4">
       {group("instruction", "Instructions")}
       {group("fact", "Facts")}
-      {!!context?.more && (
-        <p className="text-2 text-ink-3">
-          {context.more} more {context.more === 1 ? "note was" : "notes were"} left out to fit. The task can still search for them.
-        </p>
-      )}
+      {!!context?.more && <p className="text-2 text-ink-3">{count(context.more, "more memory")} left out to fit. The task can still search for them.</p>}
       {!!skills.length && (
         <section>
           <h3 className="mb-1 text-2 font-medium text-ink-2">Skills</h3>
@@ -43,14 +40,14 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
           </ul>
         </section>
       )}
-      <Link to="/settings/notes" className="justify-self-start text-2 text-ink-3 underline underline-offset-2">
-        Notes & skills
+      <Link to="/settings/memories" className="justify-self-start text-2 text-ink-3 underline underline-offset-2">
+        Memories & skills
       </Link>
     </div>
   );
 }
 
-/** The notes and skills loaded into a task, opened from its menu. */
+/** The memories and skills loaded into a task, opened from its menu. */
 export function Inspector({ context, open, onOpenChange }: { context: TaskView["context"]; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Loaded into this task">

@@ -6,7 +6,7 @@ import { edit } from "./edit.ts";
 import { job } from "./job.ts";
 import { agent } from "./agent.ts";
 import { webFetch, webSearch } from "./web.ts";
-import { forget, searchNotes, remember } from "./notes.ts";
+import { forget, searchMemories, remember } from "./memories.ts";
 import { readTask, searchTasks } from "./search.ts";
 import { skillWrite } from "./skill.ts";
 import { schedule, scheduleEdit } from "./schedule.ts";
@@ -21,7 +21,7 @@ export { toToolDef, defineTool } from "./spec.ts";
 /** `work`: the workspace's path in the box. */
 export const builtinTools = (work = "/work"): Map<string, ToolSpec> =>
   new Map(
-    [bash(work), read, write, edit, job, agent, webSearch, webFetch, browser, schedule, scheduleEdit, remember, forget, searchNotes, searchTasks, readTask, messageTask, skillWrite].map((t) => [
+    [bash(work), read, write, edit, job, agent, webSearch, webFetch, browser, schedule, scheduleEdit, remember, forget, searchMemories, searchTasks, readTask, messageTask, skillWrite].map((t) => [
       t.name,
       t,
     ]),

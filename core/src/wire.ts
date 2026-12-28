@@ -35,7 +35,7 @@ import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createLink } from "./link/index.ts";
 import { createUserBrowser, type MakeUserBrowser } from "./userBrowser/index.ts";
-import { createNotes } from "./notes/index.ts";
+import { createMemories } from "./memories/index.ts";
 import { createSearch } from "./search/index.ts";
 import { createMeaning } from "./search/meaning.ts";
 import { createSchedules } from "./schedules/index.ts";
@@ -138,7 +138,7 @@ export function wireCore(o: WireOptions) {
   const projectTools = (projectId: string): Map<string, ToolSpec> =>
     new Map([...[...builtins].filter(([name]) => name !== "web_search" || webSearch.on()), ...connections.toolsFor(projectId).map((t) => [t.name, t] as const)]);
   const toolsFor = (task: Pick<Task, "id" | "projectId">) => userBrowser.withBrowser(task.id, projectTools(task.projectId));
-  const notes = createNotes({ store, maxTokens: () => settings.get().noteTokens });
+  const memories = createMemories({ store, maxTokens: () => settings.get().memoryTokens });
 
   const tasks = createTasks({ store, onQueued: (run) => runner.start(run), maxHops: () => settings.get().taskMessages });
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv: variables.env, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
@@ -176,7 +176,7 @@ export function wireCore(o: WireOptions) {
   });
   const services: ToolServices = {
     browser: live,
-    notes,
+    memories,
     schedules,
     skills: skillSuggestions,
     search,
@@ -225,7 +225,7 @@ export function wireCore(o: WireOptions) {
     clock: schedules.clock,
     retry: o.retry ?? RETRY,
     prefix: async (task) => ({
-      notes: notes.render(task.projectId),
+      memories: memories.render(task.projectId),
       skills: await builtinSkills.forTasks(),
       project: task.projectId === HOME_PROJECT ? undefined : store.project(task.projectId)?.name,
       browser: userBrowser.chosen(task.id),
@@ -299,7 +299,7 @@ export function wireCore(o: WireOptions) {
     runner,
     lifecycle,
     projects,
-    notes,
+    memories,
     search,
     meaning,
     schedules,

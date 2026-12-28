@@ -1,4 +1,4 @@
-// Settings, Notes & skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight; the built-in ones, on or off; and a page per skill to edit its SKILL.md.
+// Settings, Memories & skills: what tasks suggested, to read and keep or delete; every skill by name and description, a search past eight; the built-in ones, on or off; and a page per skill to edit its SKILL.md.
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { Empty, LoadState, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { clampStyle } from "../../components/Clamp.tsx";
 
-const LIST = "/settings/notes";
+const LIST = "/settings/memories";
 const pageOf = (name: string) => `${LIST}/skills/${name}`;
 const APPLY = "Tasks see changes from their next turn.";
 const TEMPLATE = "---\nname: \ndescription: \n---\n\n";

@@ -94,14 +94,14 @@ test("search_tasks looks everywhere by default, in its own project or in one it 
   expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no task t_nope.");
 });
 
-test("without a query, search_tasks lists the latest tasks of a project and search_notes every kept note", async () => {
+test("without a query, search_tasks lists the latest tasks of a project and search_memories every kept memory", async () => {
   await using r = rig([]);
   const garden = r.store.createProject({ slug: "garden", name: "Garden" });
   const beds = r.store.createTask({ model: "fake", title: "Beds", projectId: garden.id });
   r.store.createTask({ model: "fake", title: "Bills" });
   const t = r.store.createTask({ model: "fake", title: "Asking" });
-  r.notes.create({ projectId: "p_home", kind: "fact", text: "Prefers metric.", origin: "user", kept: true });
-  r.notes.create({ projectId: "p_home", kind: "fact", text: "Only suggested.", origin: "agent", kept: false });
+  r.memories.create({ projectId: "p_home", kind: "fact", text: "Prefers metric.", origin: "user", kept: true });
+  r.memories.create({ projectId: "p_home", kind: "fact", text: "Only suggested.", origin: "agent", kept: false });
   const run = async (tool: string, args: object) => {
     const spec = builtinTools().get(tool)!;
     return (await spec.run(spec.schema.parse(args), { task: t, resultChars: 5000, services: r.services } as unknown as Parameters<typeof spec.run>[1])).output;
@@ -110,9 +110,9 @@ test("without a query, search_tasks lists the latest tasks of a project and sear
   expect(all).toStartWith("All 2 tasks:\n");
   expect(all).not.toContain("Asking");
   expect(await run("search_tasks", { project: "garden" })).toMatch(new RegExp(`^All 1 task:\\n- "Beds" in Garden, [\\d-]+, idle \\(/t/${beds.id}\\)$`));
-  const notes = await run("search_notes", {});
-  expect(notes).toContain("Prefers metric.");
-  expect(notes).not.toContain("Only suggested.");
+  const memories = await run("search_memories", {});
+  expect(memories).toContain("Prefers metric.");
+  expect(memories).not.toContain("Only suggested.");
 });
 
 test("search_tasks returns as many hits as one result holds, always the best one", async () => {

@@ -185,13 +185,13 @@ const NEEDS: NeedsYou = {
   tasks: [{ taskId: "t_a", title: "Clean the build folder", count: 2, since: 1 }],
   failed: [{ runId: "r1", taskId: "t_f", taskTitle: "", error: "The model did not answer.", at: 1 }],
   schedules: [{ id: "w_1", title: "Inbox", error: "The connection mail is not connected.", at: 1 }],
-  suggested: { notes: 2, skills: 1, schedules: 0 },
+  suggested: { memories: 2, skills: 1, schedules: 0 },
 };
 
 test("Needs you has one row per waiting task, linking to it with its project and count; suggestions link to where they are kept; a failing schedule links to Scheduled", () => {
   const r = rtl.render(utc(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
   expect(r.getByRole("heading").textContent).toBe("Needs you · 4");
-  expect(r.container.querySelector('a[href="/settings/notes"]')?.textContent).toContain("2 notes and 1 skill suggested");
+  expect(r.container.querySelector('a[href="/settings/memories"]')?.textContent).toContain("2 memories and 1 skill suggested");
   expect(r.container.querySelector('a[href="/scheduled"]')).toBeNull();
   expect(r.container.querySelector('a[href="/scheduled#w_1"]')).not.toBeNull();
   expect(r.container.textContent).toContain("The connection mail is not connected.");
@@ -255,7 +255,7 @@ test("a change on the stream refetches what it touches: a task Needs you, a time
 test("children started together read as one block with a tally, and children that end together as one entry, each reply behind its own fold", () => {
   const qc = client();
   // The child that waits on the user is the one Needs you names.
-  qc.setQueryData(["needs"], { tasks: [{ taskId: "t_c3" }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } } as unknown as NeedsYou);
+  qc.setQueryData(["needs"], { tasks: [{ taskId: "t_c3" }], failed: [], schedules: [], suggested: { memories: 0, skills: 0, schedules: 0 } } as unknown as NeedsYou);
   const agent = (n: number, state: "running" | "done") => ({
     kind: "tool" as const,
     seq: n + 1,
@@ -298,7 +298,7 @@ test("a child waiting on the user shows its approval under its line in the paren
   const asks: string[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (String(url).includes("/needs"))
-      return Response.json({ tasks: [{ taskId: "t_c1", title: "Part 1", count: 1, since: TODAY }], failed: [], schedules: [], suggested: { notes: 0, skills: 0, schedules: 0 } });
+      return Response.json({ tasks: [{ taskId: "t_c1", title: "Part 1", count: 1, since: TODAY }], failed: [], schedules: [], suggested: { memories: 0, skills: 0, schedules: 0 } });
     if (String(url).includes("/tasks/t_c1/items"))
       return Response.json({ earlier: 0, items: [{ kind: "tool", seq: 4, callId: "b1", tool: "bash", args: { command: "rm -rf build" }, state: "waiting", actionId: "act_1" }] });
     if (String(url).includes("/actions/")) return (asks.push(`${String(url).split("/actions/")[1]} ${init?.body}`), Response.json({ state: "approved" }));

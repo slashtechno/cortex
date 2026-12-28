@@ -13,7 +13,7 @@ export type Verdict = "run" | "ask" | "stage" | "deny";
 /** How a pending action ended: the user's tap, or the task moving on without it. */
 export type Decision = "approved" | "denied" | "expired";
 
-/** What a gated call acts on, looked up by core rather than taken from the model's words. `name`: a kept note's text or a schedule's title. For a browser step, `site` and `element` are as the page has them; `browser`: which of the user's own it is, by its connection's name. `grant`: it waits for the user to allow the site in that browser. */
+/** What a gated call acts on, looked up by core rather than taken from the model's words. `name`: a kept memory's text or a schedule's title. For a browser step, `site` and `element` are as the page has them; `browser`: which of the user's own it is, by its connection's name. `grant`: it waits for the user to allow the site in that browser. */
 export type GateTarget = { name?: string; browser?: string; site?: string; element?: string; grant?: true };
 
 export type JobState = "running" | "done" | "failed" | "stopped" | "lost";
@@ -28,23 +28,23 @@ export type NoticeSource = "job" | "schedule" | "system" | "child" | "task";
 /** What a notice keeps of its schedule, even after the row changes. */
 export type ScheduleRef = { instruction: string };
 
-/** A note loaded into a task's prefix. */
-export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
+/** A memory loaded into a task's prefix. */
+export type LoadedMemory = { id: string; kind: "instruction" | "fact"; text: string };
 
 /** `builtin`: it comes with Cortex, and its file is in the built-in skills' folder. */
 export type SkillInfo = { name: string; description: string; builtin?: boolean };
 
 export type EventData = {
   /**
-   * `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. `notes`, `notesMore` and
+   * `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. `memories`, `memoriesMore` and
    * `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window.
    */
-  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; memories?: LoadedMemory[]; memoriesMore?: number; skills?: SkillInfo[] };
   /**
-   * The task's notes, skills or project changed since its prefix was set: `text` reaches the model after the conversation, so the
+   * The task's memories, skills or project changed since its prefix was set: `text` reaches the model after the conversation, so the
    * cached prefix stays as it was; `system` is the prefix that now applies, which the next compaction takes.
    */
-  "context.updated": { system: string; text: string; notes: LoadedNote[]; notesMore: number; skills: SkillInfo[] };
+  "context.updated": { system: string; text: string; memories: LoadedMemory[]; memoriesMore: number; skills: SkillInfo[] };
   /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
   "message.user": { text: string; requestId: string; attachments?: string[] };
   /**

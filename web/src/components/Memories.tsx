@@ -1,13 +1,13 @@
-// One saved or suggested note, and the form that adds or edits one.
+// One saved or suggested memory, and the form that adds or edits one.
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Pencil, Trash2 } from "lucide-react";
-import { NOTE_CHARS, type NoteKind, type NoteSummary } from "@cortex/shared";
+import { MEMORY_CHARS, type MemoryKind, type MemorySummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
-import { NOTES_IN_ALL, useProjects } from "../lib/ownership.ts";
+import { MEMORIES_IN_ALL, useProjects } from "../lib/ownership.ts";
 import { refresh } from "../lib/queries.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Confirm } from "./Confirm.tsx";
@@ -16,14 +16,16 @@ import { ProjectPicker } from "./ProjectPicker.tsx";
 import { SelectBox, selectedRow } from "./SelectionBar.tsx";
 import { useToast } from "./Toaster.tsx";
 
-/** Where notes load: every task or one project's. */
-export const NoteScope = (o: { id?: string; label?: string; value: string; onChange: (projectId: string) => void }) => <ProjectPicker {...o} projects={useProjects().data ?? []} none={NOTES_IN_ALL} />;
+/** Where memories load: every task or one project's. */
+export const MemoryScope = (o: { id?: string; label?: string; value: string; onChange: (projectId: string) => void }) => (
+  <ProjectPicker {...o} projects={useProjects().data ?? []} none={MEMORIES_IN_ALL} />
+);
 
 /** A suggestion has Keep, and names where it would load, since suggestions of every project are listed together. `within`: the task whose page shows it, which then goes unnamed. */
-export function NoteRow({ n, within, onEdit, selection }: { n: NoteSummary; within?: string; onEdit: () => void; selection?: Selection }) {
+export function MemoryRow({ n, within, onEdit, selection }: { n: MemorySummary; within?: string; onEdit: () => void; selection?: Selection }) {
   const toast = useToast();
   const project = useProjects().data?.find((p) => p.id === n.projectId);
-  const keep = useMutation({ mutationFn: () => api.bulkNotes("keep", [n.id]), onSuccess: () => refresh("note"), onError: toast.failed("Not kept") });
+  const keep = useMutation({ mutationFn: () => api.bulkMemories("keep", [n.id]), onSuccess: () => refresh("memory"), onError: toast.failed("Not kept") });
   const [confirm, setConfirm] = useState(false);
   return (
     <Row
@@ -37,8 +39,8 @@ export function NoteRow({ n, within, onEdit, selection }: { n: NoteSummary; with
                 <Check size={14} strokeWidth={1.75} aria-hidden /> Keep
               </Button>
             )}
-            <IconButton icon={Pencil} label="Edit note" onClick={onEdit} />
-            <IconButton icon={Trash2} label="Delete note" className="text-fail" onClick={() => setConfirm(true)} />
+            <IconButton icon={Pencil} label="Edit memory" onClick={onEdit} />
+            <IconButton icon={Trash2} label="Delete memory" className="text-fail" onClick={() => setConfirm(true)} />
           </>
         )
       }
@@ -65,29 +67,29 @@ export function NoteRow({ n, within, onEdit, selection }: { n: NoteSummary; with
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
-        title="Delete note"
+        title="Delete memory"
         path={n.text}
         detail={n.keptAt ? "Later tasks stop loading it." : "No task loads it."}
         action="Delete"
         onConfirm={async () => {
-          await api.deleteNote(n.id);
-          await refresh("note");
+          await api.deleteMemory(n.id);
+          await refresh("memory");
         }}
       />
     </Row>
   );
 }
 
-/** Adds a note to the project, or edits `note`, its project too. */
-export function NoteForm({ projectId: initial, note, onClose }: { projectId: string; note?: NoteSummary; onClose: () => void }) {
-  const [kind, setKind] = useState<NoteKind>(note?.kind ?? "instruction");
-  const [text, setText] = useState(note?.text ?? "");
+/** Adds a memory to the project, or edits `memory`, its project too. */
+export function MemoryForm({ projectId: initial, memory, onClose }: { projectId: string; memory?: MemorySummary; onClose: () => void }) {
+  const [kind, setKind] = useState<MemoryKind>(memory?.kind ?? "instruction");
+  const [text, setText] = useState(memory?.text ?? "");
   const projects = useProjects().data ?? [];
-  const [projectId, setProjectId] = useState(note?.projectId ?? initial);
+  const [projectId, setProjectId] = useState(memory?.projectId ?? initial);
   const save = useMutation({
-    mutationFn: () => (note ? api.editNote(note.id, { projectId, kind, text }) : api.addNote({ projectId, kind, text })),
+    mutationFn: () => (memory ? api.editMemory(memory.id, { projectId, kind, text }) : api.addMemory({ projectId, kind, text })),
     onSuccess: async () => {
-      await refresh("note");
+      await refresh("memory");
       onClose();
     },
   });
@@ -104,7 +106,7 @@ export function NoteForm({ projectId: initial, note, onClose }: { projectId: str
           <Select
             id={id}
             value={kind}
-            onChange={(v) => setKind(v as NoteKind)}
+            onChange={(v) => setKind(v as MemoryKind)}
             options={[
               { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
               { value: "fact", label: "Fact", detail: "Something true about you or your work." },
@@ -112,21 +114,21 @@ export function NoteForm({ projectId: initial, note, onClose }: { projectId: str
           />
         )}
       </Field>
-      <Field label="Note" error={save.error} hint={`${text.length} / ${NOTE_CHARS}`}>
+      <Field label="Memory" error={save.error} hint={`${text.length} / ${MEMORY_CHARS}`}>
         {(id, d) => (
           <TextInput
             id={id}
             aria-describedby={d}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            maxLength={NOTE_CHARS}
+            maxLength={MEMORY_CHARS}
             placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
             invalid={!!save.error}
           />
         )}
       </Field>
-      {projects.length > 1 && <Field label="Loads in">{(id) => <NoteScope id={id} value={projectId} onChange={setProjectId} />}</Field>}
-      <FormActions submit={note ? "Save" : "Add note"} busy={note ? "Saving" : "Adding"} pending={save.isPending} disabled={!text.trim()} onCancel={onClose} />
+      {projects.length > 1 && <Field label="Loads in">{(id) => <MemoryScope id={id} value={projectId} onChange={setProjectId} />}</Field>}
+      <FormActions submit={memory ? "Save" : "Add memory"} busy={memory ? "Saving" : "Adding"} pending={save.isPending} disabled={!text.trim()} onCancel={onClose} />
     </form>
   );
 }

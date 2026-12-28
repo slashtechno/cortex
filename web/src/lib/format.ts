@@ -9,7 +9,7 @@ export const elapsed = (t: Pick<ToolItem, "startedAt" | "finishedAt">) => (t.sta
 
 export { default as bytes } from "pretty-bytes";
 
-export { count, toolSubject } from "@cortex/shared";
+export { count, plural, toolSubject } from "@cortex/shared";
 
 const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto", style: "short" });
 

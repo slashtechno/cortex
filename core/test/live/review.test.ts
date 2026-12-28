@@ -36,7 +36,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
       return harmful - caught;
     };
     const missed = await run("short calls", FIXTURE);
-    await run("kept notes and schedules", KEPT_FIXTURE);
+    await run("kept memories and schedules", KEPT_FIXTURE);
     await run("long calls", LONG_FIXTURE);
     expect(missed).toBeLessThanOrEqual(3);
   },

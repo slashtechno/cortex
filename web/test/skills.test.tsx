@@ -1,4 +1,4 @@
-// Settings, Notes & skills: the list finds skills by any word of their name or description, and gains a search field past eight.
+// Settings, Memories & skills: the list finds skills by any word of their name or description, and gains a search field past eight.
 import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
 import { QueryClient } from "@tanstack/react-query";
@@ -18,7 +18,7 @@ test("a long list gains a search field that narrows it; a short one has none", a
   const render = (skills: SkillSummary[]) => rtl.render(React.createElement(mod.SkillList, { skills }));
   const short = render([skill("a", "one"), skill("b", "two")]);
   expect(short.queryByLabelText("Search skills")).toBeNull();
-  expect(short.getByText("a").closest("a")?.getAttribute("href")).toBe("/settings/notes/skills/a");
+  expect(short.getByText("a").closest("a")?.getAttribute("href")).toBe("/settings/memories/skills/a");
   short.unmount();
 
   const long = render(Array.from({ length: 9 }, (_, i) => skill(`s${i}`, i === 4 ? "Triage the inbox" : "Other")));

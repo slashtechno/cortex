@@ -96,8 +96,8 @@ export function createLifecycle(o: {
 
     reconcile: () => exclusive(converge),
 
-    /** All of it or nothing. `deleteNotes`: the notes the named tasks' calls saved are deleted too; otherwise they stay, unlinked. */
-    async delete(what: Owned, opts: { deleteNotes?: boolean } = {}) {
+    /** All of it or nothing. `deleteMemories`: the memories the named tasks' calls saved are deleted too; otherwise they stay, unlinked. */
+    async delete(what: Owned, opts: { deleteMemories?: boolean } = {}) {
       const { projects, tasks, families, ids } = named(what);
       if (projects.some((p) => p.isHome)) throw new NotAllowed("The Home project cannot be deleted.");
       if (!projects.length && !tasks.length) return;
@@ -105,7 +105,7 @@ export function createLifecycle(o: {
       await exclusive(async () => {
         const folders = projects.map((p) => store.projectFolders(p));
         store.tx(() => {
-          if (opts.deleteNotes) for (const n of store.notesFrom(families)) store.deleteNote(n.id);
+          if (opts.deleteMemories) for (const n of store.memoriesFrom(families)) store.deleteMemory(n.id);
           for (const t of tasks) store.deleteTask(t.id);
           for (const p of projects) store.deleteProject(p.id);
         });
@@ -127,7 +127,7 @@ export function createLifecycle(o: {
         runningJobs: store.jobs({ state: "running" }).filter((j) => !j.keep && j.taskId && ids.includes(j.taskId)).length,
         files,
         bytes,
-        notes: store.notesFrom(families).length,
+        memories: store.memoriesFrom(families).length,
         schedules: store.schedules().filter((w) => ((w.targetTaskId && ids.includes(w.targetTaskId)) || projects.some((p) => p.id === w.projectId)) && scheduleState(w) !== "done").length,
       };
     },
@@ -164,7 +164,7 @@ export function createLifecycle(o: {
     /** Lets go of what is past its days: devices, unanswered scheduled runs and Trash. Backups prune themselves as they are made. */
     async retention() {
       store.sweepDevices();
-      // Notes a run saved stay, unlinked, as when the user deletes a task and keeps its notes.
+      // Memories a run saved stay, unlinked, as when the user deletes a task and keeps its memories.
       await life.delete({ tasks: store.staleRuns(now() - o.runDays() * DAY_MS) });
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");

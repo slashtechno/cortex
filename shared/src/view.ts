@@ -1,5 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { ChildStatus, Decision, Delta, GateBy, GateTarget, JobStatus, LoadedNote, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
+import type { ChildStatus, Decision, Delta, GateBy, GateTarget, JobStatus, LoadedMemory, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
 /** `staged`: held for the user to approve while the run went on without it. */
 export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
@@ -35,7 +35,7 @@ export type TaskItem =
   | ToolItem
   | { kind: "notice"; seq: number; at: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
-  /** The task was given its changed notes, skills or project. */
+  /** The task was given its changed memories, skills or project. */
   | { kind: "context"; seq: number; at: number }
   | { kind: "error"; seq: number; text: string };
 
@@ -58,8 +58,8 @@ export type TaskView = {
   live: Delta | null;
   /** Calls waiting on the user; kept apart from `items` so a windowed view still knows the task waits. */
   asks: string[];
-  /** What the latest prefix loaded: notes and skills, for the inspector. */
-  context: { notes: LoadedNote[]; more: number; skills: SkillInfo[] } | null;
+  /** What the latest prefix loaded: memories and skills, for the inspector. */
+  context: { memories: LoadedMemory[]; more: number; skills: SkillInfo[] } | null;
   /** Items before the first one held here, which "Load earlier" fetches. */
   earlier: number;
   /** The context against the model's window; see `ContextWindow`. */
@@ -109,13 +109,13 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   switch (e.type) {
     case "context.set":
       if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary, ...(e.data.auto ? { auto: true } : {}) });
-      v.context = { notes: e.data.notes ?? [], more: e.data.notesMore ?? 0, skills: e.data.skills ?? [] };
+      v.context = { memories: e.data.memories ?? [], more: e.data.memoriesMore ?? 0, skills: e.data.skills ?? [] };
       // Only a compaction makes the last reported size stale.
       v.window = { used: e.data.summary ? null : (v.window?.used ?? null), size: v.window?.size ?? null, system: estimateTokens(e.data.system), tools: estimateTokens(JSON.stringify(e.data.tools)) };
       break;
     case "context.updated":
       push({ kind: "context", seq: e.seq, at: e.at });
-      v.context = { notes: e.data.notes, more: e.data.notesMore, skills: e.data.skills };
+      v.context = { memories: e.data.memories, more: e.data.memoriesMore, skills: e.data.skills };
       break;
     case "message.user":
       push({ kind: "user", seq: e.seq, at: e.at, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });

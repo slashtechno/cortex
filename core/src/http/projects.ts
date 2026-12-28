@@ -46,7 +46,7 @@ export function projectRoutes(o: ApiDeps) {
   });
 
   app.post("/delete", async (c) => {
-    const b = await body(c, Named.extend({ deleteNotes: z.boolean().optional() }));
+    const b = await body(c, Named.extend({ deleteMemories: z.boolean().optional() }));
     if (b instanceof Response) return b;
     await o.lifecycle.delete(b, b);
     return c.body(null, 204);

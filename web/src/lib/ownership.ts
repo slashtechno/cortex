@@ -6,8 +6,8 @@ import { api } from "./api.ts";
 /** A project's shown name; the default one is where tasks without a project are, whatever its row says. `none`: its name where "No project" would mislead. */
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">, none = "No project") => (p.isHome ? none : p.name);
 
-/** The default project's name as a place for notes, which every task loads. */
-export const NOTES_IN_ALL = "Every task";
+/** The default project's name as a place for memories, which every task loads. */
+export const MEMORIES_IN_ALL = "Every task";
 
 /** A project's name for a list row; Home goes unnamed there. */
 export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string | undefined) => {
@@ -67,8 +67,8 @@ export function useNeeds(enabled = true) {
 
 /** The rows in Needs you, for its heading and the nav's badge; `unreachable`: the providers that cannot be reached. */
 export function needsCount({ tasks, failed, schedules, suggested }: NeedsYou, unreachable: number): number {
-  // Suggested notes and skills share one row.
-  return tasks.length + failed.length + schedules.length + unreachable + (suggested.notes || suggested.skills ? 1 : 0) + (suggested.schedules ? 1 : 0);
+  // Suggested memories and skills share one row.
+  return tasks.length + failed.length + schedules.length + unreachable + (suggested.memories || suggested.skills ? 1 : 0) + (suggested.schedules ? 1 : 0);
 }
 
 export function useTasks() {

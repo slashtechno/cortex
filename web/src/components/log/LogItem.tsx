@@ -52,7 +52,7 @@ export function LogItem({
   hideReasoning?: boolean;
   /** A reply that ends its turn, which offers Copy. */
   final?: boolean;
-  /** Opens the notes and skills the task loaded. */
+  /** Opens the memories and skills the task loaded. */
   onLoaded?: () => void;
 }) {
   switch (item.kind) {
@@ -80,7 +80,7 @@ export function LogItem({
       return (
         <Entry gap="sm">
           <button type="button" onClick={onLoaded} className="press -mx-1.5 rounded-1 px-1.5 text-left text-2 text-ink-3 pointer-coarse:min-h-8">
-            Notes and skills updated
+            Memories and skills updated
           </button>
         </Entry>
       );

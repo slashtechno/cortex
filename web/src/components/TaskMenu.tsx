@@ -1,4 +1,4 @@
-// The task's menu: Stop run, Hide steps, Rename, Scheduled, Files, the notes and skills it loaded, Export, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Scheduled, Files, the memories and skills it loaded, Export, Move to another project, and Delete.
 import { useState } from "react";
 import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
 import { MAX_TITLE } from "@cortex/shared";
@@ -24,7 +24,7 @@ export function TaskMenu(o: {
   onScheduled: () => void;
   /** Tool calls and reasoning hidden from the log. */
   zen: { on: boolean; onChange: (on: boolean) => void };
-  /** Opens the notes and skills the task loaded. */
+  /** Opens the memories and skills the task loaded. */
   onLoaded: () => void;
 }) {
   const [open, setOpen] = useState<"rename" | "export" | "move" | "delete" | null>(null);
@@ -60,7 +60,7 @@ export function TaskMenu(o: {
           <Globe size={16} strokeWidth={1.75} aria-hidden /> Browser
         </MenuItem>
         <MenuItem className={menuItem} onClick={o.onLoaded}>
-          <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
+          <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded memories and skills
         </MenuItem>
         <MenuItem className={menuItem} onClick={() => setOpen("export")}>
           <Download size={16} strokeWidth={1.75} aria-hidden /> Export

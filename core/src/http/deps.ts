@@ -17,7 +17,7 @@ import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
 import type { Link } from "../link/index.ts";
 import type { Variables, Vault } from "../vault/index.ts";
-import type { Notes } from "../notes/index.ts";
+import type { Memories } from "../memories/index.ts";
 import type { Search } from "../search/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { Push } from "../push/index.ts";
@@ -49,7 +49,7 @@ export type ApiDeps = {
   lifecycle: Lifecycle;
   projects: Projects;
   settings: SettingsApi;
-  notes: Notes;
+  memories: Memories;
   search: Search;
   schedules: Schedules;
   push: Push;

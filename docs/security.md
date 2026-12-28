@@ -70,9 +70,9 @@ Each task is in Strict or Auto mode, with a default per project.
 
 | What a task does | Strict | Auto |
 |---|---|---|
-| Reads files, notes and other tasks; searches or fetches from the web; looks at a page | runs | runs |
+| Reads files, memories and other tasks; searches or fetches from the web; looks at a page | runs | runs |
 | Uses a connection tool marked read-only | runs | runs |
-| Suggests a note, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule or follow-up | runs | runs |
+| Suggests a memory, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule or follow-up | runs | runs |
 | Writes or edits a file | asks | runs |
 | Messages another task; starts again or stops any app; deletes one it made | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
@@ -80,7 +80,7 @@ Each task is in Strict or Auto mode, with a default per project.
 | Runs a command, or starts a new app with one | asks | runs if it only reads, else reviewer |
 | Takes any other browser step that may change a site | asks | reviewer |
 | Moves mail; uses a connection tool marked harmless but not read-only | asks | reviewer |
-| Forgets a note; deletes an app another task made; changes, pauses, resumes, runs or deletes any other schedule | asks | reviewer |
+| Forgets a memory; deletes an app another task made; changes, pauses, resumes, runs or deletes any other schedule | asks | reviewer |
 | Sends mail; uses any other connection tool | asks | asks, unless you allow it |
 | Uses a site in your own browser for the first time | asks | asks |
 
@@ -99,7 +99,7 @@ A file that `web_fetch` or a connection returns is saved under `.cortex/files/` 
 
 - **Commands.** One runs without review only when every part is on a short list of read-only commands. Expansion, substitution and redirection go to the reviewer, and so do tools such as `git` and `find`, which a config file in the workspace can make run programs.
 - **Connection tools.** The marks (read-only, destructive, reaching outside its service) are the server's own claims. A tool with none counts as risky.
-- **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks. For a note or schedule you kept, it answers one question instead: did your own messages ask for this?
+- **The reviewer.** The model chosen in Settings, Models answers five questions about the call: does it destroy things outside the task's folder, download and run code, send private data somewhere you did not name, spend money, or change something elsewhere that is hard to undo? Any likely yes asks. For a memory or schedule you kept, it answers one question instead: did your own messages ask for this?
   - It must be a model Ollama lists as a decision model, such as `tev1` or `clef`. A chat model's bare yes or no missed too many dangerous calls.
   - It sees the call, the folder and your last few messages, and for a schedule being paused, resumed, run or deleted, what that schedule does. It never sees tool output, replies or variables' values, so those cannot talk it round.
   - With no reviewer, an error or a late answer, Auto asks.
@@ -108,9 +108,9 @@ The reviewer can be wrong in both directions. It judges the command it is shown,
 
 ### Suggestions
 
-What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested note or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
+What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested memory or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
 
-In Auto, a task can also change, pause, resume or run a schedule you already started, or forget a note, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
+In Auto, a task can also change, pause, resume or run a schedule you already started, or forget a memory, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
 
 ### When nobody is watching
 
@@ -129,7 +129,7 @@ Any text a task reads can steer it, and nothing is redacted.
 **What the model reads**
 
 - `web_fetch` and HTML mail are read as text without styles, so text hidden from people reaches the model.
-- Unicode tag characters, bidi controls and zero-width characters are removed from tool results and notices. Kept notes, skill descriptions, a connection's tool descriptions and what models write are sent as they are.
+- Unicode tag characters, bidi controls and zero-width characters are removed from tool results and notices. Kept memories, skill descriptions, a connection's tool descriptions and what models write are sent as they are.
 - `search_tasks` and `read_task` never ask and reach every project's tasks. An earlier task may quote a page or a mail, so what they return is untrusted too. With `steps`, it includes the output of commands.
 - With a search model set, every user message, final reply and search query is sent to that model's provider.
 

@@ -6,7 +6,7 @@ import { AccessRefused } from "../access/index.ts";
 import { NotAllowed, Refused } from "../lifecycle/index.ts";
 import { Invalid as BadProject } from "../projects/index.ts";
 import { NoModel } from "../models/index.ts";
-import { Invalid as BadNote } from "../notes/index.ts";
+import { Invalid as BadMemory } from "../memories/index.ts";
 import { SkillRefused } from "../ports/skills.ts";
 import { NotFound } from "../runner/index.ts";
 import { Invalid as BadSchedule } from "../schedules/index.ts";
@@ -14,7 +14,7 @@ import { Invalid as BadSetting } from "../settings/index.ts";
 import { BadEndpoint } from "../push/index.ts";
 
 const REFUSALS: [ContentfulStatusCode, (new (...a: never[]) => Error)[]][] = [
-  [400, [FieldError, BadProject, BadNote, BadSchedule, BadSetting, BadEndpoint]],
+  [400, [FieldError, BadProject, BadMemory, BadSchedule, BadSetting, BadEndpoint]],
   [403, [Refused]],
   [409, [NoModel, NotAllowed, NotFound, AccessRefused]],
 ];

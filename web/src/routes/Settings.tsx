@@ -12,7 +12,7 @@ export const GROUPS = [
     sections: [
       { path: "models", label: "Models" },
       { path: "connections", label: "Connections" },
-      { path: "notes", label: "Notes & skills" },
+      { path: "memories", label: "Memories & skills" },
       { path: "permissions", label: "Permissions" },
     ],
   },
@@ -67,7 +67,7 @@ function SectionList({ wide }: { wide: boolean }) {
 export function Settings() {
   const { pathname, search } = useLocation();
   const [, , section, below] = pathname.split("/");
-  // A skill's editor is a page below Notes & skills, which lists them.
+  // A skill's editor is a page below Memories & skills, which lists them.
   const skill = !!below || search === "?new";
   const title = skill ? "Skill" : SECTIONS.find((s) => s.path === section)?.label;
   const wide = useMedia("(min-width: 1024px)");
@@ -78,7 +78,7 @@ export function Settings() {
       {wide || !title ? (
         <PageHeader title="Settings" tab={title} />
       ) : (
-        <PageHeader title={title} back={skill ? { to: "/settings/notes", label: "Notes & skills" } : { to: "/settings", label: "Settings" }} />
+        <PageHeader title={title} back={skill ? { to: "/settings/memories", label: "Memories & skills" } : { to: "/settings", label: "Settings" }} />
       )}
       <div className="flex min-h-0 flex-1">
         {wide && <SectionList wide />}

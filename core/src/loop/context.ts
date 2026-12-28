@@ -8,11 +8,11 @@ import { IMAGE_TOKENS, isImageName, shownImage } from "../tools/image.ts";
 export const SYSTEM_TEXT = [
   "Cortex carries out tasks for one person, using its tools.",
   "Files and commands are on a Linux machine of Cortex's own, not the user's. A file linked in a reply, such as [notes](notes.md), opens beside the task.",
-  "Only saved notes carry over to later tasks, and only scheduled work runs later.",
+  "Only saved memories carry over to later tasks, and only scheduled work runs later.",
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string; variables?: string[] };
+type PrefixParts = { memories: string; skills: SkillInfo[]; project?: string; folder?: string; browser?: string; variables?: string[] };
 
 const placeLines = (o: PrefixParts) =>
   [
@@ -33,19 +33,19 @@ const skillsText = (skills: SkillInfo[]) =>
       ].join("\n")
     : "";
 
-/** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
+/** The system text: what Cortex is, then the memories and skills this task loads. Skills are read from their files on demand. */
 export function systemText(o: PrefixParts): string {
   // No time here: the system text is kept byte for byte, so a time in it would be read as the time now.
-  return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.notes, skillsText(o.skills)].filter(Boolean).join("\n\n");
+  return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.memories, skillsText(o.skills)].filter(Boolean).join("\n\n");
 }
 
-/** What a task is told when its notes, skills, project, browser or environment variables changed since its prefix: the whole current set, which replaces the earlier one. */
+/** What a task is told when its memories, skills, project, browser or environment variables changed since its prefix: the whole current set, which replaces the earlier one. */
 export function updateText(o: PrefixParts): string {
   return [
-    "The saved notes, skills, project, browser or environment variables changed since this task began. These replace the ones given before.",
+    "The saved memories, skills, project, browser or environment variables changed since this task began. These replace the ones given before.",
     o.project ? "" : "This task is in no project.",
     placeLines(o),
-    o.notes || "No saved notes.",
+    o.memories || "No saved memories.",
     skillsText(o.skills) || "Skills: none.",
   ]
     .filter(Boolean)
