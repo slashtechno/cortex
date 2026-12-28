@@ -214,22 +214,34 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     let opened = fresh.find((t) => t.active);
     // agent-browser follows a tab only when it opens while the click itself runs. One gone again by now leaves the step as it went.
     const late = fresh.at(-1);
-    if (!opened && late && OPENS_TABS.has(steps[0]![0]!))
+    if (!opened && late && OPENS_TABS.has(steps[0]![0]!)) {
+      const opener = seen.get(session);
+      // Before the switch, since approvals name the site of the page last seen, whatever fails after it.
+      seen.set(session, { url: late.url, title: late.title });
       try {
-        r = await launchedBatch(
+        await launchedBatch(session, [["tab", late.id]], signal);
+        opened = late;
+      } catch (e) {
+        if (e instanceof DialogOpen) return { ...(await withDialog(session, signal)), newTab: late.id };
+        if (signal.aborted || e instanceof LateReply) throw e;
+        if (opener) seen.set(session, opener);
+        else seen.delete(session);
+      }
+    }
+    if (opened && !opened.active)
+      try {
+        r = await batch(
           session,
           [
-            ["tab", late.id],
             ["wait", "--load", "load"],
             ["get", "url"],
             ["get", "title"],
           ],
           signal,
         );
-        opened = late;
       } catch (e) {
-        if (e instanceof DialogOpen) return withDialog(session, signal);
-        if (signal.aborted) throw e;
+        if (e instanceof DialogOpen) return { ...(await withDialog(session, signal)), newTab: opened.id };
+        throw e;
       }
     const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
     const held = attach?.held(session);
