@@ -42,7 +42,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 
 ## Data
 
-Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. Apps are the exception: one stays until the user or a task deletes it. A deleted task or project leaves its apps running, and since an app needs a project for its environment variables, it then takes Home's. `core/test/schema.test.ts` checks the chain with no hand-kept list.
+Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. Apps are the exception: one stays until the user or a task deletes it. A deleted task or project leaves its apps running, and since an app needs a project for its environment variables, it then takes Uncategorized's (the project of tasks started without choosing one). `core/test/schema.test.ts` checks the chain with no hand-kept list.
 
 Files are not rows: a project's shared files under `/work/projects/<slug>/`, tasks under `/work/tasks/<id>/`, apps under `/work/apps/<name>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/` and files a tool was given under `.cortex/files/` in the task's own folder, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload streams through core to the box and lands only in the folder of a task or an app, or in a folder inside a project's.
 
@@ -98,7 +98,7 @@ The settings named here are in Settings, Limits ([reference](reference.md#limits
 
 ## Memories
 
-Memories are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Home's and its project's memories into its prefix, instructions first and then the newest facts, within `memoryTokens`. `search_memories` finds the rest, in every project. A suggestion is for the task's project; a task without one must choose every task, so a memory about one piece of work does not sway the others. A running task gets changed memories at its next turn.
+Memories are rows the user wrote, or kept from a task's suggestion; a suggestion loads nowhere. A task loads Uncategorized's and its project's memories into its prefix, instructions first and then the newest facts, within `memoryTokens`. `search_memories` finds the rest, in every project. A suggestion is for the task's project; a task in Uncategorized must choose every task, so a memory about one piece of work does not sway the others. A running task gets changed memories at its next turn.
 
 ## Task search
 

@@ -43,7 +43,7 @@ import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { createSources } from "./sources/index.ts";
 import { resultLimit } from "./loop/cap.ts";
-import { HOME_PROJECT } from "./store/index.ts";
+import { UNCATEGORIZED } from "./store/index.ts";
 import type { ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
@@ -188,8 +188,8 @@ export function wireCore(o: WireOptions) {
 
   const titler = createTitler({
     store,
-    limit: async (taskId) => resultLimit(await models.backgroundWindow(store.task(taskId) ?? modelFor(HOME_PROJECT)), settings.get()),
-    object: (taskId, r) => models.object(store.task(taskId) ?? modelFor(HOME_PROJECT), r),
+    limit: async (taskId) => resultLimit(await models.backgroundWindow(store.task(taskId) ?? modelFor(UNCATEGORIZED)), settings.get()),
+    object: (taskId, r) => models.object(store.task(taskId) ?? modelFor(UNCATEGORIZED), r),
   });
 
   const runner: Runner = createRunner({
@@ -227,7 +227,7 @@ export function wireCore(o: WireOptions) {
     prefix: async (task) => ({
       memories: memories.render(task.projectId),
       skills: await builtinSkills.forTasks(),
-      project: task.projectId === HOME_PROJECT ? undefined : store.project(task.projectId)?.name,
+      project: task.projectId === UNCATEGORIZED ? undefined : store.project(task.projectId)?.name,
       browser: userBrowser.chosen(task.id),
       variables: variables.names(task.projectId),
     }),
@@ -336,7 +336,7 @@ export function wireCore(o: WireOptions) {
       // Mail and calendar tools are Cortex's own, so a new version may have changed them. Not awaited: a server may be slow or away.
       for (const c of store.connections()) if (["mail", "calendar"].includes(kindOf(c.url))) void connections.refresh(c.id).catch(logError);
       await access.boot();
-      // Every project has its folder and shared/ from the start, Home included.
+      // Every project has its folder and shared/ from the start, Uncategorized included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `${projectFolder(p.slug)}/shared` }).catch(() => {});
       for (const path of [TASKS, APPS]) await box.fs({ op: "mkdir", cwd: ".", path }).catch(() => {});
       await fast();

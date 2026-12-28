@@ -3,7 +3,7 @@ import { cn } from "../lib/cn.ts";
 import { Link, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 import { SquarePen } from "lucide-react";
-import { runState, STATE_WORD, type JobSummary, type State, type TaskSummary } from "@cortex/shared";
+import { UNCATEGORIZED, runState, STATE_WORD, type JobSummary, type State, type TaskSummary } from "@cortex/shared";
 import { loadError } from "../lib/api.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { childActive, listed, projectNameOf, rootOf, taskTitle, useOwnership, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
@@ -71,9 +71,8 @@ function ViewHead({ selection, label, any, children }: { selection: Selection; l
 function ByProject({ focus, children }: { focus: string | null; children: ReactNode }) {
   const tasks = (useTasks().data ?? []).filter((t) => !t.parentId && listed(t));
   const projects = useProjects().data ?? [];
-  // Home cannot be deleted, so its tasks are picked one by one.
-  const home = projects.find((p) => p.isHome)?.id;
-  const others = projects.filter((p) => !p.isHome);
+  // Uncategorized cannot be deleted, so its tasks are picked one by one.
+  const others = projects.filter((p) => p.id !== UNCATEGORIZED);
   const selection = useSelection([...others, ...tasks].map((x) => x.id));
   const picks = [
     { label: "All tasks", ids: tasks.map((t) => t.id) },
@@ -84,7 +83,7 @@ function ByProject({ focus, children }: { focus: string | null; children: ReactN
       <ViewHead selection={selection} any={tasks.length + others.length > 0}>
         {children}
       </ViewHead>
-      <TaskSelectionBar selection={selection} tasks={tasks} projects={others} all={[...others, ...tasks.filter((t) => t.projectId === home)].map((x) => x.id)} picks={picks} />
+      <TaskSelectionBar selection={selection} tasks={tasks} projects={others} all={[...others, ...tasks.filter((t) => t.projectId === UNCATEGORIZED)].map((x) => x.id)} picks={picks} />
       <ProjectTree className="-mx-3 pb-6" focus={focus} selection={selection} />
     </>
   );

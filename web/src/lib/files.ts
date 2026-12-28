@@ -1,6 +1,6 @@
 // Paths of projects, tasks and apps in the workspace, read back into their owners, and the tree flattened into rows for a virtual list.
 import { APPS, PROJECTS, projectFolder, TASKS, taskFolder, type FileEntry, type ProjectSummary, type TaskSummary } from "@cortex/shared";
-import { ownershipPath, projectLabel, ROOT, taskTitle } from "./ownership.ts";
+import { ownershipPath, ROOT, taskTitle } from "./ownership.ts";
 
 export type Row = { path: string; name: string; label: string; depth: number; type: FileEntry["type"]; size: number | null; kind: "root" | "task" | "shared" | "entry"; taskId?: string };
 
@@ -46,7 +46,7 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
   const made = new Set(listing(TASKS)?.map((e) => e.name));
   for (const p of projects) {
     const path = projectFolder(p.slug);
-    folder({ path, name: p.slug, label: projectLabel(p), depth: 0, kind: "root" });
+    folder({ path, name: p.slug, label: p.name, depth: 0, kind: "root" });
     if (expanded.has(path))
       for (const t of tasks)
         if (t.projectId === p.id && made.has(t.id)) folder({ path: taskFolder({ id: t.id, parentId: null }), name: t.id, label: taskTitle(t), depth: 1, kind: "task", taskId: t.id });

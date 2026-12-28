@@ -1,10 +1,11 @@
 // Move tasks, apps or memories to another project, picked from a searchable list or made here.
+import { UNCATEGORIZED } from "@cortex/shared";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { count } from "../lib/format.ts";
-import { MEMORIES_IN_ALL, projectLabel, useProjects } from "../lib/ownership.ts";
+import { MEMORIES_IN_ALL, useProjects } from "../lib/ownership.ts";
 import { Button, Dialog, FormActions, FormError } from "./Form.tsx";
 import { NewProject } from "./NewProject.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
@@ -28,7 +29,7 @@ function MoveForm({ noun, items, onCancel, onDone }: Moved & { onCancel: () => v
   const projects = useProjects();
   const [to, setTo] = useState("");
   const [creating, setCreating] = useState(false);
-  const none = noun === "memory" ? MEMORIES_IN_ALL : undefined;
+  const uncategorized = noun === "memory" ? MEMORIES_IN_ALL : undefined;
   // Not one that holds them all already.
   const others = (projects.data ?? []).filter((p) => items.some((t) => t.projectId !== p.id));
   const move = useMutation({
@@ -41,14 +42,14 @@ function MoveForm({ noun, items, onCancel, onDone }: Moved & { onCancel: () => v
       );
       await qc.invalidateQueries({ queryKey: [MOVE[noun].key] });
       if (failed.length) throw new Error(failed.map((f) => (items.length === 1 ? f.error : `${f.name}: ${f.error}`)).join(" "));
-      toast.add({ title: `Moved to ${projectLabel(p, none)}` });
+      toast.add({ title: `Moved to ${(p.id === UNCATEGORIZED && uncategorized) || p.name}` });
       onDone();
     },
   });
   return (
     <>
       <form onSubmit={(e) => (e.preventDefault(), move.mutate())} className="grid gap-4">
-        {others.length > 0 && <ProjectPicker label={noun === "memory" ? "Loads in" : "Project"} value={to} onChange={setTo} projects={others} none={none} />}
+        {others.length > 0 && <ProjectPicker label={noun === "memory" ? "Loads in" : "Project"} value={to} onChange={setTo} projects={others} uncategorized={uncategorized} />}
         <Button size="sm" className="justify-self-start" onClick={() => setCreating(true)}>
           <FolderPlus size={14} strokeWidth={1.75} aria-hidden /> New project
         </Button>

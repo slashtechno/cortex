@@ -53,7 +53,7 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
   expect((await box.jobs()).find((j) => j.id === "j_owned001")).toBeUndefined();
 }, 20_000);
 
-test("projects list Home first, then by their latest task, so the one in use is near the top", async () => {
+test("projects list Uncategorized first, then by their latest task, so the one in use is near the top", async () => {
   let at = Date.now();
   await using r = rig([], { now: () => (at += 1000) });
   const a = r.store.createProject({ slug: "alpha", name: "Alpha" });
@@ -64,7 +64,7 @@ test("projects list Home first, then by their latest task, so the one in use is 
   expect(r.store.projects().map((x) => x.slug)).toEqual(["home", "beta", "alpha"]);
 });
 
-test("the Home project cannot be deleted", async () => {
+test("the Uncategorized project cannot be deleted", async () => {
   await using r = rig([]);
   await expect(r.lifecycle.delete({ projects: ["p_home"] })).rejects.toThrow("cannot be deleted");
 });
@@ -102,7 +102,7 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   const entry = r.box.trashed.find((e) => e.path === `tasks/${t.id}`)!;
   expect(entry).toBeDefined();
 
-  // Its task is gone, so it comes back under Home's shared folder instead of being trashed again.
+  // Its task is gone, so it comes back under Uncategorized's shared folder instead of being trashed again.
   expect(await r.lifecycle.restore(entry.id)).toEqual({ path: `projects/home/shared/restored/${t.id}` });
   expect(r.box.files.get(`projects/home/shared/restored/${t.id}/report.md`)).toBe("# r");
 
@@ -129,15 +129,18 @@ test("moving a task takes its children along, leaves its files and commands alon
   await r.runner.idle();
 });
 
-test("a renamed project keeps its folder", async () => {
+test("a renamed project keeps its folder, and no two projects share a name", async () => {
   await using r = rig([]);
   const p = await r.projects.create("Taxes");
   expect(r.projects.rename(p.id, "Finance")).toMatchObject({ name: "Finance", slug: "taxes" });
   await expect(r.projects.create("  ")).rejects.toThrow("Give the project a name");
   expect((await r.projects.create("Taxes")).slug).toBe("taxes-2");
+  await expect(r.projects.create("uncategorized")).rejects.toThrow("already a project named Uncategorized");
+  expect(() => r.projects.rename(p.id, "taxes")).toThrow("already a project named Taxes");
+  expect(r.projects.rename(p.id, "FINANCE").name).toBe("FINANCE");
 });
 
-test("a delete of projects and tasks together counts a task in a named project once, and Home in the list stops all of it", async () => {
+test("a delete of projects and tasks together counts a task in a named project once, and Uncategorized in the list stops all of it", async () => {
   await using r = rig([]);
   const p = await r.projects.create("Garden");
   const make = (projectId: string) => r.store.createTask({ projectId, model: "fake" });

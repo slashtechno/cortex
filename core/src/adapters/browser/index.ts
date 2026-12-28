@@ -25,6 +25,8 @@ class DialogOpen extends Error {}
 
 const tabsOf = (s: Step | undefined): BrowserTab[] =>
   ((s?.result?.tabs ?? []) as { tabId: string; title?: string; url?: string; active?: boolean }[]).map((t) => ({ id: t.tabId, title: t.title ?? "", url: t.url ?? "", active: !!t.active }));
+/** The commands a new tab is followed after; the others go to a tab or page of their own choosing. */
+const OPENS_TABS = new Set(["click", "press"]);
 /** A step whose reply did not come in time: it may or may not have run. */
 class LateReply extends BrowserFailed {}
 
@@ -195,7 +197,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only http and https addresses that are not internal to Cortex are allowed"}.`);
   }
 
-  /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up and whether a new tab came to the front. */
+  /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up, in the new tab when a click or a key opened one. */
   async function act(session: string, steps: string[][], signal: AbortSignal): Promise<BrowserPage> {
     let r: Step[];
     try {
@@ -208,7 +210,27 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     const before = tabIds.get(session);
     tabIds.set(session, new Set(tabs.map((t) => t.id)));
     // A tab that took the place of ones the user closed or took back is no news.
-    const opened = before && tabs.some((t) => before.has(t.id)) && tabs.find((t) => t.active && !before.has(t.id));
+    const fresh = before && tabs.some((t) => before.has(t.id)) ? tabs.filter((t) => !before.has(t.id)) : [];
+    let opened = fresh.find((t) => t.active);
+    // agent-browser follows a tab only when it opens while the click itself runs. One gone again by now leaves the step as it went.
+    const late = fresh.at(-1);
+    if (!opened && late && OPENS_TABS.has(steps[0]![0]!))
+      try {
+        r = await launchedBatch(
+          session,
+          [
+            ["tab", late.id],
+            ["wait", "--load", "load"],
+            ["get", "url"],
+            ["get", "title"],
+          ],
+          signal,
+        );
+        opened = late;
+      } catch (e) {
+        if (e instanceof DialogOpen) return withDialog(session, signal);
+        if (signal.aborted) throw e;
+      }
     const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
     const held = attach?.held(session);
     if (held) page.held = held;

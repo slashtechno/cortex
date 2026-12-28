@@ -1,7 +1,7 @@
 // What this task suggested and the user has not decided: schedules to start and memories to keep, at the end of its log.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { HOME_PROJECT, scheduleState, type MemorySummary } from "@cortex/shared";
+import { UNCATEGORIZED, scheduleState, type MemorySummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useTaskSchedules } from "../lib/schedules.ts";
 import { Entry } from "./Entry.tsx";
@@ -12,7 +12,7 @@ import { ScheduleRow } from "./ScheduleRow.tsx";
 
 export function Suggested({ taskId }: { taskId: string }) {
   // Suggestions of every project come with any project's memories.
-  const all = useQuery({ queryKey: ["memories", HOME_PROJECT], queryFn: () => api.memories(HOME_PROJECT) });
+  const all = useQuery({ queryKey: ["memories", UNCATEGORIZED], queryFn: () => api.memories(UNCATEGORIZED) });
   const memories = (all.data?.suggested ?? []).filter((n) => n.sourceTaskId === taskId);
   const schedules = useTaskSchedules(taskId).filter((w) => w.originTaskId === taskId && scheduleState(w) === "suggested");
   const [edit, setEdit] = useState<ScheduleEdit | null>(null);

@@ -55,7 +55,9 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
     /** The project a name or slug names, case aside; null when none does. */
     projectNamed(name: string) {
       const n = name.trim().toLowerCase();
-      return store.projects().find((p) => p.name.toLowerCase() === n || p.slug === n) ?? null;
+      const all = store.projects();
+      // A name wins over another project's folder, which keeps the name it was made with.
+      return all.find((p) => p.name.toLowerCase() === n) ?? all.find((p) => p.slug === n) ?? null;
     },
 
     projectNames: () => store.projects().map((p) => p.name),

@@ -86,7 +86,7 @@ test("restore puts back the database, secrets key, skills and workspace, after b
   writeFileSync(join(skills, "SKILL.md"), "skill after");
   writeFileSync(join(dir, "secrets-key"), "key after");
   const changed = createStore(join(dir, "cortex.db"));
-  changed.db.run("DELETE FROM projects WHERE is_home = 0");
+  changed.db.run("DELETE FROM projects WHERE id != 'p_home'");
   changed.close();
 
   const out = await restore({ file: join(dir, "backups", made.name), dataDir: dir, skillsDir: skills, workDir: work, version: "0.6.0" });

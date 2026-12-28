@@ -1,6 +1,6 @@
 // Projects: create and rename, and moving a task or an app between them. A move changes only rows, since task and app folders are not inside their project.
 import { MAX_PROJECT_NAME, projectFolder, type BulkResult } from "@cortex/shared";
-import type { Store, Project } from "../store/index.ts";
+import { UNCATEGORIZED, type Store, type Project } from "../store/index.ts";
 import { freeSlug } from "../store/slug.ts";
 import type { Box } from "../ports/box.ts";
 import { NotAllowed } from "../lifecycle/index.ts";
@@ -10,7 +10,7 @@ export type Projects = ReturnType<typeof createProjects>;
 export class Invalid extends Error {}
 
 function cleanName(name: string): string {
-  const n = name.replace(/\s+/g, " ").trim();
+  const n = name.normalize("NFC").replace(/\s+/g, " ").trim();
   if (!n) throw new Invalid("Give the project a name.");
   if (n.length > MAX_PROJECT_NAME) throw new Invalid(`Keep the name to at most ${MAX_PROJECT_NAME} characters.`);
   return n;
@@ -19,10 +19,18 @@ function cleanName(name: string): string {
 export function createProjects(o: { store: Store; box: Box }) {
   const { store, box } = o;
 
+  /** The name tidied, and refused when another project has it: the agent and the pickers tell projects apart by name. */
+  function freeName(name: string, self?: string): string {
+    const n = cleanName(name);
+    const other = store.projects().find((p) => p.id !== self && p.name.toLowerCase() === n.toLowerCase());
+    if (other) throw new Invalid(`There is already a project named ${other.name}.`);
+    return n;
+  }
+
   const projects = {
     /** The row first, then its folder and `shared/`. */
     async create(name: string): Promise<Project> {
-      const n = cleanName(name);
+      const n = freeName(name);
       const slug = freeSlug(n, { fallback: "project", taken: store.slugTaken });
       const p = store.createProject({ slug, name: n });
       await box.fs({ op: "mkdir", cwd: ".", path: `${projectFolder(slug)}/shared` }).catch(() => {});
@@ -33,7 +41,8 @@ export function createProjects(o: { store: Store; box: Box }) {
     rename(id: string, name: string): Project {
       const p = store.project(id);
       if (!p) throw new Invalid("No such project.");
-      store.renameProject(id, cleanName(name));
+      if (id === UNCATEGORIZED) throw new NotAllowed("The Uncategorized project cannot be renamed.");
+      store.renameProject(id, freeName(name, id));
       return store.project(id)!;
     },
 

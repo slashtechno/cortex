@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { MEMORY_CHARS } from "../memories/index.ts";
 import { defineTool } from "./spec.ts";
-import { HOME_PROJECT } from "../store/index.ts";
+import { UNCATEGORIZED } from "../store/index.ts";
 
 export const remember = defineTool({
   name: "remember",
@@ -15,13 +15,13 @@ export const remember = defineTool({
     scope: z.enum(["project", "everywhere"]).default("project").describe("project: loaded in this task's project, for memories about its work; everywhere: in every task, for memories about the user"),
   }),
   gate: () => ({ kind: "suggest" }),
-  // Without a project there is no narrower place, so a memory about one piece of work would sway every task.
+  // Uncategorized has no narrower place, so a memory about one piece of work would sway every task.
   check: (a, ctx) =>
-    a.scope === "project" && ctx.task.projectId === HOME_PROJECT
-      ? "This task has no project, so the memory would load in every task. If it is about the user, or they asked to remember it, call again with scope everywhere; otherwise leave it out."
+    a.scope === "project" && ctx.task.projectId === UNCATEGORIZED
+      ? "This task is in the Uncategorized project, whose memories load in every task. If it is about the user, or they asked to remember it, call again with scope everywhere; otherwise leave it out."
       : null,
   async run(a, ctx) {
-    const projectId = a.scope === "everywhere" ? HOME_PROJECT : ctx.task.projectId;
+    const projectId = a.scope === "everywhere" ? UNCATEGORIZED : ctx.task.projectId;
     const n = ctx.services.memories.create({ projectId, kind: a.kind, text: a.text, origin: "agent", kept: false, sourceTaskId: ctx.task.id, sourceCallId: ctx.callId });
     return {
       ok: true,

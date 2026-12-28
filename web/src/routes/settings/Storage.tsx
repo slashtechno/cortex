@@ -7,7 +7,7 @@ import type { BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
-import { projectLabel, useLimit } from "../../lib/ownership.ts";
+import { useLimit } from "../../lib/ownership.ts";
 import { Button, buttonClass, iconClass, IconButton, Row, FormError, Warning } from "../../components/Form.tsx";
 import { Command } from "../../components/CopyButton.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -73,7 +73,7 @@ export function Storage() {
       <ul>
         {s.projects.map((p) => (
           <li key={p.projectId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-rule py-2">
-            <span className="truncate text-3 text-ink">{projectLabel(p)}</span>
+            <span className="truncate text-3 text-ink">{p.name}</span>
             <span className="font-mono text-1 text-ink-3 tabular-nums">
               {bytes(p.bytes)} · {count(p.files, "file")}
             </span>

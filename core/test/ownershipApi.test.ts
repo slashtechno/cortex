@@ -8,7 +8,7 @@ async function signedIn() {
   return { r, call: await signIn(r) };
 }
 
-test("projects can be created, renamed, shown with their impact and deleted; Home cannot", async () => {
+test("projects can be created, renamed, shown with their impact and deleted; Uncategorized cannot", async () => {
   const { r, call } = await signedIn();
   await using _ = r;
   const created = await call("POST", "/projects", { name: "Garden plan" });

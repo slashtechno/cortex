@@ -1,4 +1,4 @@
-// Projects with their tasks beneath, then the tasks in none, child tasks indented under their parent; create, rename, set defaults and delete.
+// Projects with their tasks beneath, the latest in use first, child tasks indented under their parent; create, rename, set defaults and delete.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useMatch } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,9 +8,9 @@ import { Chevron } from "./Fold.tsx";
 import { STORED, useStored } from "../lib/stored.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
-import { MAX_PROJECT_NAME, runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
+import { UNCATEGORIZED, MAX_PROJECT_NAME, runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api, loadError } from "../lib/api.ts";
-import { childActive, listed, ownershipPath, projectLabel, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
+import { byActivity, childActive, listed, ownershipPath, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
 import type { Selection } from "../lib/selection.ts";
 import { SelectRow } from "./SelectionBar.tsx";
 import { StatusGlyph } from "./Status.tsx";
@@ -92,9 +92,9 @@ function ProjectSection({
   return (
     <section ref={section} aria-label={title} className="mt-2 scroll-mt-4">
       <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
-        {picking && !p.isHome && (
+        {picking && p.id !== UNCATEGORIZED && (
           <Checkbox
-            label={`Select ${projectLabel(p)} and its tasks`}
+            label={`Select ${p.name} and its tasks`}
             checked={picked}
             // Its tasks go with it, so none is counted twice.
             onChange={() => (picked ? selection.toggle(p.id) : selection.set([...[...selection.ids].filter((id) => !top.some((t) => t.id === id)), p.id]))}
@@ -116,7 +116,7 @@ function ProjectSection({
         {!picking && (
           <>
             {aside}
-            <Link {...newTaskLink(p.id)} aria-label={p.isHome ? "New task without a project" : `New task in ${title}`} title="New task" className={iconClass("sm")}>
+            <Link {...newTaskLink(p.id)} aria-label={`New task in ${p.name}`} title="New task" className={iconClass("sm")}>
               <Plus size={14} strokeWidth={1.75} aria-hidden />
             </Link>
             <MenuButton label={`${title} menu`} size="sm">
@@ -131,7 +131,7 @@ function ProjectSection({
               <MenuItem className={menuItem} onClick={() => setDialog("model")}>
                 <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
               </MenuItem>
-              {!p.isHome && (
+              {p.id !== UNCATEGORIZED && (
                 <>
                   <MenuSeparator />
                   <MenuItem className={menuItem} onClick={() => setDialog("rename")}>
@@ -178,20 +178,19 @@ function ProjectSection({
         />
       )}
       {dialog === "model" && <ProjectModel project={p} onOpenChange={close} />}
-      {!p.isHome && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={dialog === "delete"} onOpenChange={close} />}
+      {p.id !== UNCATEGORIZED && <DeleteConfirm what={{ projects: [p.id] }} path={ownershipPath(projects, tasks, { projectId: p.id })} open={dialog === "delete"} onOpenChange={close} />}
     </section>
   );
 }
 
-/** Projects, then the tasks in none, which alone need no projects heading. `focus`: a project to unfold and scroll to. */
+/** Every project, by latest use; Uncategorized alone needs no projects heading. `focus`: a project to unfold and scroll to. */
 export function ProjectTree({ className, focus, selection }: { className?: string; focus?: string | null; selection?: Selection }) {
   const projects = useProjects();
   const tasks = useTasks();
   const [creating, setCreating] = useState(false);
   const error = loadError(projects) ?? loadError(tasks);
   const all = projects.data ?? [];
-  const own = all.filter((p) => !p.isHome);
-  const home = all.find((p) => p.isHome);
+  const grouped = all.some((p) => p.id !== UNCATEGORIZED);
   const add = <IconButton icon={FolderPlus} label="New project" size="sm" onClick={() => setCreating(true)} />;
   const section = (p: ProjectSummary, o: { title: string; aside?: ReactNode }) => (
     <ProjectSection key={p.id} project={p} {...o} tasks={tasks.data ?? []} projects={all} focused={p.id === focus} selection={selection} />
@@ -200,14 +199,14 @@ export function ProjectTree({ className, focus, selection }: { className?: strin
     <nav aria-label="Projects and tasks" className={cn("flex flex-col", className)}>
       {creating && <NewProject onOpenChange={setCreating} />}
       <FormError error={error} className="px-3 py-2" />
-      {own.length > 0 && (
+      {grouped && (
         <div className="flex h-8 items-center pr-1 pl-3">
           <span className="flex-1 text-2 font-medium text-ink-3">Projects</span>
           {add}
         </div>
       )}
-      {own.map((p) => section(p, { title: p.name }))}
-      {home && section(home, own.length ? { title: "Other tasks" } : { title: "Tasks", aside: add })}
+      {/* The order comes from the tasks, so it waits for them. */}
+      {(tasks.data || tasks.error) && byActivity(all, tasks.data ?? []).map((p) => section(p, grouped ? { title: p.name } : { title: "Tasks", aside: add }))}
     </nav>
   );
 }

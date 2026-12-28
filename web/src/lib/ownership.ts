@@ -1,18 +1,15 @@
 // The ownership path, cortex / project / task, shown in mono wherever something owned is named or deleted.
 import { useQuery } from "@tanstack/react-query";
-import { RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
+import { UNCATEGORIZED, RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 
-/** A project's shown name; the default one is where tasks without a project are, whatever its row says. `none`: its name where "No project" would mislead. */
-export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">, none = "No project") => (p.isHome ? none : p.name);
-
-/** The default project's name as a place for memories, which every task loads. */
+/** Uncategorized as a place for memories, which every task loads. */
 export const MEMORIES_IN_ALL = "Every task";
 
-/** A project's name for a list row; Home goes unnamed there. */
+/** A project's name for a list row; Uncategorized goes unnamed there. */
 export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string | undefined) => {
   const p = projects?.find((x) => x.id === id);
-  return p && !p.isHome ? projectLabel(p) : null;
+  return p && p.id !== UNCATEGORIZED ? p.name : null;
 };
 
 export const taskTitle = (t: { title: string } | undefined) => t?.title || "Untitled";
@@ -26,7 +23,7 @@ export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], 
   const project = projects.find((p) => p.id === (o.projectId ?? task?.projectId));
   const parent = task?.parentId ? tasks.find((t) => t.id === task.parentId) : undefined;
   const parts = [ROOT];
-  if (project && !(project.isHome && o.taskId)) parts.push(projectLabel(project));
+  if (project && !(project.id === UNCATEGORIZED && o.taskId)) parts.push(project.name);
   if (parent) parts.push(taskTitle(parent));
   if (o.taskId) parts.push(task ? taskTitle(task) : o.taskId);
   // The file's own folders read like the owners before them.
@@ -40,6 +37,12 @@ export function useProjects() {
 
 /** Whether a task shows in the task lists: a scheduled run shows on Home until the user writes in it. */
 export const listed = (t: TaskSummary) => t.kind !== "scheduled" || t.userWrote;
+
+/** Projects by their latest task a list shows, Uncategorized among them; one without tasks counts from when it was made. */
+export function byActivity(projects: readonly ProjectSummary[], tasks: readonly TaskSummary[]): ProjectSummary[] {
+  const at = (p: ProjectSummary) => Math.max(p.createdAt, ...tasks.filter((t) => t.projectId === p.id && !t.parentId && listed(t)).map((t) => t.updatedAt));
+  return [...projects].sort((a, b) => at(b) - at(a));
+}
 
 /** The tasks with a call waiting for the user. */
 export function useWaiting(): ReadonlySet<string> {

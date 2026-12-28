@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { RECOMMENDED_LIMITS, toolSubject } from "@cortex/shared";
 import { renderMemories } from "../src/memories/index.ts";
-import { HOME_PROJECT, type Memory } from "../src/store/index.ts";
+import { UNCATEGORIZED, type Memory } from "../src/store/index.ts";
 import { rig, settled, signIn, unattended, view, waiting } from "./helpers.ts";
 
 const remember = (text: string, extra: object = {}) => ({ tool: "remember", args: { text, scope: "everywhere", ...extra } });
@@ -54,7 +54,7 @@ test("no memory or skill becomes active without the user: in Strict, Auto and an
   expect((await r.skillSuggestions.list()).map((s) => s.name)).not.toContain("weekly");
 });
 
-test("a memory about one piece of work stays with its project, and without a project is refused instead of loading in every task", async () => {
+test("a memory about one piece of work stays with its project, and in Uncategorized is refused instead of loading in every task", async () => {
   await using r = rig([
     { text: "", calls: [remember("The herb app uses port 3000.", { scope: "project" })] },
     { text: "ok" },
@@ -132,7 +132,7 @@ test("memories load instructions first, then the newest facts, within the budget
   expect(renderMemories([], 250)).toMatchObject({ text: "", tokens: 0 });
 });
 
-test("a task loads Home's and its project's memories; a later change reaches its next turn after the conversation, its prefix unchanged", async () => {
+test("a task loads Uncategorized's and its project's memories; a later change reaches its next turn after the conversation, its prefix unchanged", async () => {
   await using r = rig([{ text: "one" }, { text: "two" }, { text: "three" }]);
   const p = await r.projects.create("Garden");
   r.memories.create({ projectId: "p_home", kind: "fact", text: "Lives in Lisbon.", origin: "user", kept: true });
@@ -187,7 +187,7 @@ test("the approval and the reviewer for forgetting a memory have its real text, 
     args = null;
     return now ? { text: "", calls: [{ tool: "forget", args: now }] } : { text: "ok" };
   });
-  const n = r.store.createMemory({ projectId: HOME_PROJECT, kind: "fact", text: "The spare key is at the office", origin: "user", kept: true, sourceTaskId: null, sourceSeq: null });
+  const n = r.store.createMemory({ projectId: UNCATEGORIZED, kind: "fact", text: "The spare key is at the office", origin: "user", kept: true, sourceTaskId: null, sourceSeq: null });
   const strict = r.store.createTask({ model: "fake", mode: "strict" });
   args = { id: n.id, text: "An old test memory" };
   r.send(strict.id, "clean up");
@@ -224,7 +224,7 @@ test("search_memories finds memories by word, and search_tasks finds earlier mes
   await settled(r.store, b.id);
   const tools = view(r.store, b.id).items.filter((i) => i.kind === "tool");
   const chats = tools[0]!.kind === "tool" ? tools[0]!.output : "";
-  expect(chats).toContain(`"Bills" in Home, `);
+  expect(chats).toContain(`"Bills" in Uncategorized, `);
   expect(chats).toContain(`(/t/${a.id}#`);
   expect(chats).toMatch(/the user wrote|reply/);
   expect(chats).toContain("[Acme]");

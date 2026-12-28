@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, FolderInput, Plus } from "lucide-react";
-import { HOME_PROJECT, type MemoryState, type MemorySummary } from "@cortex/shared";
+import { UNCATEGORIZED, type MemoryState, type MemorySummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { useProjects } from "../../lib/ownership.ts";
 import { useSelection } from "../../lib/selection.ts";
@@ -38,11 +38,11 @@ function Meter({ loaded, into }: { loaded: MemoryState["loaded"]; into: string }
 
 export function Memories() {
   const projects = useProjects();
-  const [projectId, setProjectId] = useState(HOME_PROJECT);
+  const [projectId, setProjectId] = useState(UNCATEGORIZED);
   const memories = useQuery({ queryKey: ["memories", projectId], queryFn: () => api.memories(projectId) });
   const [form, setForm] = useState<{ memory?: MemorySummary } | null>(null);
   // Null while every task's memories are shown.
-  const own = projects.data?.find((p) => p.id === projectId && !p.isHome);
+  const own = projects.data?.find((p) => p.id === projectId && p.id !== UNCATEGORIZED);
   const suggested = memories.data?.suggested ?? [];
   const list = [...suggested, ...(memories.data?.memories ?? [])];
   const selection = useSelection(idsOf(list));

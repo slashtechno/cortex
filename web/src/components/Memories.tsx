@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Pencil, Trash2 } from "lucide-react";
-import { MEMORY_CHARS, type MemoryKind, type MemorySummary } from "@cortex/shared";
+import { UNCATEGORIZED, MEMORY_CHARS, type MemoryKind, type MemorySummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
@@ -18,7 +18,7 @@ import { useToast } from "./Toaster.tsx";
 
 /** Where memories load: every task or one project's. */
 export const MemoryScope = (o: { id?: string; label?: string; value: string; onChange: (projectId: string) => void }) => (
-  <ProjectPicker {...o} projects={useProjects().data ?? []} none={MEMORIES_IN_ALL} />
+  <ProjectPicker {...o} projects={useProjects().data ?? []} uncategorized={MEMORIES_IN_ALL} />
 );
 
 /** A suggestion has Keep, and names where it would load, since suggestions of every project are listed together. `within`: the task whose page shows it, which then goes unnamed. */
@@ -48,7 +48,7 @@ export function MemoryRow({ n, within, onEdit, selection }: { n: MemorySummary; 
       <p className="text-3 break-words text-ink">{n.text}</p>
       <p className="mt-0.5 text-2 text-ink-3 first-letter:uppercase">
         {n.kind}
-        {!n.keptAt && project ? ` · for ${project.isHome ? "every task" : project.name}` : ""} · about {n.tokens} tokens · {n.origin === "agent" ? "saved " : "added "}
+        {!n.keptAt && project ? ` · for ${project.id === UNCATEGORIZED ? "every task" : project.name}` : ""} · about {n.tokens} tokens · {n.origin === "agent" ? "saved " : "added "}
         {n.sourceTaskId && n.sourceTaskId === within ? null : n.sourceTaskId ? (
           <>
             from{" "}

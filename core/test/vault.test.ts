@@ -106,7 +106,7 @@ test("every command gets its project's variables and is told their names; provid
   const log = JSON.stringify(r.store.events(t.id));
   expect(log).toContain("GH_TOKEN");
   for (const hidden of ["ghp-shell-789", "DEPLOY_KEY"]) expect(log).not.toContain(hidden);
-  // A new project gets what Home has, and replacing a value keeps where it is available.
+  // A new project gets what Uncategorized has, and replacing a value keeps where it is available.
   const shed = await r.projects.create("Shed");
   r.variables.set("DEPLOY_KEY", "deploy-111");
   expect([r.variables.names(shed.id), r.variables.env(garden.id)]).toEqual([["GH_TOKEN"], { DEPLOY_KEY: "deploy-111", GH_TOKEN: "ghp-shell-789" }]);

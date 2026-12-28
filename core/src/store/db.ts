@@ -62,6 +62,6 @@ export function openDb(path: string, version?: { version: string; snapshots: str
   return db;
 }
 
-export { HOME_PROJECT } from "@cortex/shared";
+export { UNCATEGORIZED } from "@cortex/shared";
 
 export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k") => `${prefix}_${Bun.randomUUIDv7()}`;

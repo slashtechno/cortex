@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
 import { QueryClient } from "@tanstack/react-query";
 import type { JobSummary, NeedsYou, ProjectSummary, TaskSummary } from "@cortex/shared";
+import { byActivity } from "../src/lib/ownership.ts";
 import { useDom } from "./dom.ts";
 
 const rtl = useDom();
@@ -31,7 +32,7 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
 
 test("a child's command shows on its parent's row, and a task with calls waiting is under Needs you", () => {
   const qc = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  const projects: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }];
+  const projects: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Uncategorized", mode: "strict", model: null, createdAt: 0 }];
   qc.setQueryData(["projects"], projects);
   // A scheduled run the user never wrote in shows only while it waits for them.
   const unanswered = { kind: "scheduled", userWrote: false } as const;
@@ -60,8 +61,8 @@ test("a child's command shows on its parent's row, and a task with calls waiting
 
 test("in select mode a row is picked instead of opened, and a project takes the place of its picked tasks", () => {
   const qc = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  const project = (id: string, isHome = false): ProjectSummary => ({ id, slug: id, name: id, isHome, mode: "strict", model: null });
-  qc.setQueryData(["projects"], [project("p_home", true), project("p_garden")]);
+  const project = (id: string): ProjectSummary => ({ id, slug: id, name: id, mode: "strict", model: null, createdAt: 0 });
+  qc.setQueryData(["projects"], [project("p_home"), project("p_garden")]);
   qc.setQueryData(["tasks"], [task("t_home"), task("t_beds", { projectId: "p_garden" })]);
   const r = rtl.render(React.createElement(Tasks), qc);
   rtl.fireEvent.click(r.getByRole("radio", { name: "By project" }));
@@ -75,4 +76,16 @@ test("in select mode a row is picked instead of opened, and a project takes the 
   rtl.fireEvent.click(r.getByRole("button", { name: "Delete" }));
   expect(r.getByRole("alertdialog").textContent).toContain("Delete 1 project and 1 task");
   r.unmount();
+});
+
+test("the group in use is first, Uncategorized included, and a scheduled run no list shows moves nothing", () => {
+  const p = (id: string, createdAt: number): ProjectSummary => ({ id, slug: id, name: id, mode: "strict", model: null, createdAt });
+  const projects = [p("p_home", 0), p("p_old", 1), p("p_new", 5), p("p_quiet", 2)];
+  const tasks = [
+    task("t_run", { projectId: "p_quiet", kind: "scheduled", userWrote: false, updatedAt: 20 }),
+    task("t_child", { projectId: "p_quiet", kind: "child", parentId: "t_run", updatedAt: 21 }),
+    task("t_home", { updatedAt: 9 }),
+    task("t_old", { projectId: "p_old", updatedAt: 3 }),
+  ];
+  expect(byActivity(projects, tasks).map((x) => x.id)).toEqual(["p_home", "p_new", "p_old", "p_quiet"]);
 });

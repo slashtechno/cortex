@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Search, X } from "lucide-react";
-import type { ProjectSummary, TaskHit } from "@cortex/shared";
+import { UNCATEGORIZED, type ProjectSummary, type TaskHit } from "@cortex/shared";
 import { hitHref, useTaskSearch } from "../lib/search.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
@@ -13,7 +13,7 @@ import { backdrop, floatClass } from "../lib/control.ts";
 import { FormError, iconClass } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
-import { useProjects } from "../lib/ownership.ts";
+import { byActivity, useProjects, useTasks } from "../lib/ownership.ts";
 
 /** `project`: the project the user is in, offered as a narrower scope. */
 export function SearchPalette({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project: { id: string; name: string } | null }) {
@@ -24,7 +24,7 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
   const hits = search.q && search.data ? search.data.hits : [];
   // Projects whose name holds the query, most recent first; all of them before anything is typed.
   const words = query.trim().toLowerCase();
-  const projects = (useProjects().data ?? []).filter((p) => !p.isHome && p.name.toLowerCase().includes(words));
+  const projects = byActivity(useProjects().data ?? [], useTasks().data ?? []).filter((p) => p.id !== UNCATEGORIZED && p.name.toLowerCase().includes(words));
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();

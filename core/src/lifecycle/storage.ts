@@ -10,7 +10,7 @@ export function storageState(o: { store: Store; box: Box; backups: Backups; tras
     const projects = await Promise.all(
       o.store.projects().map(async (p) => {
         const u = await o.box.fs({ op: "usage", cwd: ".", paths: o.store.projectFolders(p) }).catch(() => ({ bytes: 0, files: 0 }));
-        return { projectId: p.id, name: p.name, isHome: p.isHome, bytes: u.bytes, files: u.files };
+        return { projectId: p.id, name: p.name, bytes: u.bytes, files: u.files };
       }),
     );
     const trash = await o.box.fs({ op: "trashList" }).catch(() => ({ entries: [], bytes: 0 }));

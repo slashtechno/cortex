@@ -34,7 +34,7 @@ test("the trigram index finds substrings and near spellings, with matches betwee
   await using r = rig([]);
   const t = chat(r.store, { title: "Cluster", user: "I deployed kubernetes on the home server", reply: "The cluster is up." });
   const hits = r.store.chatTrigramHits("kuberntes", {}, 5);
-  expect(hits).toMatchObject([{ taskId: t.id, title: "Cluster", projectName: "Home", role: "user" }]);
+  expect(hits).toMatchObject([{ taskId: t.id, title: "Cluster", projectName: "Uncategorized", role: "user" }]);
   expect(hits[0]!.snippet).toContain(`${MARK.open}kuber`);
   expect(r.store.chatWordHits("kuberntes", {}, 5)).toEqual([]);
   // Stemming: "deploying" finds "deployed".
@@ -165,7 +165,7 @@ test("read_task opens a link at the turn holding its seq, with steps as one line
   const t = garden(r.store);
   const read = reader(r, r.store.createTask({ model: "fake" }));
   const reply = await read({ task: `/t/${t.id}#6` });
-  expect(reply).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
+  expect(reply).toStartWith(`"Garden" in Uncategorized (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
   expect(reply).toContain("[6] reply, ");
   expect(reply).toContain(" (the match): The garden is ready.");
   expect(reply).toContain(`  3 steps: read_task with from 1 and steps true`);
@@ -177,10 +177,10 @@ test("read_task opens a link at the turn holding its seq, with steps as one line
   expect(steps.match(/the match/g)).toHaveLength(1);
   expect(steps).toContain("[2] step (the match): Checking.\n[2] bash");
   // A call's finish lands in the same turn.
-  expect(await read({ task: `/t/${t.id}#4` })).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
+  expect(await read({ task: `/t/${t.id}#4` })).toStartWith(`"Garden" in Uncategorized (/t/${t.id}), idle, files in ../${t.id}\n\n[1] user, `);
   const past = await read({ task: `/t/${t.id}#99` });
-  expect(past).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[9] user, `);
-  expect(await read({ task: t.id, from: 8 })).toStartWith(`"Garden" in Home (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[8] reply, `);
+  expect(past).toStartWith(`"Garden" in Uncategorized (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[9] user, `);
+  expect(await read({ task: t.id, from: 8 })).toStartWith(`"Garden" in Uncategorized (/t/${t.id}), idle, files in ../${t.id}\n[Earlier: read_task with from 7]\n\n[8] reply, `);
 });
 
 test("read_task with steps shows calls and their output, and pages without splitting a step", async () => {

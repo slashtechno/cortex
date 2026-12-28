@@ -4,7 +4,6 @@ import type { ProjectSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Button, Dialog, FormError } from "./Form.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
-import { projectLabel } from "../lib/ownership.ts";
 
 export function ProjectModel({ project: p, onOpenChange }: { project: ProjectSummary; onOpenChange: (o: boolean) => void }) {
   const lists = useModelLists();
@@ -19,7 +18,7 @@ export function ProjectModel({ project: p, onOpenChange }: { project: ProjectSum
   });
   const fallback = choices.data?.default;
   return (
-    <Dialog open onOpenChange={onOpenChange} title={`Default model · ${projectLabel(p)}`}>
+    <Dialog open onOpenChange={onOpenChange} title={`Default model · ${p.name}`}>
       <div className="grid gap-3">
         <ModelPicker
           label="Default model"

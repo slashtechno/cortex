@@ -51,13 +51,14 @@ const hit = (o: Partial<TaskHit>): TaskHit => ({
 test("the palette lists projects, searches once typing pauses, scopes to the project, and Enter opens the highlighted task at its message or the project", async () => {
   const asked: string[] = [];
   const projects = [
-    { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null },
-    { id: "p_garden", slug: "garden", name: "Garden", isHome: false, mode: "strict", model: null },
+    { id: "p_home", slug: "home", name: "Uncategorized", mode: "strict", model: null, createdAt: 0 },
+    { id: "p_garden", slug: "garden", name: "Garden", mode: "strict", model: null, createdAt: 1 },
   ];
   globalThis.fetch = (async (url: string) => {
     if (String(url) === "/api/projects") return Response.json(projects);
+    if (String(url) === "/api/tasks") return Response.json([]);
     asked.push(String(url));
-    const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", projectId: "p_home", projectName: "Home", seq: null, role: null, snippet: "" })], semantic: "off" };
+    const body: SearchResult = { hits: [hit({}), hit({ taskId: "t_2", taskTitle: "Sauce", projectId: "p_home", projectName: "Uncategorized", seq: null, role: null, snippet: "" })], semantic: "off" };
     return Response.json(body);
   }) as never;
   const qc = new QueryClient();
@@ -76,7 +77,7 @@ test("the palette lists projects, searches once typing pauses, scopes to the pro
   await view.findByText("Tomatoes");
   expect(asked).toEqual(["/api/search?q=tomatoes"]);
   expect(view.getByText("tomatoes").tagName).toBe("MARK");
-  expect(view.getAllByRole("option")[1]!.textContent).not.toContain("Home");
+  expect(view.getAllByRole("option")[1]!.textContent).not.toContain("Uncategorized");
   expect(view.getAllByRole("option")[0]!.getAttribute("aria-selected")).toBe("true");
 
   rtl.fireEvent.click(view.getByRole("radio", { name: "Garden" }));

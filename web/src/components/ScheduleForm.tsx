@@ -1,7 +1,7 @@
 // The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
+import { UNCATEGORIZED, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useConnections, useProjects } from "../lib/ownership.ts";
 import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
@@ -24,8 +24,8 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
   const [filter, setFilter] = useState(schedule?.filter ?? "");
   const [chosen, setProjectId] = useState(schedule?.projectId);
-  // Unchosen means Home, which the server also assumes.
-  const project = projects.data?.find((p) => (chosen ? p.id === chosen : p.isHome));
+  // Unchosen means Uncategorized, which the server also assumes.
+  const project = projects.data?.find((p) => p.id === (chosen ?? UNCATEGORIZED));
   const projectId = chosen ?? project?.id;
   const [tool, setTool] = useState(schedule?.source?.tool ?? NONE);
   const sourced = tool !== NONE;

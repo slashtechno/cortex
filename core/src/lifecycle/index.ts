@@ -1,7 +1,7 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
 import { posix } from "node:path";
 import { APPS, createTurns, DAY_MS, ownerId, PROJECTS, projectFolder, TASKS, taskFolder, scheduleState, type Impact, type Owned, type TrashEntry } from "@cortex/shared";
-import { HOME_PROJECT, type Store } from "../store/index.ts";
+import { UNCATEGORIZED, type Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { confine, parts, Refused } from "./paths.ts";
 import { createFiles } from "./files.ts";
@@ -87,7 +87,7 @@ export function createLifecycle(o: {
     const projects = store.projects();
     const project = root === PROJECTS && projects.find((p) => p.slug === owner);
     if (rest.length && (project || (root === TASKS && owner && store.task(owner)))) return origin;
-    return `${projectFolder((project || projects.find((p) => p.id === HOME_PROJECT)!).slug)}/${RESTORED}/${name}`;
+    return `${projectFolder((project || projects.find((p) => p.id === UNCATEGORIZED)!).slug)}/${RESTORED}/${name}`;
   }
 
   const life = {
@@ -99,7 +99,7 @@ export function createLifecycle(o: {
     /** All of it or nothing. `deleteMemories`: the memories the named tasks' calls saved are deleted too; otherwise they stay, unlinked. */
     async delete(what: Owned, opts: { deleteMemories?: boolean } = {}) {
       const { projects, tasks, families, ids } = named(what);
-      if (projects.some((p) => p.isHome)) throw new NotAllowed("The Home project cannot be deleted.");
+      if (projects.some((p) => p.id === UNCATEGORIZED)) throw new NotAllowed("The Uncategorized project cannot be deleted.");
       if (!projects.length && !tasks.length) return;
       await o.halt(ids);
       await exclusive(async () => {

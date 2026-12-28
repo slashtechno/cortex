@@ -1,8 +1,8 @@
 // Projects, tasks and the request ids that make a resent message or notice a no-op.
 import type { Database } from "bun:sqlite";
 import { clip, projectFolder, runState, taskFolder, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
-import { HOME_PROJECT, newId } from "./db.ts";
-import { offerLikeHome } from "./offers.ts";
+import { UNCATEGORIZED, newId } from "./db.ts";
+import { offerLikeUncategorized } from "./offers.ts";
 import { NO_REPLY } from "./schedules.ts";
 
 /** A call as a running child's latest step, short enough for its parent's line. */
@@ -41,17 +41,17 @@ type TaskRow = {
   epoch: number;
   updated_at: number;
 };
-type ProjectRow = { id: string; slug: string; name: string; is_home: number; mode: Mode; provider_id: string | null; model: string | null };
+type ProjectRow = { id: string; slug: string; name: string; mode: Mode; provider_id: string | null; model: string | null; created_at: number };
 
 const toProject = (p: ProjectRow): Project => ({
   id: p.id,
   slug: p.slug,
   name: p.name,
-  isHome: !!p.is_home,
   mode: p.mode,
   model: p.provider_id && p.model ? { providerId: p.provider_id, model: p.model } : null,
+  createdAt: p.created_at,
 });
-const PROJECT = "SELECT id, slug, name, is_home, mode, provider_id, model FROM projects";
+const PROJECT = "SELECT id, slug, name, mode, provider_id, model, created_at FROM projects";
 
 export function createTaskRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
   function task(id: string): Task | null {
@@ -90,11 +90,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     task,
     project,
 
-    /** Home first, then the project with the latest task activity, so the one in use is near the top. */
+    /** Uncategorized first, then the project with the latest task activity, so the one in use is near the top. */
     projects(): Project[] {
       return db
-        .query<ProjectRow, []>(`${PROJECT} p ORDER BY is_home DESC, COALESCE((SELECT MAX(updated_at) FROM tasks t WHERE t.project_id = p.id), p.created_at) DESC, name COLLATE NOCASE`)
-        .all()
+        .query<ProjectRow, [string]>(`${PROJECT} p ORDER BY p.id = ? DESC, COALESCE((SELECT MAX(updated_at) FROM tasks t WHERE t.project_id = p.id), p.created_at) DESC, name COLLATE NOCASE`)
+        .all(UNCATEGORIZED)
         .map(toProject);
     },
 
@@ -105,7 +105,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     createProject(o: { slug: string; name: string }): Project {
       const id = newId("p");
       db.run("INSERT INTO projects (id, home_id, slug, name, created_at) VALUES (?, 'home', ?, ?, ?)", [id, o.slug, o.name, now()]);
-      offerLikeHome(db, id);
+      offerLikeUncategorized(db, id);
       changed("project", id);
       return project(id)!;
     },
@@ -115,12 +115,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       changed("project", id);
     },
 
-    /** Deletes a project that is not Home, with everything it owns; false when there was nothing to delete. */
-    /** Its apps stay, in Home. */
+    /** Deletes a project that is not Uncategorized, with everything it owns but its apps, which move to Uncategorized; false when there was nothing to delete. */
     deleteProject(id: string): boolean {
-      if (id === HOME_PROJECT) return false;
+      if (id === UNCATEGORIZED) return false;
       db.run("UPDATE jobs SET task_id = NULL WHERE keep = 1 AND task_id IN (SELECT id FROM tasks WHERE project_id = ?)", [id]);
-      db.run("UPDATE jobs SET project_id = ? WHERE keep = 1 AND project_id = ?", [HOME_PROJECT, id]);
+      db.run("UPDATE jobs SET project_id = ? WHERE keep = 1 AND project_id = ?", [UNCATEGORIZED, id]);
       const ok = db.run("DELETE FROM projects WHERE id = ?", [id]).changes > 0;
       if (ok) changed("project", id);
       return ok;
@@ -140,7 +139,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     }): Task {
       const id = newId("t");
       const at = now();
-      const projectId = o.projectId ?? HOME_PROJECT;
+      const projectId = o.projectId ?? UNCATEGORIZED;
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
       db.run("INSERT INTO tasks (id, project_id, kind, parent_id, schedule_id, title, provider_id, model, mode, browser, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,

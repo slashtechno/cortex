@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { VariableSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { projectLabel, useProjects } from "../../lib/ownership.ts";
+import { useProjects } from "../../lib/ownership.ts";
 import { AvailableIn } from "../../components/AvailableIn.tsx";
 import { Button, Dialog, Field, fieldErrors, FormActions, IconButton, Row, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle, LoadState } from "../../components/Page.tsx";
@@ -71,7 +71,7 @@ function VariableRow({ v }: { v: VariableSummary }) {
     : on.length === all.length
       ? "Available in every project"
       : on.length <= 2
-        ? `Available in ${on.map((p) => projectLabel(p, "tasks without a project")).join(" and ")}`
+        ? `Available in ${on.map((p) => p.name).join(" and ")}`
         : `Available in ${on.length} projects`;
   return (
     <Row

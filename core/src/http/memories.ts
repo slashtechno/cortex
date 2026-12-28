@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids, Move } from "./body.ts";
-import { HOME_PROJECT } from "../store/index.ts";
+import { UNCATEGORIZED } from "../store/index.ts";
 
 const Edit = z.object({ kind: z.enum(["instruction", "fact"]), text: z.string().max(2000) });
 const Add = Edit.extend({ projectId: z.string().min(1) });
@@ -13,7 +13,7 @@ export function memoryRoutes(o: ApiDeps) {
   const app = new Hono();
 
   app.get("/memories", async (c) => {
-    const projectId = c.req.query("project") || HOME_PROJECT;
+    const projectId = c.req.query("project") || UNCATEGORIZED;
     if (!store.project(projectId)) return c.json({ error: "No such project" }, 404);
     return c.json(memories.state(projectId));
   });

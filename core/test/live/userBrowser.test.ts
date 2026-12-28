@@ -35,8 +35,12 @@ test.skipIf(!executablePath)(
         const { pathname } = new URL(req.url);
         reached.push(host);
         if (pathname === "/away") return Response.redirect("https://other.example.org/redirected");
-        const html = `<title>${host}</title><input aria-label="Name"><button onclick="document.title = 'Clicked ' + event.isTrusted"><span>Save</span></button>
-          <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a><button style="position:fixed;bottom:0;left:0;width:100%;height:80px" onclick="document.title = 'Under the label'">Covered</button><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
+        const dialog = (name: string, z: number) =>
+          `<div role="dialog" aria-modal="true" aria-label="${name}" style="position:fixed;inset:0;z-index:${z};background:white"><button>${name} button</button></div>`;
+        if (pathname === "/dialogs") return new Response(dialog("Upper", 20) + dialog("Lower", 10), { headers: { "content-type": "text/html" } });
+        // A layer the button draws over itself is still the button.
+        const html = `<title>${host}</title><style>.layer { position: relative } .layer::after { content: ""; position: absolute; inset: 0 }</style><input aria-label="Name"><button class="layer" onclick="document.title = 'Clicked ' + event.isTrusted"><span>Save</span></button>
+          <a href="https://other.example.org/">Leave</a> <a target="_blank" href="https://other.example.org/">New tab</a> <a target="_blank" href="/third">Same site</a> <div style="cursor:pointer" onclick="document.title = 'Row clicked'">Row</div><button style="position:fixed;bottom:0;left:0;width:100%;height:80px" onclick="document.title = 'Under the label'">Covered</button><iframe src="https://frame.example.net/"></iframe><iframe src="https://drive.example.com/"></iframe>`;
         return new Response(html, { headers: { "content-type": "text/html" } });
       },
     });
@@ -208,6 +212,14 @@ test.skipIf(!executablePath)(
     expect((await step({ action: "open", url: "https://mail.example.com/second", new_tab: true })).output).toContain("a new tab, t2");
     expect((await step({ action: "tab" })).output).toMatch(/t1 · .*\nt2 \(in front\) · .*second/);
     expect((await step({ action: "close" })).output).toMatch(/Closed the tab\.[\s\S]*https:\/\/mail\.example\.com\/\n/);
+    // The dialog in front is the one read, whatever the order in the page.
+    expect((await step({ action: "open", url: "https://mail.example.com/dialogs" })).output).toContain("Upper button");
+    page = await open();
+    expect((await step({ action: "click", target: `@${/ref=(e\d+)\] clickable/.exec(page.output ?? "")?.[1]}` })).output).toContain("Row clicked");
+    // A tab a click opened on the same site is the one read next.
+    page = await step({ action: "read" });
+    expect((await step({ action: "click", target: ref(page, "Same site") })).output).toMatch(/new tab, t\d[\s\S]*\/third/);
+    await step({ action: "close" });
     await worker.evaluate(async () => {
       const { tabs } = (globalThis as unknown as Tabs).chrome;
       await tabs.ungroup((await tabs.query({})).find((t) => t.url.includes("mail.example.com") && t.groupId !== -1)!.id);

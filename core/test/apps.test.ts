@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
 import { createApi } from "../src/http/index.ts";
-import { HOME_PROJECT } from "../src/store/index.ts";
+import { UNCATEGORIZED } from "../src/store/index.ts";
 
 async function withApp(o: { now?: () => number; reviewer?: ReturnType<typeof fakeReviewer> } = {}, replies: Parameters<typeof rig>[0] = []) {
   const r = rig(replies, o);
@@ -110,7 +110,7 @@ test("an app outlives its task and its project, with its folder and process; ano
   await r.lifecycle.delete({ tasks: [t.id] });
   expect((await r.lifecycle.impact({ projects: [garden.id] })).apps.sort()).toEqual(["herbs", "notes"]);
   await r.lifecycle.delete({ projects: [garden.id] });
-  for (const id of [notes.id, herbs.id]) expect(r.store.job(id)).toMatchObject({ taskId: null, projectId: HOME_PROJECT, state: "running" });
+  for (const id of [notes.id, herbs.id]) expect(r.store.job(id)).toMatchObject({ taskId: null, projectId: UNCATEGORIZED, state: "running" });
   expect([...r.box.boxJobs.values()].filter((j) => j.running).map((j) => j.id)).toEqual([notes.id, herbs.id]);
 
   expect(await r.jobs.makeRoom(r.store.createTask({ model: "fake" }), "notes")).toMatchObject({ app: { name: "notes", port: 20_001 } });

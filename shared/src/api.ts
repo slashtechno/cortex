@@ -30,11 +30,11 @@ export type TaskSummary = {
   compacting?: true;
 };
 
-/** The project of tasks without one; every task loads its memories. */
-export const HOME_PROJECT = "p_home";
+/** Uncategorized, the project of tasks started without choosing one; every task loads its memories. */
+export const UNCATEGORIZED = "p_home";
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
-export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
+export type ProjectSummary = { id: string; slug: string; name: string; mode: Mode; model: ModelRef | null; createdAt: number };
 
 export type CompactResult = { compacted: true } | { compacted: false; reason: string };
 
@@ -499,7 +499,7 @@ export type BackupKind = "nightly" | "manual" | "pre-restore";
 
 export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };
 
-export type ProjectUsage = { projectId: string; name: string; isHome: boolean; bytes: number; files: number };
+export type ProjectUsage = { projectId: string; name: string; bytes: number; files: number };
 
 export type StorageState = {
   projects: ProjectUsage[];

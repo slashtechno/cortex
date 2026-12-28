@@ -342,7 +342,7 @@ test("a mail connection keeps its allowlist on the row, lists folders before sav
   expect(made.tools.find((t: { name: string }) => t.name === "search").description).toContain("Folders: Cortex.");
 
   const inPrivate = await a.put("Private", "bank@example.com", "Statement", "y");
-  const spec = r.connections.toolsFor(r.store.projects().find((p) => p.isHome)!.id).find((t) => t.name === "mcp__mail__read")!;
+  const spec = r.connections.toolsFor("p_home").find((t) => t.name === "mcp__mail__read")!;
   const ctx = { ...none } as Parameters<typeof spec.run>[1];
   expect(await spec.run({ id: inPrivate }, ctx)).toMatchObject({ ok: false });
 

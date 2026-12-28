@@ -1,7 +1,7 @@
 // Tasks that match a search, and projects first when given, as one listbox driven from a text field elsewhere (the palette's or the composer's).
 import { useEffect } from "react";
 import { Folder, MessageSquare } from "lucide-react";
-import { byMeaningOnly, type ProjectSummary, type TaskHit } from "@cortex/shared";
+import { UNCATEGORIZED, byMeaningOnly, type ProjectSummary, type TaskHit } from "@cortex/shared";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
 import { taskTitle, useProjects } from "../lib/ownership.ts";
@@ -32,7 +32,7 @@ export function TaskHits({
   const all = useProjects().data;
   const projectOf = (h: TaskHit) => {
     const p = all?.find((x) => x.id === h.projectId);
-    return p?.isHome ? null : (p?.name ?? h.projectName);
+    return p?.id === UNCATEGORIZED ? null : (p?.name ?? h.projectName);
   };
   // Keys reach the rows through the text field that owns them, and the field keeps focus so typing and the arrow keys go on working.
   const option = (i: number, onClick: () => void) => ({

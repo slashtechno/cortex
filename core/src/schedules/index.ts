@@ -18,7 +18,7 @@ import {
   timedOut,
 } from "@cortex/shared";
 import { relative } from "node:path";
-import { HOME_PROJECT, QUIET_REPLY, type Store, type Schedule } from "../store/index.ts";
+import { UNCATEGORIZED, QUIET_REPLY, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import type { SourceItem } from "./items.ts";
@@ -91,7 +91,7 @@ export function createSchedules(o: {
   /** A follow-up is in its task's project. */
   function projectOf(i: ScheduleInput) {
     const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
-    const projectId = target?.projectId ?? i.projectId ?? HOME_PROJECT;
+    const projectId = target?.projectId ?? i.projectId ?? UNCATEGORIZED;
     if (!store.project(projectId)) throw new Invalid("No such project.");
     if (i.browser && !store.connection(i.browser)) throw new Invalid("That browser is no longer connected.");
     return projectId;

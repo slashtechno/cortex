@@ -111,7 +111,7 @@ test("files in a connection's result are saved in the task's folder under a free
   expect(JSON.stringify(r.store.events(t.id))).not.toContain(btoa("%PDF"));
 });
 
-test("a project offers only the connections chosen for it, and new projects start with Home's", async () => {
+test("a project offers only the connections chosen for it, and new projects start with Uncategorized's", async () => {
   const f = fakeServer();
   await using r = rig([{ text: "a" }, { text: "b" }, { text: "c" }], { connections: f.port });
   const home = r.store.projects()[0]!;

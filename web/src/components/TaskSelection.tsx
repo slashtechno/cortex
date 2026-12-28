@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CircleStop, FolderInput, Trash2 } from "lucide-react";
 import { runState, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { projectLabel, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
+import { taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import type { Selection } from "../lib/selection.ts";
 import { BulkAction, BulkButton, useBulk } from "./BulkActions.tsx";
 import { DeleteConfirm, ownedText } from "./DeleteConfirm.tsx";
@@ -41,7 +41,7 @@ export function TaskSelectionBar({ selection, tasks, projects = [], all, picks }
       <MoveDialog noun="task" items={picked} open={open === "move"} onOpenChange={close} onMoved={() => selection.setOn(false)} />
       <DeleteConfirm
         what={what}
-        path={[...pickedProjects.map((p) => projectLabel(p)), ...picked.map(taskTitle)].join(", ")}
+        path={[...pickedProjects.map((p) => p.name), ...picked.map(taskTitle)].join(", ")}
         open={open === "delete"}
         onOpenChange={close}
         onDeleted={() => {

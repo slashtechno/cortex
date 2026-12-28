@@ -45,7 +45,7 @@ Choose the browser by name in a task's message box, or in a schedule's form. The
 Tasks lists every app a task made for you.
 
 - An app keeps its code and data in `apps/<name>`, and stays when its task or project is deleted. To change it, ask any task.
-- An app gets the environment variables of its project. **Move to** changes the project; the app has the new variables once it starts again. If its project is deleted, the app keeps running where it is, with the variables of tasks without a project from its next start.
+- An app gets the environment variables of its project. **Move to** changes the project; the app has the new variables once it starts again. If its project is deleted, the app keeps running and moves to Uncategorized, whose variables it has from its next start.
 - **Delete** moves its folder to Trash.
 
 ## Connections

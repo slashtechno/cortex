@@ -1,4 +1,5 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
+import { UNCATEGORIZED } from "@cortex/shared";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +46,7 @@ function SearchHost({ taskId, children }: { taskId: string | null; children: Rea
   return (
     <SearchContext value={() => setOpen(true)}>
       {children}
-      <SearchPalette open={open} onOpenChange={setOpen} project={p && !p.isHome ? { id: p.id, name: p.name } : null} />
+      <SearchPalette open={open} onOpenChange={setOpen} project={p && p.id !== UNCATEGORIZED ? { id: p.id, name: p.name } : null} />
     </SearchContext>
   );
 }

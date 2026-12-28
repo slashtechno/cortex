@@ -43,7 +43,7 @@ export function systemText(o: PrefixParts): string {
 export function updateText(o: PrefixParts): string {
   return [
     "The saved memories, skills, project, browser or environment variables changed since this task began. These replace the ones given before.",
-    o.project ? "" : "This task is in no project.",
+    o.project ? "" : "This task is in the Uncategorized project.",
     placeLines(o),
     o.memories || "No saved memories.",
     skillsText(o.skills) || "Skills: none.",

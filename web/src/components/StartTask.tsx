@@ -2,7 +2,7 @@
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { taskFolder, type Mode, type ModelRef } from "@cortex/shared";
+import { UNCATEGORIZED, taskFolder, type Mode, type ModelRef } from "@cortex/shared";
 import { api, ApiError, loadError } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
@@ -28,9 +28,9 @@ export function StartTask() {
   const [params] = useSearchParams();
   const location = useLocation();
   const [picked, setPicked] = useState<string | null>(null);
-  // A project named in the address is the choice until another is picked here; one that is gone falls back to Home.
+  // A project named in the address is the choice until another is picked here; one that is gone falls back to Uncategorized.
   const wanted = picked ?? params.get("project");
-  const project = projects.data?.find((p) => p.id === wanted) ?? projects.data?.find((p) => p.isHome);
+  const project = projects.data?.find((p) => p.id === wanted) ?? projects.data?.find((p) => p.id === UNCATEGORIZED);
   const [chosen, setChosen] = useState<ModelRef | null>(null);
   const [browser, setBrowser] = useState<string | null>(null);
   const [pickedMode, setPickedMode] = useState<Mode | null>(null);

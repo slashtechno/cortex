@@ -1,6 +1,6 @@
 // Memories the user kept, rendered into a task's prefix within a token budget, and searched on demand.
 import { count, estimateTokens, MEMORY_CHARS, type BulkResult, type LoadedMemory, type MemoryState, type MemoryBulkAction, type MemoryKind, type MemorySummary } from "@cortex/shared";
-import { HOME_PROJECT, type Memory, type Store } from "../store/index.ts";
+import { UNCATEGORIZED, type Memory, type Store } from "../store/index.ts";
 
 export type Memories = ReturnType<typeof createMemories>;
 
@@ -45,11 +45,11 @@ const clean = (text: string) => {
 /** `maxTokens`: the budget from Settings, Limits. */
 export function createMemories(o: { store: Store; maxTokens: () => number }) {
   const { store } = o;
-  const scope = (projectId: string) => [...new Set([HOME_PROJECT, projectId])];
+  const scope = (projectId: string) => [...new Set([UNCATEGORIZED, projectId])];
   const summary = (n: Memory): MemorySummary => ({ ...n, tokens: estimateTokens(line(n)) });
 
   const memories = {
-    /** What a task in this project loads: Home's memories and the project's own. */
+    /** What a task in this project loads: Uncategorized's memories and the project's own. */
     render: (projectId: string): Rendered => renderMemories(store.projectMemories(scope(projectId)), o.maxTokens()),
 
     state(projectId: string): MemoryState {
@@ -110,9 +110,9 @@ export function createMemories(o: { store: Store; maxTokens: () => number }) {
     get: (id: string) => store.memory(id),
     remove: (id: string) => store.deleteMemory(id),
 
-    /** Kept memories in every project: those matching `query`, this project's and Home's first, or all; each with its project's name unless every task loads it. */
+    /** Kept memories in every project: those matching `query`, this project's and Uncategorized's first, or all; each with its project's name unless every task loads it. */
     find(query: string | undefined, projectId: string): (Memory & { project: string | null })[] {
-      const names = new Map(store.projects().map((p) => [p.id, p.isHome ? null : p.name]));
+      const names = new Map(store.projects().map((p) => [p.id, p.id === UNCATEGORIZED ? null : p.name]));
       const found = query?.trim() ? store.searchMemories(query, scope(projectId)) : store.projectMemories([...names.keys()]);
       return found.map((n) => ({ ...n, project: names.get(n.projectId) ?? null }));
     },
