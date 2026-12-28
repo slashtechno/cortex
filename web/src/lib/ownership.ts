@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { UNCATEGORIZED, RECOMMENDED_LIMITS, runState, type NeedsYou, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
 
-/** Uncategorized as a place for memories, which every task loads. */
-export const MEMORIES_IN_ALL = "Every task";
+/** The projects as places for memories: every task loads those of Uncategorized. */
+export const memoryPlaces = (projects: ProjectSummary[]) => projects.map((p) => (p.id === UNCATEGORIZED ? { ...p, name: "Every task" } : p));
 
 /** A project's name for a list row; Uncategorized goes unnamed there. */
 export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string | undefined) => {

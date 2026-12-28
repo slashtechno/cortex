@@ -197,76 +197,45 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     throw new BrowserFailed(`The page went to ${page.url}, which the browser may not open${attach ? "" : ": only http and https addresses that are not internal to Cortex are allowed"}.`);
   }
 
-  /** Approvals name the site of the page last seen, so after a step that failed or met a dialog it is the one in front, which the tab list gives even while a page hangs. */
-  async function seeFront(session: string): Promise<void> {
-    const r = await run(session, [["tab", "list"]], AbortSignal.timeout(CLI_MS)).catch(() => null);
-    const front = tabsOf(r?.[0]).find((t) => t.active);
-    if (front) seen.set(session, { url: front.url, title: front.title });
-  }
-
+  /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up, in the new tab when a click or a key opened one. */
   async function act(session: string, steps: string[][], signal: AbortSignal): Promise<BrowserPage> {
     try {
-      return await perform(session, steps, signal);
-    } catch (e) {
-      const front = seeFront(session);
-      // A stopped run does not wait for it.
-      if (!signal.aborted) await front;
-      throw e;
-    }
-  }
-
-  /** Runs the steps, gives a navigation they started time to begin, then reads where the page ended up, in the new tab when a click or a key opened one. */
-  async function perform(session: string, steps: string[][], signal: AbortSignal): Promise<BrowserPage> {
-    let r: Step[];
-    try {
-      r = await batch(session, [...steps, ["wait", "300"], ["wait", "--load", "load"], ["tab", "list"], ["get", "url"], ["get", "title"]], signal);
-    } catch (e) {
-      if (e instanceof DialogOpen) return withDialog(session, signal);
-      throw e;
-    }
-    const tabs = tabsOf(r.at(-3));
-    const before = tabIds.get(session);
-    tabIds.set(session, new Set(tabs.map((t) => t.id)));
-    // A tab that took the place of ones the user closed or took back is no news.
-    const fresh = before && tabs.some((t) => before.has(t.id)) ? tabs.filter((t) => !before.has(t.id)) : [];
-    let opened = fresh.find((t) => t.active);
-    // agent-browser follows a tab only when it opens while the click itself runs. One gone again by now leaves the step as it went.
-    const late = fresh.at(-1);
-    if (!opened && late && OPENS_TABS.has(steps[0]![0]!)) {
-      try {
-        await launchedBatch(session, [["tab", late.id]], signal);
-        opened = late;
-      } catch (e) {
-        if (e instanceof DialogOpen) return { ...(await withDialog(session, signal)), newTab: late.id };
-        if (signal.aborted || e instanceof LateReply) throw e;
-      }
-    }
-    if (opened && !opened.active)
-      try {
+      let r = await batch(session, [...steps, ["wait", "300"], ["wait", "--load", "load"], ["tab", "list"], ["get", "url"], ["get", "title"]], signal);
+      const tabs = tabsOf(r.at(-3));
+      const before = tabIds.get(session);
+      tabIds.set(session, new Set(tabs.map((t) => t.id)));
+      // A tab that took the place of ones the user closed or took back is no news.
+      const fresh = before && tabs.some((t) => before.has(t.id)) ? tabs.filter((t) => !before.has(t.id)) : [];
+      const opened = fresh.find((t) => t.active) ?? (OPENS_TABS.has(steps[0]![0]!) ? fresh.at(-1) : undefined);
+      // agent-browser follows a tab only when it opens while the click itself runs.
+      if (opened && !opened.active)
         r = await batch(
           session,
           [
+            ["tab", opened.id],
             ["wait", "--load", "load"],
             ["get", "url"],
             ["get", "title"],
           ],
           signal,
         );
-      } catch (e) {
-        if (e instanceof DialogOpen) return { ...(await withDialog(session, signal)), newTab: opened.id };
-        throw e;
-      }
-    const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
-    const held = attach?.held(session);
-    if (held) page.held = held;
-    await leaveIfRefused(session, page, signal);
-    seen.set(session, page);
-    return page;
+      const page: BrowserPage = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? ""), ...(opened ? { newTab: opened.id } : {}) };
+      const held = attach?.held(session);
+      if (held) page.held = held;
+      await leaveIfRefused(session, page, signal);
+      seen.set(session, page);
+      return page;
+    } catch (e) {
+      // Approvals name the site of the page last seen; the tab list gives it even while a page hangs.
+      const front = signal.aborted ? undefined : tabsOf((await run(session, [["tab", "list"]], AbortSignal.timeout(CLI_MS)).catch(() => []))[0]).find((t) => t.active);
+      if (front) seen.set(session, { url: front.url, title: front.title });
+      if (e instanceof DialogOpen) return withDialog(session, signal);
+      throw e;
+    }
   }
 
   /** A dialog blocks every other step, so the page stays where it was, with the dialog noted, until the agent answers it. */
   async function withDialog(session: string, signal: AbortSignal): Promise<BrowserPage> {
-    await seeFront(session);
     const d = (await batch(session, [["dialog", "status"]], signal))[0]?.result ?? {};
     const page = { ...(seen.get(session) ?? { url: "", title: "" }), dialog: `${String(d.type ?? "")} dialog ("${String(d.message ?? "")}")`.trim() };
     seen.set(session, page);

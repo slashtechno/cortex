@@ -7,7 +7,7 @@ import { UNCATEGORIZED, MEMORY_CHARS, type MemoryKind, type MemorySummary } from
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
-import { MEMORIES_IN_ALL, useProjects } from "../lib/ownership.ts";
+import { memoryPlaces, useProjects } from "../lib/ownership.ts";
 import { refresh } from "../lib/queries.ts";
 import type { Selection } from "../lib/selection.ts";
 import { Confirm } from "./Confirm.tsx";
@@ -17,9 +17,7 @@ import { SelectBox, selectedRow } from "./SelectionBar.tsx";
 import { useToast } from "./Toaster.tsx";
 
 /** Where memories load: every task or one project's. */
-export const MemoryScope = (o: { id?: string; label?: string; value: string; onChange: (projectId: string) => void }) => (
-  <ProjectPicker {...o} projects={useProjects().data ?? []} uncategorized={MEMORIES_IN_ALL} />
-);
+export const MemoryScope = (o: { id?: string; label?: string; value: string; onChange: (projectId: string) => void }) => <ProjectPicker {...o} projects={memoryPlaces(useProjects().data ?? [])} />;
 
 /** A suggestion has Keep, and names where it would load, since suggestions of every project are listed together. `within`: the task whose page shows it, which then goes unnamed. */
 export function MemoryRow({ n, within, onEdit, selection }: { n: MemorySummary; within?: string; onEdit: () => void; selection?: Selection }) {

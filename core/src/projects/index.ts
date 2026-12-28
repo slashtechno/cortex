@@ -10,7 +10,7 @@ export type Projects = ReturnType<typeof createProjects>;
 export class Invalid extends Error {}
 
 function cleanName(name: string): string {
-  const n = name.normalize("NFC").replace(/\s+/g, " ").trim();
+  const n = name.replace(/\s+/g, " ").trim();
   if (!n) throw new Invalid("Give the project a name.");
   if (n.length > MAX_PROJECT_NAME) throw new Invalid(`Keep the name to at most ${MAX_PROJECT_NAME} characters.`);
   return n;

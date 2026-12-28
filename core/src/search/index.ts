@@ -52,12 +52,10 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
         .filter((t) => t.kind !== "child" && t.id !== scope.excludeTaskId && (!scope.projectId || t.projectId === scope.projectId))
         .map((t) => ({ id: t.id, title: t.title, projectName: store.project(t.projectId)?.name ?? "", state: STATE_WORD[runState(t.status)].toLowerCase(), at: t.updatedAt })),
 
-    /** The project a name or slug names, case aside; null when none does. */
+    /** The project of this name, case aside; null when there is none. */
     projectNamed(name: string) {
       const n = name.trim().toLowerCase();
-      const all = store.projects();
-      // A name wins over another project's folder, which keeps the name it was made with.
-      return all.find((p) => p.name.toLowerCase() === n) ?? all.find((p) => p.slug === n) ?? null;
+      return store.projects().find((p) => p.name.toLowerCase() === n) ?? null;
     },
 
     projectNames: () => store.projects().map((p) => p.name),
