@@ -31,11 +31,20 @@ function jobPaths(root: string, id: string): Paths {
 }
 
 /** Signals a process, or with a negative pid its group; false when there is none. */
-function signalTo(pid: number, signal: NodeJS.Signals | 0): boolean {
+function signalTo(pid: number, signal: NodeJS.Signals): boolean {
   try {
     return process.kill(pid, signal);
   } catch {
     return false;
+  }
+}
+
+/** Whether a process group still has a member. macOS answers EPERM, not success, while the last ones are exiting. */
+function groupLives(pid: number): boolean {
+  try {
+    return process.kill(-pid, 0);
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
@@ -68,7 +77,7 @@ export function killJobs(root: string) {
 async function stopLeftovers(root: string, id: string, job: Running): Promise<boolean> {
   const { pid } = job;
   // Both, since a process shows no tag while it is starting and one that used setsid is not in the group.
-  const left = () => signalTo(-pid, 0) || tagged(root, id).length > 0;
+  const left = () => groupLives(pid) || tagged(root, id).length > 0;
   const gone = async (ms: number) => {
     for (const end = Date.now() + ms; left(); await Bun.sleep(25)) if (Date.now() >= end) return false;
     return true;
@@ -93,8 +102,8 @@ function readMeta(root: string, id: string): Meta | null {
   }
 }
 
-/** Starts the command in a process group of its own. The meta file is written before this returns. `again`: a restart under the same id. `settled`: it ended, with its exit recorded and nothing of it left running. */
-export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta; settled: Promise<void> }> {
+/** Starts the command in a process group of its own. The meta file is written before this returns. `again`: a restart under the same id. `settled`: it ended, with its exit recorded and nothing of it left running. `timedOut`: its timeout ended it. */
+export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta; settled: Promise<void>; timedOut: () => boolean }> {
   const cwd = resolveIn(root, req.cwd);
   await mkdir(cwd, { recursive: true });
   await mkdir(join(root, JOBS_DIR), { recursive: true });
@@ -109,7 +118,8 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
     detached: true,
   });
   closeSync(log);
-  const timeout = req.timeoutSec ? setTimeout(() => stopProcess(root, req.id), req.timeoutSec * 1000) : undefined;
+  let late = false;
+  const timeout = req.timeoutSec ? setTimeout(() => ((late = true), stopProcess(root, req.id)), req.timeoutSec * 1000) : undefined;
   timeout?.unref();
   const job: Running = { pid: proc.pid };
   running.set(req.id, job);
@@ -123,7 +133,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   });
   const meta: Meta = { id: req.id, owner, command: req.command, cwd: req.cwd, pid: proc.pid, startedAt: Date.now() };
   await Bun.write(paths.meta, JSON.stringify(meta));
-  return { proc, paths, meta, settled };
+  return { proc, paths, meta, settled, timedOut: () => late };
 }
 
 /** Starts an ended app's command again under the same id, appending to its log. */

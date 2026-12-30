@@ -33,12 +33,10 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
   const keep = req.keepBytes;
   const scanDir = req.scan !== undefined ? resolveIn(root, req.cwd, req.scan) : null;
   const before = scanDir ? await snapshot(scanDir) : null;
-  const { proc, paths, settled } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });
+  const { proc, paths, settled, timedOut } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });
 
   let exited = false;
   void proc.exited.then(() => (exited = true));
-  let timedOut = false;
-  const deadline = req.timeoutSec ? Date.now() + req.timeoutSec * 1000 : Infinity;
   const promoteAt = req.promoteAfterMs ? Date.now() + req.promoteAfterMs : Infinity;
   const onAbort = () => stopProcess(root, req.id);
   if (signal.aborted) onAbort();
@@ -60,10 +58,8 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
   try {
     for (;;) {
       await drain();
-      // Checked before the exit: the deadline timer's kill can wake this loop before the next tick.
-      if (Date.now() >= deadline) timedOut = true;
       if (exited) break;
-      if (!signal.aborted && !timedOut && Date.now() >= promoteAt) {
+      if (!signal.aborted && !timedOut() && Date.now() >= promoteAt) {
         promoted = true;
         break;
       }
@@ -88,8 +84,8 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
   // A foreground command leaves nothing behind; a promoted one is now a job and keeps its files.
   if (!promoted) await forgetJobs(root, [req.id]);
   return {
-    exitCode: timedOut || signal.aborted ? null : code,
-    timedOut,
+    exitCode: timedOut() || signal.aborted ? null : code,
+    timedOut: timedOut(),
     output: tail.text(),
     totalBytes: tail.total,
     ...(spilled ? { spilled } : {}),
