@@ -101,7 +101,6 @@ export function ScheduleForm({ schedule, taskId, onDone }: { schedule?: Schedule
       <Field label="Title">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Morning brief" required maxLength={MAX_TITLE} />}
       </Field>
-      {!here && (projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
       <Field label="What to do" hint={sourced ? "Optional. Empty: lists what is new." : undefined}>
         {(id, d) => (
           <TextArea
@@ -115,6 +114,36 @@ export function ScheduleForm({ schedule, taskId, onDone }: { schedule?: Schedule
           />
         )}
       </Field>
+      {ownTask ? (
+        <Field label="Runs in" hint={here ? "Each run goes on from the conversation." : "Runs do not see earlier ones."}>
+          {(id, d) => (
+            <Select
+              id={id}
+              aria-describedby={d}
+              value={here ? "here" : "new"}
+              onChange={(v) => setHere(v === "here")}
+              options={[
+                { value: "here", label: taskId ? "This task" : task ? taskTitle(task) : "Its task" },
+                { value: "new", label: "A new task each time" },
+              ]}
+            />
+          )}
+        </Field>
+      ) : (
+        <p className="text-3 text-ink-2">Each run starts a new task.</p>
+      )}
+      {!here && (projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
+      {!here && (
+        <div className="flex items-center justify-between gap-3 text-3">
+          Approval mode for its runs
+          <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
+        </div>
+      )}
+      {!here && browsers.length > 0 && (
+        <Field label="Browser" hint="In your browser, runs use only sites you always allow there.">
+          {(id) => <BrowserPicker id={id} projectId={projectId} value={browser} onChange={setBrowser} />}
+        </Field>
+      )}
       <Field label="Source" hint={sourced ? (tool === WEB ? "Runs only when the page changes." : "Runs only when the result has a new item.") : "Optional. Runs only when it has something new."}>
         {(id, d) => (
           <Select
@@ -139,35 +168,6 @@ export function ScheduleForm({ schedule, taskId, onDone }: { schedule?: Schedule
         </>
       )}
       <WhenFields value={w} onChange={setW} repeats={sourced} />
-      {ownTask ? (
-        <Field label="Runs in" hint={here ? "Each run goes on from the conversation." : "Runs do not see earlier ones."}>
-          {(id, d) => (
-            <Select
-              id={id}
-              aria-describedby={d}
-              value={here ? "here" : "new"}
-              onChange={(v) => setHere(v === "here")}
-              options={[
-                { value: "here", label: taskId ? "This task" : task ? taskTitle(task) : "Its task" },
-                { value: "new", label: "A new task each time" },
-              ]}
-            />
-          )}
-        </Field>
-      ) : (
-        <p className="text-3 text-ink-2">Each run starts a new task.</p>
-      )}
-      {!here && (
-        <div className="flex items-center justify-between gap-3 text-3">
-          Approval mode for its runs
-          <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
-        </div>
-      )}
-      {!here && browsers.length > 0 && (
-        <Field label="Browser" hint="In your browser, runs use only sites you always allow there.">
-          {(id) => <BrowserPicker id={id} projectId={projectId} value={browser} onChange={setBrowser} />}
-        </Field>
-      )}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">
         Send a notification with each update

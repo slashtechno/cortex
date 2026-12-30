@@ -152,7 +152,6 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3">
           {c.link && <BrowserDetails link={c.link} onReconnect={onReconnect} />}
-          {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
           {c.kind === "mcp" && <SignIn c={c} signIn={signIn} />}
           {c.kind === "mail" && (
             <form
@@ -170,6 +169,7 @@ function ConnectionCard({ c, onReconnect, signIn }: { c: ConnectionSummary; onRe
               </Button>
             </form>
           )}
+          {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
           <AvailableIn name={c.name} projectIds={c.projectIds} disabled={!!busy} onChange={(ids) => run("projects", async () => put(await api.setConnectionProjects(c.id, ids)))} />
           {c.tools.length > 0 && (
             <div>

@@ -7,7 +7,7 @@ import { connectionTool, scheduleState, type ConnectionSummary, type ScheduleSum
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
-import { useConnections } from "../lib/ownership.ts";
+import { projectNameOf, useConnections, useProjects } from "../lib/ownership.ts";
 import { refresh } from "../lib/queries.ts";
 import type { Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
@@ -55,6 +55,7 @@ export function ScheduleRow({ w, onEdit, selection, within }: { w: ScheduleSumma
     onError: (e, { failed }) => toast.failed(failed)(e),
   });
   const enable = (enabled: boolean) => act.mutate({ run: () => api.updateSchedule(w.id, { enabled }), failed: enabled ? "Could not start it" : "Could not pause it" });
+  const projects = useProjects().data;
   const src = source(w, useConnections().data);
   const result = resultLink(w);
   const zone = useZone();
@@ -67,8 +68,9 @@ export function ScheduleRow({ w, onEdit, selection, within }: { w: ScheduleSumma
   const next = w.enabled && w.nextAt && w.timing.kind !== "once" ? `next ${clock(w.nextAt, zone)}` : null;
   // Isolated is what every run uses unless one of the user's is named here.
   const browser = useBrowsers(w.projectId).find((b) => b.id === w.browser)?.name;
-  // A run that continues a task works in that task's mode and browser.
-  const meta = [state, w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], browser]), !w.notify && "no notifications"].filter(Boolean).join(" · ");
+  const meta = [state, w.timingText, next, !w.notify && "no notifications"].filter(Boolean).join(" · ");
+  // A run that continues a task has that task's project, mode and browser.
+  const fresh = ["A new task each time", projectNameOf(projects, w.projectId), MODE_WORD[w.mode], browser].filter(Boolean).join(" · ");
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (linked) row.current?.scrollIntoView({ block: "center" });
@@ -93,9 +95,9 @@ export function ScheduleRow({ w, onEdit, selection, within }: { w: ScheduleSumma
               </Link>
             </Fact>
           )}
-          <Fact label="Runs in" className="truncate">
+          <Fact label="Runs in" className={w.targetTaskId ? "truncate" : undefined}>
             {!w.targetTaskId ? (
-              "A new task each time"
+              fresh
             ) : w.targetTaskId === within ? (
               "This task"
             ) : (

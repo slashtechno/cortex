@@ -67,6 +67,7 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | Model steps per run | `maxSteps` | 0 | 0 to 10000 steps | A run repeating itself still stops. 0 is no limit. |
 | Messages between tasks, each answering the last | `taskMessages` | 20 | 0 to 10000 messages | Then they wait for you to write in one. 0 is no limit. |
 | Foreground command time | `commandSeconds` | 120 | 5 to 3600 s | Then it keeps running as a background job. |
+| One connection tool call | `connectionMinutes` | 5 | 1 to 240 min | Past it, the call fails. |
 | Reviewer time | `reviewerSeconds` | 20 | 5 to 600 s | Past it, Auto asks. |
 | Compact the context past | `compactAt` | 80 | 50 to 95 % | Of the model's window. |
 | One tool result, at most | `resultShare` | 25 | 5 to 50 % | Of the window. The rest is saved to a file. |
@@ -75,7 +76,6 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | Memories loaded into a new task | `memoryTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
 | Judging one new item | `noticeSeconds` | 120 | 10 to 600 s | For a schedule with Only when. Past it, the run fails. |
 | One file, at most | `uploadMb` | 2048 | 10 to 10240 MB | Uploads, and files the browser moves. |
-| One connection tool call | `connectionMinutes` | 5 | 1 to 240 min | Past it, the call fails. |
 | Keep an unused browser open | `browserIdleMinutes` | 30 | 5 to 240 min | Then the built-in one signs out, and yours gets its tabs back. |
 | Keep Trash for | `trashDays` | 30 | 1 to 36500 days | Older items are removed for good. |
 | Nightly backups kept | `backupsKept` | 7 | 1 to 365 backups |  |
