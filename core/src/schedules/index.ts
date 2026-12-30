@@ -1,4 +1,4 @@
-// Schedules: their rows and the tick that fires them. A late schedule fires once; each fire continues its one-off's task or starts a task of its own.
+// Schedules: their rows and the tick that fires them. A late schedule fires once; each fire continues the schedule's task or starts a new one.
 import { z } from "zod";
 import {
   taskFolder,
@@ -16,9 +16,11 @@ import {
   type Settings,
   createTurns,
   timedOut,
+  QUIET_REPLY,
+  isFollowUp,
 } from "@cortex/shared";
 import { relative } from "node:path";
-import { UNCATEGORIZED, QUIET_REPLY, type Store, type Schedule } from "../store/index.ts";
+import { UNCATEGORIZED, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, localTime, nextAt, upcoming, Invalid } from "./timing.ts";
 import type { SourceItem } from "./items.ts";
@@ -88,7 +90,7 @@ export function createSchedules(o: {
     ...last(w),
   });
 
-  /** A follow-up is in its task's project. */
+  /** A schedule that continues a task is in that task's project. */
   function projectOf(i: ScheduleInput) {
     const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
     const projectId = target?.projectId ?? i.projectId ?? UNCATEGORIZED;
@@ -109,10 +111,10 @@ export function createSchedules(o: {
       const why = o.checkSource(projectId, i.source);
       if (why) throw new Invalid(why);
     }
-    if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
-    if (i.targetTaskId && i.source) throw new Invalid("A follow-up runs in its task and reads no source; leave out the task instead.");
-    // Each repeat gets a fresh task, so yesterday's untrusted content is not in today's prompt and a small model's window never fills.
-    if (i.targetTaskId && i.timing.kind !== "once") throw new Invalid("Only a one-off continues a task; a repeat runs in a task of its own each time.");
+    const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
+    if (i.targetTaskId && !target) throw new Invalid("The task it continues no longer exists.");
+    // Each of a child's runs is reported to its parent, which would wake too.
+    if (target?.kind === "child") throw new Invalid("A child task cannot be scheduled; schedule its parent.");
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
@@ -120,9 +122,11 @@ export function createSchedules(o: {
   function changed(id: string, i: Partial<ScheduleInput>) {
     const w = store.schedule(id);
     if (!w) throw new Invalid("No such schedule.");
-    const merged = { ...w, ...i };
-    const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
-    return { w, merged, target, clean: validate(merged, target?.projectId ?? w.projectId) };
+    // A schedule that leaves a task takes the mode and browser its runs had there.
+    const left = i.targetTaskId === null && w.targetTaskId ? store.task(w.targetTaskId) : null;
+    const merged = { ...w, ...(left ? { mode: left.mode, browser: left.browser } : {}), ...i };
+    const projectId = projectOf(merged);
+    return { w, merged, projectId, clean: validate(merged, projectId) };
   }
 
   /** Records the outcome of a fire, with the task it started if it started one. */
@@ -139,8 +143,17 @@ export function createSchedules(o: {
       `"${w.title}" is due: ${w.instruction}`,
       "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report.",
     ];
+    // A reminder always reaches the user; what keeps checking may find nothing.
+    const quiet = w.timing.kind === "once" && !w.source ? [] : [`If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`];
+    // A schedule with nothing to do lists its matches as the noticing pass described them, and no model runs.
+    const found = items.map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
+    /** Hands the work to a task; `from`: where else its files are. */
+    const send = (taskId: string, from: string[] = []) =>
+      w.instruction
+        ? tasks.notify(taskId, { ...notice, text: [...due, ...quiet, ...items.map((it) => `- ${it.text}`), ...from].join("\n") }, "schedule")
+        : tasks.notify(taskId, { ...notice, text: [`${found.length} new.`, ...found].join("\n") }, "schedule", false);
     if (w.targetTaskId) {
-      tasks.notify(w.targetTaskId, { ...notice, text: due.join("\n") }, "schedule");
+      send(w.targetTaskId);
       return null;
     }
     return store.tx(() => {
@@ -152,22 +165,13 @@ export function createSchedules(o: {
         model: m.model,
         mode: w.mode,
         browser: w.browser,
-        kind: "scheduled",
         scheduleId: w.id,
         title: `${w.title} · ${day}`,
       });
-      // A schedule with nothing to do lists its matches as the noticing pass described them, and no model runs.
-      if (!w.instruction) {
-        const found = items.map((it) => `- ${clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, " "), ITEM_CHARS)}`);
-        tasks.notify(t.id, { ...notice, text: [`${found.length} new.`, ...found].join("\n") }, "schedule", false);
-        return t.id;
-      }
       // Each run has a folder of its own, so an instruction about "this task's files" means the task that set it.
       const origin = w.originTaskId ? store.task(w.originTaskId) : null;
       const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(taskFolder(t), taskFolder(origin))}/.`] : [];
-      const quiet = `If nothing is worth the user's time, reply with only ${QUIET_REPLY}.`;
-      const matches = items.map((it) => `- ${it.text}`);
-      tasks.notify(t.id, { ...notice, text: [...due, quiet, ...matches, ...from].join("\n") }, "schedule");
+      send(t.id, from);
       return t.id;
     });
   }
@@ -293,7 +297,7 @@ export function createSchedules(o: {
       }
     },
 
-    /** A task's schedule is a suggestion, paused until the user starts it, unless it is a one-off that continues that task. */
+    /** A task's schedule is a suggestion, paused until the user starts it, unless it is a one-off without a source that continues that task. */
     create(i: ScheduleInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): ScheduleSummary {
       const projectId = projectOf(i);
       const clean = validate(i, projectId);
@@ -308,7 +312,7 @@ export function createSchedules(o: {
         source: i.source ?? null,
         targetTaskId: i.targetTaskId ?? null,
         notify: i.notify ?? true,
-        enabled: by.createdBy === "user" || !!i.targetTaskId,
+        enabled: by.createdBy === "user" || isFollowUp(i),
         mode: i.mode ?? origin?.mode ?? store.project(projectId)!.mode,
         browser: i.browser === undefined ? (origin?.browser ?? null) : i.browser,
       });
@@ -317,7 +321,7 @@ export function createSchedules(o: {
 
     /** A new time starts the schedule unless `start` is false. */
     update(id: string, i: Partial<ScheduleInput>, start = true): ScheduleSummary {
-      const { w, merged, target, clean } = changed(id, i);
+      const { w, merged, projectId, clean } = changed(id, i);
       const timingChanged = JSON.stringify(merged.timing) !== JSON.stringify(w.timing);
       store.updateSchedule(id, {
         ...clean,
@@ -327,7 +331,7 @@ export function createSchedules(o: {
         notify: merged.notify,
         mode: merged.mode,
         browser: merged.browser,
-        ...(target ? { projectId: target.projectId } : {}),
+        projectId,
         ...(timingChanged ? { nextAt: nextAt(merged.timing, now(), o.timeZone()), ...(start ? { enabled: true } : {}) } : {}),
       });
       return summary(store.schedule(id)!);

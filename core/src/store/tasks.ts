@@ -3,7 +3,6 @@ import type { Database } from "bun:sqlite";
 import { clip, projectFolder, runState, taskFolder, toolSubject, type EventData, type ProjectSummary, type Resource, type TaskKind, type TaskSummary, type ToolCall } from "@cortex/shared";
 import { UNCATEGORIZED, newId } from "./db.ts";
 import { offerLikeUncategorized } from "./offers.ts";
-import { NO_REPLY } from "./schedules.ts";
 
 /** A call as a running child's latest step, short enough for its parent's line. */
 const stepOf = (c: ToolCall, gated: EventData["tool.gated"] | null) => ({ tool: c.tool, subject: clip(toolSubject({ ...c, target: gated?.callId === c.callId ? gated.target : undefined }), 120) });
@@ -39,6 +38,7 @@ type TaskRow = {
   browser: string | null;
   seq: number;
   epoch: number;
+  unseen_seq: number | null;
   updated_at: number;
 };
 type ProjectRow = { id: string; slug: string; name: string; mode: Mode; provider_id: string | null; model: string | null; created_at: number };
@@ -159,13 +159,12 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       return task(id)!;
     },
 
-    /** Chats and their children, newest first; a scheduled run joins them once the user writes in it, and until then is one of Home's updates. */
+    /** Every task, newest first. */
     tasks(): TaskSummary[] {
       return db
-        .query<TaskRow & { live_schedule_id: string | null; status: string | null; user_wrote: number; last_call: string | null; last_gated: string | null }, []>(
+        .query<TaskRow & { live_schedule_id: string | null; status: string | null; last_call: string | null; last_gated: string | null }, []>(
           `SELECT t.*, (SELECT s.id FROM schedules s WHERE s.id = t.schedule_id) AS live_schedule_id,
              (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status,
-             EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user') AS user_wrote,
              CASE WHEN t.kind = 'child' AND EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued', 'running'))
                THEN (SELECT json_extract(e.data, '$.toolCalls[#-1]') FROM events e
                WHERE e.task_id = t.id AND e.type = 'message.assistant' ORDER BY e.seq DESC LIMIT 1) END AS last_call,
@@ -186,7 +185,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           browser: t.browser,
           providerId: t.provider_id,
           model: t.model,
-          userWrote: t.user_wrote === 1,
+          unseen: t.unseen_seq,
           ...(t.last_call && runState(t.status ?? "") === "running" ? { step: stepOf(JSON.parse(t.last_call) as ToolCall, t.last_gated ? JSON.parse(t.last_gated) : null) } : {}),
         }));
     },
@@ -256,40 +255,6 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     setTaskModel(id: string, providerId: string, model: string) {
       db.run("UPDATE tasks SET provider_id = ?, model = ? WHERE id = ?", [providerId, model, id]);
       changed("task", id);
-    },
-
-    /**
-     * Scheduled tasks before the `before` cursor (created_at, then id), newest first, with what their scheduled runs last said:
-     * "The run failed." when the first did, the latest reply, NO_REPLY for runs with none, or the notice of a run that asked no model; null while a scheduled run is going. `scheduleId` only while the schedule exists.
-     */
-    updates(limit: number, before: { at: number; id: string } = { at: Number.MAX_SAFE_INTEGER, id: "" }): { id: string; title: string; scheduleId: string | null; at: number; text: string | null }[] {
-      return db
-        .query<{ id: string; title: string; schedule_id: string | null; created_at: number; text: string | null }, [string, number, number, string, number]>(
-          // A conversation the user had in the task since is not the update.
-          `SELECT t.id, t.title, s.id AS schedule_id, t.created_at, CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' AND r.status IN ('queued','running')) THEN NULL
-             WHEN (SELECT r.status FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule' ORDER BY r.created_at LIMIT 1) = 'error' THEN 'The run failed.' ELSE COALESCE(
-             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'message.assistant' AND json_extract(e.data, '$.text') != ''
-                AND json_extract(e.data, '$.runId') IN (SELECT r.id FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') ORDER BY e.seq DESC LIMIT 1),
-             CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.trigger = 'schedule') THEN ?1 END,
-             (SELECT json_extract(e.data, '$.text') FROM events e WHERE e.task_id = t.id AND e.type = 'notice' ORDER BY e.seq LIMIT 1)
-           ) END AS text
-           FROM tasks t LEFT JOIN schedules s ON s.id = t.schedule_id WHERE t.kind = 'scheduled' AND (t.created_at < ?2 OR (t.created_at = ?3 AND t.id < ?4)) ORDER BY t.created_at DESC, t.id DESC LIMIT ?5`,
-        )
-        .all(NO_REPLY, before.at, before.at, before.id, limit)
-        .map((r) => ({ id: r.id, title: r.title, scheduleId: r.schedule_id, at: r.created_at, text: r.text }));
-    },
-
-    /** Scheduled tasks started before `before` that the user never wrote in, with nothing waiting and no run live: retention's to delete. */
-    staleRuns(before: number): string[] {
-      return db
-        .query<{ id: string }, [number]>(
-          `SELECT t.id FROM tasks t WHERE t.kind = 'scheduled' AND t.created_at < ?
-             AND NOT EXISTS (SELECT 1 FROM events e WHERE e.task_id = t.id AND e.type = 'message.user')
-             AND NOT EXISTS (SELECT 1 FROM actions a WHERE a.task_id = t.id AND a.state = 'pending')
-             AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status IN ('queued','running','parked'))`,
-        )
-        .all(before)
-        .map((r) => r.id);
     },
 
     setProjectModel(id: string, ref: { providerId: string; model: string } | null) {

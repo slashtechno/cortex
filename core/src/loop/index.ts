@@ -1,7 +1,7 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import { taskFolder, type Delta, type SkillInfo, type TaskEvent, type Usage } from "@cortex/shared";
+import { listsFound, taskFolder, type Delta, type SkillInfo, type TaskEvent, type Usage } from "@cortex/shared";
 import { plainError } from "../net/errors.ts";
-import { runReply, type Run } from "../store/index.ts";
+import { answeredBy, runReply, type Run } from "../store/index.ts";
 import { isTooLarge, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
@@ -54,7 +54,7 @@ function nudged(events: TaskEvent[], runId: string): boolean {
   return events.slice(start + 1).some((e) => e.type === "notice" && !!e.data.nudge);
 }
 
-const isInput = (e: TaskEvent) => e.type === "message.user" || e.type === "notice";
+const isInput = (e: TaskEvent) => e.type === "message.user" || (e.type === "notice" && !listsFound(e.data));
 
 // The model owes a step when input arrived after the last step read the log, or a tool result (or a staging) came back after it.
 function needsModel(events: TaskEvent[]): boolean {
@@ -71,9 +71,7 @@ function needsModel(events: TaskEvent[]): boolean {
  */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   const events = deps.store.events(task.id);
-  // A scheduled run's task becomes a chat once the user writes in it.
-  const kind = task.kind === "scheduled" && events.some((e) => e.type === "message.user") ? "chat" : task.kind;
-  const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(kind)).map(toToolDef);
+  const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef);
   const last = events.findLast((e) => e.type === "context.set");
   let prefix: Awaited<ReturnType<Prefix>> | null = null;
   try {
@@ -104,14 +102,14 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   deps.store.append(task.id, "context.set", { ...kept, ...(changed ? loaded : {}), tools }, run.id);
 }
 
-/** A scheduled run that found nothing worth the user's time is recorded as quiet on its schedule; Home and push leave it out. */
-function recordQuiet(deps: LoopDeps, task: Task, run: Run) {
-  if (task.kind !== "scheduled" || run.trigger !== "schedule" || !task.scheduleId) return;
-  const events = deps.store.events(task.id);
-  // A follow-up set in this task is another schedule's run.
-  const due = events.findLast((e) => e.type === "notice" && e.data.source === "schedule");
-  if (due?.type !== "notice" || due.data.ref !== task.scheduleId) return;
-  if (runReply(events, run.id) === null) deps.store.setScheduleResult(task.scheduleId, "quiet", "Nothing to report.", task.id);
+/** A run that found nothing worth the user's time is recorded as quiet on each schedule it answered. */
+function recordQuiet({ store }: LoopDeps, task: Task, run: Run) {
+  const events = store.events(task.id);
+  if (runReply(events, run.id) !== null) return;
+  for (const id of answeredBy(events, run.id)) {
+    const w = store.schedule(id);
+    if (w) store.setScheduleResult(id, "quiet", "Nothing to report.", w.targetTaskId ? null : task.id);
+  }
 }
 
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {

@@ -1,4 +1,4 @@
-// The one retention tick: it deletes expired devices and unanswered scheduled runs, and empties old Trash.
+// The one retention tick: it deletes expired devices and empties old Trash.
 import { expect, test } from "bun:test";
 import { rig } from "./helpers.ts";
 
@@ -12,16 +12,4 @@ test("expired devices and old Trash are removed", async () => {
   expect(await r.lifecycle.retention()).toEqual({ trash: 1 });
   expect(r.store.db.query("SELECT * FROM devices").all()).toEqual([]);
   expect(r.box.trashed).toEqual([]);
-});
-
-test("a scheduled run the user never wrote in goes after the kept days; one they answered, a recent one and a chat stay", async () => {
-  await using r = rig([]);
-  const old = Date.now() - 31 * 86_400_000;
-  const run = (title: string) => r.store.createTask({ model: "fake", kind: "scheduled", title }).id;
-  const [unanswered, answered, recent] = [run("unanswered"), run("answered"), run("recent")];
-  const chat = r.store.createTask({ model: "fake" }).id;
-  r.store.append(answered, "message.user", { text: "thanks", requestId: "q1" });
-  r.store.db.run("UPDATE tasks SET created_at = ? WHERE id != ?", [old, recent]);
-  await r.lifecycle.retention();
-  expect([unanswered, answered, recent, chat].map((id) => !!r.store.task(id))).toEqual([false, true, true, true]);
 });

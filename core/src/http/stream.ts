@@ -45,7 +45,6 @@ export function streamRoutes(o: ApiDeps) {
       });
       const onDelta = (taskId: string, delta: Delta | null) => taskId === id && push({ type: "delta", delta });
       o.onDelta.add(onDelta);
-      if (there) o.push.opened(id!);
       sse.onAbort(() => {
         offEvent();
         offReset();

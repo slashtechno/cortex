@@ -28,18 +28,16 @@ function Preview({ timing }: { timing: Timing | null }) {
   );
 }
 
-/** `only`: a source is re-read on a repeat; a schedule that continues a task runs once. */
-export function WhenFields({ value: w, onChange: setW, only }: { value: WhenState; onChange: (w: WhenState) => void; only?: "repeat" | "once" }) {
-  const options = WHEN_OPTIONS.filter((o) => only !== "repeat" || o.value !== "once");
+/** `repeats`: a source is re-read on a repeat, so Once is left out. */
+export function WhenFields({ value: w, onChange: setW, repeats }: { value: WhenState; onChange: (w: WhenState) => void; repeats?: boolean }) {
+  const options = WHEN_OPTIONS.filter((o) => !repeats || o.value !== "once");
   const once = w.when === "once";
   const zone = useZone();
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
-        {only !== "once" && <Field label="When">{(id) => <Select id={id} value={w.when} onChange={(v) => setW({ ...w, when: v as When })} options={options} />}</Field>}
-        {once && (
-          <Field label={only === "once" ? "When" : "At"}>{(id) => <TextInput id={id} type="datetime-local" value={w.at} onChange={(e) => setW({ ...w, at: e.target.value })} required />}</Field>
-        )}
+        <Field label="When">{(id) => <Select id={id} value={w.when} onChange={(v) => setW({ ...w, when: v as When })} options={options} />}</Field>
+        {once && <Field label="At">{(id) => <TextInput id={id} type="datetime-local" value={w.at} onChange={(e) => setW({ ...w, at: e.target.value })} required />}</Field>}
         {w.when === "weekly" && (
           <Field label="On">{(id) => <Select id={id} value={w.weekday} onChange={(v) => setW({ ...w, weekday: v })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />}</Field>
         )}

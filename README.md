@@ -16,7 +16,7 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
   </tr>
   <tr>
     <td>A task can work in your own Chrome or Edge, on the sites you allow. A border and a cursor show what it does there.</td>
-    <td>Home lists what is waiting for you and what scheduled runs found.</td>
+    <td>Home lists what is waiting for you and the results you have not read.</td>
   </tr>
   <tr>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.png"><img alt="Tasks: an app a task started, running on its own address" src="docs/images/tasks-light.png"></picture></td>
@@ -30,7 +30,7 @@ Each task is in Strict or Auto mode. Strict asks before every command and every 
 
 ## Other things it does
 
-- A schedule runs work later or on a repeat. Each run is a task of its own that you can open and reply to.
+- A schedule runs work later or on a repeat. It continues the task you set it in, or starts a new one each time, such as for a morning summary.
 - An app's address opens only in a browser signed in to Cortex.
 - [Your own browser](docs/operations.md#your-own-browser) connects with an extension. You choose which tasks use it and allow each site.
 - A mail connection reads only the folders and addresses you choose.

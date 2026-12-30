@@ -1,6 +1,6 @@
 // Schedule rows, the cursor of source items each has seen, and its last result.
 import type { Database } from "bun:sqlite";
-import type { EventData, Mode, Resource, Timing, ScheduleSource, TaskEvent } from "@cortex/shared";
+import { isQuietReply, listsFound, withoutQuietToken, type EventData, type Mode, type Resource, type Timing, type ScheduleSource, type TaskEvent } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Schedule = {
@@ -15,13 +15,13 @@ export type Schedule = {
   nextAt: number | null;
   source: ScheduleSource | null;
   cursor: string[];
-  /** Set on a follow-up, which runs in that task; any other schedule runs in a new task each time. */
+  /** The task its runs continue; null starts a new task each time. */
   targetTaskId: string | null;
   notify: boolean;
   enabled: boolean;
-  /** The approval mode its runs work in. */
+  /** The approval mode of the tasks it starts. */
   mode: Mode;
-  /** The browser its runs use. */
+  /** The browser of the tasks it starts. */
   browser: string | null;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
@@ -30,24 +30,26 @@ export type Schedule = {
   createdAt: number;
 };
 
-/** A scheduled run's whole reply when it found nothing worth the user's time: it posts nothing and its row reads "Nothing new". */
-export const QUIET_REPLY = "NOTHING_TO_REPORT";
-
-const letters = (s: string) => s.replace(/[^a-z]/gi, "").toUpperCase();
-/** Lenient about how a small model writes it (backticks, spaces for underscores, a period, case), never about other words. */
-export const isQuietReply = (text: string) => letters(text) === letters(QUIET_REPLY);
-const TOKEN = new RegExp(`[*\`]*\\b${QUIET_REPLY}\\b[*\`]*\\.?`, "gi");
-/** A reply that also has other words shows them, without the token. */
-export const withoutQuietToken = (text: string) => text.replace(TOKEN, "").trim();
-
 /** What a scheduled run that ended without text reports. */
-export const NO_REPLY = "Finished without a reply.";
+const NO_REPLY = "Finished without a reply.";
 
-/** What a run said to the user: its last reply without the quiet token, or null when it found nothing worth their time. */
+/** What a run said to the user: its newest reply that is not the quiet one, as a run may answer several schedules; null when it found nothing worth their time. */
 export function runReply(events: TaskEvent[], runId: string): string | null {
-  const last = events.findLast((e) => e.type === "message.assistant" && e.data.runId === runId && e.data.text.trim());
-  const reply = last?.type === "message.assistant" ? last.data.text.trim() : NO_REPLY;
-  return isQuietReply(reply) ? null : withoutQuietToken(reply) || null;
+  const said = events.flatMap((e) => (e.type === "message.assistant" && e.data.runId === runId && e.data.text.trim() ? [e.data] : []));
+  // Text beside a call is the work under way, unless the run never said more.
+  const replies = said.filter((m) => !m.toolCalls.length);
+  const texts = (replies.length ? replies : said.slice(-1)).map((m) => m.text.trim());
+  if (!texts.length) return NO_REPLY;
+  const last = texts.findLast((t) => !isQuietReply(t));
+  return last === undefined ? null : withoutQuietToken(last) || null;
+}
+
+/** The schedules a run answered: those due since the run before it ended, whatever started it. A list asks nothing, so it is not one. */
+export function answeredBy(events: TaskEvent[], runId: string): string[] {
+  const end = events.findLastIndex((e) => e.type === "run.finished" && e.data.runId === runId);
+  const upTo = events.slice(0, end < 0 ? undefined : end);
+  const since = upTo.slice(upTo.findLastIndex((e) => e.type === "run.finished") + 1);
+  return [...new Set(since.flatMap((e) => (e.type === "notice" && e.data.source === "schedule" && e.data.ref && !listsFound(e.data) ? [e.data.ref] : [])))];
 }
 
 export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "lastTaskId" | "createdAt">;

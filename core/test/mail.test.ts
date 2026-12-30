@@ -537,10 +537,10 @@ test("a schedule reading unread mail sees each message once: a new message is ne
   // Each fire lists its matches, one "- " line each, in a task of its own.
   const posted = () =>
     r.store
-      .updates(10)
+      .unseen()
       .reverse()
       .map((u) =>
-        (u.text ?? "")
+        u.text
           .split("\n")
           .slice(1)
           .map((x) => x.split(" | ")[2]),

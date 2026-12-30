@@ -3,7 +3,7 @@ import type { Delta, TaskEvent } from "./events.ts";
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
-export type TaskKind = "chat" | "child" | "scheduled";
+export type TaskKind = "chat" | "child";
 
 export type Mode = "strict" | "auto";
 
@@ -12,7 +12,7 @@ export type TaskSummary = {
   projectId: string;
   kind: TaskKind;
   parentId: string | null;
-  /** The schedule a scheduled run came from, while that schedule exists. */
+  /** The schedule that started it, while that exists. */
   scheduleId: string | null;
   title: string;
   status: string;
@@ -22,8 +22,8 @@ export type TaskSummary = {
   browser: string | null;
   providerId: string | null;
   model: string;
-  /** Whether the user has written in it; a scheduled run they never answered is listed only on Home and under its schedule's runs. */
-  userWrote: boolean;
+  /** The place in its log of a result or failure the user has yet to read; null when there is none. */
+  unseen: number | null;
   /** A running child task's latest call, which its parent's line shows. */
   step?: { tool: string; subject: string };
   /** A compaction the user asked for is under way. */
@@ -72,8 +72,6 @@ export const RECOMMENDED_LIMITS = {
   hostedWindow: 128_000,
   memoryTokens: 1500,
   trashDays: 30,
-  // A month of a daily schedule's unanswered runs, like Trash.
-  runDays: 30,
   backupsKept: 7,
   volumeWarnPct: 80,
   sessionDays: 30,
@@ -102,7 +100,6 @@ export const LIMITS: Record<keyof Settings, { group: string; label: string; unit
   compactMinutes: { group: "Context", label: "Compaction time", unit: "min", detail: "For the background model. A laptop CPU needs about 10." },
   memoryTokens: { group: "Memories", label: "Memories loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." },
   noticeSeconds: { group: "Schedules", label: "Judging one new item", unit: "s", detail: "For a schedule with Only when. Past it, the run fails." },
-  runDays: { group: "Schedules", label: "Keep unanswered runs for", unit: "days", detail: "A run you never wrote in is then deleted." },
   uploadMb: { group: "Files and browser", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
   connectionMinutes: { group: "Files and browser", label: "One connection tool call", unit: "min", detail: "Past it, the call fails." },
   browserIdleMinutes: { group: "Files and browser", label: "Keep an unused browser open", unit: "min", detail: "Then the built-in one signs out, and yours gets its tabs back." },
@@ -246,11 +243,8 @@ export type Suggested = { memories: number; skills: number; schedules: number };
 /** What waits on the user, on Home and in the nav's count. */
 export type NeedsYou = { tasks: WaitingTask[]; failed: FailedRun[]; schedules: FailedSchedule[]; suggested: Suggested };
 
-/** A scheduled run as Home lists it: what it last said, and the schedule it came from while that exists. */
-export type Update = { taskId: string; title: string; scheduleId: string | null; at: number; text: string };
-
-/** A page of updates, newest first; `earlier` is the cursor for the next page, or null at the end. */
-export type Updates = { updates: Update[]; earlier: string | null };
+/** A task's newest result the user has yet to read. */
+export type Update = { taskId: string; title: string; seq: number; at: number; text: string };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
@@ -272,18 +266,19 @@ export type ScheduleSummary = {
   timingText: string;
   nextAt: number | null;
   source: ScheduleSource | null;
+  /** The task its runs continue; null starts a new task each time. */
   targetTaskId: string | null;
   targetTaskTitle: string | null;
   notify: boolean;
   enabled: boolean;
-  /** The approval mode its runs work in. */
+  /** The approval mode of the tasks it starts; a run that continues a task works in that task's. */
   mode: Mode;
-  /** The browser its runs use, as for a task. */
+  /** The browser of the tasks it starts, as for a task. */
   browser: string | null;
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
-  /** The task the latest fire started; null for a follow-up, which runs in its own, and once deleted. */
+  /** The task the latest run started; null when it continued one, and once deleted. */
   lastTaskId: string | null;
 };
 
@@ -301,7 +296,7 @@ export type ScheduleInput = {
   filter?: string;
   timing: Timing;
   source?: ScheduleSource | null;
-  /** The task a follow-up runs in, which also sets its project; without one, each run gets its own task. */
+  /** The task its runs continue, which also sets its project; without one, each run starts a new task. */
   targetTaskId?: string | null;
   projectId?: string;
   notify?: boolean;

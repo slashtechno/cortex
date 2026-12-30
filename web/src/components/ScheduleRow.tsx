@@ -29,7 +29,7 @@ function source(w: ScheduleSummary, connections?: ConnectionSummary[]): string |
   return c ? `${c.name}: ${c.tool}` : w.source.tool;
 }
 
-/** The task the last run's result is in: its own, or the task a one-off continued. */
+/** The task the last run's result is in: its own, or the task it continues. */
 const resultLink = (w: ScheduleSummary): string | null => {
   const id = w.lastTaskId ?? (w.lastAt ? w.targetTaskId : null);
   return id ? `/t/${id}` : null;
@@ -67,8 +67,8 @@ export function ScheduleRow({ w, onEdit, selection, within }: { w: ScheduleSumma
   const next = w.enabled && w.nextAt && w.timing.kind !== "once" ? `next ${clock(w.nextAt, zone)}` : null;
   // Isolated is what every run uses unless one of the user's is named here.
   const browser = useBrowsers(w.projectId).find((b) => b.id === w.browser)?.name;
-  // A follow-up runs in its task, in that task's mode.
-  const meta = [state, w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], browser, !w.notify && "no notifications"])].filter(Boolean).join(" · ");
+  // A run that continues a task works in that task's mode and browser.
+  const meta = [state, w.timingText, next, ...(w.targetTaskId ? [] : [MODE_WORD[w.mode], browser]), !w.notify && "no notifications"].filter(Boolean).join(" · ");
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (linked) row.current?.scrollIntoView({ block: "center" });
@@ -86,14 +86,24 @@ export function ScheduleRow({ w, onEdit, selection, within }: { w: ScheduleSumma
               {src}
             </Fact>
           )}
-          {w.createdBy === "agent" && w.originTaskTitle && w.originTaskId !== within && (
+          {w.createdBy === "agent" && w.originTaskTitle && w.originTaskId !== within && w.originTaskId !== w.targetTaskId && (
             <Fact label="From" className="truncate">
               <Link to={`/t/${w.originTaskId}`} className="underline underline-offset-2">
                 {w.originTaskTitle}
               </Link>
             </Fact>
           )}
-          {w.targetTaskId && w.targetTaskId !== within && <Fact label="In">{w.targetTaskTitle ?? "Its task"}</Fact>}
+          <Fact label="Runs in" className="truncate">
+            {!w.targetTaskId ? (
+              "A new task each time"
+            ) : w.targetTaskId === within ? (
+              "This task"
+            ) : (
+              <Link to={`/t/${w.targetTaskId}`} className="underline underline-offset-2">
+                {w.targetTaskTitle || "Untitled"}
+              </Link>
+            )}
+          </Fact>
           {w.lastAt && (
             <Fact label="Last">
               <span className={w.lastStatus === "failed" ? "text-fail" : undefined}>

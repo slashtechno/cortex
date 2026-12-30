@@ -1,12 +1,12 @@
 // The task page: its header, the log, the composer pinned below, and the side panel.
 import { cn } from "../lib/cn.ts";
 import { floatClass } from "../lib/control.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown } from "lucide-react";
-import { taskFolder, type Mode } from "@cortex/shared";
+import { taskFolder, type Mode, type TaskSummary } from "@cortex/shared";
 import { Composer } from "../components/Composer.tsx";
 import { CONFIRM } from "../components/Confirm.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
@@ -43,6 +43,19 @@ function useStaticBatch(key: string) {
   return still;
 }
 
+/** Tells core the task was seen while its page is in view, again for each new result and until core has heard. */
+function useSeen(task: TaskSummary | undefined) {
+  const visible = useSyncExternalStore(
+    (on) => (document.addEventListener("visibilitychange", on), () => document.removeEventListener("visibilitychange", on)),
+    () => document.visibilityState === "visible",
+  );
+  const { mutate } = useMutation({ mutationFn: api.seen, retry: true });
+  const id = visible ? task?.id : undefined;
+  const seq = task?.unseen ?? 0;
+  // Sent with nothing unread too, since a notification can outlive what it told of.
+  useEffect(() => void (id && mutate([{ id, seq }])), [id, seq, mutate]);
+}
+
 /** A task deleted elsewhere, or a stale link. */
 function TaskGone() {
   return (
@@ -72,6 +85,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const confirming = useIsMutating({ mutationKey: CONFIRM }) > 0;
   const task = useTasks().data?.find((t) => t.id === taskId);
   const side = usePanel();
+  useSeen(task);
   // Below xl the panel lies over the conversation, which then takes no focus.
   const covered = !useMedia("(min-width: 80rem)") && !!side.panel;
   const stop = useStop({ ids: [taskId] });

@@ -87,3 +87,6 @@ export type ToolDef = { name: string; description: string; parameters: Record<st
 
 /** A live frame that is never stored: the model step in progress, or the tail of a running tool's output. `retrying`: why the last try failed and when the next one is. */
 export type Delta = { runId: string; text: string; thinking: string; retrying?: { error: string; at: number } | undefined; tool?: { callId: string; output: string } };
+
+/** A schedule's list of what it found, with nothing asked of a model: the list is the result. */
+export const listsFound = (n: EventData["notice"]) => !!n.schedule && !n.schedule.instruction;

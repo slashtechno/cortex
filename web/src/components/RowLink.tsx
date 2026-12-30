@@ -5,7 +5,7 @@ import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import type { Selection } from "../lib/selection.ts";
 import { SelectRow } from "./SelectionBar.tsx";
-import { StatusGlyph, type State } from "./Status.tsx";
+import { StatusGlyph, UnseenDot, type State } from "./Status.tsx";
 
 /** A row's title and detail; `at`: a time after the detail, which a long detail never pushes out. */
 export function RowText({ title, detail, at }: { title: ReactNode; detail?: ReactNode; at?: number }) {
@@ -35,12 +35,14 @@ export function RowLink({
   state,
   className,
   pick,
+  unseen,
   ...text
-}: { to: string; state: State; className?: string; pick?: { selection: Selection; id: string; name: string } } & Parameters<typeof RowText>[0]) {
+}: { to: string; state: State; className?: string; unseen?: boolean; pick?: { selection: Selection; id: string; name: string } } & Parameters<typeof RowText>[0]) {
   const look = cn("press -mx-1.5 flex min-h-[var(--row)] min-w-0 items-center gap-2 rounded-1 px-1.5 py-1", className);
   const shown = (
     <>
       <StatusGlyph state={state} className="shrink-0" />
+      {unseen && <UnseenDot />}
       <RowText {...text} />
     </>
   );

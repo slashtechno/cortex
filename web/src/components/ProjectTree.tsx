@@ -10,10 +10,10 @@ import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
 import { UNCATEGORIZED, MAX_PROJECT_NAME, runState, type Mode, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { api, loadError } from "../lib/api.ts";
-import { byActivity, childActive, listed, ownershipPath, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
+import { byActivity, childActive, ownershipPath, taskTitle, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
 import type { Selection } from "../lib/selection.ts";
 import { SelectRow } from "./SelectionBar.tsx";
-import { StatusGlyph } from "./Status.tsx";
+import { StatusGlyph, UnseenDot } from "./Status.tsx";
 import { ChildTasks } from "./ChildTasks.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { NewProject } from "./NewProject.tsx";
@@ -24,23 +24,25 @@ import { Checkbox, FormError, IconButton, iconClass } from "./Form.tsx";
 import { MODES } from "./ModeSwitch.tsx";
 
 /** In select mode the row is picked instead of opened; `implied`: its project is picked, and it goes with it. */
-function TaskRow({ task: t, child = false, selection, implied }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean; selection?: Selection; implied?: boolean }) {
+function TaskRow({ task: t, child = false, selection, implied }: { task: Pick<TaskSummary, "id" | "title" | "status" | "unseen">; child?: boolean; selection?: Selection; implied?: boolean }) {
   const look = (on: boolean) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", child && "pl-8", on ? "bg-ink-wash text-ink" : "text-ink-2");
-  const shown = (
+  const shown = (open = false) => (
     <>
       <StatusGlyph state={runState(t.status)} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate">{taskTitle(t)}</span>
+      {/* The open task is being read. */}
+      {t.unseen !== null && !open && <UnseenDot />}
     </>
   );
   if (selection?.on)
     return (
       <SelectRow selection={selection} id={t.id} name={taskTitle(t)} implied={implied} className={look(implied || selection.has(t.id))}>
-        {shown}
+        {shown()}
       </SelectRow>
     );
   return (
     <NavLink to={`/t/${t.id}`} className={({ isActive }) => look(isActive)}>
-      {shown}
+      {({ isActive }) => shown(isActive)}
     </NavLink>
   );
 }
@@ -77,7 +79,7 @@ function ProjectSection({
   const close = (o: boolean) => !o && setDialog(null);
   const [folded, setFolded] = useStored(STORED.foldedProjects);
   const open = !folded.includes(p.id);
-  const mine = tasks.filter((t) => t.projectId === p.id && listed(t));
+  const mine = tasks.filter((t) => t.projectId === p.id);
   const top = mine.filter((t) => !t.parentId);
   const openTask = useMatch("/t/:taskId")?.params.taskId;
   const waiting = useWaiting();

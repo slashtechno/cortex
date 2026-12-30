@@ -23,6 +23,8 @@ const Input = z.object({
   mode: z.enum(["strict", "auto"]).optional(),
   browser: z.string().max(100).nullable().optional(),
 });
+/** `originTaskId`: the task whose page it was set on. */
+const Create = Input.extend({ originTaskId: z.string().optional() });
 const Patch = Input.partial().extend({ enabled: z.boolean().optional() });
 const Bulk = z.object({ action: z.enum(["pause", "resume", "delete"]), ids: Ids });
 
@@ -33,9 +35,10 @@ export function scheduleRoutes(o: ApiDeps) {
 
   app.get("/schedules", (c) => c.json(schedules.list()));
   app.post("/schedules", async (c) => {
-    const b = await body(c, Input);
+    const b = await body(c, Create);
     if (b instanceof Response) return b;
-    return c.json(schedules.create(b, { createdBy: "user" }), 201);
+    const { originTaskId, ...input } = b;
+    return c.json(schedules.create(input, { createdBy: "user", ...(originTaskId ? { originTaskId } : {}) }), 201);
   });
   app.patch("/schedules/:id", async (c) => {
     const b = await body(c, Patch);

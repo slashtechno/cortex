@@ -1,6 +1,6 @@
-// The task's menu: Stop run, Hide steps, Rename, Scheduled, Files, the memories and skills it loaded, Export, Move to another project, and Delete.
+// The task's menu: Stop run, Mark unread, Hide steps, Rename, Scheduled, Files, the memories and skills it loaded, Export, Move to another project, and Delete.
 import { useState } from "react";
-import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, Check, CircleStop, Download, EyeOff, Folder, FolderInput, Globe, Mail, Pencil, Trash2 } from "lucide-react";
 import { MAX_TITLE } from "@cortex/shared";
 import { useStop } from "./JobLog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
@@ -17,10 +17,12 @@ export function TaskMenu(o: {
   moveFrom?: string;
   onDeleted: () => void | Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
+  /** Omitted while there is no result to come back to. */
+  onUnread?: () => void;
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
   onBrowser: () => void;
-  /** Opens the task's schedules, where a follow-up is set. */
+  /** Opens the task's schedules, where another is set. */
   onScheduled: () => void;
   /** Tool calls and reasoning hidden from the log. */
   zen: { on: boolean; onChange: (on: boolean) => void };
@@ -38,6 +40,11 @@ export function TaskMenu(o: {
           <CircleStop size={16} strokeWidth={1.75} aria-hidden /> Stop run
         </MenuItem>
         <MenuSeparator />
+        {o.onUnread && (
+          <MenuItem className={menuItem} onClick={o.onUnread}>
+            <Mail size={16} strokeWidth={1.75} aria-hidden /> Mark unread
+          </MenuItem>
+        )}
         <MenuItem className={menuItem} onClick={() => o.zen.onChange(!o.zen.on)}>
           <EyeOff size={16} strokeWidth={1.75} aria-hidden />
           <span className="flex-1">Hide steps</span>

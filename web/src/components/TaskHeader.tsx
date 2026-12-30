@@ -2,18 +2,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { AppWindow, CalendarClock, ChevronLeft, CornerLeftUp, Globe, SquareTerminal } from "lucide-react";
-import { isBrowserTool, scheduleState, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
+import { isBrowserTool, runState, scheduleState, viewState, type TaskSummary, type TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ownershipPath, projectNameOf, taskTitle, useProjects, useTasks } from "../lib/ownership.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import type { usePanel } from "../lib/panel.ts";
+import { refresh } from "../lib/queries.ts";
 import { useRunning } from "../lib/running.ts";
 import { useTaskSchedules } from "../lib/schedules.ts";
 import { chipClass } from "../lib/control.ts";
 import { iconClass } from "./Form.tsx";
 import { StatusGlyph } from "./Status.tsx";
 import { TaskMenu } from "./TaskMenu.tsx";
+import { useToast } from "./Toaster.tsx";
 
 /** `folder`: the task's folder, once known. `zen`: tool calls and reasoning hidden from the log. `onLoaded`: opens the memories and skills the task loaded. */
 export function TaskHeader({
@@ -35,6 +37,7 @@ export function TaskHeader({
 }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const toast = useToast();
   const tasks = useTasks();
   const projects = useProjects();
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
@@ -59,6 +62,21 @@ export function TaskHeader({
   async function rename(title: string) {
     await api.renameTask(taskId, title);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
+  }
+
+  const ended = task && runState(task.status);
+  const hasResult = ended === "done" || ended === "failed" || view?.items.some((i) => i.kind === "notice" && i.found);
+  // Its page leaves first, or it would count as seen again.
+  async function markUnread() {
+    navigate("/", { flushSync: true });
+    try {
+      await api.unread(taskId);
+    } catch (e) {
+      return toast.failed("Could not mark it unread")(e);
+    }
+    // Home's first load may have been answered before the mark, and a refresh joins a first load instead of starting over.
+    await Promise.all(["updates", "needs"].map((key) => qc.cancelQueries({ queryKey: [key] })));
+    await refresh("task");
   }
 
   return (
@@ -137,6 +155,7 @@ export function TaskHeader({
           moveFrom={task && !task.parentId ? task.projectId : undefined}
           // Replaces the entry, so Back does not return to the deleted task; at once, so its page never says it is gone.
           onDeleted={() => navigate("/", { replace: true, flushSync: true })}
+          onUnread={hasResult ? markUnread : undefined}
           rename={task && { title: task.title, onRename: rename }}
           onFiles={folder ? () => side.open({ kind: "folder", path: folder }) : undefined}
           onBrowser={openBrowser}

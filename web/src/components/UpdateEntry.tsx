@@ -1,14 +1,14 @@
-// An update on Home: a scheduled run's title and what it last said; it opens the run's task or its schedule.
+// An update on Home: a task and its newest unread result. Opening the task, or Mark read, takes it off.
 import { Link } from "react-router";
-import { ArrowUpRight, CalendarClock } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import type { Update } from "@cortex/shared";
 import { Entry, Time } from "./Entry.tsx";
-import { buttonClass } from "./Form.tsx";
+import { Button, buttonClass } from "./Form.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { Clamp } from "./Clamp.tsx";
 
-export function UpdateEntry({ update: u }: { update: Update }) {
+export function UpdateEntry({ update: u, onSeen, busy }: { update: Update; onSeen: () => void; busy: boolean }) {
   const to = `/t/${u.taskId}`;
   return (
     <Entry time={u.at}>
@@ -30,11 +30,9 @@ export function UpdateEntry({ update: u }: { update: Update }) {
             <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden /> Open
           </Link>
           <CopyButton text={u.text} label="Copy" />
-          {u.scheduleId && (
-            <Link to={`/scheduled#${u.scheduleId}`} className={buttonClass("quiet", "sm")}>
-              <CalendarClock size={14} strokeWidth={1.75} aria-hidden /> Schedule
-            </Link>
-          )}
+          <Button variant="quiet" size="sm" disabled={busy} onClick={onSeen}>
+            <Check size={14} strokeWidth={1.75} aria-hidden /> Mark read
+          </Button>
         </div>
       </article>
     </Entry>

@@ -1,8 +1,8 @@
 // Push notifications, derived from the log: a scheduled run's reply, a new pending action and a failed run show one; a settled action, or opening the task, clears it everywhere.
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString as textOf } from "mdast-util-to-string";
-import { clip, createTurns, isBrowserTool, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
-import { runReply, type Store } from "../store/index.ts";
+import { clip, createTurns, isBrowserTool, listsFound, STATE_WORD, toolSubject, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+import { answeredBy, runReply, type Store } from "../store/index.ts";
 import type { Notifier, PushMessage, PushResult, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -119,8 +119,8 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     test: async (deviceId: string): Promise<PushResult> =>
       (await deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, deviceId)).find((r) => r !== null) ?? "gone",
 
-    /** The task was opened: its failure notification closes on every device. */
-    opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
+    /** The user saw the task: its notification closes on every device. */
+    seen: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
 
     /** The tasks were deleted: their notifications close on every device that can, and no device's list names them. */
     async forget(taskIds: string[]) {
@@ -152,17 +152,16 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         if (e.type === "run.finished") {
           const m = runMessage(taskId, titleOf(task), e);
           if (m) return send(m);
-          if (e.data.status !== "done" || store.run(e.data.runId)?.trigger !== "schedule") return;
+          if (e.data.status !== "done") return;
           const events = store.events(taskId);
           const reply = runReply(events, e.data.runId);
-          // The latest schedule notice is the one that started the run.
-          const due = events.findLast((x): x is Extract<TaskEvent, { type: "notice" }> => x.type === "notice" && x.data.source === "schedule");
-          if (reply) sendUpdate(taskId, due?.data.ref, reply);
+          const by = reply ? answeredBy(events, e.data.runId).find((id) => store.schedule(id)?.notify) : undefined;
+          if (reply && by) sendUpdate(taskId, by, reply);
           return;
         }
         // A schedule with nothing to do runs no model: its list of matches is the update.
         if (e.type === "notice") {
-          if (e.data.schedule && !e.data.schedule.instruction && task?.kind === "scheduled") sendUpdate(taskId, e.data.ref, e.data.text);
+          if (listsFound(e.data)) sendUpdate(taskId, e.data.ref, e.data.text);
           return;
         }
         if (!task) return;

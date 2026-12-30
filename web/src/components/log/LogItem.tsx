@@ -1,7 +1,7 @@
 // One item of the log that is not a tool call: a message, a reply, a notice, a compaction or an error.
 import { useMutation } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import type { TaskItem, ToolItem } from "@cortex/shared";
+import { isQuietReply, withoutQuietToken, type TaskItem, type ToolItem } from "@cortex/shared";
 import { cn, HOVER_REVEAL } from "../../lib/cn.ts";
 import { CopyButton } from "../CopyButton.tsx";
 import { Entry } from "../Entry.tsx";
@@ -63,10 +63,11 @@ export function LogItem({
         // A step that only reasoned sits close to the calls it led to.
         <Entry state="done" gap={!item.text.trim() && !noReply ? "xs" : final ? "lg" : "sm"}>
           {!hideReasoning && item.thinking?.trim() && <Reasoning text={item.thinking} />}
-          {item.text.trim() && (
+          {item.text.trim() && isQuietReply(item.text) && <p className="text-2 text-ink-3">Nothing to report</p>}
+          {item.text.trim() && !isQuietReply(item.text) && (
             <div className="group relative">
-              <Markdown text={item.text} />
-              {final && <CopyButton text={item.text} label="Copy reply" className={COPY_REPLY} />}
+              <Markdown text={withoutQuietToken(item.text)} />
+              {final && <CopyButton text={withoutQuietToken(item.text)} label="Copy reply" className={COPY_REPLY} />}
             </div>
           )}
           {noReply && <p className="text-2 text-ink-3">No reply text</p>}

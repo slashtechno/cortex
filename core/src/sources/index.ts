@@ -64,11 +64,11 @@ export function createSources(o: {
       });
       if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
       const limit = resultLimit(await o.window(w.projectId), limits);
-      // No task exists until something surfaces, so the schedule stands in, in its project.
+      // A schedule that starts a task has none until something surfaces, so the schedule stands in, in its project.
       const task: Task = {
         id: w.id,
         projectId: w.projectId,
-        kind: "scheduled",
+        kind: "chat",
         parentId: null,
         scheduleId: w.id,
         browser: w.browser,

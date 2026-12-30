@@ -22,7 +22,7 @@ import {
   Wand,
   type LucideIcon,
 } from "lucide-react";
-import { connectionTool, continuesHere, count, mailCall, toolSubject, type ConnectionSummary, type ToolItem } from "@cortex/shared";
+import { connectionTool, count, mailCall, startsAtOnce, toolSubject, type ConnectionSummary, type ToolItem } from "@cortex/shared";
 import { workspacePath } from "./panel.ts";
 
 /** `verb`: before it ran and after; `noun`: what a summary counts; `sum`: the summary's words for n calls, when "<verb> n <nouns>" reads wrong. */
@@ -81,7 +81,7 @@ function connectionSpec(tool: string, connections?: ConnectionSummary[]): Spec {
 }
 
 const spec = (t: Pick<ToolItem, "tool" | "args">, connections?: ConnectionSummary[]): Spec =>
-  (t.tool === "schedule" && continuesHere(t.args) ? FOLLOW_UP : t.tool === "schedule_edit" ? scheduleEditSpec(t.args.action) : undefined) ??
+  (t.tool === "schedule" && startsAtOnce(t.args) ? FOLLOW_UP : t.tool === "schedule_edit" ? scheduleEditSpec(t.args.action) : undefined) ??
   TOOLS[t.tool] ??
   (mailCall(t) ? MAIL : connectionSpec(t.tool, connections));
 

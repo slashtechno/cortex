@@ -1,9 +1,9 @@
-// The Scheduled page's form: what to do, when, and optionally a source that runs it only when it has something new.
+// The form for a schedule: what to do, when, where it runs, and optionally a source that runs it only when it has something new.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { UNCATEGORIZED, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Mode, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { useConnections, useProjects } from "../lib/ownership.ts";
+import { taskTitle, useConnections, useProjects, useTasks } from "../lib/ownership.ts";
 import { BrowserPicker, useBrowsers } from "./BrowserPicker.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { initialWhen, toTiming } from "../lib/timing.ts";
@@ -17,22 +17,28 @@ const WEB = "web_fetch";
 // The source choice for a schedule that runs every time it is due.
 const NONE = "none";
 
-export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary; onDone: () => void }) {
+/** `taskId`: the task a new one is set in. */
+export function ScheduleForm({ schedule, taskId, onDone }: { schedule?: ScheduleSummary; taskId?: string; onDone: () => void }) {
   const projects = useProjects();
   const connections = useConnections();
   const [title, setTitle] = useState(schedule?.title ?? "");
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
   const [filter, setFilter] = useState(schedule?.filter ?? "");
   const [chosen, setProjectId] = useState(schedule?.projectId);
+  // The task it can continue; one set on the Scheduled page has none.
+  const ownTask = schedule?.targetTaskId ?? schedule?.originTaskId ?? taskId;
+  const task = useTasks().data?.find((t) => t.id === ownTask);
+  const [here, setHere] = useState(schedule ? !!schedule.targetTaskId : !!taskId);
   // Unchosen means Uncategorized, which the server also assumes.
   const project = projects.data?.find((p) => p.id === (chosen ?? UNCATEGORIZED));
-  const projectId = chosen ?? project?.id;
+  const projectId = here && task ? task.projectId : (chosen ?? task?.projectId ?? project?.id);
   const [tool, setTool] = useState(schedule?.source?.tool ?? NONE);
   const sourced = tool !== NONE;
   const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
   // A connection source keeps the arguments it was set with, or its preset.
   const zone = useZone();
-  const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
+  const [first] = useState(() => initialWhen(schedule?.timing, "daily", zone));
+  const [w, setW] = useState(first);
   const [notify, setNotify] = useState(schedule?.notify ?? true);
   // Unchosen, a new schedule's runs take its project's mode.
   const [chosenMode, setMode] = useState<Mode | null>(schedule?.mode ?? null);
@@ -41,7 +47,8 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const [browser, setBrowser] = useState<string | null>(schedule?.browser ?? null);
   const browsers = useBrowsers(projectId);
 
-  const timing = toTiming(w, zone);
+  // Left alone, the time keeps the seconds the form does not show, so saving is no change of time.
+  const timing = schedule && w === first ? schedule.timing : toTiming(w, zone);
 
   // One group per connection, so a long list is searched by connection name too.
   const sources = (connections.data ?? [])
@@ -71,13 +78,14 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         filter: sourced ? filter.trim() : "",
         timing,
         source: sourced ? { tool, args: tool === WEB ? { url: url.trim() } : args } : null,
+        targetTaskId: here && ownTask ? ownTask : null,
         ...(projectId ? { projectId } : {}),
         notify,
         mode,
         browser,
       };
       if (schedule) await api.updateSchedule(schedule.id, input);
-      else await api.createSchedule(input);
+      else await api.createSchedule({ ...input, ...(taskId ? { originTaskId: taskId } : {}) });
       onDone();
     },
   });
@@ -93,7 +101,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       <Field label="Title">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Morning brief" required maxLength={MAX_TITLE} />}
       </Field>
-      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
+      {!here && (projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
       <Field label="What to do" hint={sourced ? "Optional. Empty: lists what is new." : undefined}>
         {(id, d) => (
           <TextArea
@@ -130,12 +138,32 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           </Field>
         </>
       )}
-      <WhenFields value={w} onChange={setW} only={sourced ? "repeat" : undefined} />
-      <div className="flex items-center justify-between gap-3 text-3">
-        Approval mode for its runs
-        <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
-      </div>
-      {browsers.length > 0 && (
+      <WhenFields value={w} onChange={setW} repeats={sourced} />
+      {ownTask ? (
+        <Field label="Runs in" hint={here ? "Each run goes on from the conversation." : "Runs do not see earlier ones."}>
+          {(id, d) => (
+            <Select
+              id={id}
+              aria-describedby={d}
+              value={here ? "here" : "new"}
+              onChange={(v) => setHere(v === "here")}
+              options={[
+                { value: "here", label: taskId ? "This task" : task ? taskTitle(task) : "Its task" },
+                { value: "new", label: "A new task each time" },
+              ]}
+            />
+          )}
+        </Field>
+      ) : (
+        <p className="text-3 text-ink-2">Each run starts a new task.</p>
+      )}
+      {!here && (
+        <div className="flex items-center justify-between gap-3 text-3">
+          Approval mode for its runs
+          <Segmented label="Approval mode for its runs" value={mode} options={MODES} onChange={setMode} />
+        </div>
+      )}
+      {!here && browsers.length > 0 && (
         <Field label="Browser" hint="In your browser, runs use only sites you always allow there.">
           {(id) => <BrowserPicker id={id} projectId={projectId} value={browser} onChange={setBrowser} />}
         </Field>

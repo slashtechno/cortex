@@ -12,7 +12,7 @@ export const agent = defineTool({
     task: z.string().min(1).optional().describe("A child task's id or /t/<id> link, to continue it with prompt, or stop it"),
     stop: z.boolean().optional().describe("With task: stop that child"),
   }),
-  kinds: ["chat", "scheduled"],
+  kinds: ["chat"],
   gate: () => null,
   async run(a, ctx) {
     if (a.stop && !a.task) return { ok: false, output: "stop needs task: the id of the child to stop." };

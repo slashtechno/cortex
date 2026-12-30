@@ -1,13 +1,13 @@
 // Sets, lists, changes, pauses, runs and deletes schedules: visible rows under Scheduled. A one-off follow-up in this task starts at once; the rest waits for the user to start it.
 import { parseAbsolute } from "@internationalized/date";
 import { z } from "zod";
-import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, continuesHere, scheduleState, type ScheduleInput, type ScheduleSummary, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, isFollowUp, scheduleState, type ScheduleInput, type ScheduleSummary, type Timing } from "@cortex/shared";
 import type { Task } from "../store/index.ts";
 import { defineTool, type ToolServices } from "./spec.ts";
 
 const Schema = z.object({
   title: z.string().min(1).max(MAX_TITLE).describe("Short name, shown under Scheduled"),
-  instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs, read without this conversation; empty to only list what source found"),
+  instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs; empty to only list what source found"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time with UTC offset"),
   every_minutes: z.number().int().min(1).max(MAX_EVERY).optional().describe("Repeat this often"),
@@ -17,6 +17,7 @@ const Schema = z.object({
     .optional()
     .describe("A read call to make each time, such as web_fetch with a url; it runs only when that finds something new"),
   filter: z.string().max(MAX_FILTER).optional().describe("With source: which new items count, in plain words"),
+  new_task: z.boolean().optional().describe("true: each run starts a new task that sees none of this conversation, for something that stands alone, such as a morning summary"),
 });
 
 const TIMES = ["in_minutes", "at", "every_minutes", "cron"] as const;
@@ -53,7 +54,7 @@ function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): Sc
     filter: a.filter ?? "",
     timing,
     source: a.source ?? null,
-    ...(continuesHere(a) ? { targetTaskId: task.id } : {}),
+    targetTaskId: a.new_task ? null : task.id,
     projectId: task.projectId,
   };
 }
@@ -61,9 +62,9 @@ function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): Sc
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user.",
+    "Schedule later work. At its time the instruction arrives in this task, which goes on from here, unless new_task is true. A one-off without a source starts by itself; anything else waits for the user to start it. Runs are unattended: reads run, but commands and writes may wait for the user.",
   schema: Schema,
-  // A scheduled run creating more schedules compounds; only chat tasks may.
+  // A child task ends with its report, so later work is its parent's to set.
   kinds: ["chat"],
   // A follow-up only wakes this task, whose gate still weighs everything the woken run does; the rest are suggestions.
   gate: () => ({ kind: "suggest" }),
@@ -78,8 +79,8 @@ export const schedule = defineTool({
     return {
       ok: true,
       output: w.enabled
-        ? `Set ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.`
-        : `Suggested ${w.id} "${w.title}": ${w.timingText}. It runs once the user starts it; carry on.`,
+        ? `Set ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${ctx.services.schedules.clock(w.nextAt)}` : ""}. It runs in this task.`
+        : `Suggested ${w.id} "${w.title}": ${w.timingText}, ${w.targetTaskId ? "in this task" : "in a new task each time"}. It starts once the user presses Start; carry on.`,
     };
   },
 });
@@ -93,7 +94,7 @@ const Edit = Schema.omit({ title: true })
   });
 
 /** What the call acts on, with the fields it changes, or why it cannot be done. */
-function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"]): { w: ScheduleSummary; patch: Partial<ScheduleInput> } | string {
+function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"], task: Task): { w: ScheduleSummary; patch: Partial<ScheduleInput> } | string {
   const w = a.id ? schedules.get(a.id) : null;
   if (!w) return 'No such schedule. Use action "list" to see their ids.';
   const starts = a.action === "resume" || a.action === "run";
@@ -108,6 +109,7 @@ function changeOf(a: z.infer<typeof Edit>, schedules: ToolServices["schedules"])
     ...(a.filter !== undefined ? { filter: a.filter } : {}),
     ...(a.source !== undefined ? { source: a.source } : {}),
     ...(timing ? { timing } : {}),
+    ...(a.new_task !== undefined ? { targetTaskId: a.new_task ? null : (w.targetTaskId ?? task.id) } : {}),
   };
   if (!Object.keys(patch).length) return "Give at least one field to change.";
   return schedules.check(patch, w.id) ?? { w, patch };
@@ -120,11 +122,14 @@ export const scheduleEdit = defineTool({
   description: "List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out.",
   schema: Edit,
   kinds: ["chat"],
-  // As when it was set: this task's own follow-up or suggestion needs no approval. Another task's would still carry that task's name.
+  // As when it was set: this task's own follow-up or suggestion needs no approval. One the user started, or another task's, does.
   gate(a, at) {
     if (a.action === "list") return null;
     const w = a.id ? at.schedule?.(a.id) : null;
-    const own = w?.createdBy === "agent" && at.own?.(w.originTaskId) && (w.targetTaskId === at.task.id || scheduleState(w) === "suggested");
+    // A follow-up is live, so a change that makes it anything more would start what only the user may.
+    const staysFollowUp = a.every_minutes === undefined && a.cron === undefined && !a.source && !a.new_task;
+    const followUp = !!w && w.targetTaskId === at.task.id && isFollowUp(w) && staysFollowUp;
+    const own = w?.createdBy === "agent" && at.own?.(w.originTaskId) && (followUp || scheduleState(w) === "suggested");
     const target = w ? { target: { name: w.title } } : {};
     if (own) return { kind: "suggest", ...target };
     const { action, id, ...change } = a;
@@ -133,7 +138,7 @@ export const scheduleEdit = defineTool({
     return { kind: "kept", summary: `${VERB[action]} a schedule the user has`, args, ...target };
   },
   check(a, ctx) {
-    const c = a.action === "list" ? null : changeOf(a, ctx.services.schedules);
+    const c = a.action === "list" ? null : changeOf(a, ctx.services.schedules, ctx.task);
     return typeof c === "string" ? c : null;
   },
   async run(a, ctx) {
@@ -147,13 +152,14 @@ export const scheduleEdit = defineTool({
           when: w.timingText,
           ...(w.nextAt ? { next: schedules.clock(w.nextAt) } : {}),
           ...(w.lastAt ? { last: [w.lastStatus, schedules.clock(w.lastAt), w.lastResult].filter(Boolean).join(", ") } : {}),
+          runs_in: w.targetTaskId ? `/t/${w.targetTaskId}` : "a new task each time",
           instruction: w.instruction,
           ...(w.filter ? { filter: w.filter } : {}),
           ...(w.source ? { source: w.source } : {}),
         });
       return { ok: true, output: schedules.list().map(line).join("\n") || "There are no schedules." };
     }
-    const c = changeOf(a, schedules);
+    const c = changeOf(a, schedules, ctx.task);
     if (typeof c === "string") return { ok: false, output: c };
     const { id, title } = c.w;
     if (a.action === "delete") {
@@ -168,7 +174,7 @@ export const scheduleEdit = defineTool({
       }
       const w = schedules.get(id);
       if (!w) return { ok: false, output: `"${title}" was deleted while it ran.` };
-      return { ok: w.lastStatus !== "failed", output: `Ran "${w.title}": ${w.lastResult ?? w.lastStatus}${w.lastTaskId ? `, in /t/${w.lastTaskId}` : ""}.` };
+      return { ok: w.lastStatus !== "failed", output: `Ran "${w.title}": ${w.lastResult ?? w.lastStatus}${w.lastTaskId || w.targetTaskId ? `, in /t/${w.lastTaskId ?? w.targetTaskId}` : ""}.` };
     }
     if (a.action !== "change") return { ok: true, output: `"${title}" is ${scheduleState(schedules.setEnabled(id, a.action === "resume"))}.` };
     // One the user has not started, or paused, stays so.

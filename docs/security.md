@@ -72,7 +72,7 @@ Each task is in Strict or Auto mode, with a default per project.
 |---|---|---|
 | Reads files, memories and other tasks; searches or fetches from the web; looks at a page | runs | runs |
 | Uses a connection tool marked read-only | runs | runs |
-| Suggests a memory, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule or follow-up | runs | runs |
+| Suggests a memory, skill or schedule; sets a one-off follow-up; changes or deletes its own suggested schedule, or its own follow-up while that stays a one-off here without a source | runs | runs |
 | Writes or edits a file | asks | runs |
 | Messages another task; starts again or stops any app; deletes one it made | asks | runs |
 | Saves a draft, puts a message in your own Inbox, marks mail read or starred | asks | runs |
@@ -108,13 +108,13 @@ The reviewer can be wrong in both directions. It judges the command it is shown,
 
 ### Suggestions
 
-What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested memory or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat, which starts at once: whatever the woken run does goes through that chat's approvals.
+What a task saves for later does nothing until you keep or start it, in either mode, because text it read could have steered it. No task loads a suggested memory or skill, and a suggested schedule is paused. The exception is a one-off follow-up in the task's own chat that reads no source, which starts at once: whatever the woken run does goes through that chat's approvals.
 
 In Auto, a task can also change, pause, resume or run a schedule you already started, or forget a memory, if the reviewer lets it. Injected text could use that to change what a later run does. An ask rule for `schedule_edit` or `forget` makes them ask.
 
 ### When nobody is watching
 
-A schedule's run works in the schedule's own mode. What would ask is held, and the run goes on without it. The task lists the held calls as one checklist, linked from Home. Approve runs the ones you ticked, oldest first, and denies the rest. A message from you in that task drops its held calls. A hand-over or a site you have not allowed cannot be held, so it is refused and the run is told.
+A schedule's run works in the mode of the task it continues, or, when each run starts a new task, in the mode set on the schedule. What would ask is held, and the run goes on without it. The task lists the held calls as one checklist, linked from Home. Approve runs the ones you ticked, oldest first, and denies the rest. A message from you in that task drops its held calls. A hand-over or a site you have not allowed cannot be held, so it is refused and the run is told.
 
 ### Between tasks
 

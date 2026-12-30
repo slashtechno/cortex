@@ -23,8 +23,8 @@ export const TOUCHES: Record<Resource, string[]> = {
   index: ["searchIndex"],
   connection: ["connections"],
   action: ["needs"],
-  // A schedule that fails, or succeeds again, changes Needs you; a deleted one leaves its updates unlinked.
-  schedule: ["schedules", "needs", "updates"],
+  // A schedule that fails, or succeeds again, changes Needs you.
+  schedule: ["schedules", "needs"],
   memory: ["memories", "needs"],
   skill: ["skillSuggestions", "builtinSkills", "skills", "needs"],
   rule: ["rules"],

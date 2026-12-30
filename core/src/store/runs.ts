@@ -55,17 +55,5 @@ export function createRunRows(db: Database, now: () => number) {
     finishRun(runId: string, status: "done" | "error" | "aborted") {
       db.run("UPDATE runs SET status = ?, finished_at = ? WHERE id = ?", [status, now(), runId]);
     },
-
-    /** Tasks whose latest run failed since `after`, with the error the log recorded. */
-    failedRuns(after: number): { runId: string; taskId: string; taskTitle: string; at: number }[] {
-      return db
-        .query<{ id: string; task_id: string; title: string; finished_at: number }, [number]>(
-          `SELECT r.id, r.task_id, t.title, r.finished_at FROM runs r JOIN tasks t ON t.id = r.task_id
-           WHERE r.status = 'error' AND r.finished_at >= ? AND r.id = (SELECT id FROM runs WHERE task_id = r.task_id ORDER BY created_at DESC LIMIT 1)
-           ORDER BY r.finished_at DESC`,
-        )
-        .all(after)
-        .map((r) => ({ runId: r.id, taskId: r.task_id, taskTitle: r.title, at: r.finished_at }));
-    },
   };
 }

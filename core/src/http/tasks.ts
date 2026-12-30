@@ -126,6 +126,21 @@ export function taskRoutes(o: ApiDeps) {
     });
   });
 
+  app.post("/tasks/seen", async (c) => {
+    const b = await body(c, z.object({ tasks: z.array(z.object({ id: z.string(), seq: z.number().int() })).min(1) }));
+    if (b instanceof Response) return b;
+    for (const { id, seq } of b.tasks) {
+      store.seen(id, seq);
+      o.push.seen(id);
+    }
+    return c.body(null, 204);
+  });
+
+  app.post("/tasks/:id/unread", (c) => {
+    if (!known(c)) return missing(c);
+    return store.unread(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "It has no result yet." }, 409);
+  });
+
   app.post("/tasks/move", async (c) => {
     const b = await body(c, Move);
     return b instanceof Response ? b : c.json(o.projects.moveTasks(b.ids, b.projectId));

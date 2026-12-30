@@ -17,8 +17,6 @@ export function createLifecycle(o: {
   store: Store;
   box: Box;
   trashDays: () => number;
-  /** Days a scheduled run the user never wrote in is kept. */
-  runDays: () => number;
   /** Aborts live loops of these tasks and waits for them. */
   halt: (taskIds: string[]) => Promise<void>;
   /** These tasks are gone: whatever outside the store still names them lets go. */
@@ -161,11 +159,9 @@ export function createLifecycle(o: {
         return r;
       }),
 
-    /** Lets go of what is past its days: devices, unanswered scheduled runs and Trash. Backups prune themselves as they are made. */
+    /** Lets go of what is past its days: devices and Trash. Backups prune themselves as they are made. */
     async retention() {
       store.sweepDevices();
-      // Memories a run saved stay, unlinked, as when the user deletes a task and keeps its memories.
-      await life.delete({ tasks: store.staleRuns(now() - o.runDays() * DAY_MS) });
       const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
       return { trash: trash.removed };

@@ -82,11 +82,11 @@ function firstLine(item: Notice, line: string): ReactNode {
   );
 }
 
-const REST: Partial<Record<Notice["source"], string>> = { child: "Reply", schedule: "Details" };
+const REST: Partial<Record<Notice["source"], string>> = { child: "Reply", schedule: "Instructions" };
 
-/** A notice's first line; the rest opens below it, and a schedule's is open from the start. */
+/** A notice's first line; the rest opens below it. A schedule's list of what it found is its result, so it is open. */
 function NoticeBody({ item }: { item: Notice }) {
-  const [open, setOpen] = useState(item.source === "schedule");
+  const [open, setOpen] = useState(!!item.found);
   const id = useId();
   const [first, ...rest] = item.text.split("\n");
   const more = rest.join("\n").trim();
@@ -96,7 +96,7 @@ function NoticeBody({ item }: { item: Notice }) {
       {more && (
         <>
           <FoldButton open={open} onToggle={() => setOpen(!open)} controls={id} className="mt-1">
-            {REST[item.source] ?? "Output"}
+            {item.found ? "Found" : (REST[item.source] ?? "Output")}
           </FoldButton>
           <Disclosure open={open} id={id}>
             {REST[item.source] ? (

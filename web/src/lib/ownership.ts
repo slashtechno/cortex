@@ -35,12 +35,9 @@ export function useProjects() {
   return useQuery({ queryKey: ["projects"], queryFn: api.projects });
 }
 
-/** Whether a task shows in the task lists: a scheduled run shows on Home until the user writes in it. */
-export const listed = (t: TaskSummary) => t.kind !== "scheduled" || t.userWrote;
-
-/** Projects by their latest task a list shows, Uncategorized among them; one without tasks counts from when it was made. */
+/** Projects by their latest task, Uncategorized among them; one without tasks counts from when it was made. */
 export function byActivity(projects: readonly ProjectSummary[], tasks: readonly TaskSummary[]): ProjectSummary[] {
-  const at = (p: ProjectSummary) => Math.max(p.createdAt, ...tasks.filter((t) => t.projectId === p.id && !t.parentId && listed(t)).map((t) => t.updatedAt));
+  const at = (p: ProjectSummary) => Math.max(p.createdAt, ...tasks.filter((t) => t.projectId === p.id && !t.parentId).map((t) => t.updatedAt));
   return [...projects].sort((a, b) => at(b) - at(a));
 }
 

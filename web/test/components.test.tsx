@@ -1,14 +1,13 @@
 // Components in a DOM: a tool line shows its job's end and the files it changed; Confirm keeps the dialog open with the error; zen hides steps.
 import { beforeAll, expect, test } from "bun:test";
 import * as React from "react";
-import type { ScheduleSummary, ToolItem } from "@cortex/shared";
+import type { ToolItem } from "@cortex/shared";
 import { STORED } from "../src/lib/stored.ts";
 import { useDom } from "./dom.ts";
 
 const rtl = useDom();
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let Composer: typeof import("../src/components/Composer.tsx").Composer;
-let FollowUpForm: typeof import("../src/components/FollowUpForm.tsx").FollowUpForm;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
 let Log: typeof import("../src/components/log/Log.tsx").Log;
 let emptyView: typeof import("@cortex/shared").emptyView;
@@ -19,7 +18,6 @@ let LoadEarlier: typeof import("../src/components/LoadEarlier.tsx").LoadEarlier;
 beforeAll(async () => {
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
   ({ Composer } = await import("../src/components/Composer.tsx"));
-  ({ FollowUpForm } = await import("../src/components/FollowUpForm.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
   ({ Log } = await import("../src/components/log/Log.tsx"));
   ({ emptyView } = await import("@cortex/shared"));
@@ -230,24 +228,6 @@ test("Always allow on a connection's card sets the tool by its own name, not the
   expect(sent).toEqual([]);
   rtl.fireEvent.click(await view.findByText("Allow and run"));
   await rtl.waitFor(() => expect(sent).toEqual(['/api/connections/c_1/tools/suggest.change {"policy":"allow"}', "approve"]));
-});
-
-test("moving a follow-up to another time keeps the title it was given", async () => {
-  const saved: { title?: string }[] = [];
-  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
-    if (init?.method === "PATCH") saved.push(JSON.parse(String(init.body)));
-    return Response.json({ text: "", next: [] });
-  }) as unknown as typeof fetch;
-  const schedule = {
-    id: "w_1",
-    title: "Check the build",
-    instruction: "Read the CI log and say what failed",
-    timing: { kind: "once", at: Date.now() + 3_600_000 },
-    targetTaskId: "t_1",
-  } as ScheduleSummary;
-  const view = rtl.render(React.createElement(FollowUpForm, { taskId: "t_1", schedule, onDone: () => {} }));
-  rtl.fireEvent.submit(view.container.querySelector("form")!);
-  await rtl.waitFor(() => expect(saved.map((s) => s.title)).toEqual(["Check the build"]));
 });
 
 test("a double click on Send during a run sends once and does not land on Stop", async () => {

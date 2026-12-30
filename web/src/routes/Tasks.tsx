@@ -6,7 +6,7 @@ import { SquarePen } from "lucide-react";
 import { UNCATEGORIZED, runState, STATE_WORD, type JobSummary, type State, type TaskSummary } from "@cortex/shared";
 import { loadError } from "../lib/api.ts";
 import { newTaskLink } from "../lib/nav.ts";
-import { childActive, listed, projectNameOf, rootOf, taskTitle, useOwnership, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
+import { childActive, projectNameOf, rootOf, taskTitle, useOwnership, useProjects, useTasks, useWaiting } from "../lib/ownership.ts";
 import { useSchedules } from "../lib/schedules.ts";
 import { useSelection, type Selection } from "../lib/selection.ts";
 import { STORED, useStored } from "../lib/stored.ts";
@@ -36,7 +36,15 @@ type Row = { task: TaskSummary; children: TaskSummary[]; commands: JobSummary[];
 function TaskRow({ row: { task: t, children, commands, waiting }, waitingIds, project, selection }: { row: Row; waitingIds: ReadonlySet<string>; project: string | null; selection: Selection }) {
   return (
     <li className={cn("border-b border-rule py-0.5", selection.has(t.id) && selectedRow)}>
-      <RowLink pick={{ selection, id: t.id, name: taskTitle(t) }} to={`/t/${t.id}`} state={waiting ? "waiting" : runState(t.status)} title={taskTitle(t)} detail={project} at={t.updatedAt} />
+      <RowLink
+        pick={{ selection, id: t.id, name: taskTitle(t) }}
+        to={`/t/${t.id}`}
+        state={waiting ? "waiting" : runState(t.status)}
+        title={taskTitle(t)}
+        detail={project}
+        at={t.updatedAt}
+        unseen={t.unseen !== null}
+      />
       {!selection.on && children.length > 0 && (
         <div className="pl-6">
           <ChildTasks
@@ -69,7 +77,7 @@ function ViewHead({ selection, label, any, children }: { selection: Selection; l
 }
 
 function ByProject({ focus, children }: { focus: string | null; children: ReactNode }) {
-  const tasks = (useTasks().data ?? []).filter((t) => !t.parentId && listed(t));
+  const tasks = (useTasks().data ?? []).filter((t) => !t.parentId);
   const projects = useProjects().data ?? [];
   // Uncategorized cannot be deleted, so its tasks are picked one by one.
   const others = projects.filter((p) => p.id !== UNCATEGORIZED);
@@ -89,7 +97,7 @@ function ByProject({ focus, children }: { focus: string | null; children: ReactN
   );
 }
 
-/** `schedule`: only that schedule's runs, answered or not. */
+/** `schedule`: only the tasks that schedule started. */
 function ByState({ schedule, children }: { schedule: string | null; children: ReactNode }) {
   const tasks = useTasks();
   const projects = useProjects();
@@ -103,7 +111,7 @@ function ByState({ schedule, children }: { schedule: string | null; children: Re
   const root = rootOf(all);
   const waiting = new Set([...waitingIds].map(root));
   const rows: Row[] = all
-    .filter((t) => !t.parentId && (schedule ? t.scheduleId === schedule : listed(t) || waiting.has(t.id)))
+    .filter((t) => !t.parentId && (!schedule || t.scheduleId === schedule))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((t) => ({
       task: t,

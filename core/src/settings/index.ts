@@ -16,7 +16,6 @@ export const Settings = z.object({
   hostedWindow: n(4000, 10_000_000),
   memoryTokens: n(100, 20_000),
   trashDays: n(1, 36_500),
-  runDays: n(1, 36_500),
   backupsKept: n(1, 365),
   volumeWarnPct: n(1, 100),
   uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2),

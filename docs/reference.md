@@ -74,7 +74,6 @@ Settings, Limits. Token budgets are estimates at four characters a token; the co
 | Compaction time | `compactMinutes` | 20 | 2 to 60 min | For the background model. A laptop CPU needs about 10. |
 | Memories loaded into a new task | `memoryTokens` | 1500 | 100 to 20000 tokens | Estimated at four characters a token. |
 | Judging one new item | `noticeSeconds` | 120 | 10 to 600 s | For a schedule with Only when. Past it, the run fails. |
-| Keep unanswered runs for | `runDays` | 30 | 1 to 36500 days | A run you never wrote in is then deleted. |
 | One file, at most | `uploadMb` | 2048 | 10 to 10240 MB | Uploads, and files the browser moves. |
 | One connection tool call | `connectionMinutes` | 5 | 1 to 240 min | Past it, the call fails. |
 | Keep an unused browser open | `browserIdleMinutes` | 30 | 5 to 240 min | Then the built-in one signs out, and yours gets its tabs back. |
@@ -98,7 +97,7 @@ Connection tools are added per project as `mcp__<slug>__<tool>`, where the slug 
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file as plain text. Any other file is saved in the task's folder. |
 | `browser` | no | A headless browser the user can watch, for pages web_fetch cannot read or that need clicks or forms. open a URL, then act on the @eN references it returns; a step that changes the page returns it again. screenshot shows it as an image. Use this, not a browser scripted in the box. handover asks the user to do what only a person should (a captcha, a sign-in). |
-| `schedule` | no | Schedule later work. A one-off without a source continues this task; anything else runs in a new task each time. Runs are unattended: reads run, but commands and writes may wait for the user. |
+| `schedule` | no | Schedule later work. At its time the instruction arrives in this task, which goes on from here, unless new_task is true. A one-off without a source starts by itself; anything else waits for the user to start it. Runs are unattended: reads run, but commands and writes may wait for the user. |
 | `schedule_edit` | no | List every schedule with its last result, or change, pause, resume, run or delete one by id. A change keeps what is left out. |
 | `remember` | no | Save a short memory that later tasks load once the user keeps it. Only for a lasting preference or fact the user states, or what they ask to remember. Leave out progress, findings and how something was done: those belong in a file. |
 | `forget` | no | Delete a kept memory. Find its id with search_memories. |

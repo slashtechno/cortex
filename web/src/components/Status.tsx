@@ -26,3 +26,12 @@ export function StatusGlyph({ state, className }: { state: State; className?: st
     </span>
   );
 }
+
+/** Beside a task with a result or a failure the user has not seen. */
+export function UnseenDot() {
+  return (
+    <span className="size-2 shrink-0 rounded-full bg-signal">
+      <span className="sr-only">New</span>
+    </span>
+  );
+}

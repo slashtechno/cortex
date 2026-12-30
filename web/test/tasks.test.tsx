@@ -26,7 +26,7 @@ const task = (id: string, o: Partial<TaskSummary> = {}): TaskSummary => ({
   browser: null,
   providerId: null,
   model: "m",
-  userWrote: true,
+  unseen: null,
   ...o,
 });
 
@@ -34,9 +34,7 @@ test("a child's command shows on its parent's row, and a task with calls waiting
   const qc = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   const projects: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Uncategorized", mode: "strict", model: null, createdAt: 0 }];
   qc.setQueryData(["projects"], projects);
-  // A scheduled run the user never wrote in shows only while it waits for them.
-  const unanswered = { kind: "scheduled", userWrote: false } as const;
-  qc.setQueryData(["tasks"], [task("t_parent"), task("t_child", { parentId: "t_parent" }), task("t_staged", unanswered), task("t_routine", unanswered)]);
+  qc.setQueryData(["tasks"], [task("t_parent"), task("t_child", { parentId: "t_parent" }), task("t_staged")]);
   qc.setQueryData(["jobs"], [{ id: "j_1", taskId: "t_child", command: "bun build", startedAt: 1 }] satisfies JobSummary[]);
   qc.setQueryData(["apps"], []);
   qc.setQueryData(["needs"], {
@@ -55,7 +53,6 @@ test("a child's command shows on its parent's row, and a task with calls waiting
   expect(section("Recent").textContent).not.toContain("t_child");
   rtl.fireEvent.click(r.getByText("1 finished child task"));
   expect(section("Recent").textContent).toContain("t_child");
-  expect(r.container.textContent).not.toContain("t_routine");
   r.unmount();
 });
 
@@ -78,11 +75,11 @@ test("in select mode a row is picked instead of opened, and a project takes the 
   r.unmount();
 });
 
-test("the group in use is first, Uncategorized included, and a scheduled run no list shows moves nothing", () => {
+test("the group in use is first, Uncategorized included, and a child's activity moves nothing", () => {
   const p = (id: string, createdAt: number): ProjectSummary => ({ id, slug: id, name: id, mode: "strict", model: null, createdAt });
   const projects = [p("p_home", 0), p("p_old", 1), p("p_new", 5), p("p_quiet", 2)];
   const tasks = [
-    task("t_run", { projectId: "p_quiet", kind: "scheduled", userWrote: false, updatedAt: 20 }),
+    task("t_run", { projectId: "p_quiet", updatedAt: 2 }),
     task("t_child", { projectId: "p_quiet", kind: "child", parentId: "t_run", updatedAt: 21 }),
     task("t_home", { updatedAt: 9 }),
     task("t_old", { projectId: "p_old", updatedAt: 3 }),

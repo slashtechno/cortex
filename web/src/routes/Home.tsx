@@ -1,46 +1,51 @@
-// Home: start a task, what needs a decision, what is working, and the updates scheduled runs left, newest first.
-import { Fragment, useEffect } from "react";
+// Home: start a task, what needs a decision, what is working, and the results the user has yet to read.
+import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { newTaskLink } from "../lib/nav.ts";
 import { readStored, STORED, writeStored } from "../lib/stored.ts";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "../lib/api.ts";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { CheckCheck } from "lucide-react";
+import type { Update } from "@cortex/shared";
+import { api, loadError } from "../lib/api.ts";
+import { refresh } from "../lib/queries.ts";
 import { SearchButton } from "../components/Shell.tsx";
-import { PageBody, PageHeader, Empty, SectionTitle, LoadState } from "../components/Page.tsx";
+import { Button, FormError } from "../components/Form.tsx";
+import { PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
+import { useToast } from "../components/Toaster.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PushOff } from "../components/PushOff.tsx";
 import { Working } from "../components/Working.tsx";
 import { UpdateEntry } from "../components/UpdateEntry.tsx";
-import { LoadEarlier } from "../components/LoadEarlier.tsx";
-import { DayDivider } from "../components/Entry.tsx";
-import { dayBreak, useZone } from "../lib/time.ts";
 
-/** Scheduled runs' updates, newest first, a page at a time. */
+const said = (u: Update) => ({ id: u.taskId, seq: u.seq });
+
+/** Results the user has yet to read, newest first; gone when there is nothing. */
 function Updates() {
-  const zone = useZone();
-  const q = useInfiniteQuery({
-    queryKey: ["updates"],
-    queryFn: ({ pageParam }) => api.updates(pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.earlier ?? undefined,
-  });
-  const updates = q.data?.pages.flatMap((p) => p.updates) ?? [];
+  const q = useQuery({ queryKey: ["updates"], queryFn: api.updates });
+  const toast = useToast();
+  const seen = useMutation({ mutationFn: api.seen, onSuccess: () => refresh("task"), onError: toast.failed("Could not mark it as read") });
+  const error = loadError(q);
+  if (error) return <FormError error={error} />;
+  const updates = q.data ?? [];
+  if (!updates.length) return null;
   return (
-    <div>
-      <LoadState of={q} className="py-10 text-center md:pl-[var(--margin)]" />
-      {updates.map((u, i) => {
-        const day = dayBreak(u.at, updates[i - 1]?.at, zone);
-        return (
-          <Fragment key={u.taskId}>
-            {day && <DayDivider label={day} />}
-            <UpdateEntry update={u} />
-          </Fragment>
-        );
-      })}
-      {q.data && !updates.length && !q.hasNextPage && <Empty title="No updates yet" detail="Scheduled runs show here." className="md:pr-0 md:pl-[var(--margin)]" />}
-      <LoadEarlier className="md:pl-[var(--margin)]" earlier={q.hasNextPage ? 1 : 0} load={() => q.fetchNextPage()} />
-    </div>
+    <section aria-label="Updates">
+      <SectionTitle
+        aside={
+          updates.length > 1 && (
+            <Button variant="quiet" size="sm" className="-mr-2.5" disabled={seen.isPending} onClick={() => seen.mutate(updates.map(said))}>
+              <CheckCheck size={14} strokeWidth={1.75} aria-hidden /> Mark all read
+            </Button>
+          )
+        }
+      >
+        Updates · {updates.length}
+      </SectionTitle>
+      {updates.map((u) => (
+        <UpdateEntry key={u.taskId} update={u} onSeen={() => seen.mutate([said(u)])} busy={seen.isPending} />
+      ))}
+    </section>
   );
 }
 
@@ -73,7 +78,6 @@ export function Home() {
         <PushOff />
         <NeedsYou />
         <Working />
-        <SectionTitle>Updates</SectionTitle>
         <Updates />
       </PageBody>
     </>

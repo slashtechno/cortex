@@ -1,7 +1,7 @@
 // A schedule's timing in words, for its row and for the call that sets it.
 import { CronExpressionParser } from "cron-parser";
 import cronstrue from "cronstrue";
-import type { Timing } from "./api.ts";
+import type { ScheduleInput, Timing } from "./api.ts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const two = (n: number) => String(n).padStart(2, "0");
@@ -57,8 +57,11 @@ export function describeTiming(s: Timing, timeZone: string): string {
   return cronWords(s.expr.trim());
 }
 
-type ScheduleArgs = { in_minutes?: unknown; at?: unknown; every_minutes?: unknown; cron?: unknown; source?: unknown };
+type ScheduleArgs = { in_minutes?: unknown; at?: unknown; every_minutes?: unknown; cron?: unknown; source?: unknown; new_task?: unknown };
 /** Whether a schedule call runs once: a start time and no repeat, which wins when both are given. */
 const runsOnce = (a: ScheduleArgs) => (a.in_minutes != null || a.at != null) && a.every_minutes == null && a.cron == null;
-/** Whether a schedule call continues the task that set it: a one-off with no source. Anything else runs in a task of its own each time. */
-export const continuesHere = (a: ScheduleArgs) => runsOnce(a) && !a.source;
+/** A one-off with no source that continues a task: the only schedule a task starts without the user. */
+export const isFollowUp = (w: Pick<ScheduleInput, "timing" | "source" | "targetTaskId">) => w.timing.kind === "once" && !w.source && !!w.targetTaskId;
+
+/** Whether a schedule call sets a follow-up, from its arguments, as it streams. */
+export const startsAtOnce = (a: ScheduleArgs) => runsOnce(a) && !a.source && !a.new_task;

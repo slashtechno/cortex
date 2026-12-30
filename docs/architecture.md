@@ -87,12 +87,12 @@ The settings named here are in Settings, Limits ([reference](reference.md#limits
 
 ## Home and schedules
 
-- **Home is derived from tasks,** never stored (`core/src/http/home.ts`), so it cannot disagree with them.
-- **A schedule is a row.** Each fire creates a `scheduled` task, except a one-off follow-up, which wakes the task it belongs to. A schedule with a source and no instruction lists what it found and runs no model.
+- **Home is derived from tasks** (`core/src/http/home.ts`), so it cannot disagree with them. The one stored part is `tasks.unseen_seq`, where in its log a task's newest unread result or failure is, since nothing else says what the user has seen. Any run that ends with something to say sets it, whatever started it, because core cannot tell whether anyone is watching; the page does, by clearing it up to what it showed while in view. A child's replies are its parent's, so only its failures count.
+- **A schedule is a row that continues a task or starts a new one each time** (`target_task_id`, null for new). It continues the task it was set in unless told otherwise, because that is what a user and a model both expect of "check this every morning". The cost is a context that grows until compaction, and what earlier runs read stays in it; a new task each time has neither, and is an ordinary task in the lists. Nothing deletes those tasks, so a frequent check belongs in one task or behind a source, which starts a task only for what is new. A schedule with a source and no instruction lists what it found and runs no model.
+- **One run at a time in a task.** A schedule due while its task works is read at the next step; one due while the task waits for an approval is read after the decision.
 - **`next_at` moves on before the work starts,** so a schedule that slept through many slots fires once.
 - **What a schedule counts as new:** the items a connection tool returns, else each element of a JSON list, else the whole output. With a filter, one short model call per new item decides whether to surface it.
-- **Quiet runs.** A reply of only `NOTHING_TO_REPORT` is no update and no notification.
-- **Out of the way.** A scheduled task stays out of the task lists until the user writes in it, and is deleted after `runDays` if they never do.
+- **Quiet runs.** A reply of only `NOTHING_TO_REPORT` is no update and no notification; the task shows "Nothing to report". A one-off without a source is a reminder, so it is not offered that reply.
 - **Held and asked calls settle through one path** (`runner.decide`). A user message drops the held ones, so the checklist is always the calls since the user last wrote.
 - **One time zone** places cron schedules and every time shown or sent to the model.
 
@@ -138,7 +138,7 @@ With the Tailscale sidecar, core opens one more listener for its HTTPS. Funnel c
 
 ## Design decisions
 
-- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `memories` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
+- One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`) and child tasks; `actions` holds both asked and held calls, so one decide path settles both; `jobs` holds background jobs and apps (`keep` and a `name`); `memories` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
 - Models are provider-agnostic: the model port has `list`, `stream`, `object` and `embed`, and `loadedWindow` where the server can report it. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
 - The prompt prefix is byte-stable, so local servers reuse their cache. Its system text is fixed when the task starts, and it holds no time ([gotchas](gotchas.md#log-and-loop)).
 - No text a task wrote reaches a prompt prefix without a user tap: `remember` and `skill_write` save suggestions that no task loads or finds until the user keeps them (`memories.kept_at`, `skill_suggestions`). Memories and task search use SQLite FTS5; task search adds embeddings only when a search model is set.

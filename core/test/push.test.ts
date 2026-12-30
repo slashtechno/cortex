@@ -64,7 +64,7 @@ test("a scheduled run's reply and a source's matches notify when their schedule 
 
   // A schedule with nothing to do runs no model: its list of matches notifies.
   const w = r.schedules.create({ title: "Inbox", instruction: "", timing: { kind: "every", minutes: 30 }, source: { tool: "web_fetch", args: { url: "https://x.example" } } }, { createdBy: "user" });
-  const t = r.store.createTask({ model: "fake", kind: "scheduled", scheduleId: w.id, title: "Inbox · 1 Jan" });
+  const t = r.store.createTask({ model: "fake", scheduleId: w.id, title: "Inbox · 1 Jan" });
   r.store.append(t.id, "notice", { source: "schedule", ref: w.id, text: "1 new.\n- Rent is due.", schedule: { instruction: "" } });
   await flush();
   expect(notifier.sent.at(-1)!.message).toEqual({ kind: "show", tag: `run:${t.id}`, title: "Inbox", body: "1 new. Rent is due.", url: `/t/${t.id}` });
@@ -186,7 +186,7 @@ test("a failed run notifies, a finished or stopped one does not, and opening the
   await settled(r.store, t.id);
   await flush();
   expect(notifier.sent.map((s) => s.message)).toEqual([{ kind: "show", tag: `run:${t.id}`, title: "Failed · Notes", body: expect.stringContaining("The model did not answer."), url: `/t/${t.id}` }]);
-  r.push.opened(t.id);
+  r.push.seen(t.id);
   await flush();
   expect(notifier.sent.at(-1)!.message).toEqual({ kind: "clear", tag: `run:${t.id}` });
 

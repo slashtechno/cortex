@@ -1,4 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
+import { listsFound } from "./events.ts";
 import type { ChildStatus, Decision, Delta, GateBy, GateTarget, JobStatus, LoadedMemory, NoticeSource, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
 /** `staged`: held for the user to approve while the run went on without it. */
@@ -33,7 +34,8 @@ export type TaskItem =
   | { kind: "user"; seq: number; at: number; text: string; attachments?: string[] }
   | { kind: "assistant"; seq: number; at: number; text: string; thinking?: string }
   | ToolItem
-  | { kind: "notice"; seq: number; at: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
+  /** `found`: a schedule's list of what is new, which asked no model. */
+  | { kind: "notice"; seq: number; at: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean; found?: boolean }
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
   /** The task was given its changed memories, skills or project. */
   | { kind: "context"; seq: number; at: number }
@@ -121,7 +123,16 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "user", seq: e.seq, at: e.at, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });
       break;
     case "notice":
-      push({ kind: "notice", seq: e.seq, at: e.at, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
+      push({
+        kind: "notice",
+        seq: e.seq,
+        at: e.at,
+        source: e.data.source,
+        text: e.data.text,
+        ...(e.data.ref ? { ref: e.data.ref } : {}),
+        ...(e.data.nudge ? { nudge: true } : {}),
+        ...(listsFound(e.data) ? { found: true } : {}),
+      });
       if (e.data.job) jobEnd(e.data.job);
       if (e.data.child) childEnd(e.data.child, e.at);
       break;

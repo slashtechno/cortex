@@ -1,10 +1,8 @@
 // The task log: append inside a transaction, listeners after commit, and the one truncation edit-and-retry needs.
 import type { Database } from "bun:sqlite";
 import type { EventData, EventType, Resource, TaskEvent } from "@cortex/shared";
-
-type EventRow = { seq: number; type: EventType; data: string; at: number };
-
-const toEvent = (r: EventRow) => ({ seq: r.seq, type: r.type, data: JSON.parse(r.data), at: r.at }) as TaskEvent;
+import { toEvent, type EventRow } from "./event.ts";
+import { markUnseen } from "./unseen.ts";
 
 export function createLog(db: Database, now: () => number) {
   const listeners = new Set<(taskId: string, e: TaskEvent) => void>();
@@ -43,6 +41,7 @@ export function createLog(db: Database, now: () => number) {
       if (!row) throw new Error(`No task ${taskId}`);
       db.run("INSERT INTO events (task_id, seq, run_id, type, data, at) VALUES (?, ?, ?, ?, ?, ?)", [taskId, row.seq, runId ?? null, type, JSON.stringify(data), at]);
       const event = { seq: row.seq, type, data, at } as TaskEvent;
+      markUnseen(db, taskId, event);
       pending.push(() => listeners.forEach((l) => void l(taskId, event)));
       return event;
     });
@@ -80,7 +79,7 @@ export function createLog(db: Database, now: () => number) {
       tx(() => {
         db.run("DELETE FROM events WHERE task_id = ? AND seq >= ?", [taskId, seq]);
         db.run("UPDATE actions SET state = 'expired', settled_at = ? WHERE task_id = ? AND state = 'pending' AND seq >= ?", [now(), taskId, seq]);
-        db.run("UPDATE tasks SET epoch = epoch + 1, updated_at = ? WHERE id = ?", [now(), taskId]);
+        db.run("UPDATE tasks SET epoch = epoch + 1, updated_at = ?, unseen_seq = CASE WHEN unseen_seq < ? THEN unseen_seq END WHERE id = ?", [now(), seq, taskId]);
         pending.push(() => resetListeners.forEach((l) => void l(taskId)));
         changed("action", taskId);
       });

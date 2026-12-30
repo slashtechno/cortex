@@ -1,7 +1,7 @@
 // A call's arguments as a preview for its kind (a command, a file, a change, a message, a schedule), and as sent on demand.
 import { Fragment, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { connectionTool, continuesHere, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
+import { connectionTool, describeTiming, isBrowserTool, mailCall, type MailCall, type ToolItem } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { count } from "../../lib/format.ts";
 import { messageChange, nameOf, type MessageNames } from "../../lib/messages.ts";
@@ -124,7 +124,7 @@ function scheduleWhen(a: Record<string, unknown>, zone: string): string {
 function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
   const zone = useZone();
   return (
-    <Block label={`${scheduleWhen(a, zone)} · ${continuesHere(a) ? "Continues this task" : "Runs as its own task"}`}>
+    <Block label={`${scheduleWhen(a, zone)} · ${a.new_task ? "Runs in a new task each time" : "Runs in this task"}`}>
       {[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}
     </Block>
   );
