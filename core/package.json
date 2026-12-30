@@ -22,6 +22,7 @@
     "hono": "4.13.12",
     "imapflow": "2.12.2",
     "ipaddr.js": "2.5.0",
+    "marked": "18.4.2",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",
     "mdast-util-to-markdown": "2.2.5",
@@ -34,6 +35,7 @@
     "otpauth": "9.5.2",
     "p-retry": "9.0.0",
     "postal-mime": "4.2.1",
+    "sanitize-html": "2.19.0",
     "write-file-atomic": "8.0.0",
     "yaml": "2.9.1",
     "zod": "4.6.5"
@@ -44,6 +46,7 @@
   "devDependencies": {
     "@types/mdast": "4.0.4",
     "@types/mime-types": "3.0.1",
+    "@types/sanitize-html": "2.16.2",
     "@types/write-file-atomic": "4.0.3"
   }
 }

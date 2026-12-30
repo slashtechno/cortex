@@ -2,6 +2,7 @@
 import type { GivenFile } from "../../ports/box.ts";
 import type { CallOptions, CallResult, RemoteTool } from "../../ports/connections.ts";
 import { addressLiteral, count, MAIL_LINE_FIELDS, mailLine } from "@cortex/shared";
+import { mailHtml, plainHtml } from "./markdown.ts";
 import { compose, envelopeOf, type Parsed } from "./message.ts";
 import { serverText, type MailSession } from "./session.ts";
 import { idOf, Refused, type Scope, type Visible } from "./visible.ts";
@@ -126,6 +127,7 @@ const read: MailTool = {
   },
 };
 
+const BODY = { type: "string", description: "Markdown, shown formatted. An image becomes a link; attach a file to include it." };
 const ATTACH = { type: "array", items: { type: "string" }, description: "Paths of files to attach, from the task's folder." };
 
 /** What draft and send both take, checked, with the message it answers. */
@@ -148,7 +150,7 @@ async function written(tool: string, { visible, readFile }: MailContext, args: A
     );
   }
   const parent = args.reply_to === undefined ? undefined : await visible.message(args.reply_to);
-  return { parent, mail: { to, ...(cc ? { cc } : {}), subject, text, files, ...(parent ? { replyTo: parent.message } : {}) } };
+  return { parent, mail: { to, ...(cc ? { cc } : {}), subject, text, html: mailHtml(text), files, ...(parent ? { replyTo: parent.message } : {}) } };
 }
 
 const draft: MailTool = {
@@ -161,7 +163,7 @@ const draft: MailTool = {
         to: { type: "string" },
         cc: { type: "string" },
         subject: { type: "string" },
-        body: { type: "string" },
+        body: BODY,
         attach: ATTACH,
         reply_to: { ...ID, description: "The id of the message this answers." },
       },
@@ -194,7 +196,7 @@ const send: MailTool = {
         cc: { type: "string" },
         bcc: { type: "string" },
         subject: { type: "string" },
-        body: { type: "string" },
+        body: BODY,
         attach: ATTACH,
         reply_to: { ...ID, description: "The id of the message this answers; the reply stays in its thread." },
         forward: { ...ID, description: "The id of a message to forward; its text is quoted below the body and its attachments go along." },
@@ -211,7 +213,8 @@ const send: MailTool = {
     const recipients = envelopeOf(mail.to, mail.cc, bcc);
     if (!recipients.length) throw new Refused("send needs at least one address in to, cc or bcc.");
     const source = args.forward === undefined ? undefined : await c.visible.message(args.forward);
-    const whole = source ? { text: `${mail.text}\n\n${forwarded(source.message)}`, files: [...mail.files, ...source.message.attachments] } : {};
+    const quoted = source && forwarded(source.message);
+    const whole = source && quoted ? { text: `${mail.text}\n\n${quoted}`, html: `${mail.html}<br>${plainHtml(quoted)}`, files: [...mail.files, ...source.message.attachments] } : {};
     await c.deliver(await compose({ from: c.me, ...mail, ...(bcc ? { bcc } : {}), ...whole }), recipients);
     // Marking the original answered is a courtesy; the message is already sent.
     if (parent) await c.session.flag(parent.mailbox, [parent.uid], ["\\Answered"], []).catch(() => {});
@@ -223,14 +226,18 @@ const deliverToSelf: MailTool = {
   define: () => ({
     name: "deliver_to_self",
     description: "Puts a message in the user's own Inbox, such as a digest or a reminder. It goes to nobody else.",
-    schema: { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
+    schema: {
+      type: "object",
+      properties: { subject: { type: "string" }, body: { type: "string", description: "Markdown, shown formatted. An image becomes a link." } },
+      required: ["subject", "body"],
+    },
     ...OWN,
   }),
   async run({ session, me }, args) {
     const subject = str(args.subject);
     const text = str(args.body);
     if (!subject || !text) throw new Refused("deliver_to_self needs subject and body.");
-    await session.append("INBOX", await compose({ from: me, to: me, subject, text }), []);
+    await session.append("INBOX", await compose({ from: me, to: me, subject, text, html: mailHtml(text) }), []);
     return done(`Delivered to ${me}'s Inbox.`);
   },
 };

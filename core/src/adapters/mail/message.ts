@@ -6,7 +6,7 @@ import type { GivenFile } from "../../ports/box.ts";
 import { textOfHtml } from "../../net/html.ts";
 
 /** `replyTo`: the message this answers, whose Message-ID and References keep the thread. Bcc never appears in the built message. */
-export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; files?: GivenFile[]; replyTo?: Pick<Parsed, "messageId" | "references"> };
+export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; html?: string; files?: GivenFile[]; replyTo?: Pick<Parsed, "messageId" | "references"> };
 
 export const compose = (d: Draft): Promise<Buffer> => {
   const parent = d.replyTo?.messageId;
@@ -17,6 +17,7 @@ export const compose = (d: Draft): Promise<Buffer> => {
     ...(d.bcc ? { bcc: d.bcc } : {}),
     subject: d.subject,
     text: d.text,
+    ...(d.html ? { html: d.html } : {}),
     attachments: (d.files ?? []).map((f) => ({ filename: f.name ?? "attachment", contentType: f.type, content: Buffer.from(f.data) })),
     ...(parent ? { inReplyTo: parent, references: [...(d.replyTo?.references ?? []), parent] } : {}),
   })

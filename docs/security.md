@@ -273,6 +273,7 @@ A mail connection reads over IMAP and sends over SMTP with one app password, sea
 | `draft`, `deliver_to_self` | Add a message to Drafts or the user's own Inbox. Neither makes that folder readable. |
 | `send` | Asks, unless you allow it for Auto. The card shows every recipient, Bcc included, the subject, the path of each attached file and the whole body. A file is read when the message goes out, so a change made while the card waits is sent. A reply or forward reads its original as `read` does. |
 
+- **Formatting:** a body the agent writes is Markdown, sent as plain text and as HTML with only basic tags. An image becomes a link, because a mail app that loads pictures would send out whatever the address holds without a tap. The card shows the Markdown, so a link's real address is visible. A forwarded original is quoted as text.
 - **Folders:** Gmail labels are folders over IMAP. `[Gmail]/All Mail` is outside the list unless chosen. **All mail** admits every message and shows a warning.
 - **Addresses:** `*` matches any run of characters, as in `*@example.com`. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that matches nearly every address is refused.
 - **Which headers count:** `Delivered-To`, `X-Original-To`, `To` and `Cc`, never `From`. A sender can write any of these, but that only admits their own message.
