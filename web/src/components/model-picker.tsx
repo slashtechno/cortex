@@ -64,7 +64,7 @@ export function ModelPicker(props: {
             ? `No models from ${failed.map(({ name }) => name).join(", ")}. Check the account.`
             : "No models yet"
         }
-        footer={{ label: "Add an account", run: () => navigate("/settings/models") }}
+        footer={{ label: "Add an account", run: () => navigate("/settings/accounts") }}
       />
       {signingIn && props.box && (
         <SignInDialog account={signingIn} box={props.box} onClose={() => setSigningIn(undefined)} />

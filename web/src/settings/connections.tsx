@@ -286,7 +286,10 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           </Button>
         </Group>
       )}
-      <Input.Wrapper label="Tools" description="In Strict, whatever changes something always asks.">
+      <Input.Wrapper
+        label="Tools"
+        description="A session that asks before every change does so whatever you choose here."
+      >
         <Stack gap="xs" mt="xs">
           {tools.map(({ name, reads, usual }) => (
             <ChooseRow

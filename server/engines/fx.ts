@@ -10,7 +10,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import type { Step } from "../sessions/items.ts";
+import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
   type Command,
@@ -173,8 +173,7 @@ async function connect(setup: Setup, ask: Run["ask"], read: (update: SessionUpda
   const stream = ndJsonStream(Writable.toWeb(channel), Readable.toWeb(channel) as ReadableStream<Uint8Array>);
   const connection = client({ name: "Cortex" })
     .onRequest(methods.client.session.requestPermission, async ({ params }) => {
-      const { title, input, diffs } = describe(params.toolCall as ToolCall);
-      const allowed = await ask(title, input ?? diffs?.map((diff) => diff.after).join("\n") ?? "");
+      const allowed = await ask(describe(params.toolCall as ToolCall));
       const option = params.options.find(({ kind }) => kind === (allowed ? "allow_once" : "reject_once"));
       return {
         outcome: option ? { outcome: "selected", optionId: option.optionId } : { outcome: "cancelled" },
@@ -275,7 +274,7 @@ function unwrapped(output: string, kind: Step["kind"]): string {
 }
 
 /** Says in Cortex's own words what a tool of fx is about to do. */
-function describe(call: ToolCall): Pick<Step, "kind" | "title" | "input" | "diffs"> {
+function describe(call: ToolCall): Deed {
   const input = call.rawInput ?? {};
   const text = (key: string) => String(input[key] ?? "");
   const path = text("path");

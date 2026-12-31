@@ -1,10 +1,10 @@
 import { Button, Menu } from "@mantine/core";
-import { CalendarClock, EllipsisVertical, Pause, PencilLine, Play, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Pause, PencilLine, Play, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { describeTiming } from "../../../server/schedules/timing.ts";
 import { confirm } from "../components/dialogs.tsx";
-import { Empty, IconButton, Loaded, Page, Row, Rows } from "../components/ui.tsx";
+import { Empty, Loaded, More, Page, Row, Rows } from "../components/ui.tsx";
 import { api, type Schedule, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
@@ -69,44 +69,37 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
       about={about.filter(Boolean).join(", ")}
       onClick={onEdit}
       right={
-        <Menu position="bottom-end" shadow="md">
-          <Menu.Target>
-            <span>
-              <IconButton icon={EllipsisVertical} label="Schedule options" loading={run.isPending} />
-            </span>
-          </Menu.Target>
-          <Menu.Dropdown>
-            <Menu.Item leftSection={<Play size={16} />} onClick={() => run.mutate()}>
-              Run now
-            </Menu.Item>
-            <Menu.Item leftSection={<PencilLine size={16} />} onClick={onEdit}>
-              Edit
-            </Menu.Item>
-            <Menu.Item leftSection={<Pause size={16} />} onClick={() => pause.mutate(!schedule.paused)}>
-              {schedule.paused ? "Resume" : "Pause"}
-            </Menu.Item>
-            {schedule.last_id && (
-              <Menu.Item
-                leftSection={<CalendarClock size={16} />}
-                onClick={() => navigate(`/session/${schedule.last_id}`)}
-              >
-                Open the last session
-              </Menu.Item>
-            )}
-            <Menu.Divider />
+        <More label="Schedule options" loading={run.isPending}>
+          <Menu.Item leftSection={<Play size={16} />} onClick={() => run.mutate()}>
+            Run now
+          </Menu.Item>
+          <Menu.Item leftSection={<PencilLine size={16} />} onClick={onEdit}>
+            Edit
+          </Menu.Item>
+          <Menu.Item leftSection={<Pause size={16} />} onClick={() => pause.mutate(!schedule.paused)}>
+            {schedule.paused ? "Resume" : "Pause"}
+          </Menu.Item>
+          {schedule.last_id && (
             <Menu.Item
-              color="red"
-              leftSection={<Trash2 size={16} />}
-              onClick={() =>
-                confirm("Delete this schedule?", "Sessions it started stay.", "Delete schedule", () =>
-                  remove.mutate(),
-                )
-              }
+              leftSection={<CalendarClock size={16} />}
+              onClick={() => navigate(`/session/${schedule.last_id}`)}
             >
-              Delete
+              Open the last session
             </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
+          )}
+          <Menu.Divider />
+          <Menu.Item
+            color="red"
+            leftSection={<Trash2 size={16} />}
+            onClick={() =>
+              confirm("Delete this schedule?", "Sessions it started stay.", "Delete schedule", () =>
+                remove.mutate(),
+              )
+            }
+          >
+            Delete
+          </Menu.Item>
+        </More>
       }
     />
   );

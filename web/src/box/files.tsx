@@ -2,7 +2,6 @@ import { Anchor, Breadcrumbs, Button, Group, Menu, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Download,
-  EllipsisVertical,
   Eye,
   EyeOff,
   File,
@@ -18,7 +17,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { putFile } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
-import { Empty, IconButton, Loaded, Row, Rows, Waiting } from "../components/ui.tsx";
+import { Empty, IconButton, Loaded, More, Row, Rows, Waiting } from "../components/ui.tsx";
 import { api, send, useAction } from "../lib/api.ts";
 import { when } from "../lib/time.ts";
 import classes from "./box.module.css";
@@ -100,7 +99,18 @@ export function Files({ box, start }: { box: string; start: string }) {
             multiple
             hidden
             onChange={(event) => {
-              upload.mutate([...(event.currentTarget.files ?? [])]);
+              const files = [...(event.currentTarget.files ?? [])];
+              const there = files.filter((file) =>
+                listing.data?.entries.some(({ name }) => name === file.name),
+              );
+              if (there.length === 0) upload.mutate(files);
+              else
+                confirm(
+                  "Replace what is there?",
+                  `Already in this folder: ${there.map(({ name }) => name).join(", ")}.`,
+                  "Replace",
+                  () => upload.mutate(files),
+                );
               event.currentTarget.value = "";
             }}
           />
@@ -129,46 +139,39 @@ export function Files({ box, start }: { box: string; start: string }) {
                     about={entry.folder ? undefined : `${prettyBytes(entry.size)}, ${when(entry.modified)}`}
                     onClick={() => open(entry.folder ? "folder" : "file", path)}
                     right={
-                      <Menu position="bottom-end" shadow="md">
-                        <Menu.Target>
-                          <span>
-                            <IconButton icon={EllipsisVertical} label={`Options for ${entry.name}`} />
-                          </span>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                          {!entry.folder && (
-                            <Menu.Item
-                              component="a"
-                              href={fileUrl(box, path, true)}
-                              leftSection={<Download size={16} />}
-                            >
-                              Download
-                            </Menu.Item>
-                          )}
+                      <More label={`Options for ${entry.name}`}>
+                        {!entry.folder && (
                           <Menu.Item
-                            leftSection={<PencilLine size={16} />}
-                            onClick={() => setAsking({ rename: entry.name })}
+                            component="a"
+                            href={fileUrl(box, path, true)}
+                            leftSection={<Download size={16} />}
                           >
-                            Rename
+                            Download
                           </Menu.Item>
-                          <Menu.Item
-                            color="red"
-                            leftSection={<Trash2 size={16} />}
-                            onClick={() =>
-                              confirm(
-                                `Delete ${entry.name}?`,
-                                entry.folder
-                                  ? "The folder and everything in it is deleted."
-                                  : "The file is deleted.",
-                                "Delete",
-                                () => remove.mutate(path),
-                              )
-                            }
-                          >
-                            Delete
-                          </Menu.Item>
-                        </Menu.Dropdown>
-                      </Menu>
+                        )}
+                        <Menu.Item
+                          leftSection={<PencilLine size={16} />}
+                          onClick={() => setAsking({ rename: entry.name })}
+                        >
+                          Rename
+                        </Menu.Item>
+                        <Menu.Item
+                          color="red"
+                          leftSection={<Trash2 size={16} />}
+                          onClick={() =>
+                            confirm(
+                              `Delete ${entry.name}?`,
+                              entry.folder
+                                ? "The folder and everything in it is deleted."
+                                : "The file is deleted.",
+                              "Delete",
+                              () => remove.mutate(path),
+                            )
+                          }
+                        >
+                          Delete
+                        </Menu.Item>
+                      </More>
                     }
                   />
                 );
@@ -188,7 +191,7 @@ export function Files({ box, start }: { box: string; start: string }) {
           onClose={() => setAsking(undefined)}
           onSubmit={async (name) => {
             const path = `${folder}/${name}`;
-            if (asking === "file") await putFile(box, path, "");
+            if (asking === "file") await putFile(box, path, "", true);
             else if (asking === "folder")
               await send(api.boxes[":box"].folder.$post({ param: { box }, json: { path } }));
             else

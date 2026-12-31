@@ -49,8 +49,8 @@ function GitForm({ saved }: { saved: Saved }) {
     shown: true,
   });
   const remove = useAction((use: Use) => send(api.git.keys[":use"].$delete({ param: { use } })), {
-    onSuccess: () => {
-      setSign("no");
+    onSuccess: (_, use) => {
+      if (sign === (use === "sign" ? "own" : "push")) setSign("no");
       return reload();
     },
   });
@@ -103,7 +103,7 @@ function GitForm({ saved }: { saved: Saved }) {
           />
         </Box>
       </Input.Wrapper>
-      {sign === "own" && (
+      {(sign === "own" || saved.signingKey) && (
         <KeyField
           label="Signing key"
           about="An SSH or GPG key. Add its public part to your Git server as a signing key."
@@ -131,7 +131,10 @@ function GitForm({ saved }: { saved: Saved }) {
           use={adding}
           replaces={Boolean(adding === "push" ? saved.key : saved.signingKey)}
           onClose={() => setAdding(undefined)}
-          onSaved={reload}
+          onSaved={() => {
+            if (adding === "sign") setSign("own");
+            return reload();
+          }}
         />
       )}
     </Stack>

@@ -2,17 +2,17 @@ import { Tabs } from "@mantine/core";
 import { useNavigate, useParams } from "react-router";
 import { Page } from "../components/ui.tsx";
 import { useMe } from "../lib/api.ts";
+import { AccountSettings } from "./accounts.tsx";
 import { ArchiveSettings } from "./archive.tsx";
 import { ConnectionSettings } from "./connections.tsx";
 import { GitSettings } from "./git.tsx";
 import { MemorySettings } from "./memory.tsx";
-import { ModelSettings } from "./models.tsx";
 import { PeopleSettings } from "./people.tsx";
 import { PouchSettings } from "./pouch.tsx";
 import { ProfileSettings } from "./profile.tsx";
 
 const sections = [
-  { id: "models", name: "Models", show: ModelSettings },
+  { id: "accounts", name: "Accounts", show: AccountSettings },
   { id: "connections", name: "Connections", show: ConnectionSettings },
   { id: "memory", name: "Memory", show: MemorySettings },
   { id: "pouch", name: "Pouch", show: PouchSettings },
@@ -24,13 +24,14 @@ const sections = [
 
 /** What all sessions share. A setting of one session, box or schedule is found there instead. */
 export function SettingsPage() {
-  const { section = "models" } = useParams();
+  const { section } = useParams();
   const navigate = useNavigate();
   const admin = useMe().data?.admin;
   const shown = sections.filter((section) => admin || !section.admin);
+  const open = shown.find(({ id }) => id === section) ?? shown[0]!;
   return (
     <Page title="Settings">
-      <Tabs value={section} onChange={(id) => navigate(`/settings/${id}`)}>
+      <Tabs value={open.id} onChange={(id) => navigate(`/settings/${id}`)}>
         <Tabs.List mb="lg">
           {shown.map(({ id, name }) => (
             <Tabs.Tab key={id} value={id}>

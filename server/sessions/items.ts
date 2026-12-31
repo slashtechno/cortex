@@ -31,9 +31,15 @@ export type Step = {
   diffs?: { path: string; before: string; after: string }[];
 };
 
+/** What an agent does or wants to do, without how it went. */
+export type Deed = Pick<Step, "kind" | "title" | "input" | "diffs">;
+
 export type Approval = {
   title: string;
   detail: string;
+  /** Not set for a tool of Cortex. */
+  kind?: Step["kind"];
+  diffs?: Step["diffs"];
   /** "gone" when the agent stopped before the user answered. */
   answer: "waiting" | "allowed" | "refused" | "gone";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */

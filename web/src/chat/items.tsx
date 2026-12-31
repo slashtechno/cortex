@@ -27,7 +27,7 @@ const FileDiff = lazy(() => import("./file-diff.tsx"));
 
 type Of<Type extends Item["type"]> = Extract<Item, { type: Type }>;
 
-export const ChatItem = memo(({ item, session }: { item: Item; session: Session }) => {
+export const ChatItem = memo(({ item, session, last }: { item: Item; session: Session; last: boolean }) => {
   switch (item.type) {
     case "user":
       return <Message item={item} session={session} />;
@@ -40,7 +40,7 @@ export const ChatItem = memo(({ item, session }: { item: Item; session: Session 
     case "approval":
       return <Approval item={item} session={session} />;
     case "note":
-      return <Note item={item} session={session} />;
+      return <Note item={item} session={session} last={last} />;
   }
 });
 
@@ -108,7 +108,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
         {item.data.snapshot && (
           <Checkbox
             label="Also undo file changes made since"
-            description={`Puts ${shortPath(session.folder)} back as it was, including changes made by you or another session.`}
+            description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. Files that Git ignores stay.`}
             checked={undoFiles}
             onChange={(event) => setUndoFiles(event.currentTarget.checked)}
           />
@@ -166,13 +166,7 @@ function StepRow({ step }: { step: Step }) {
       </button>
       {open && (
         <div className={classes.details}>
-          {step.diffs && (
-            <Suspense fallback={<Loader size="xs" />}>
-              {step.diffs.map((diff) => (
-                <FileDiff key={diff.path + diff.before} {...diff} />
-              ))}
-            </Suspense>
-          )}
+          {step.diffs && <Diffs diffs={step.diffs} />}
           {step.input && !step.diffs && <pre>{step.input}</pre>}
           {step.output && step.kind !== "edit" && <pre>{step.output}</pre>}
           {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
@@ -182,6 +176,23 @@ function StepRow({ step }: { step: Step }) {
   );
 }
 
+const Diffs = ({ diffs }: { diffs: NonNullable<Step["diffs"]> }) => (
+  <Suspense fallback={<Loader size="xs" />}>
+    {diffs.map((diff) => (
+      <FileDiff key={diff.path + diff.before} {...diff} />
+    ))}
+  </Suspense>
+);
+
+const questions: Record<Step["kind"], string> = {
+  command: "Run this command?",
+  edit: "Change this file?",
+  read: "Read this?",
+  search: "Search for this?",
+  tool: "Allow this?",
+  subagent: "Start this subagent?",
+};
+
 const answers = {
   allowed: { icon: Check, text: "You allowed" },
   refused: { icon: X, text: "You refused" },
@@ -189,7 +200,7 @@ const answers = {
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
-  const { title, detail, answer, action } = item.data;
+  const { title, detail, answer, action, kind = "tool", diffs } = item.data;
   const reply = useAction(
     ({ allowed, always }: { allowed: boolean; always?: boolean }) =>
       send(
@@ -210,11 +221,15 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
   }
   return (
     <section className={classes.approval} aria-label="Approval">
-      <Text fw={600}>Allow this?</Text>
-      <Code block className={classes.what}>
-        {title}
-        {detail && detail !== title && `\n\n${detail}`}
-      </Code>
+      <Text fw={600}>{questions[kind]}</Text>
+      {diffs ? (
+        <Diffs diffs={diffs} />
+      ) : (
+        <Code block className={classes.what}>
+          {title}
+          {detail && detail !== title && `\n\n${detail}`}
+        </Code>
+      )}
       <Problem error={reply.error} />
       <Group gap="xs">
         <Button
@@ -243,9 +258,10 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
   );
 }
 
-function Note({ item, session }: { item: Of<"note">; session: Session }) {
+function Note({ item, session, last }: { item: Of<"note">; session: Session; last: boolean }) {
   const { text, error, signIn } = item.data;
   const [signingIn, setSigningIn] = useState(false);
+  const carryOn = useAction(() => send(api.sessions[":id"]["carry-on"].$post({ param: { id: session.id } })));
   return (
     <div className={classes.note} data-error={error || undefined} role={error ? "alert" : undefined}>
       {error && <TriangleAlert size={16} strokeWidth={1.75} />}
@@ -255,7 +271,19 @@ function Note({ item, session }: { item: Of<"note">; session: Session }) {
           Sign in
         </Button>
       )}
-      {signingIn && <SignInDialog account={signIn!} box={session.box} onClose={() => setSigningIn(false)} />}
+      {error && last && !session.working && (
+        <Button size="xs" onClick={() => carryOn.mutate()} loading={carryOn.isPending}>
+          Try again
+        </Button>
+      )}
+      {signingIn && (
+        <SignInDialog
+          account={signIn!}
+          box={session.box}
+          onClose={() => setSigningIn(false)}
+          onDone={() => carryOn.mutate()}
+        />
+      )}
     </div>
   );
 }

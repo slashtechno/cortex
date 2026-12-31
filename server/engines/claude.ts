@@ -10,7 +10,7 @@ import {
   type SessionStoreEntry,
 } from "@anthropic-ai/claude-agent-sdk";
 import { accountFolder } from "../accounts/kinds.ts";
-import type { Step } from "../sessions/items.ts";
+import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
   type Command,
@@ -33,7 +33,7 @@ const builtIn = [
   ...["Task", "TaskStop", "Skill", "ToolSearch"],
 ];
 
-const carryOn = "The connection was lost and is back. Check what was already done, then carry on.";
+const carryOn = "You were interrupted. Check what was already done, then carry on.";
 
 export const claude: Engine = {
   inTerminal,
@@ -176,9 +176,7 @@ function optionsFor(run: Run): Options {
     systemPrompt: { type: "preset", preset: "claude_code" },
     askWhenAutoModeCannotCheck: true, // the usual is to refuse, which leaves the user nothing to answer
     async canUseTool(name, input) {
-      const { title, input: detail, diffs } = describe(name, input);
-      const allowed = await run.ask(title, detail ?? diffs?.map((diff) => diff.after).join("\n") ?? "");
-      return allowed
+      return (await run.ask(describe(name, input)))
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: "The user said no." };
     },
@@ -326,10 +324,7 @@ function plainText(content: unknown): string {
 }
 
 /** Says in Cortex's own words what a tool of Claude Code is about to do. */
-function describe(
-  name: string,
-  input: Record<string, unknown>,
-): Pick<Step, "kind" | "title" | "input" | "diffs"> {
+function describe(name: string, input: Record<string, unknown>): Deed {
   const text = (key: string) => String(input[key] ?? "");
   const path = text("file_path");
   switch (name) {

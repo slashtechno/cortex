@@ -14,7 +14,7 @@ const places: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, lost }: { children: ReactNode; lost: boolean }) {
   const sessions = useSessions();
   const navigate = useNavigate();
   const deep = /^\/(session|boxes)\/./.test(useLocation().pathname); // a phone needs the room there
@@ -52,7 +52,14 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
         </div>
       </nav>
-      <main className={classes.main}>{children}</main>
+      <main className={classes.main}>
+        {lost && (
+          <p className={classes.lost} role="status">
+            Reconnecting to Cortex
+          </p>
+        )}
+        {children}
+      </main>
       <nav className={classes.tabs} aria-label="Main">
         {places.map(({ to, label, icon: Icon }) => (
           <UnstyledButton key={to} component={NavLink} to={to} end={to === "/"} className={classes.tab}>

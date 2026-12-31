@@ -55,10 +55,6 @@ export const sessions = new Hono<SignedIn>()
       return c.json({ id: session.id });
     },
   )
-  .post("/boxes/:box/clean", async (c) => {
-    await runs.leaveBox(c.var.user.id, c.req.param("box"));
-    return c.json({});
-  })
   .use("/sessions/:id/*", ownSession)
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
@@ -91,6 +87,10 @@ export const sessions = new Hono<SignedIn>()
   })
   .post("/sessions/:id/messages", ownSession, body(z.object({ text })), async (c) => {
     await runs.sendMessage(c.var.session.id, c.req.valid("json").text);
+    return c.json({});
+  })
+  .post("/sessions/:id/carry-on", ownSession, (c) => {
+    runs.carryOn(c.var.session.id);
     return c.json({});
   })
   .post("/sessions/:id/stop", ownSession, async (c) => {

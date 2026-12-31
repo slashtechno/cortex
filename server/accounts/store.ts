@@ -31,9 +31,14 @@ export function addAccount(userId: string, { name, kind, url, key }: NewAccount)
   return getAccount(userId, id)!;
 }
 
-export function renameAccount(userId: string, id: string, name: string) {
-  db.prepare("UPDATE accounts SET name = ? WHERE id = ? AND user_id = ?").run(name, id, userId);
-  changed(userId, "accounts");
+export function changeAccount({ id, user_id, name, url, key }: Account) {
+  db.prepare("UPDATE accounts SET name = ?, url = ?, key = ? WHERE id = ?").run(
+    name,
+    url.replace(/\/+$/, ""),
+    key,
+    id,
+  );
+  changed(user_id, "accounts");
 }
 
 export function deleteAccount(userId: string, id: string) {

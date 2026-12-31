@@ -1,7 +1,7 @@
 // What Cortex needs from an agent. claude.ts and fx.ts are the only files that know a particular one.
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import type { Step } from "../sessions/items.ts";
+import type { Deed, Step } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
@@ -38,7 +38,7 @@ export type Run = Setup & {
   prompt: string | null;
   on(event: AgentEvent): void;
   /** Asks the user. False means no. */
-  ask(title: string, detail: string): Promise<boolean>;
+  ask(deed: Deed): Promise<boolean>;
 };
 
 /** What becomes a row of the chat. */

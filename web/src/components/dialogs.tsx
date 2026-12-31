@@ -25,7 +25,7 @@ export function FormDialog(props: {
 }) {
   const submit = useAction(props.onSubmit, { onSuccess: props.onClose, shown: true });
   return (
-    <Modal opened onClose={props.onClose} title={props.title}>
+    <Modal opened onClose={props.onClose} title={props.title} closeOnClickOutside={false}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

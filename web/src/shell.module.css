@@ -113,3 +113,16 @@
     left: calc(50% + 6px);
   }
 }
+.lost {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 10;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--mantine-color-text);
+  color: var(--mantine-color-body);
+}

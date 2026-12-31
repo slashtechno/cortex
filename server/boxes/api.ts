@@ -8,8 +8,9 @@ import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
+import { leaveBox, stopSessionsIn } from "../sessions/runs.ts";
 import * as files from "./files.ts";
-import { getGit, setGit } from "./git.ts";
+import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
@@ -65,8 +66,7 @@ export const boxes = new Hono<SignedIn>()
       const { id } = c.var.user;
       if (git.sign === "own" && !signingKey(id)) return c.json({ error: "Add the signing key" }, 400);
       if (git.sign === "push" && !pushKey(id)) return c.json({ error: "Add a push key first" }, 400);
-      if (git.sign !== "own") removeKey(id, "sign"); // a key that is not used is only a risk
-      setGit(id, git);
+      changeGit(id, git);
       return c.json({});
     },
   )
@@ -77,6 +77,7 @@ export const boxes = new Hono<SignedIn>()
       const { secret, passphrase } = c.req.valid("json");
       const use = c.req.param("use") === "sign" ? "sign" : "push";
       await useOwnKey(c.var.user.id, use, `${secret}\n`, passphrase);
+      if (use === "sign") changeGit(c.var.user.id, { sign: "own" });
       return c.json({});
     },
   )
@@ -90,8 +91,7 @@ export const boxes = new Hono<SignedIn>()
     const { id } = c.var.user;
     const use = c.req.param("use") === "sign" ? "sign" : "push";
     removeKey(id, use);
-    const { sign, name, email, without } = getGit(id);
-    if (sign === (use === "sign" ? "own" : "push")) setGit(id, { sign: "no", name, email, without });
+    if (getGit(id).sign === (use === "sign" ? "own" : "push")) changeGit(id, { sign: "no" });
     return c.json({});
   })
   .post("/git/keys/push/new", (c) => {
@@ -107,14 +107,21 @@ export const boxes = new Hono<SignedIn>()
     return c.json({});
   })
   .delete("/boxes/:box", async (c) => {
+    await stopSessionsIn(c.var.user.id, c.req.param("box"));
     await pouch.deleteBox(currentPouch(c.var.user.id), c.req.param("box"));
     changed(c.var.user.id, "boxes");
     return c.json({});
   })
   .post("/boxes/:box/:action{start|stop|restart}", async (c) => {
     const action = c.req.param("action") as "start" | "stop" | "restart";
+    if (action === "stop") await stopSessionsIn(c.var.user.id, c.req.param("box"));
     await pouch.setBox(currentPouch(c.var.user.id), c.req.param("box"), action);
     changed(c.var.user.id, "boxes");
+    return c.json({});
+  })
+
+  .post("/boxes/:box/clean", async (c) => {
+    await leaveBox(c.var.user.id, c.req.param("box"));
     return c.json({});
   })
 
@@ -142,6 +149,7 @@ export const boxes = new Hono<SignedIn>()
   .put("/boxes/:box/file", async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));
     const path = files.fullPath(c.req.query("path") ?? "");
+    if (c.req.query("new") !== undefined) await files.mustBeFree(box, path);
     await files.writeFile(box, path, Buffer.from(await c.req.arrayBuffer()));
     return c.json({ path });
   })

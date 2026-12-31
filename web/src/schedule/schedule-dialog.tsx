@@ -22,7 +22,9 @@ export function ScheduleDialog(props: {
   text?: string;
   onClose: () => void;
 }) {
-  const sessions = (useSessions().data ?? []).filter(({ archived }) => !archived);
+  const sessions = (useSessions().data ?? []).filter(
+    ({ id, archived }) => !archived || id === props.schedule?.session_id,
+  );
   const boxes = useBoxes().data ?? [];
   const from = props.schedule ?? props.session ?? sessions[0]; // the choices of the last session
   const [text, setText] = useState(props.schedule?.text ?? props.text ?? "");

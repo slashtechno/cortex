@@ -15,6 +15,8 @@ export type Session = {
   working: number;
   /** 1 while an approval waits for the user. */
   waiting: number;
+  /** 1 when the last thing in the chat is a problem. */
+  failed: number;
   seen: number;
   archived: number;
   agent_id: string | null;
@@ -29,7 +31,9 @@ const select = `
   SELECT *, EXISTS (
     SELECT 1 FROM items
     WHERE session_id = sessions.id AND type = 'approval' AND data ->> 'answer' = 'waiting'
-  ) AS waiting
+  ) AS waiting, coalesce((
+    SELECT data ->> 'error' FROM items WHERE session_id = sessions.id ORDER BY id DESC LIMIT 1
+  ), 0) AS failed
   FROM sessions`;
 
 export const listSessions = (userId: string) =>
@@ -92,7 +96,7 @@ export function addSession(session: NewSession): Session {
 }
 
 /** Changes some columns of a session. Their names come from code, never from a request. */
-export function updateSession(id: string, columns: Partial<Omit<Session, "id" | "waiting">>) {
+export function updateSession(id: string, columns: Partial<Omit<Session, "id" | "waiting" | "failed">>) {
   const names = Object.keys(columns);
   db.prepare(`UPDATE sessions SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`).run(
     ...Object.values(columns),

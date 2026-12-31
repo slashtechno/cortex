@@ -7,13 +7,14 @@ import {
   Center,
   Group,
   Loader,
+  Menu,
   Stack,
   Text,
   Title,
   Tooltip,
 } from "@mantine/core";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type LucideIcon, TriangleAlert } from "lucide-react";
+import { EllipsisVertical, type LucideIcon, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import classes from "./ui.module.css";
@@ -109,6 +110,8 @@ export const IconButton = (props: {
   icon: LucideIcon;
   label: string;
   onClick?: () => void;
+  /** Makes it a link instead. */
+  href?: string;
   loading?: boolean;
   disabled?: boolean;
   filled?: boolean;
@@ -119,11 +122,24 @@ export const IconButton = (props: {
       onClick={props.onClick}
       loading={props.loading}
       disabled={props.disabled}
+      {...(props.href && { component: "a", href: props.href })}
       {...(props.filled && { variant: "filled", color: "blue" })}
     >
       <props.icon size={18} strokeWidth={1.75} />
     </ActionIcon>
   </Tooltip>
+);
+
+/** The ⋮ at the end of a row or a page, which opens what can be done with it. */
+export const More = (props: { label: string; loading?: boolean; children: ReactNode }) => (
+  <Menu position="bottom-end" shadow="md">
+    <Menu.Target>
+      <span>
+        <IconButton icon={EllipsisVertical} label={props.label} loading={props.loading} />
+      </span>
+    </Menu.Target>
+    <Menu.Dropdown>{props.children}</Menu.Dropdown>
+  </Menu>
 );
 
 export const Problem = ({ error }: { error: Error | null | undefined | false }) =>

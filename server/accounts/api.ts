@@ -36,8 +36,13 @@ export const accounts = new Hono<SignedIn>()
     const { id } = store.addAccount(c.var.user.id, input);
     return c.json({ id });
   })
-  .patch("/accounts/:id", body(newAccount.pick({ name: true })), (c) => {
-    store.renameAccount(c.var.user.id, c.req.param("id"), c.req.valid("json").name);
+  .put("/accounts/:id", body(newAccount.omit({ kind: true })), async (c) => {
+    const { name, url, key } = c.req.valid("json");
+    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    if (!account) return c.json({ error: "That account was removed" }, 404);
+    const changed = { ...account, name, url: url || account.url, key: key || account.key };
+    if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
+    store.changeAccount(changed);
     return c.json({});
   })
   .delete("/accounts/:id", (c) => {

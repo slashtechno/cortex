@@ -36,10 +36,10 @@ function SignedIn() {
 }
 
 function Pages() {
-  useLiveUpdates();
+  const lost = useLiveUpdates();
   useOpenedNotification();
   return (
-    <Shell>
+    <Shell lost={lost}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/session/:id" element={<ChatPage />} />

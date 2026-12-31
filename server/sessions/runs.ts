@@ -11,7 +11,7 @@ import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
-import type { Item } from "./items.ts";
+import type { Deed, Item } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -111,7 +111,7 @@ export async function openInTerminal(sessionId: string): Promise<string> {
 export async function leaveBox(userId: string, name: string) {
   const box = await openBox(userId, name);
   const sessions = listSessions(userId).filter((session) => session.box === name);
-  await Promise.all(sessions.map(({ id }) => stopSession(id)));
+  await stopSessionsIn(userId, name);
   for (const { id } of sessions) {
     for (const item of listItems(id))
       if (item.type === "user" && item.data.snapshot)
@@ -159,8 +159,19 @@ export function answerAgent(item: ApprovalItem, allowed: boolean): boolean {
 export function resumeSessions() {
   for (const { id } of unfinishedSessions()) {
     closeApprovals(id);
-    startWork(id, (job) => work(id, job, true));
+    carryOn(id);
   }
+}
+
+/** Goes on after a problem, from where the agent was. */
+export function carryOn(sessionId: string) {
+  if (!jobs.has(sessionId)) startWork(sessionId, (job) => work(sessionId, job, true));
+}
+
+/** Before a box stops. Otherwise they would start it again to carry on. */
+export async function stopSessionsIn(userId: string, box: string) {
+  const working = listSessions(userId).filter((session) => session.box === box && jobs.has(session.id));
+  await Promise.all(working.map(({ id }) => stopSession(id)));
 }
 
 // ---- the work itself ----
@@ -285,16 +296,19 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     ...setup,
     agentPoint: session.agent_point,
     prompt: promptFor(session.agent_id, unsent),
-    ask: (title, detail) => askUser(sessionId, title, detail),
+    ask: (deed) => askUser(sessionId, deed),
     on(event) {
       if (event.type === "started") agentId = event.agentId;
       else if (event.type === "accepted") {
         updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
       } else if (event.type === "signIn") {
-        const { id, name } = setup.account;
-        const text = `Sign in to ${name} in this box to go on.`;
-        addItem(sessionId, { type: "note", data: { text, error: true, signIn: id } });
+        const { id, name, kind } = setup.account;
+        const plan = kinds[kind].signIn !== null;
+        const text = plan
+          ? `Sign in to ${name} in this box to go on.`
+          : `${name} did not accept the API key.`;
+        addItem(sessionId, { type: "note", data: { text, error: true, ...(plan && { signIn: id }) } });
       } else if (event.type === "title") nameSession(sessionId, event.title);
       else chat.write(event);
     },
@@ -337,9 +351,9 @@ function markSent(item: UserItem) {
   saveItem(item);
 }
 
-function askUser(sessionId: string, title: string, detail: string) {
+function askUser(sessionId: string, { input = "", ...deed }: Deed) {
   if (jobs.get(sessionId)?.stopped.signal.aborted) return Promise.resolve(false);
-  const item = addItem(sessionId, { type: "approval", data: { title, detail, answer: "waiting" } });
+  const item = addItem(sessionId, { type: "approval", data: { ...deed, detail: input, answer: "waiting" } });
   updateSession(sessionId, { seen: 0 });
   return new Promise<boolean>((resolve) => waiting.set(item.id, resolve));
 }

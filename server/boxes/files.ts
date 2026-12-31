@@ -50,14 +50,19 @@ export async function writeFile(box: Connection, path: string, content: Buffer) 
 export const makeFolder = (box: Connection, path: string) => must(box, "mkdir", "-p", "--", path);
 export const deletePath = (box: Connection, path: string) => must(box, "rm", "-rf", "--", path);
 
-/** Never replaces something that is already there. */
-export async function movePath(box: Connection, from: string, to: string) {
+export async function mustBeFree(box: Connection, path: string) {
   const sftp = await box.files();
-  const taken = await wait((done) => sftp.lstat(to, done)).then(
+  const taken = await wait((done) => sftp.lstat(path, done)).then(
     () => true,
     () => false,
   );
   if (taken) throw new Error("Something with that name is already there");
+}
+
+/** Never replaces something that is already there. */
+export async function movePath(box: Connection, from: string, to: string) {
+  const sftp = await box.files();
+  await mustBeFree(box, to);
   await wait<void>((done) => sftp.rename(from, to, done));
 }
 

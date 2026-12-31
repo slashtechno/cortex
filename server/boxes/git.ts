@@ -10,12 +10,16 @@ import { parseSsh, pushKey, signingKey } from "./keys.ts";
 /** sign says what signs every commit, if anything: the push key, or one of its own. without lists boxes that get no key. */
 export type Git = { sign: "no" | "push" | "own"; name: string; email: string; without: string[] };
 
+const saved = (userId: string): Git =>
+  getSetting<Git>(userId, "git") ?? { sign: "no", name: "", email: "", without: [] };
+
 export function getGit(userId: string) {
-  const git = getSetting<Git>(userId, "git") ?? { sign: "no", name: "", email: "", without: [] };
+  const git = saved(userId);
   return { ...git, key: pushKey(userId)?.label ?? null, signingKey: signingKey(userId)?.label ?? null };
 }
 
-export const setGit = (userId: string, git: Git) => setSetting(userId, "git", git);
+export const changeGit = (userId: string, change: Partial<Git>) =>
+  setSetting(userId, "git", { ...saved(userId), ...change });
 
 /** The keys a box may use now: one to push with, and one that signs every commit. */
 export function keysFor(userId: string, box: string) {

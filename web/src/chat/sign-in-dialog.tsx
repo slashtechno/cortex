@@ -11,10 +11,12 @@ export function SignInDialog({
   account,
   box,
   onClose,
+  onDone,
 }: {
   account: string;
   box: string;
   onClose: () => void;
+  onDone?: () => void;
 }) {
   const queries = useQueryClient();
   const kind = useAccounts().data?.find(({ id }) => id === account)?.kind;
@@ -62,7 +64,13 @@ export function SignInDialog({
         )}
         <Problem error={pass.error} />
         <Group justify="flex-end">
-          <Button variant="filled" onClick={close}>
+          <Button
+            variant="filled"
+            onClick={() => {
+              close();
+              onDone?.();
+            }}
+          >
             Done
           </Button>
         </Group>

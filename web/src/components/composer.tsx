@@ -23,6 +23,7 @@ export function Composer(props: {
   tags?: ReactNode;
   menu?: ReactNode;
   onStop?: () => void;
+  stopping?: boolean;
 }) {
   const [text, setText] = useDraft(props.draft);
   const [files, setFiles] = useState<File[]>([]);
@@ -124,13 +125,14 @@ export function Composer(props: {
           </Menu.Dropdown>
         </Menu>
         <div className={classes.choices}>{props.children}</div>
-        {props.onStop && empty ? (
+        {props.onStop && (
           <Tooltip label="Stop">
-            <ActionIcon variant="default" aria-label="Stop" onClick={props.onStop}>
+            <ActionIcon variant="default" aria-label="Stop" onClick={props.onStop} loading={props.stopping}>
               <Square size={14} fill="currentColor" />
             </ActionIcon>
           </Tooltip>
-        ) : (
+        )}
+        {!(props.onStop && empty) && (
           <Tooltip label="Send">
             <ActionIcon
               variant="filled"
@@ -166,8 +168,15 @@ async function upload(box: string | null, file: File): Promise<string> {
   return (await putFile(box, path, file)).path;
 }
 
-export async function putFile(box: string, path: string, content: Blob | string): Promise<{ path: string }> {
-  const response = await fetch(`/api/boxes/${box}/file?path=${encodeURIComponent(path)}`, {
+/** Replaces what is there, unless it has to be new. */
+export async function putFile(
+  box: string,
+  path: string,
+  content: Blob | string,
+  isNew = false,
+): Promise<{ path: string }> {
+  const query = new URLSearchParams({ path, ...(isNew && { new: "" }) });
+  const response = await fetch(`/api/boxes/${box}/file?${query}`, {
     method: "PUT",
     body: content,
   });

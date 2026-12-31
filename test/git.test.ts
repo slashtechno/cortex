@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generateKey, type SecretKeyPacket } from "openpgp";
 import type { Connection } from "../server/boxes/connection.ts";
-import { getGit, gitEnv, lendGitKey, setGit } from "../server/boxes/git.ts";
+import { changeGit, getGit, gitEnv, lendGitKey } from "../server/boxes/git.ts";
 import { createPushKey, removeKey, useOwnKey } from "../server/boxes/keys.ts";
 import { db } from "../server/db.ts";
 
@@ -54,7 +54,7 @@ test("a private key of the user's own works with its passphrase, and a mistake s
 
 test("a box that is switched off gets no key, and neither does any box once the key is removed", () => {
   createPushKey("git");
-  setGit("git", { sign: "push", name: "", email: "", without: ["untrusted"] });
+  changeGit("git", { sign: "push", name: "", email: "", without: ["untrusted"] });
   assert.ok(gitEnv("git", "box", "/s").SSH_AUTH_SOCK);
   assert.deepEqual(gitEnv("git", "untrusted", "/s"), {});
   removeKey("git", "push");

@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Kind } from "../server/accounts/kinds.ts";
 import { addAccount } from "../server/accounts/store.ts";
-import { setGit } from "../server/boxes/git.ts";
+import { changeGit } from "../server/boxes/git.ts";
 import { createPushKey } from "../server/boxes/keys.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
@@ -100,7 +100,7 @@ for (const [agent, kind, where] of [
 
     test("signs a commit with a key that is not in the box", async () => {
       createPushKey(user);
-      setGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com", without: [] });
+      changeGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com", without: [] });
       const session = start("strict");
       await sendMessage(
         session.id,

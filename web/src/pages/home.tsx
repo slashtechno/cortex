@@ -86,7 +86,7 @@ function Start({ last }: { last: Session | undefined }) {
     );
   if (accounts.data?.length === 0)
     return (
-      <Empty action={<TextLink to="/settings/models">Add an account</TextLink>}>
+      <Empty action={<TextLink to="/settings/accounts">Add an account</TextLink>}>
         Add a Claude or ChatGPT plan, an API key, or a local model to start.
       </Empty>
     );

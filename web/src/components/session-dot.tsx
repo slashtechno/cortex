@@ -8,8 +8,10 @@ export const stateOf = (session: Session) =>
       ? { kind: "busy" as const, label: "Open in a terminal" }
       : session.working
         ? { kind: "busy" as const, label: "Working" }
-        : session.seen
-          ? { kind: "off" as const, label: "Done" }
-          : { kind: "new" as const, label: "New result" };
+        : session.failed
+          ? { kind: "needs" as const, label: "Stopped by a problem" }
+          : session.seen
+            ? { kind: "off" as const, label: "Done" }
+            : { kind: "new" as const, label: "New result" };
 
 export const SessionDot = ({ session }: { session: Session }) => <Dot {...stateOf(session)} />;

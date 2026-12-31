@@ -1,12 +1,13 @@
 import { CopyButton, Menu, Title, UnstyledButton } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
+import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
+  ArrowDown,
   ArrowLeft,
   CalendarClock,
   Download,
-  EllipsisVertical,
   PanelRight,
   PencilLine,
   SquareTerminal,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { StickToBottom } from "use-stick-to-bottom";
+import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
 import { Files } from "../box/files.tsx";
@@ -23,8 +24,8 @@ import { Terminals } from "../box/terminal.tsx";
 import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
-import { Empty, IconButton, Loaded, PageBar, TextLink } from "../components/ui.tsx";
-import { api, type Session, send, useAction, useSessions } from "../lib/api.ts";
+import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
+import { api, type Session, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
@@ -60,8 +61,13 @@ function Chat({ session }: { session: Session }) {
     queryFn: () => send(api.sessions[":id"].items.$get({ param })),
   });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
-  const change = useAction((json: Partial<Pick<Session, "model" | "mode">> & { account_id?: string }) =>
-    send(api.sessions[":id"].$patch({ param, json })),
+  const change = useAction(
+    (json: Partial<Pick<Session, "model" | "mode">> & { account_id?: string }) =>
+      send(api.sessions[":id"].$patch({ param, json })),
+    {
+      onSuccess: () =>
+        session.working && notifications.show({ message: "The agent does this from its next reply on." }),
+    },
   );
 
   // A result counts as seen once it is on a screen somebody looks at.
@@ -95,8 +101,8 @@ function Chat({ session }: { session: Session }) {
             {(items) => (
               <StickToBottom className={classes.log} resize="instant" initial="instant">
                 <StickToBottom.Content className={classes.rows}>
-                  {visible(items).map((item) => (
-                    <ChatItem key={item.id} item={item as Item} session={session} />
+                  {visible(items as Item[]).map((item, index, all) => (
+                    <ChatItem key={item.id} item={item} session={session} last={index === all.length - 1} />
                   ))}
                   {Boolean(session.working) && !session.waiting && (
                     <p className={classes.working} role="status">
@@ -104,6 +110,7 @@ function Chat({ session }: { session: Session }) {
                     </p>
                   )}
                 </StickToBottom.Content>
+                <ToNewest />
               </StickToBottom>
             )}
           </Loaded>
@@ -127,6 +134,7 @@ function Chat({ session }: { session: Session }) {
                 </Menu.Item>
               }
               onStop={session.working ? () => stop.mutate() : undefined}
+              stopping={stop.isPending}
             >
               <ModelPicker
                 box={box}
@@ -154,14 +162,32 @@ function Chat({ session }: { session: Session }) {
   );
 }
 
-/** Thoughts are shown only while they are the newest thing: they say what is going on, not what was done. */
-const visible = (items: { id: number; type: string }[]) =>
-  items.filter((item, index) => item.type !== "thinking" || index === items.length - 1);
+const waits = (item: Item) => item.type === "approval" && item.data.answer === "waiting";
+
+/**
+ * Thoughts are shown only while they are the newest thing: they say what is going on, not what was done.
+ * What waits for an answer comes last, because an agent can go on while it does.
+ */
+const visible = (items: Item[]) => {
+  const shown = items.filter((item, index) => item.type !== "thinking" || index === items.length - 1);
+  return [...shown.filter((item) => !waits(item)), ...shown.filter(waits)];
+};
+
+function ToNewest() {
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  if (isAtBottom) return null;
+  return (
+    <div className={classes.toNewest}>
+      <IconButton icon={ArrowDown} label="Go to the newest" onClick={() => scrollToBottom()} />
+    </div>
+  );
+}
 
 function Header({ session, beside, onToggle }: { session: Session; beside: boolean; onToggle: () => void }) {
   const navigate = useNavigate();
   const param = { id: session.id };
   const [dialog, setDialog] = useState<"rename" | "export">();
+  const schedules = (useSchedules().data ?? []).filter(({ session_id }) => session_id === session.id);
   const archive = useAction(
     () => send(api.sessions[":id"].archive.$post({ param, json: { archived: !session.archived } })),
     { onSuccess: () => !session.archived && navigate("/") },
@@ -194,50 +220,43 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
               label={beside ? "Hide the box" : "Show changes and files"}
               onClick={onToggle}
             />
-            <Menu position="bottom-end" shadow="md">
-              <Menu.Target>
-                <span>
-                  <IconButton icon={EllipsisVertical} label="Session options" />
-                </span>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setDialog("rename")}>
-                  Rename
-                </Menu.Item>
-                <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
-                  Export
-                </Menu.Item>
-                <CopyButton value={`cortex ${session.id}`}>
-                  {({ copied, copy }) => (
-                    <Menu.Item
-                      leftSection={<SquareTerminal size={16} />}
-                      onClick={copy}
-                      closeMenuOnClick={false}
-                    >
-                      {copied ? "Copied. Run it in the box." : "Copy terminal command"}
-                    </Menu.Item>
-                  )}
-                </CopyButton>
-                <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
-                  {session.archived ? "Move out of the archive" : "Archive"}
-                </Menu.Item>
-                <Menu.Divider />
-                <Menu.Item
-                  color="red"
-                  leftSection={<Trash2 size={16} />}
-                  onClick={() =>
-                    confirm(
-                      "Delete this session?",
-                      "The chat is deleted for good. Files in the box stay.",
-                      "Delete session",
-                      () => remove.mutate(),
-                    )
-                  }
-                >
-                  Delete
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
+            <More label="Session options">
+              <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setDialog("rename")}>
+                Rename
+              </Menu.Item>
+              <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
+                Export
+              </Menu.Item>
+              <CopyButton value={`cortex ${session.id}`}>
+                {({ copied, copy }) => (
+                  <Menu.Item
+                    leftSection={<SquareTerminal size={16} />}
+                    onClick={copy}
+                    closeMenuOnClick={false}
+                  >
+                    {copied ? "Copied. Run it in the box." : "Copy terminal command"}
+                  </Menu.Item>
+                )}
+              </CopyButton>
+              <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
+                {session.archived ? "Move out of the archive" : "Archive"}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
+                color="red"
+                leftSection={<Trash2 size={16} />}
+                onClick={() =>
+                  confirm(
+                    "Delete this session?",
+                    `The chat${schedules.length > 0 ? " and its schedules are" : " is"} deleted for good. Files in the box stay.`,
+                    "Delete session",
+                    () => remove.mutate(),
+                  )
+                }
+              >
+                Delete
+              </Menu.Item>
+            </More>
           </>
         }
       />

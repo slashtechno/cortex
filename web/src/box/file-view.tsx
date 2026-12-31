@@ -16,19 +16,34 @@ import { CannotShow, fileUrl } from "./files.tsx";
 
 const tooLong = 2_000_000; // the editor slows down in a browser past this; the download has no limit
 
+/** Text of files that was changed but not saved, for when the panel was closed over it. */
+const unsaved = new Map<string, string>();
+
 /** One file: a picture, a page to read, or text to change. */
 export default function FileView({ box, path, onClose }: { box: string; path: string; onClose: () => void }) {
   const name = path.split("/").pop()!;
   const colours = useComputedColorScheme();
   const queries = useQueryClient();
-  const [text, setText] = useState<string>();
+  const id = `${box}:${path}`;
+  const [text, setText] = useState(unsaved.get(id));
+  const write = (text: string) => {
+    unsaved.set(id, text);
+    setText(text);
+  };
+  const leave = () => {
+    unsaved.delete(id);
+    onClose();
+  };
   const [language, setLanguage] = useState<LanguageSupport>();
   const [reading, setReading] = useState(/\.(md|markdown)$/i.test(name));
   const file = useQuery({ queryKey: ["file", box, path], queryFn: () => load(box, path), staleTime: 0 });
   const saved = file.data?.kind === "text" ? file.data.text : undefined;
   const changed = text !== undefined && text !== saved;
   const save = useAction(() => putFile(box, path, text!), {
-    onSuccess: () => queries.setQueryData(["file", box, path], { kind: "text", text }),
+    onSuccess: () => {
+      unsaved.delete(id);
+      queries.setQueryData(["file", box, path], { kind: "text", text });
+    },
     shown: true,
   });
 
@@ -36,9 +51,7 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
     LanguageDescription.matchFilename(languages, name)?.load().then(setLanguage);
   }, [name]);
   const close = () =>
-    changed
-      ? confirm("Leave without saving?", `Your changes to ${name} are lost.`, "Leave", onClose)
-      : onClose();
+    changed ? confirm("Leave without saving?", `Your changes to ${name} are lost.`, "Leave", leave) : leave();
 
   return (
     <div className={classes.whole}>
@@ -61,9 +74,7 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
             Save
           </Button>
         )}
-        <a href={fileUrl(box, path, true)} aria-label="Download" className={classes.plain}>
-          <IconButton icon={Download} label="Download" />
-        </a>
+        <IconButton icon={Download} label="Download" href={fileUrl(box, path, true)} />
       </Group>
       <Problem error={save.error} />
       <div className={classes.pane}>
@@ -81,7 +92,7 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
             return (
               <CodeMirror
                 value={text ?? content.text}
-                onChange={setText}
+                onChange={write}
                 theme={colours}
                 extensions={language ? [language] : []}
                 height="100%"
