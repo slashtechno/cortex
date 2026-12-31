@@ -1,6 +1,7 @@
 import {
   Box,
   Button,
+  Code,
   CopyButton,
   Group,
   Input,
@@ -250,7 +251,7 @@ function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSav
             description={
               use === "push"
                 ? "Such as the file ~/.ssh/id_ed25519."
-                : "An SSH key file, or: gpg --armor --export-secret-keys <id>"
+                : "An SSH key file, or a GPG key from one of the commands below."
             }
             placeholder="-----BEGIN"
             autosize
@@ -259,6 +260,7 @@ function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSav
             value={secret}
             onChange={(event) => setSecret(event.currentTarget.value)}
           />
+          {use === "sign" && <GpgHelp />}
           <PasswordInput
             label="Passphrase, if it has one"
             autoComplete="off"
@@ -270,6 +272,22 @@ function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSav
     </FormDialog>
   );
 }
+
+const GpgHelp = () => (
+  <Stack gap={4}>
+    <Text size="xs">A GPG signing subkey, which leaves your main key out of Cortex:</Text>
+    <Code block style={{ whiteSpace: "pre-wrap" }}>
+      gpg --armor --export-secret-subkeys '&lt;subkey id&gt;!'
+    </Code>
+    <Text size="xs">Without one, the whole key:</Text>
+    <Code block style={{ whiteSpace: "pre-wrap" }}>
+      gpg --armor --export-secret-keys &lt;key id&gt;
+    </Code>
+    <Text size="xs">
+      <Code>gpg -K --keyid-format long</Code> lists the ids. A signing subkey is an ssb line with [S].
+    </Text>
+  </Stack>
+);
 
 const names = { push: "push key", sign: "signing key" };
 
