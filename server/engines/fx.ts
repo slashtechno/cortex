@@ -1,0 +1,248 @@
+// Runs fx in a box, through the Agent Client Protocol: https://fx.sh/docs/using-fx/acp
+import { Readable, Writable } from "node:stream";
+import {
+  client,
+  methods,
+  type NewSessionRequest,
+  ndJsonStream,
+  RequestError,
+  type SessionUpdate,
+} from "@agentclientprotocol/sdk";
+import { accountFolder } from "../accounts/kinds.ts";
+import type { Step } from "../sessions/items.ts";
+import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
+import { quote, startAgent } from "./process.ts";
+
+const notSignedIn = -32000;
+
+export const fx: Engine = {
+  start(run) {
+    let stopped = false;
+    let stop = () => {
+      stopped = true;
+    };
+    let steer = async (_text: string) => false;
+
+    const done = (async () => {
+      const connection = await connect(run);
+      const { agent } = connection;
+      try {
+        await agent.request(methods.agent.initialize, {
+          protocolVersion: 1,
+          clientCapabilities: { session: { notices: {} } }, // or fx mixes its own remarks into the reply
+        });
+        const sessionId = await openConversation(run, agent);
+        run.on({ type: "started", agentId: sessionId });
+        if (stopped) return;
+        stop = () => void agent.notify(methods.agent.session.cancel, { sessionId });
+        steer = (text) =>
+          agent
+            .request(methods.agent.session.prompt, {
+              sessionId,
+              prompt: [{ type: "text", text }],
+              _meta: { fx: { steer: true } },
+            })
+            .then(
+              () => true,
+              () => false,
+            );
+        const turn = agent.request(methods.agent.session.prompt, {
+          sessionId,
+          prompt: run.prompt === null ? [] : [{ type: "text", text: run.prompt }],
+          ...(run.prompt === null && { _meta: { fx: { continueRecovery: true } } }),
+        });
+        run.on({ type: "accepted" });
+        await turn;
+      } catch (error) {
+        if (run.box.closed) throw new ConnectionLost();
+        if (error instanceof RequestError && error.code === notSignedIn) run.on({ type: "signIn" });
+        else throw error;
+      } finally {
+        connection.close();
+      }
+    })();
+
+    return { done, stop: () => stop(), steer: (text) => steer(text) } satisfies Agent;
+  },
+};
+
+async function connect(run: Run) {
+  const home = accountFolder(run.account.id);
+  const provider = run.account.kind === "chatgpt" ? "codex" : "cortex";
+  await writeSettings(run, home);
+  const channel = await startAgent(
+    run.box,
+    run.sessionId,
+    run.folder,
+    { FX_HOME: home, CORTEX_TOKEN: run.token },
+    [
+      "/home/dev/.local/bin/fx",
+      "acp",
+      run.mode === "auto" ? "--auto" : "--ask",
+      "--provider",
+      provider,
+      "--model",
+      run.model,
+    ],
+  );
+  let problem = "";
+  channel.stderr.on("data", (bytes: Buffer) => {
+    problem = (problem + bytes).slice(-2000);
+  });
+  const read = reader(run);
+  const stream = ndJsonStream(Writable.toWeb(channel), Readable.toWeb(channel) as ReadableStream<Uint8Array>);
+  const connection = client({ name: "Cortex" })
+    .onRequest(methods.client.session.requestPermission, async ({ params }) => {
+      const { title, input, diffs } = describe(params.toolCall as ToolCall);
+      const allowed = await run.ask(title, input ?? diffs?.map((diff) => diff.after).join("\n") ?? "");
+      const option = params.options.find(({ kind }) => kind === (allowed ? "allow_once" : "reject_once"));
+      return {
+        outcome: option ? { outcome: "selected", optionId: option.optionId } : { outcome: "cancelled" },
+      };
+    })
+    .onNotification(methods.client.session.update, ({ params }) => read(params.update))
+    .connect(stream);
+  channel.on("close", () => connection.close(new Error(problem.trim() || "fx stopped unexpectedly")));
+  return connection;
+}
+
+type Client = Awaited<ReturnType<typeof connect>>["agent"];
+
+async function openConversation(run: Run, agent: Client): Promise<string> {
+  const options: Pick<NewSessionRequest, "cwd" | "mcpServers"> = {
+    cwd: run.folder,
+    mcpServers: [
+      {
+        type: "http",
+        name: "cortex",
+        url: `http://127.0.0.1:${run.box.port}/mcp`,
+        headers: [{ name: "Authorization", value: `Bearer ${run.token}` }],
+      },
+    ],
+  };
+  if (run.agentId) {
+    await agent.request(methods.agent.session.resume, { sessionId: run.agentId, ...options });
+    return run.agentId;
+  }
+  const { sessionId } = await agent.request(methods.agent.session.new, {
+    ...options,
+    _meta: { fx: { systemPrompt: [{ type: "text", text: run.instructions }] } },
+  });
+  return sessionId;
+}
+
+/** Points fx at Cortex, which passes its requests on to the account's own address with the key added. */
+async function writeSettings(run: Run, home: string) {
+  const settings = {
+    auto_upgrade: false,
+    permission: { "mcp_cortex_*": "allow" }, // Cortex asks about its own tools itself
+    providers: {
+      cortex: {
+        protocol: "openai-chat-completions",
+        base_url: `http://127.0.0.1:${run.box.port}/models`,
+        auth: { type: "bearer", env: "CORTEX_TOKEN" },
+      },
+    },
+  };
+  await run.box.run(
+    `mkdir -p ${quote(home)} && cat > ${quote(`${home}/settings.json`)}`,
+    JSON.stringify(settings, null, 2),
+  );
+}
+
+type ToolCall = {
+  toolCallId: string;
+  name?: string;
+  title?: string;
+  kind?: string;
+  rawInput?: Record<string, unknown>;
+};
+
+/** Turns what fx reports into rows of the chat. */
+function reader(run: Run) {
+  const steps = new Map<string, Step>();
+  const texts = new Map<string, string>();
+  let block = 0; // fx names a whole reply, which can have steps between its paragraphs
+
+  function add(type: "text" | "thinking", id: string, more: string) {
+    const key = `${type}:${id}:${block}`;
+    const text = (texts.get(key) ?? "") + more;
+    texts.set(key, text);
+    run.on({ type, key, text });
+  }
+
+  return (update: SessionUpdate) => {
+    switch (update.sessionUpdate) {
+      case "agent_message_chunk":
+        if (update.content.type === "text") add("text", update.messageId ?? "", update.content.text);
+        break;
+      case "agent_thought_chunk":
+        if (update.content.type === "text") add("thinking", update.messageId ?? "", update.content.text);
+        break;
+      case "tool_call": {
+        block++;
+        const step: Step = { key: update.toolCallId, status: "running", ...describe(update as ToolCall) };
+        steps.set(step.key, step);
+        run.on({ type: "step", step });
+        break;
+      }
+      case "tool_call_update": {
+        const step = steps.get(update.toolCallId);
+        if (!step) break;
+        const output = update.content
+          ?.map((part) => (part.type === "content" && part.content.type === "text" ? part.content.text : ""))
+          .join("\n");
+        if (output) step.output = step.kind === "subagent" ? subagentReply(output) : output;
+        if (update.status === "completed") step.status = "done";
+        if (update.status === "failed") step.status = "failed";
+        run.on({ type: "step", step });
+        break;
+      }
+    }
+  };
+}
+
+/** fx reports a subagent as JSON after a line of explanation. The user wants what it said. */
+function subagentReply(output: string): string {
+  try {
+    const reply = JSON.parse(output.slice(output.indexOf("{")));
+    return reply.output ?? reply.result ?? output;
+  } catch {
+    return output;
+  }
+}
+
+/** Says in Cortex's own words what a tool of fx is about to do. */
+function describe(call: ToolCall): Pick<Step, "kind" | "title" | "input" | "diffs"> {
+  const input = call.rawInput ?? {};
+  const text = (key: string) => String(input[key] ?? "");
+  const path = text("path");
+  switch (call.name) {
+    case "shell":
+      return { kind: "command", title: text("command") || text("action"), input: text("command") };
+    case "write_file":
+      return { kind: "edit", title: path, diffs: [{ path, before: "", after: text("content") }] };
+    case "edit_file":
+      return {
+        kind: "edit",
+        title: path,
+        diffs: [{ path, before: text("old_string"), after: text("new_string") }],
+      };
+    case "read_file":
+      return { kind: "read", title: path };
+    case "web_fetch":
+      return { kind: "read", title: text("url") };
+    case "subagent":
+      return { kind: "subagent", title: call.title ?? text("agent"), input: text("message") };
+    default:
+      return {
+        kind: call.kind === "search" ? "search" : "tool",
+        title:
+          call.kind === "search" ? text("pattern") || text("query") || (call.title ?? "") : readable(call),
+        input: JSON.stringify(input, null, 2),
+      };
+  }
+}
+
+const readable = (call: ToolCall) =>
+  (call.name ?? call.title ?? "tool").replace(/^mcp_cortex_/, "").replaceAll("_", " ");

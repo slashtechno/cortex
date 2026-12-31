@@ -1,0 +1,125 @@
+import { randomUUID } from "node:crypto";
+import { changed, changes } from "../changes.ts";
+import { db } from "../db.ts";
+import type { Item, ItemContent } from "./items.ts";
+
+export type Session = {
+  id: string;
+  user_id: string;
+  title: string;
+  box: string;
+  folder: string;
+  account_id: string | null;
+  model: string;
+  mode: "strict" | "auto";
+  working: number;
+  /** 1 while an approval waits for the user. */
+  waiting: number;
+  seen: number;
+  archived: number;
+  agent_id: string | null;
+  agent_point: string | null;
+  created_at: number;
+  updated_at: number;
+};
+
+const select = `
+  SELECT *, EXISTS (
+    SELECT 1 FROM items
+    WHERE session_id = sessions.id AND type = 'approval' AND data ->> 'answer' = 'waiting'
+  ) AS waiting
+  FROM sessions`;
+
+export const listSessions = (userId: string) =>
+  db.prepare(`${select} WHERE user_id = ? ORDER BY updated_at DESC`).all(userId) as Session[];
+
+export const unfinishedSessions = () => db.prepare(`${select} WHERE working = 1`).all() as Session[];
+
+export function getSession(id: string): Session {
+  const session = db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;
+  if (!session) throw new Error("That session no longer exists");
+  return session;
+}
+
+export type NewSession = Pick<
+  Session,
+  "user_id" | "title" | "box" | "folder" | "account_id" | "model" | "mode"
+>;
+
+export function addSession(session: NewSession): Session {
+  const id = randomUUID().slice(0, 8);
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO sessions (id, user_id, title, box, folder, account_id, model, mode, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    session.user_id,
+    session.title,
+    session.box,
+    session.folder,
+    session.account_id,
+    session.model,
+    session.mode,
+    now,
+    now,
+  );
+  changed(session.user_id, "sessions");
+  return getSession(id);
+}
+
+/** Changes some columns of a session. Their names come from code, never from a request. */
+export function updateSession(id: string, columns: Partial<Omit<Session, "id" | "waiting">>) {
+  const names = Object.keys(columns);
+  db.prepare(`UPDATE sessions SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`).run(
+    ...Object.values(columns),
+    id,
+  );
+  changed(getSession(id).user_id, "sessions");
+}
+
+export function deleteSession(id: string) {
+  const { user_id } = getSession(id);
+  db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+  changed(user_id, "sessions");
+}
+
+// ---- the rows of a chat ----
+
+type Row = Omit<Item, "data"> & { data: string };
+const parse = (row: Row) => ({ ...row, data: JSON.parse(row.data) }) as Item;
+
+export const listItems = (sessionId: string) =>
+  (db.prepare("SELECT * FROM items WHERE session_id = ? ORDER BY id").all(sessionId) as Row[]).map(parse);
+
+export function getItem(id: number): Item {
+  const row = db.prepare("SELECT * FROM items WHERE id = ?").get(id) as Row | undefined;
+  if (!row) throw new Error("That is no longer in the chat");
+  return parse(row);
+}
+
+export function addItem<Content extends ItemContent>(sessionId: string, content: Content): Item & Content {
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO items (session_id, type, data, created_at) VALUES (?, ?, ?, ?)")
+    .run(sessionId, content.type, JSON.stringify(content.data), Date.now());
+  const item = getItem(Number(lastInsertRowid));
+  tell(item);
+  return item as Item & Content;
+}
+
+export function saveItem(item: Item) {
+  db.prepare("UPDATE items SET data = ? WHERE id = ?").run(JSON.stringify(item.data), item.id);
+  tell(item);
+}
+
+/** Removes a row of the chat and all that follow it. */
+export function cutItems(sessionId: string, fromId: number) {
+  db.prepare("DELETE FROM items WHERE session_id = ? AND id >= ?").run(sessionId, fromId);
+  changed(getSession(sessionId).user_id, `items/${sessionId}`);
+}
+
+function tell(item: Item) {
+  const { user_id } = db.prepare("SELECT user_id FROM sessions WHERE id = ?").get(item.session_id) as Session;
+  changes.emit("change", user_id, { item });
+  if (item.type === "approval") changed(user_id, "sessions"); // whether one waits is part of the session
+}

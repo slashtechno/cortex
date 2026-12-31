@@ -18,13 +18,16 @@ export function openDb(folder: string): Db {
   return db;
 }
 
+/** The one database of this Cortex. */
+export const db = openDb(process.env.CORTEX_DATA ?? "data");
+
 /** Runs the numbered files in migrations/ that this database has not had yet. */
 function migrate(db: Db) {
   const { user_version: done } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   for (const file of readdirSync(migrations).sort()) {
     const number = Number.parseInt(file, 10);
     if (number <= done) continue;
-    transaction(db, () => {
+    transactionOn(db, () => {
       db.exec(readFileSync(join(migrations, file), "utf8"));
       db.exec(`PRAGMA user_version = ${number}`);
     });
@@ -32,7 +35,11 @@ function migrate(db: Db) {
 }
 
 /** Makes every change in work, or none of them. */
-export function transaction<T>(db: Db, work: () => T): T {
+export function transaction<T>(work: () => T): T {
+  return transactionOn(db, work);
+}
+
+function transactionOn<T>(db: Db, work: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = work();
@@ -44,15 +51,14 @@ export function transaction<T>(db: Db, work: () => T): T {
   }
 }
 
-export function getSetting<T>(db: Db, name: string): T | undefined {
-  const row = db.prepare("SELECT value FROM settings WHERE name = ?").get(name) as
-    | { value: string }
-    | undefined;
-  return row && (JSON.parse(row.value) as T);
+export function getSetting<T>(userId: string, name: string): T | undefined {
+  const row = db.prepare("SELECT value FROM settings WHERE user_id = ? AND name = ?").get(userId, name);
+  return row && (JSON.parse(row.value as string) as T);
 }
 
-export function setSetting(db: Db, name: string, value: unknown) {
+export function setSetting(userId: string, name: string, value: unknown) {
   db.prepare(
-    "INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-  ).run(name, JSON.stringify(value));
+    `INSERT INTO settings (user_id, name, value) VALUES (?, ?, ?)
+     ON CONFLICT (user_id, name) DO UPDATE SET value = excluded.value`,
+  ).run(userId, name, JSON.stringify(value));
 }

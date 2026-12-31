@@ -1,0 +1,44 @@
+// What a program in a box can reach of Cortex: its session's tools and its session's models.
+// A request comes over the box's own connection and must carry the token of a working session.
+import { getRequestListener } from "@hono/node-server";
+import { Hono } from "hono";
+import { proxy } from "hono/proxy";
+import { getAccount } from "../accounts/store.ts";
+import { boxServer } from "../boxes/live.ts";
+import { sessionForToken } from "../sessions/runs.ts";
+import type { Session } from "../sessions/store.ts";
+import { answerMcp } from "./mcp.ts";
+
+const gateway = new Hono<{ Variables: { session: Session } }>();
+
+gateway.use(async (c, next) => {
+  const token = (c.req.header("authorization") ?? "").replace(/^Bearer /, "");
+  const session = sessionForToken(token);
+  if (!session) return c.json({ error: "Not a working session" }, 401);
+  c.set("session", session);
+  await next();
+});
+
+gateway.all("/mcp", (c) => answerMcp(c.get("session"), c.req.raw));
+
+// Only what a conversation needs, so that code in a box cannot use the key for anything else.
+const modelPaths = ["/chat/completions", "/v1/messages", "/v1/messages/count_tokens"];
+
+/** Passes a request on to the account's own address with its key, which the box never sees. */
+gateway.post("/models/*", (c) => {
+  const account = getAccount(c.get("session").account_id);
+  const path = c.req.path.slice("/models".length);
+  if (!account || !modelPaths.includes(path)) return c.json({ error: "Not allowed" }, 403);
+  const { search } = new URL(c.req.url);
+  return proxy(`${account.url}${path}${search}`, {
+    ...c.req,
+    headers: { ...c.req.header(), host: undefined, authorization: undefined, ...keyHeaders(account) },
+  });
+});
+
+export function keyHeaders({ kind, key }: { kind: string; key: string }): Record<string, string> {
+  if (!key) return {};
+  return kind === "anthropic" ? { "x-api-key": key } : { authorization: `Bearer ${key}` };
+}
+
+export const answerBoxes = () => boxServer.on("request", getRequestListener(gateway.fetch));

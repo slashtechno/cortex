@@ -1,0 +1,58 @@
+-- People who can sign in. Nothing is shared between them: every table below belongs to one user.
+CREATE TABLE users (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    admin      INTEGER NOT NULL DEFAULT 0, -- may add and remove users, and nothing more
+    password   TEXT NOT NULL DEFAULT '',   -- hashed; empty until the invitation is used
+    created_at INTEGER NOT NULL
+) STRICT;
+
+-- Things a user has one of, such as the pouch server they use. Each value is JSON.
+CREATE TABLE settings (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name    TEXT NOT NULL,
+    value   TEXT NOT NULL,
+    PRIMARY KEY (user_id, name)
+) STRICT;
+
+-- Where models come from. The kind also decides which agent runs them; see accounts/kinds.ts.
+CREATE TABLE accounts (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    url        TEXT NOT NULL DEFAULT '',
+    key        TEXT NOT NULL DEFAULT '', -- never leaves Cortex, not even to a box
+    created_at INTEGER NOT NULL
+) STRICT;
+
+-- A conversation with an agent working in a folder of a box.
+CREATE TABLE sessions (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    box         TEXT NOT NULL,
+    folder      TEXT NOT NULL,
+    account_id  TEXT REFERENCES accounts (id) ON DELETE SET NULL,
+    model       TEXT NOT NULL,
+    mode        TEXT NOT NULL CHECK (mode IN ('strict', 'auto')),
+    working     INTEGER NOT NULL DEFAULT 0,     -- still 1 after a crash, so the work is carried on
+    seen        INTEGER NOT NULL DEFAULT 1,     -- 0 while a result has not been looked at
+    archived    INTEGER NOT NULL DEFAULT 0,
+    agent_id    TEXT,                           -- the agent's own name for the conversation
+    agent_point TEXT,                           -- after an edit: where in it to go on from
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+) STRICT;
+
+-- The rows of a chat, in order: messages, steps, approvals. A row changes while its step runs.
+-- What data holds for each type is in sessions/items.ts.
+CREATE TABLE items (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    type       TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX items_by_session ON items (session_id, id);
+CREATE INDEX waiting_approvals ON items (session_id) WHERE type = 'approval' AND data ->> 'answer' = 'waiting';

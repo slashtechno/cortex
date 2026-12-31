@@ -1,0 +1,48 @@
+// What a chat is made of. Both agents are turned into these, and the web app shows nothing else.
+
+export type Item = { id: number; session_id: string; created_at: number } & ItemContent;
+
+export type ItemContent =
+  | { type: "user"; data: UserMessage }
+  | { type: "text"; data: { text: string; point?: string } }
+  | { type: "thinking"; data: { text: string } }
+  | { type: "step"; data: Step }
+  | { type: "approval"; data: Approval }
+  | { type: "note"; data: Note };
+
+export type UserMessage = {
+  text: string;
+  /** Who sent it, when that is not the user: a schedule or another session. */
+  from?: string;
+  /** False until the agent has it. An unsent message is sent again after a restart. */
+  sent: boolean;
+  /** The folder as it was just before, for "undo file changes". */
+  snapshot?: string;
+};
+
+/** Something the agent did: a command, a file change, a search, a tool, or a subagent. */
+export type Step = {
+  key: string; // the agent's own id for it
+  kind: "command" | "edit" | "read" | "search" | "tool" | "subagent";
+  title: string;
+  status: "running" | "done" | "failed";
+  input?: string;
+  output?: string;
+  diffs?: { path: string; before: string; after: string }[];
+};
+
+export type Approval = {
+  title: string;
+  detail: string;
+  /** "gone" when the agent stopped before the user answered. */
+  answer: "waiting" | "allowed" | "denied" | "gone";
+  /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
+  action?: { tool: string; input: unknown };
+};
+
+export type Note = {
+  text: string;
+  error?: boolean;
+  /** Set when an account has to be signed in to in this box. */
+  signIn?: string;
+};

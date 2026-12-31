@@ -1,0 +1,186 @@
+// The same tests for both agents, with a real box and a real model, so a difference between them shows.
+// Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>".
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Kind } from "../server/accounts/kinds.ts";
+import { addAccount } from "../server/accounts/store.ts";
+import { openBox, usePouch } from "../server/boxes/live.ts";
+import { db } from "../server/db.ts";
+import type { Item } from "../server/sessions/items.ts";
+import { answerAgent, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
+import { addSession, getSession, listItems, type Session } from "../server/sessions/store.ts";
+import { answerBoxes } from "../server/tools/gateway.ts";
+
+const { POUCH_URL: url = "", POUCH_TOKEN: token = "", POUCH_BOX: box = "" } = process.env;
+const user = "tester";
+
+before(async () => {
+  if (!url) return;
+  db.prepare("INSERT INTO users (id, name, created_at) VALUES (?, ?, 0)").run(user, user);
+  answerBoxes();
+  await usePouch(user, { url, token });
+});
+
+after(async () => {
+  if (url) (await openBox(user, box)).close();
+});
+
+for (const [agent, kind, where] of [
+  ["fx", "openai", process.env.TEST_FX],
+  ["claude", "anthropic", process.env.TEST_CLAUDE],
+] as [string, Kind, string | undefined][]) {
+  describe(agent, { skip: !url || !where, concurrency: true, timeout: 55_000 }, () => {
+    const [address = "", model = ""] = (where ?? "").split(" ");
+    let account: string;
+    before(() => {
+      account = addAccount(user, { name: agent, kind, url: address, key: "" }).id;
+    });
+
+    const start = (mode: Session["mode"]) => {
+      const folder = `/home/dev/test/${crypto.randomUUID().slice(0, 8)}`;
+      return addSession({ user_id: user, title: "", box, folder, account_id: account, model, mode });
+    };
+    const inFolder = async ({ folder }: Session, command: string) =>
+      (await (await openBox(user, box)).run(`cd ${folder} && ${command}`)).out.trim();
+
+    test("changes a file and runs a command, and the chat shows both", async () => {
+      const session = start("auto");
+      await sendMessage(
+        session.id,
+        "Create a.txt containing exactly: one. Then run `cat a.txt`. Then reply with the word finished.",
+      );
+      await idle(session);
+      assert.equal(await inFolder(session, "cat a.txt"), "one");
+      const items = listItems(session.id);
+      const steps = items.filter((item) => item.type === "step").map(({ data }) => data);
+      assert.ok(steps.some(({ kind, title, diffs }) => kind === "edit" && title.endsWith("a.txt") && diffs));
+      assert.ok(
+        steps.some(
+          ({ kind, status, output }) => kind === "command" && status === "done" && output?.includes("one"),
+        ),
+      );
+      assert.match(lastText(items), /finished/i);
+    });
+
+    test("in Strict, asks before each command and change, and no means no", async () => {
+      const session = start("strict");
+      await sendMessage(
+        session.id,
+        "Do each of these with its own tool call, going on if one is refused: 1) run `ls` 2) run `touch b.txt` 3) create c.txt containing hi with your file writing tool. Do not retry.",
+      );
+      const asked = await answerAll(session, false);
+      assert.ok(asked.length >= 3, `asked only about: ${asked}`);
+      assert.equal(await inFolder(session, "ls"), "");
+    });
+
+    test("takes a message while it works", async () => {
+      const session = start("auto");
+      await sendMessage(
+        session.id,
+        "Run `sleep 6; echo one`, then create note.txt containing the word apple.",
+      );
+      await firstStep(session);
+      await sleep(1000);
+      await sendMessage(session.id, "Change of plan: write banana instead of apple.");
+      await idle(session);
+      assert.match(await inFolder(session, "cat note.txt"), /banana/);
+    });
+
+    test("stops when told to, with what it started", async () => {
+      const session = start("auto");
+      await sendMessage(session.id, "Run `sleep 20; touch late.txt` in the foreground.");
+      await firstStep(session);
+      await sleep(1500);
+      await stopSession(session.id);
+      assert.equal(getSession(session.id).working, 0);
+      assert.equal(await inFolder(session, "pgrep -fc 'sleep 2[0]; touch'"), "0");
+    });
+
+    test("goes back to an earlier message, and undoes the files", async () => {
+      const session = start("auto");
+      await sendMessage(session.id, "My favourite number is 71. Reply with only: ok");
+      await idle(session);
+      await sendMessage(session.id, "Create wrong.txt containing: wrong. My favourite colour is green.");
+      await idle(session);
+      const second = listItems(session.id).filter((item) => item.type === "user")[1]!;
+      await editMessage(
+        session.id,
+        second.id,
+        "Without using tools: what is my favourite number, and what is my favourite colour? Say unknown if I never told you.",
+        true,
+      );
+      await idle(session);
+      assert.equal(await inFolder(session, "ls"), "");
+      const answer = lastText(listItems(session.id));
+      assert.match(answer, /71/);
+      assert.doesNotMatch(answer, /green/i);
+    });
+  });
+}
+
+/** Cuts the box off while both agents work in it. Alone, because it cuts off everything in the box. */
+describe("a lost connection", { skip: !url, timeout: 55_000 }, () => {
+  test("is carried on from", async () => {
+    const sessions = [];
+    for (const [kind, where] of [
+      ["openai", process.env.TEST_FX],
+      ["anthropic", process.env.TEST_CLAUDE],
+    ] as [Kind, string | undefined][]) {
+      if (!where) continue;
+      const [address = "", model = ""] = where.split(" ");
+      const account_id = addAccount(user, { name: kind, kind, url: address, key: "" }).id;
+      const folder = `/home/dev/test/${crypto.randomUUID().slice(0, 8)}`;
+      sessions.push(addSession({ user_id: user, title: "", box, folder, account_id, model, mode: "auto" }));
+    }
+    await Promise.all(
+      sessions.map(async (session) => {
+        await sendMessage(
+          session.id,
+          "Run `echo x >> count.txt; sleep 8`, then create after.txt containing the word done.",
+        );
+        await firstStep(session);
+      }),
+    );
+    await sleep(1500);
+    (await openBox(user, box)).close();
+    await Promise.all(sessions.map(idle));
+    for (const { folder, id } of sessions) {
+      const { out } = await (await openBox(user, box)).run(`cd ${folder}; cat after.txt; ls`);
+      assert.match(out, /done/, JSON.stringify(listItems(id).map((item) => [item.type, item.data])));
+    }
+  });
+});
+
+const lastText = (items: Item[]) =>
+  (items.findLast((item) => item.type === "text")?.data as { text: string })?.text;
+
+async function until(check: () => boolean, limit = 50_000) {
+  const end = Date.now() + limit;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("Waited too long");
+    await sleep(50);
+  }
+}
+
+const firstStep = ({ id }: Session) =>
+  until(() => !getSession(id).working || listItems(id).some((item) => item.type === "step"));
+
+/** Waits for the end of the work, and fails with what the chat says went wrong. */
+async function idle({ id }: Session) {
+  await until(() => !getSession(id).working);
+  for (const item of listItems(id))
+    if (item.type === "note" && item.data.error) throw new Error(item.data.text);
+}
+
+/** Answers everything the agent asks until it is done. Returns what it asked. */
+async function answerAll(session: Session, allowed: boolean) {
+  const asked: string[] = [];
+  while (getSession(session.id).working) {
+    for (const item of listItems(session.id))
+      if (item.type === "approval" && item.data.answer === "waiting" && answerAgent(item, allowed))
+        asked.push(item.data.title);
+    await sleep(50);
+  }
+  return asked;
+}

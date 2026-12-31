@@ -18,7 +18,9 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
   const ready = Promise.withResolvers<void>();
   client.on("ready", ready.resolve);
   client.on("error", ready.reject); // after "ready" this does nothing, and "close" follows
+  let closed = false;
   client.on("close", () => {
+    closed = true;
     ready.reject(new Error(`The connection to ${name} closed`));
     onClose();
   });
@@ -84,5 +86,16 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     return sftp;
   }
 
-  return { start, run, terminal, dial, listen, files, close: () => client.end() };
+  return {
+    start,
+    run,
+    terminal,
+    dial,
+    listen,
+    files,
+    close: () => client.end(),
+    get closed() {
+      return closed;
+    },
+  };
 }
