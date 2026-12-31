@@ -1,5 +1,0 @@
-# Joins Cortex to a reverse proxy's Docker network (docs/install.md), where core is `<project>-core`. The box stays off it.
-networks:
-  front: !override
-    name: ${CORTEX_PROXY_NETWORK:?set CORTEX_PROXY_NETWORK to the reverse proxy's Docker network}
-    external: true
