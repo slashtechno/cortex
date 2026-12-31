@@ -1,0 +1,93 @@
+// Two people on one Cortex, through the web API they would use.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { addAccount } from "../server/accounts/store.ts";
+import { api } from "../server/api.ts";
+import { addUser, issueToken } from "../server/auth/users.ts";
+import { addItem, addSession } from "../server/sessions/store.ts";
+
+/** Accepts an invitation and returns a way to make requests as that person. */
+async function join(name: string, admin = false) {
+  const user = addUser(name, admin);
+  const answer = await api.request(`/invite/${issueToken(user.id, "invite")}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://localhost" },
+    body: JSON.stringify({ password: "a long password" }),
+  });
+  assert.equal(answer.status, 200, await answer.text());
+  const cookie = answer.headers.get("set-cookie")!.split(";")[0]!;
+  const ask = (path: string, method = "GET", json?: unknown) =>
+    api.request(path, {
+      method,
+      headers: { cookie, origin: "http://localhost", "content-type": "application/json" },
+      body: json === undefined ? undefined : JSON.stringify(json),
+    });
+  return { user, ask };
+}
+
+let robin: Awaited<ReturnType<typeof join>>;
+let sam: typeof robin;
+before(async () => {
+  robin = await join("robin", true);
+  sam = await join("sam");
+});
+
+test("nobody reaches a session or account of somebody else, not even an admin", async () => {
+  const account = addAccount(sam.user.id, {
+    name: "Mine",
+    kind: "openai",
+    url: "http://localhost:1",
+    key: "k",
+  });
+  const { id } = addSession({
+    user_id: sam.user.id,
+    title: "Private",
+    box: "box",
+    folder: "/home/dev/work",
+    account_id: account.id,
+    model: "m",
+    mode: "auto",
+  });
+  addItem(id, { type: "text", data: { text: "secret" } });
+
+  assert.equal((await sam.ask(`/sessions/${id}/items`)).status, 200);
+  for (const [path, method, json] of [
+    [`/sessions/${id}/items`, "GET"],
+    [`/sessions/${id}/export?format=json`, "GET"],
+    [`/sessions/${id}/messages`, "POST", { text: "hello" }],
+    [`/sessions/${id}`, "PATCH", { title: "Taken" }],
+    [`/sessions/${id}`, "DELETE"],
+    [`/accounts/${account.id}/models`, "GET"],
+  ] as [string, string, unknown?][])
+    assert.equal((await robin.ask(path, method, json)).status, 404, `${method} ${path}`);
+  assert.deepEqual(await (await robin.ask("/sessions")).json(), []);
+  assert.deepEqual(await (await robin.ask("/accounts")).json(), []);
+
+  // Somebody else's account cannot be used for a session of one's own either.
+  const borrowed = {
+    text: "hi",
+    box: "box",
+    folder: "/home/dev/work",
+    account_id: account.id,
+    model: "m",
+    mode: "auto",
+  };
+  assert.equal((await robin.ask("/sessions", "POST", borrowed)).status, 404);
+  const own = addAccount(robin.user.id, { name: "Own", kind: "openai", url: "http://localhost:1", key: "k" });
+  const { id: ownId } = addSession({
+    ...borrowed,
+    account_id: own.id,
+    user_id: robin.user.id,
+    title: "",
+  } as never);
+  assert.equal((await robin.ask(`/sessions/${ownId}`, "PATCH", { account_id: account.id })).status, 404);
+  // The page is told that there is a key, never the key.
+  assert.doesNotMatch(await (await sam.ask("/accounts")).text(), /"key"/);
+});
+
+test("only an admin manages people, and only somebody signed in gets anything", async () => {
+  assert.equal((await sam.ask("/users")).status, 403);
+  assert.equal((await robin.ask("/users")).status, 200);
+  for (const path of ["/sessions", "/accounts", "/boxes", "/git", "/users", "/events", "/me"])
+    assert.equal((await api.request(path)).status, 401, path);
+});

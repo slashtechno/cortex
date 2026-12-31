@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
+import { getAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox } from "../boxes/live.ts";
 import { body } from "../http.ts";
@@ -18,6 +19,8 @@ const settings = z.object({
   mode: z.enum(["strict", "auto"]),
 });
 
+const noAccount = { error: "That account was removed. Choose another model." };
+
 /** Only the owner of a session reaches it. To anyone else it does not exist. */
 const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { session: store.Session } }>(
   async (c, next) => {
@@ -34,17 +37,19 @@ export const sessions = new Hono<SignedIn>()
   .post(
     "/sessions",
     body(
-      settings
-        .omit({ title: true })
-        .extend({ text, box: z.string().min(1, "Choose a box"), folder: z.string() }),
+      settings.omit({ title: true }).extend({
+        text,
+        box: z.string().min(1, "Choose a box"),
+        folder: z.string().startsWith("/", "Choose a folder"),
+      }),
     ),
     async (c) => {
-      const { text, folder, ...input } = c.req.valid("json");
+      const { text, ...input } = c.req.valid("json");
+      if (!getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
       const session = store.addSession({
         ...input,
         user_id: c.var.user.id,
         title: store.titleFrom(text),
-        folder: folder || "/home/dev/work",
       });
       await runs.sendMessage(session.id, text);
       return c.json({ id: session.id });
@@ -54,6 +59,7 @@ export const sessions = new Hono<SignedIn>()
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
     const input = c.req.valid("json");
+    if (input.account_id && !getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
     store.updateSession(c.var.session.id, { ...input, ...(moved && { agent_id: null, agent_point: null }) });

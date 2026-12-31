@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { lazy, memo, Suspense, useState } from "react";
 import type { Item, Step } from "../../../server/sessions/items.ts";
+import { shortPath } from "../box/choose-folder.tsx";
 import { Markdown } from "../components/markdown.tsx";
 import { Problem } from "../components/ui.tsx";
 import { api, type Session, send, useAction } from "../lib/api.ts";
@@ -107,7 +108,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
         {item.data.snapshot && (
           <Checkbox
             label="Also undo file changes made since"
-            description={`Puts ${session.folder.replace("/home/dev", "~")} back as it was, including changes made by you or another session.`}
+            description={`Puts ${shortPath(session.folder)} back as it was, including changes made by you or another session.`}
             checked={undoFiles}
             onChange={(event) => setUndoFiles(event.currentTarget.checked)}
           />
@@ -183,7 +184,7 @@ function StepRow({ step }: { step: Step }) {
 
 const answers = {
   allowed: { icon: Check, text: "You allowed" },
-  denied: { icon: X, text: "You refused" },
+  refused: { icon: X, text: "You refused" },
   gone: { icon: X, text: "Not answered in time" },
 };
 

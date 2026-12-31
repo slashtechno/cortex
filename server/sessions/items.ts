@@ -35,7 +35,7 @@ export type Approval = {
   title: string;
   detail: string;
   /** "gone" when the agent stopped before the user answered. */
-  answer: "waiting" | "allowed" | "denied" | "gone";
+  answer: "waiting" | "allowed" | "refused" | "gone";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
   action?: { tool: string; input: unknown };
 };

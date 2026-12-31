@@ -59,7 +59,7 @@ export const Section = (props: {
           </Text>
         )}
       </div>
-      {props.action}
+      {props.action && <div className={classes.action}>{props.action}</div>}
     </Group>
     {props.children}
   </Stack>

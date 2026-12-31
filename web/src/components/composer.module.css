@@ -18,6 +18,11 @@
 .choices > * {
   min-width: 0;
 }
+/* The first, such as the box, is short and says the most. */
+.choices > :first-child:not(:last-child) {
+  flex: none;
+  max-width: 45%;
+}
 .tag {
   display: inline-flex;
   align-items: center;

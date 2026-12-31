@@ -6,11 +6,12 @@ import ssh2, { type ParsedKey } from "ssh2";
 import { getSetting, setSetting } from "../db.ts";
 import type { Connection } from "./connection.ts";
 
-export type Git = { on: boolean; name: string; email: string };
+/** on lends the key, which is enough to push. sign also signs every commit with it. */
+export type Git = { on: boolean; sign: boolean; name: string; email: string };
 type Key = { secret: string; open: string };
 
 export function getGit(userId: string) {
-  const git = getSetting<Git>(userId, "git") ?? { on: false, name: "", email: "" };
+  const git = getSetting<Git>(userId, "git") ?? { on: false, sign: false, name: "", email: "" };
   return { ...git, key: gitKey(userId).open };
 }
 
@@ -57,14 +58,14 @@ function answer(userId: string, stream: Duplex) {
 
 /** What programs started by Cortex need to use the key. The box's own git settings stay as they are. */
 export function gitEnv(userId: string, socket: string): Record<string, string> {
-  const { on, name, email, key } = getGit(userId);
+  const { on, sign, name, email, key } = getGit(userId);
   if (!on) return {};
   const settings = {
     "user.name": name,
     "user.email": email,
-    "user.signingkey": `key::${key}`,
-    "gpg.format": "ssh",
-    "commit.gpgsign": "true",
+    // Off is said too: a box set up to sign with a key on the user's own computer could not commit without them.
+    "commit.gpgsign": String(sign),
+    ...(sign && { "user.signingkey": `key::${key}`, "gpg.format": "ssh" }),
     "core.sshCommand": "ssh -o StrictHostKeyChecking=accept-new", // nobody is there to answer about a new host
   };
   const env: Record<string, string> = { SSH_AUTH_SOCK: socket };

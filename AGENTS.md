@@ -39,8 +39,12 @@ When two conflict, the earlier one wins.
   only what is shared by all of them. There are no default settings: a new session starts with
   the last choices.
 - **Plan sign-ins belong to the agent.** The user signs in to Claude Code or fx inside a box.
-  Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys are kept by
-  Cortex and given to the boxes that use them.
+  Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys stay in
+  Cortex: an agent reaches its model through Cortex, which adds the key, so no key enters a box.
+- **Everything belongs to one user,** and a request for somebody else's thing gets "not found".
+  Each user connects to pouch themselves, so pouch keeps their boxes apart. The only role is admin,
+  who adds and removes people.
+- **Cortex installs the agents itself,** in fixed versions and its own folder of the box.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
   Cortex does itself (undoing file changes), or every session goes without. A difference that
@@ -57,6 +61,25 @@ When two conflict, the earlier one wins.
 - **Comments say why,** in a line, where it is not obvious.
 - **No personal data in the repo:** no real names, addresses, hostnames or text from live data.
   Fixtures use `example.com`.
+
+## Words
+
+One word for each thing, in the UI, the code and the docs.
+
+| Word              | Means                                                         | Not                   |
+| ----------------- | ------------------------------------------------------------- | --------------------- |
+| session           | a conversation with an agent, working in a folder of a box    | task, thread, run     |
+| chat              | what is on the screen of a session                            | conversation, log     |
+| message           | what the user or another session sends                        | prompt                |
+| step              | one thing an agent did: a command, a change, a tool call      | action, tool use      |
+| box               | a machine of the pouch server                                 | sandbox, container    |
+| account           | where models come from: a plan, a key or an address           | provider              |
+| allow, refuse     | the two answers to an approval                                | approve, deny, reject |
+| create            | a new thing that did not exist                                | make, add             |
+| add               | something that exists already, such as an account or a person | create                |
+| delete            | gone for good                                                 | remove                |
+| remove            | Cortex lets go of it, and it may live on elsewhere            | delete                |
+| sign in, sign out |                                                               | log in, authenticate  |
 
 ## Polish through simplicity
 

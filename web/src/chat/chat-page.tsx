@@ -13,7 +13,6 @@ import { Terminal } from "../box/terminal.tsx";
 import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
-import { SessionDot } from "../components/session-dot.tsx";
 import { Empty, IconButton, Loaded, PageBar, TextLink } from "../components/ui.tsx";
 import { api, type Session, send, useAction, useSessions } from "../lib/api.ts";
 import { Changes } from "./changes.tsx";
@@ -166,7 +165,6 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
         }
         actions={
           <>
-            <SessionDot session={session} />
             <IconButton
               icon={PanelRight}
               label={beside ? "Hide the box" : "Show changes and files"}

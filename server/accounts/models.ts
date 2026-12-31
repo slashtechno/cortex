@@ -1,4 +1,5 @@
 import type { LiveBox } from "../boxes/live.ts";
+import { programs } from "../engines/install.ts";
 import { quote } from "../engines/process.ts";
 import { accountFolder } from "./kinds.ts";
 import type { Account } from "./store.ts";
@@ -9,7 +10,7 @@ export async function listModels(account: Account, box: () => Promise<LiveBox>):
     case "claude":
       return ["opus", "sonnet", "haiku"]; // Claude Code's own names for the newest of each
     case "chatgpt": {
-      const command = `FX_HOME=${quote(accountFolder(account.id))} FX_PROVIDER=codex ~/.local/bin/fx models ls --json`;
+      const command = `FX_HOME=${quote(accountFolder(account.id))} FX_PROVIDER=codex ${programs.fx.path} models ls --json`;
       const { code, out } = await (await box()).run(command);
       if (code !== 0) throw new Error("Sign in to this account in the box to see its models");
       return JSON.parse(out).ids;

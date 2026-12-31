@@ -1,6 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
 import { Cpu } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
+import { kinds } from "../../../server/accounts/kinds.ts";
+import { SignInDialog } from "../chat/sign-in-dialog.tsx";
 import { api, send, useAccounts } from "../lib/api.ts";
 import { Picker } from "./picker.tsx";
 
@@ -13,6 +16,7 @@ export function ModelPicker(props: {
   onChange: (choice: ModelChoice) => void;
 }) {
   const navigate = useNavigate();
+  const [signingIn, setSigningIn] = useState<string>();
   const accounts = useAccounts().data ?? [];
   const lists = useQueries({
     queries: accounts.map(({ id }) => ({
@@ -35,21 +39,35 @@ export function ModelPicker(props: {
   const current = value && `${value.account_id} ${value.model}`;
   // The one in use stays in the list when its account cannot be asked right now.
   const missing = value && !known.some((choice) => choice.value === current);
-  const failed = accounts.filter((_, index) => lists[index]?.isError).map(({ name }) => name);
+  const failed = accounts.filter((_, index) => lists[index]?.isError);
+  // A plan only says which models it has once it is signed in, and that is done in each box.
+  const signIns = failed
+    .filter(({ kind }) => props.box && kinds[kind].signIn)
+    .map(({ id, name }) => ({ value: `sign-in ${id}`, label: `Sign in, in ${props.box}`, group: name }));
 
   return (
-    <Picker
-      quiet
-      icon={Cpu}
-      label="Choose a model"
-      choices={missing ? [{ value: current!, label: value.model }, ...known] : known}
-      value={current}
-      onChange={(choice) => {
-        const space = choice.indexOf(" ");
-        props.onChange({ account_id: choice.slice(0, space), model: choice.slice(space + 1) });
-      }}
-      empty={failed.length > 0 ? `No models from ${failed.join(", ")}. Check the account.` : "No models yet"}
-      footer={{ label: "Add an account", run: () => navigate("/settings/models") }}
-    />
+    <>
+      <Picker
+        quiet
+        icon={Cpu}
+        label="Choose a model"
+        choices={[...(missing ? [{ value: current!, label: value.model }] : []), ...known, ...signIns]}
+        value={current}
+        onChange={(choice) => {
+          const space = choice.indexOf(" ");
+          if (choice.startsWith("sign-in ")) setSigningIn(choice.slice(space + 1));
+          else props.onChange({ account_id: choice.slice(0, space), model: choice.slice(space + 1) });
+        }}
+        empty={
+          failed.length > 0
+            ? `No models from ${failed.map(({ name }) => name).join(", ")}. Check the account.`
+            : "No models yet"
+        }
+        footer={{ label: "Add an account", run: () => navigate("/settings/models") }}
+      />
+      {signingIn && props.box && (
+        <SignInDialog account={signingIn} box={props.box} onClose={() => setSigningIn(undefined)} />
+      )}
+    </>
   );
 }

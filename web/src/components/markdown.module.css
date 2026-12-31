@@ -21,3 +21,8 @@
   background: var(--side);
   border: 1px solid var(--mantine-color-default-border);
 }
+.text pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}

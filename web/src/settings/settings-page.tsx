@@ -7,13 +7,13 @@ import { GitSettings } from "./git.tsx";
 import { ModelSettings } from "./models.tsx";
 import { PeopleSettings } from "./people.tsx";
 import { PouchSettings } from "./pouch.tsx";
-import { SecuritySettings } from "./security.tsx";
+import { ProfileSettings } from "./profile.tsx";
 
 const sections = [
   { id: "models", name: "Models", show: ModelSettings },
   { id: "pouch", name: "Pouch", show: PouchSettings },
   { id: "git", name: "Git", show: GitSettings },
-  { id: "security", name: "Sign-in", show: SecuritySettings },
+  { id: "profile", name: "Profile", show: ProfileSettings },
   { id: "people", name: "People", show: PeopleSettings, admin: true },
   { id: "archive", name: "Archive", show: ArchiveSettings },
 ];
@@ -26,13 +26,7 @@ export function SettingsPage() {
   const shown = sections.filter((section) => admin || !section.admin);
   return (
     <Page title="Settings">
-      <Tabs
-        value={section}
-        onChange={(id) => navigate(`/settings/${id}`)}
-        variant="pills"
-        color="gray"
-        keepMounted={false}
-      >
+      <Tabs value={section} onChange={(id) => navigate(`/settings/${id}`)}>
         <Tabs.List mb="lg">
           {shown.map(({ id, name }) => (
             <Tabs.Tab key={id} value={id}>

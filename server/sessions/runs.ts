@@ -8,6 +8,7 @@ import { db } from "../db.ts";
 import { claude } from "../engines/claude.ts";
 import { type Agent, type AgentEvent, ConnectionLost, type Run } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
+import { installed, programs } from "../engines/install.ts";
 import { stopAgent } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Item } from "./items.ts";
@@ -95,7 +96,7 @@ export function answerAgent(item: ApprovalItem, allowed: boolean): boolean {
   const answer = waiting.get(item.id);
   if (!answer) return false;
   waiting.delete(item.id);
-  saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "denied" } });
+  saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
   answer(allowed);
   return true;
 }
@@ -157,12 +158,20 @@ async function work(sessionId: string, job: Job, cutOff: boolean) {
 
 async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserItem[]) {
   const session = getSession(sessionId);
-  const account = getAccount(session.account_id);
+  const account = getAccount(session.user_id, session.account_id);
   if (!account) throw new Error("The account this session used was removed. Choose another model.");
   if (unsent[0] && !unsent[0].data.snapshot) {
     unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
     saveItem(unsent[0]);
   }
+  const { engine } = kinds[account.kind];
+  let setup: Item | undefined;
+  await installed(box, engine, () => {
+    const text = `Installing ${programs[engine].name} in this box. This happens once.`;
+    setup = addItem(sessionId, { type: "note", data: { text } });
+  });
+  if (setup)
+    saveItem({ ...setup, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
   const chat = chatWriter(sessionId);
   let agentId = "";
   const run: Run = {
@@ -191,7 +200,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     },
   };
   try {
-    job.agent = engines[kinds[account.kind].engine].start(run);
+    job.agent = engines[engine].start(run);
     if (job.stopped.signal.aborted) job.agent.stop();
     await job.agent.done;
   } catch (error) {
@@ -207,7 +216,7 @@ function nameSession(sessionId: string, title: string) {
   if (!exists(sessionId)) return;
   const first = listItems(sessionId).find((item) => item.type === "user") as UserItem | undefined;
   if (first && getSession(sessionId).title === titleFrom(first.data.text))
-    updateSession(sessionId, { title });
+    updateSession(sessionId, { title: title.replaceAll("`", "") });
 }
 
 /** The text for the agent, or null when there is nothing new and it should carry on. */

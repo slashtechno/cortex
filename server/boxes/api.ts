@@ -54,6 +54,7 @@ export const boxes = new Hono<SignedIn>()
     body(
       z.object({
         on: z.boolean(),
+        sign: z.boolean(),
         name: z.string().trim().min(1, "Enter a name"),
         email: z.email("Enter an email address"),
       }),

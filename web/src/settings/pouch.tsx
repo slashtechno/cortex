@@ -1,9 +1,9 @@
-import { Anchor, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Anchor, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Loaded, Problem, Row, Rows, Section, Waiting } from "../components/ui.tsx";
+import { Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
 import { api, send, useAction, usePouch } from "../lib/api.ts";
 
 export function PouchSettings() {
@@ -77,7 +77,16 @@ function Connect({ suggested, onDone }: { suggested: string; onDone: () => void 
         >
           Open pouch
         </Button>
-        {problem ? <Problem error={problem} /> : <Waiting />}
+        {problem ? (
+          <Problem error={problem} />
+        ) : (
+          <Group gap="xs">
+            <Loader size="xs" />
+            <Text size="sm" c="dimmed">
+              Waiting until you have approved it
+            </Text>
+          </Group>
+        )}
         <Anchor component="button" size="sm" onClick={() => start.reset()}>
           Use another server
         </Anchor>

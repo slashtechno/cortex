@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Download,
   EllipsisVertical,
+  Eye,
+  EyeOff,
   File,
   FilePlus,
   Folder,
@@ -32,6 +34,7 @@ export function Files({ box, start }: { box: string; start: string }) {
   const queries = useQueryClient();
   const uploads = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState<"file" | "folder" | { rename: string }>();
+  const [showHidden, setShowHidden] = useState(false);
   const folder = search.get("folder") ?? start;
   const file = search.get("file");
   const open = (name: "folder" | "file", value: string | null) =>
@@ -78,6 +81,11 @@ export function Files({ box, start }: { box: string; start: string }) {
           })}
         </Breadcrumbs>
         <Group gap={2}>
+          <IconButton
+            icon={showHidden ? EyeOff : Eye}
+            label={showHidden ? "Leave out hidden files" : "Show hidden files"}
+            onClick={() => setShowHidden(!showHidden)}
+          />
           <IconButton icon={FilePlus} label="New file" onClick={() => setAsking("file")} />
           <IconButton icon={FolderPlus} label="New folder" onClick={() => setAsking("folder")} />
           <IconButton
@@ -99,12 +107,13 @@ export function Files({ box, start }: { box: string; start: string }) {
         </Group>
       </Group>
       <Loaded query={listing}>
-        {({ entries }) =>
-          entries.length === 0 ? (
-            <Empty>This folder is empty.</Empty>
+        {({ entries }) => {
+          const shown = entries.filter(({ name }) => showHidden || !name.startsWith("."));
+          return shown.length === 0 ? (
+            <Empty>{entries.length > 0 ? "Only hidden files are here." : "This folder is empty."}</Empty>
           ) : (
             <Rows>
-              {entries.map((entry) => {
+              {shown.map((entry) => {
                 const path = `${folder === "/" ? "" : folder}/${entry.name}`;
                 return (
                   <Row
@@ -165,8 +174,8 @@ export function Files({ box, start }: { box: string; start: string }) {
                 );
               })}
             </Rows>
-          )
-        }
+          );
+        }}
       </Loaded>
       {asking && (
         <AskText

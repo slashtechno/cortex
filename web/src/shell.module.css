@@ -75,7 +75,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (width < 48em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;

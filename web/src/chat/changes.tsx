@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
 import boxClasses from "../box/box.module.css";
+import { shortPath } from "../box/choose-folder.tsx";
 import { Empty, IconButton, Loaded, Section, Waiting } from "../components/ui.tsx";
 import { api, type Session, send } from "../lib/api.ts";
 
@@ -23,7 +24,7 @@ export function Changes({ session }: { session: Session }) {
     <div className={boxClasses.padded}>
       <Section
         title="Changes"
-        about={`In ${session.folder.replace("/home/dev", "~")}, since this session began.`}
+        about={`In ${shortPath(session.folder)}, since this session began.`}
         action={
           <IconButton
             icon={RefreshCw}

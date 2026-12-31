@@ -4,15 +4,6 @@
   height: 100%;
   min-height: 0;
 }
-.page h1,
-.bar h1 {
-  font-size: 16px;
-  font-weight: 600;
-}
-.page h2 {
-  font-size: 15px;
-  font-weight: 600;
-}
 .bar {
   display: flex;
   align-items: center;
@@ -33,6 +24,10 @@
 .column {
   max-width: 760px;
   margin: auto;
+}
+
+.action {
+  flex: none;
 }
 
 .rows {
@@ -118,6 +113,10 @@ button.main:hover {
   border-radius: 2px;
 }
 .dot[data-kind="busy"] {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  margin: 0 2px;
   border: 2px solid var(--mantine-color-default-border);
   border-top-color: var(--mantine-primary-color-filled);
   animation: turn 0.9s linear infinite;
@@ -128,7 +127,7 @@ button.main:hover {
   }
 }
 
-@media (max-width: 760px) {
+@media (width < 48em) {
   .bar {
     padding: 0 8px 0 14px;
   }

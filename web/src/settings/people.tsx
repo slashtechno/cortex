@@ -69,7 +69,7 @@ export function PeopleSettings() {
         <AskText
           title="Add a person"
           label="Name"
-          button="Make an invitation"
+          button="Create invitation"
           onClose={() => setAdding(false)}
           onSubmit={async (name) => {
             show((await send(api.users.$post({ json: { name } }))).invite);

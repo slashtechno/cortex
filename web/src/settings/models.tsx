@@ -1,7 +1,7 @@
-import { Button, Menu, PasswordInput, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
 import { EllipsisVertical, PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { type Kind, kinds, services } from "../../../server/accounts/kinds.ts";
+import { kinds, services } from "../../../server/accounts/kinds.ts";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
@@ -96,70 +96,66 @@ function AccountRow({ account }: { account: Account }) {
 }
 
 function AddAccount({ onClose }: { onClose: () => void }) {
-  const [kind, setKind] = useState<Kind>("claude");
+  const [service, setService] = useState<(typeof services)[number]>();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
-  const service = services.find((service) => service.url === url);
-  const suggested = kind === "openai" ? (service?.name ?? "") : kinds[kind].label;
+  const plan = service && kinds[service.kind].signIn !== null;
+  const own = service?.group === "Your own server";
   return (
     <FormDialog
       title="Add an account"
       button="Add"
       onClose={onClose}
-      disabled={
-        !(name.trim() || suggested) || (kind === "openai" && !url) || (kind === "anthropic" && !key && !url)
+      disabled={!service || !name.trim() || (!plan && !url) || (!plan && !own && !key)}
+      onSubmit={() =>
+        send(api.accounts.$post({ json: { kind: service!.kind, name: name.trim(), url, key } }))
       }
-      onSubmit={() => send(api.accounts.$post({ json: { kind, name: name.trim() || suggested, url, key } }))}
     >
-      <SegmentedControl
-        orientation="vertical"
-        aria-label="Kind"
-        value={kind}
-        onChange={(value) => setKind(value as Kind)}
-        data={Object.entries(kinds).map(([value, { label }]) => ({ value, label }))}
-      />
-      {kind === "openai" && (
-        <>
-          <div>
-            <Picker
-              label="Choose a service"
-              choices={services.map(({ name, url }) => ({ value: url, label: name }))}
-              value={service ? url : null}
-              onChange={setUrl}
-            />
-          </div>
-          <TextInput
-            label="Address"
-            description="Any service that works like OpenAI's."
-            placeholder="https://api.example.com/v1"
-            value={url}
-            onChange={(event) => setUrl(event.currentTarget.value)}
-          />
-        </>
+      <div>
+        <Picker
+          label="Choose a service"
+          choices={services.map(({ name, group }) => ({ value: name, label: name, group }))}
+          value={service?.name ?? null}
+          onChange={(name) => {
+            const chosen = services.find((service) => service.name === name)!;
+            setService(chosen);
+            setUrl(chosen.url);
+            setName(chosen.url || kinds[chosen.kind].signIn ? chosen.name : "");
+          }}
+        />
+      </div>
+      {own && (
+        <TextInput
+          label="Address"
+          description="As Cortex reaches it. It has to work like OpenAI's."
+          placeholder="http://localhost:8080/v1"
+          value={url}
+          onChange={(event) => setUrl(event.currentTarget.value)}
+        />
       )}
-      {kinds[kind].signIn === null && (
+      {service && !plan && (
         <PasswordInput
-          label="API key"
+          label={own ? "API key, if it needs one" : "API key"}
           description="Stays in Cortex. Boxes never get it."
           autoComplete="off"
           value={key}
           onChange={(event) => setKey(event.currentTarget.value)}
         />
       )}
-      <TextInput
-        label="Name"
-        placeholder={suggested || "My models"}
-        value={name}
-        onChange={(event) => setName(event.currentTarget.value)}
-      />
-      {kinds[kind].signIn !== null && (
-        <Stack gap={4}>
-          <Text size="sm" c="dimmed">
-            You sign in inside each box, the first time a session there uses it. Programs in that box can read
-            the sign-in.
-          </Text>
-        </Stack>
+      {service && (
+        <TextInput
+          label="Name"
+          description="Tells several of one kind apart."
+          value={name}
+          onChange={(event) => setName(event.currentTarget.value)}
+        />
+      )}
+      {plan && (
+        <Text size="sm" c="dimmed">
+          You sign in once in each box, the first time a session there uses it. Programs in that box can read
+          the sign-in.
+        </Text>
       )}
     </FormDialog>
   );

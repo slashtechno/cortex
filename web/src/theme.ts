@@ -1,5 +1,13 @@
 // Every colour, size and default of the app. Pages use components, which use these.
-import { ActionIcon, Button, type CSSVariablesResolver, createTheme, Modal, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  type CSSVariablesResolver,
+  createTheme,
+  Modal,
+  Tabs,
+  Tooltip,
+} from "@mantine/core";
 
 export const theme = createTheme({
   primaryColor: "blue",
@@ -8,6 +16,7 @@ export const theme = createTheme({
   fontFamily: '"Inter Variable", system-ui, sans-serif',
   fontFamilyMonospace: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
   defaultRadius: "md",
+  headings: { fontWeight: "600", sizes: { h1: { fontSize: "16px" }, h2: { fontSize: "15px" } } },
   colors: {
     blue: [
       "#eef3ff",
@@ -26,6 +35,13 @@ export const theme = createTheme({
     Button: Button.extend({ defaultProps: { variant: "default", fw: 500 } }),
     ActionIcon: ActionIcon.extend({ defaultProps: { variant: "subtle", color: "gray", size: "lg" } }),
     Modal: Modal.extend({ defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.4 } } }),
+    // What is chosen looks the same here as in the sidebar.
+    Tabs: Tabs.extend({
+      defaultProps: { variant: "pills", keepMounted: false },
+      vars: () => ({
+        root: { "--tabs-color": "var(--selected)", "--tabs-text-color": "var(--mantine-color-text)" },
+      }),
+    }),
     Tooltip: Tooltip.extend({ defaultProps: { openDelay: 400, withArrow: false } }),
   },
 });

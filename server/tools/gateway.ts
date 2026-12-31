@@ -26,7 +26,8 @@ const modelPaths = ["/chat/completions", "/v1/messages", "/v1/messages/count_tok
 
 /** Passes a request on to the account's own address with its key, which the box never sees. */
 gateway.post("/models/*", (c) => {
-  const account = getAccount(c.get("session").account_id);
+  const { user_id, account_id } = c.get("session");
+  const account = getAccount(user_id, account_id);
   const path = c.req.path.slice("/models".length);
   if (!account || !modelPaths.includes(path)) return c.json({ error: "Not allowed" }, 403);
   const { search } = new URL(c.req.url);

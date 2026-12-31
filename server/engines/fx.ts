@@ -11,6 +11,7 @@ import {
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Step } from "../sessions/items.ts";
 import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
+import { programs } from "./install.ts";
 import { quote, startAgent } from "./process.ts";
 
 const notSignedIn = -32000;
@@ -76,7 +77,7 @@ async function connect(run: Run) {
     run.folder,
     { FX_HOME: home, CORTEX_TOKEN: run.token },
     [
-      "/home/dev/.local/bin/fx",
+      programs.fx.path,
       "acp",
       run.mode === "auto" ? "--auto" : "--ask",
       "--provider",

@@ -16,8 +16,9 @@ export type Account = {
 export const listAccounts = (userId: string) =>
   db.prepare("SELECT * FROM accounts WHERE user_id = ? ORDER BY created_at").all(userId) as Account[];
 
-export const getAccount = (id: string | null) =>
-  db.prepare("SELECT * FROM accounts WHERE id = ?").get(id) as Account | undefined;
+/** Only finds what belongs to the user, so nobody can work with the plan or key of somebody else. */
+export const getAccount = (userId: string, id: string | null) =>
+  db.prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").get(id, userId) as Account | undefined;
 
 export type NewAccount = Pick<Account, "name" | "kind" | "url" | "key">;
 
@@ -27,7 +28,7 @@ export function addAccount(userId: string, { name, kind, url, key }: NewAccount)
     "INSERT INTO accounts (id, user_id, name, kind, url, key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).run(id, userId, name, kind, url.replace(/\/+$/, ""), key, Date.now());
   changed(userId, "accounts");
-  return getAccount(id)!;
+  return getAccount(userId, id)!;
 }
 
 export function renameAccount(userId: string, id: string, name: string) {

@@ -12,9 +12,6 @@ export function Panes({ panes, first }: { panes: Record<string, () => ReactNode>
     <Tabs
       className={classes.panes}
       value={open}
-      variant="pills"
-      color="gray"
-      keepMounted={false}
       onChange={(name) =>
         setSearch(
           (before) => {

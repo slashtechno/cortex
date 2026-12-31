@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox } from "../boxes/live.ts";
+import { installed, programs } from "../engines/install.ts";
 import { body } from "../http.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import { listModels } from "./models.ts";
@@ -43,18 +44,19 @@ export const accounts = new Hono<SignedIn>()
     return c.json({});
   })
   .get("/accounts/:id/models", async (c) => {
-    const account = store.getAccount(c.req.param("id"));
-    if (account?.user_id !== c.var.user.id) return c.json({ error: "That account was removed" }, 404);
+    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
     return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
   })
   /** What to run in a box's terminal to sign in to a plan there. */
-  .get("/accounts/:id/sign-in", (c) => {
-    const account = store.getAccount(c.req.param("id"));
-    if (account?.user_id !== c.var.user.id) return c.json({ error: "That account was removed" }, 404);
+  .get("/accounts/:id/sign-in/:box", async (c) => {
+    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    if (!account) return c.json({ error: "That account was removed" }, 404);
     const { signIn, engine } = kinds[account.kind];
+    await installed(await openBox(c.var.user.id, c.req.param("box")), engine);
     const setting = engine === "claude" ? "CLAUDE_CONFIG_DIR" : "FX_NO_OPEN_BROWSER=1 FX_HOME";
-    return c.json({ command: `${setting}=${accountFolder(account.id)} ${signIn}` });
+    return c.json({ command: `${setting}=${accountFolder(account.id)} ${programs[engine].path} ${signIn}` });
   });
 
 const noBox = () => Promise.reject(new Error("Choose a box first"));

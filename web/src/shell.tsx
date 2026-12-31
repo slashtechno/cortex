@@ -33,7 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {to === "/" && needs > 0 && <span className={classes.count}>{needs}</span>}
           </NavLink>
         ))}
-        <h2 className={classes.heading}>Sessions</h2>
+        {open.length > 0 && <h2 className={classes.heading}>Sessions</h2>}
         <div className={classes.sessions}>
           {open.map((session) => (
             <NavLink key={session.id} to={`/session/${session.id}`} className={classes.link}>

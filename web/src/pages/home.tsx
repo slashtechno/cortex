@@ -1,12 +1,14 @@
-import { Stack, Text } from "@mantine/core";
-import { Box as BoxIcon } from "lucide-react";
+import { Box, Menu, Stack, Text } from "@mantine/core";
+import { Box as BoxIcon, Folder } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ChooseFolder, shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { NewBox } from "../box/new-box.tsx";
 import { Composer, type Mode } from "../components/composer.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
 import { SessionRow } from "../components/session-row.tsx";
+import { Tag } from "../components/tag.tsx";
 import { Empty, Loaded, Page, Rows, Section, TextLink } from "../components/ui.tsx";
 import { api, type Session, send, useAccounts, useBoxes, usePouch, useSessions } from "../lib/api.ts";
 
@@ -26,8 +28,17 @@ export function HomePage() {
               <List title="Needs you" sessions={needs} />
               <List title="New results" sessions={fresh} />
               <List title="Working" sessions={working} />
+              {/* Wider screens have them in the sidebar. */}
+              <Box hiddenFrom="sm">
+                <List
+                  title="Earlier"
+                  sessions={open.filter(({ waiting, working, seen }) => !waiting && !working && seen)}
+                />
+              </Box>
               {needs.length + fresh.length + working.length === 0 && open.length > 0 && (
-                <Empty>Nothing is waiting for you.</Empty>
+                <Box visibleFrom="sm">
+                  <Empty>Nothing is waiting for you.</Empty>
+                </Box>
               )}
             </>
           );
@@ -57,10 +68,13 @@ function Start({ last }: { last: Session | undefined }) {
   const [chosenBox, setBox] = useState<string>();
   const [chosenModel, setModel] = useState<{ account_id: string; model: string }>();
   const [mode, setMode] = useState<Mode>(last?.mode ?? "auto");
+  const [chosenFolder, setFolder] = useState<string>();
+  const [choosingFolder, setChoosingFolder] = useState(false);
   const [making, setMaking] = useState<string>();
 
   const names = boxes.data?.map(({ name }) => name) ?? [];
   const box = chosenBox ?? (last && names.includes(last.box) ? last.box : (names[0] ?? null));
+  const folder = chosenFolder ?? (last?.box === box ? last?.folder : undefined) ?? usualFolder;
   const kept = last?.account_id && accounts.data?.some(({ id }) => id === last.account_id);
   const model = chosenModel ?? (kept ? { account_id: last.account_id!, model: last.model } : null);
 
@@ -85,10 +99,26 @@ function Start({ last }: { last: Session | undefined }) {
         box={box}
         mode={mode}
         onMode={setMode}
+        tags={
+          folder !== usualFolder && (
+            <Tag onRemove={() => setFolder(usualFolder)}>
+              <Folder size={14} /> In {shortPath(folder)}
+            </Tag>
+          )
+        }
+        menu={
+          <Menu.Item
+            leftSection={<Folder size={16} />}
+            onClick={() => setChoosingFolder(true)}
+            disabled={!box}
+          >
+            Work in another folder
+          </Menu.Item>
+        }
         onSend={async (text) => {
           if (!box) throw new Error("Choose a box");
           if (!model) throw new Error("Choose a model");
-          const { id } = await send(api.sessions.$post({ json: { text, box, folder: "", mode, ...model } }));
+          const { id } = await send(api.sessions.$post({ json: { text, box, folder, mode, ...model } }));
           navigate(`/session/${id}`);
         }}
       >
@@ -98,8 +128,11 @@ function Start({ last }: { last: Session | undefined }) {
           label="Choose a box"
           choices={names.map((name) => ({ value: name, label: name }))}
           value={box}
-          onChange={setBox}
-          onCreate={{ label: (typed) => `Make a box called “${typed}”`, run: setMaking }}
+          onChange={(name) => {
+            setBox(name);
+            setFolder(undefined);
+          }}
+          onCreate={{ label: (typed) => `New box called “${typed}”`, run: setMaking }}
           footer={{ label: "New box", run: () => setMaking("") }}
           empty="No boxes yet"
         />
@@ -109,6 +142,14 @@ function Start({ last }: { last: Session | undefined }) {
         <Text size="sm" c="var(--bad)">
           {boxes.error.message}
         </Text>
+      )}
+      {choosingFolder && box && (
+        <ChooseFolder
+          box={box}
+          folder={folder}
+          onClose={() => setChoosingFolder(false)}
+          onChoose={setFolder}
+        />
       )}
       {making !== undefined && <NewBox name={making} onClose={() => setMaking(undefined)} onMade={setBox} />}
     </Stack>

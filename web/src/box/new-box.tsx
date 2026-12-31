@@ -8,7 +8,7 @@ export function NewBox(props: { name: string; onClose: () => void; onMade: (name
   return (
     <FormDialog
       title="New box"
-      button="Make box"
+      button="Create"
       disabled={!name}
       onClose={props.onClose}
       onSubmit={async () => {

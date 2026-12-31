@@ -20,8 +20,8 @@ export function SignInDialog({
   const kind = useAccounts().data?.find(({ id }) => id === account)?.kind;
   const [address, setAddress] = useState("");
   const command = useQuery({
-    queryKey: ["sign-in", account],
-    queryFn: () => send(api.accounts[":id"]["sign-in"].$get({ param: { id: account } })),
+    queryKey: ["sign-in", account, box],
+    queryFn: () => send(api.accounts[":id"]["sign-in"][":box"].$get({ param: { id: account, box } })),
   });
   const pass = useAction(
     () => send(api.boxes[":box"].callback.$post({ param: { box }, json: { address } })),

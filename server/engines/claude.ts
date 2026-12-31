@@ -5,6 +5,7 @@ import { type Options, query, type SDKMessage, type SDKUserMessage } from "@anth
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Step } from "../sessions/items.ts";
 import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
+import { programs } from "./install.ts";
 import { startAgent } from "./process.ts";
 
 const carryOn = "The connection was lost and is back. Check what was already done, then carry on.";
@@ -116,7 +117,7 @@ function inBox(run: Run, env: Record<string, string>, args: string[]) {
     },
   });
   const flags = args.slice(args.findIndex((arg) => arg.startsWith("--")));
-  startAgent(run.box, run.sessionId, run.folder, env, ["claude", ...flags]).then(
+  startAgent(run.box, run.sessionId, run.folder, env, [programs.claude.path, ...flags]).then(
     (channel) => {
       child.stdin.pipe(channel);
       channel.pipe(child.stdout);

@@ -17,7 +17,7 @@ import { IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useMe } from "../lib/api.ts";
 import { when } from "../lib/time.ts";
 
-export function SecuritySettings() {
+export function ProfileSettings() {
   const me = useMe().data!;
   const queries = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
