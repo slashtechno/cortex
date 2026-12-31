@@ -1,0 +1,57 @@
+import { Anchor, Button, CopyButton, Group, Stack, Switch, Text, TextInput } from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Loaded, Problem, Section } from "../components/ui.tsx";
+import { api, send, useAction } from "../lib/api.ts";
+
+export function GitSettings() {
+  const git = useQuery({ queryKey: ["git"], queryFn: () => send(api.git.$get()) });
+  return (
+    <Section title="Git" about="Agents and terminals in your boxes push and sign commits as you.">
+      <Loaded query={git}>{(saved) => <GitForm saved={saved} />}</Loaded>
+    </Section>
+  );
+}
+
+function GitForm({ saved }: { saved: { on: boolean; name: string; email: string; key: string } }) {
+  const queries = useQueryClient();
+  const [on, setOn] = useState(saved.on);
+  const [name, setName] = useState(saved.name);
+  const [email, setEmail] = useState(saved.email);
+  const save = useAction(() => send(api.git.$put({ json: { on, name, email } })), {
+    onSuccess: () => queries.invalidateQueries({ queryKey: ["git"] }),
+    shown: true,
+  });
+  const changed = on !== saved.on || name !== saved.name || email !== saved.email;
+  return (
+    <Stack>
+      <Switch
+        label="Lend my key to my boxes"
+        description="Any program in a box can push with it while Cortex is connected. The key itself stays here."
+        checked={on}
+        onChange={(event) => setOn(event.currentTarget.checked)}
+      />
+      <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
+      <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+      <Group align="flex-end" gap="xs">
+        <TextInput flex={1} label="Public key" value={saved.key} readOnly ff="monospace" />
+        <CopyButton value={saved.key}>
+          {({ copied, copy }) => <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>}
+        </CopyButton>
+      </Group>
+      <Text size="sm" c="dimmed">
+        On GitHub, add it twice in{" "}
+        <Anchor href="https://github.com/settings/ssh/new" target="_blank" rel="noreferrer" inherit>
+          SSH keys
+        </Anchor>
+        : as an authentication key to push, and as a signing key to sign.
+      </Text>
+      <Problem error={save.error} />
+      <Group>
+        <Button variant="filled" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
+          Save
+        </Button>
+      </Group>
+    </Stack>
+  );
+}

@@ -33,6 +33,7 @@ export type AgentEvent =
   | { type: "text" | "thinking"; key: string; text: string; point?: string } // the whole text so far
   | { type: "step"; step: Step }
   | { type: "note"; text: string; error?: boolean }
+  | { type: "title"; title: string } // what the agent calls the conversation
   | { type: "signIn" }; // the account is not signed in in this box
 
 export type Agent = {

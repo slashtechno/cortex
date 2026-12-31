@@ -1,0 +1,23 @@
+.text {
+  max-width: 70ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.text > :first-child {
+  margin-top: 0;
+}
+.text > :last-child {
+  margin-bottom: 0;
+}
+.text h1,
+.text h2,
+.text h3 {
+  font-size: 1.05em;
+  margin: 1.2em 0 0.4em;
+}
+.text pre {
+  overflow-x: auto;
+  font-size: 13px;
+  background: var(--side);
+  border: 1px solid var(--mantine-color-default-border);
+}

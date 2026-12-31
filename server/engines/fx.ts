@@ -141,6 +141,7 @@ async function writeSettings(run: Run, home: string) {
         protocol: "openai-chat-completions",
         base_url: `http://127.0.0.1:${run.box.port}/models`,
         auth: { type: "bearer", env: "CORTEX_TOKEN" },
+        title_model: run.model,
       },
     },
   };
@@ -178,6 +179,9 @@ function reader(run: Run) {
         break;
       case "agent_thought_chunk":
         if (update.content.type === "text") add("thinking", update.messageId ?? "", update.content.text);
+        break;
+      case "session_info_update":
+        if (update.title) run.on({ type: "title", title: update.title });
         break;
       case "tool_call": {
         block++;

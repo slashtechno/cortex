@@ -1,0 +1,70 @@
+import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Terminal } from "../box/terminal.tsx";
+import { Loaded, Problem } from "../components/ui.tsx";
+import { api, send, useAccounts, useAction } from "../lib/api.ts";
+import classes from "./chat.module.css";
+
+/** Signs in to a plan with the agent's own sign-in, in the box. Cortex never sees it. */
+export function SignInDialog({
+  account,
+  box,
+  onClose,
+}: {
+  account: string;
+  box: string;
+  onClose: () => void;
+}) {
+  const queries = useQueryClient();
+  const kind = useAccounts().data?.find(({ id }) => id === account)?.kind;
+  const [address, setAddress] = useState("");
+  const command = useQuery({
+    queryKey: ["sign-in", account],
+    queryFn: () => send(api.accounts[":id"]["sign-in"].$get({ param: { id: account } })),
+  });
+  const pass = useAction(
+    () => send(api.boxes[":box"].callback.$post({ param: { box }, json: { address } })),
+    {
+      onSuccess: () => setAddress(""),
+      shown: true,
+    },
+  );
+  const close = () => {
+    queries.invalidateQueries({ queryKey: ["models", account] });
+    onClose();
+  };
+  return (
+    <Modal opened onClose={close} title={`Sign in, in ${box}`} size="xl">
+      <Stack>
+        <Text size="sm">
+          Press Enter in the terminal, open the address it shows, and sign in there.
+          {kind === "claude" && " Then paste the code you get back into the terminal."}
+        </Text>
+        <div className={classes.signInTerminal}>
+          <Loaded query={command}>{({ command }) => <Terminal box={box} first={command} />}</Loaded>
+        </div>
+        {kind === "chatgpt" && (
+          <Group align="flex-end" gap="xs">
+            <TextInput
+              flex={1}
+              label="After signing in, a page does not open. Paste its address here:"
+              placeholder="http://localhost:1455/…"
+              value={address}
+              onChange={(event) => setAddress(event.currentTarget.value)}
+            />
+            <Button onClick={() => pass.mutate()} loading={pass.isPending} disabled={!address}>
+              Continue
+            </Button>
+          </Group>
+        )}
+        <Problem error={pass.error} />
+        <Group justify="flex-end">
+          <Button variant="filled" onClick={close}>
+            Done
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

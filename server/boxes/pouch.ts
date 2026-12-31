@@ -3,7 +3,16 @@ import { Duplex } from "node:stream";
 
 export type Pouch = { url: string; token: string };
 
-export type Box = { name: string; owner: string; status: string; ssh_host_key: string };
+export type Box = { name: string; owner: string; status: string; ssh_host_key: string; apps: App[] };
+
+/** A program in a box that pouch gives a web address of its own. */
+export type App = {
+  hostname: string;
+  box: string;
+  port: number;
+  visibility: "private" | "public";
+  url: string;
+};
 
 /** A refusal from pouch, in its own words. */
 export class PouchError extends Error {
@@ -62,6 +71,14 @@ export const getBox = (pouch: Pouch, name: string) => call<Box>(pouch, "GET", bo
 export const deleteBox = (pouch: Pouch, name: string) => call<void>(pouch, "DELETE", boxPath(name));
 export const setBox = (pouch: Pouch, name: string, action: "start" | "stop" | "restart") =>
   call<void>(pouch, "POST", `${boxPath(name)}/${action}`);
+
+export const getInfo = (pouch: Pouch) =>
+  call<{ user: { name: string }; app_domain: string }>(pouch, "GET", "/me");
+
+export const exposeApp = (pouch: Pouch, hostname: string, box: string, port: number, visibility: string) =>
+  call<App>(pouch, "PUT", `/apps/${encodeURIComponent(hostname)}`, { box, port, visibility });
+export const unexposeApp = (pouch: Pouch, hostname: string) =>
+  call<void>(pouch, "DELETE", `/apps/${encodeURIComponent(hostname)}`);
 
 /** Makes a box. If the connection drops, look at listBoxes: pouch may still have made it. */
 export async function createBox(pouch: Pouch, name: string): Promise<void> {

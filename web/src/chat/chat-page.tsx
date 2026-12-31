@@ -1,0 +1,224 @@
+import { Menu, Title, UnstyledButton } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
+import { useQuery } from "@tanstack/react-query";
+import { Archive, ArrowLeft, Download, EllipsisVertical, PanelRight, PencilLine, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { StickToBottom } from "use-stick-to-bottom";
+import type { Item } from "../../../server/sessions/items.ts";
+import { Apps } from "../box/apps.tsx";
+import { Files } from "../box/files.tsx";
+import { Panes } from "../box/panes.tsx";
+import { Terminal } from "../box/terminal.tsx";
+import { Composer } from "../components/composer.tsx";
+import { AskText, confirm } from "../components/dialogs.tsx";
+import { ModelPicker } from "../components/model-picker.tsx";
+import { SessionDot } from "../components/session-dot.tsx";
+import { Empty, IconButton, Loaded, PageBar, TextLink } from "../components/ui.tsx";
+import { api, type Session, send, useAction, useSessions } from "../lib/api.ts";
+import { Changes } from "./changes.tsx";
+import classes from "./chat.module.css";
+import { ExportDialog } from "./export-dialog.tsx";
+import { ChatItem } from "./items.tsx";
+
+export function ChatPage() {
+  const { id = "" } = useParams();
+  const sessions = useSessions();
+  return (
+    <Loaded query={sessions}>
+      {(all) => {
+        const session = all.find((session) => session.id === id);
+        return session ? (
+          <Chat key={id} session={session} />
+        ) : (
+          <Empty action={<TextLink to="/">Go to Home</TextLink>}>This session was deleted.</Empty>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function Chat({ session }: { session: Session }) {
+  const { id, box, folder } = session;
+  const param = { id };
+  const [search, setSearch] = useSearchParams();
+  const narrow = useMediaQuery("(max-width: 1000px)");
+  const beside = search.has("show");
+  const items = useQuery({
+    queryKey: ["items", id],
+    queryFn: () => send(api.sessions[":id"].items.$get({ param })),
+  });
+  const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
+  const change = useAction((json: Partial<Pick<Session, "model" | "mode">> & { account_id?: string }) =>
+    send(api.sessions[":id"].$patch({ param, json })),
+  );
+
+  // A result counts as seen once it is on a screen somebody looks at.
+  useEffect(() => {
+    if (session.seen || session.working) return;
+    const look = () => {
+      if (document.visibilityState === "visible")
+        send(api.sessions[":id"].seen.$post({ param: { id } })).catch(() => {});
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [id, session.seen, session.working]);
+
+  const toggle = () =>
+    setSearch(
+      (before) => {
+        if (beside) before.delete("show");
+        else before.set("show", "changes");
+        return before;
+      },
+      { replace: !narrow },
+    );
+
+  return (
+    <div className={classes.page}>
+      <Header session={session} beside={beside} onToggle={toggle} />
+      <div className={classes.split} data-beside={beside || undefined}>
+        <section className={classes.chat} aria-label="Chat">
+          <Loaded query={items}>
+            {(items) => (
+              <StickToBottom className={classes.log} resize="instant" initial="instant">
+                <StickToBottom.Content className={classes.rows}>
+                  {visible(items).map((item) => (
+                    <ChatItem key={item.id} item={item as Item} session={session} />
+                  ))}
+                  {Boolean(session.working) && !session.waiting && (
+                    <p className={classes.working} role="status">
+                      Working
+                    </p>
+                  )}
+                </StickToBottom.Content>
+              </StickToBottom>
+            )}
+          </Loaded>
+          <div className={classes.composer}>
+            <Composer
+              draft={id}
+              placeholder={session.working ? "Add something while it works" : "Reply"}
+              box={box}
+              mode={session.mode}
+              onMode={(mode) => change.mutate({ mode })}
+              onSend={(text) => send(api.sessions[":id"].messages.$post({ param, json: { text } }))}
+              onStop={session.working ? () => stop.mutate() : undefined}
+            >
+              <ModelPicker
+                box={box}
+                value={session.account_id ? { account_id: session.account_id, model: session.model } : null}
+                onChange={(choice) => change.mutate(choice)}
+              />
+            </Composer>
+          </div>
+        </section>
+        {beside && (
+          <aside className={classes.beside} aria-label="Box">
+            <Panes
+              panes={{
+                Changes: () => <Changes session={session} />,
+                Files: () => <Files box={box} start={folder} />,
+                Terminal: () => <Terminal box={box} folder={folder} />,
+                Apps: () => <Apps box={box} />,
+              }}
+            />
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Thoughts are shown only while they are the newest thing: they say what is going on, not what was done. */
+const visible = (items: { id: number; type: string }[]) =>
+  items.filter((item, index) => item.type !== "thinking" || index === items.length - 1);
+
+function Header({ session, beside, onToggle }: { session: Session; beside: boolean; onToggle: () => void }) {
+  const navigate = useNavigate();
+  const param = { id: session.id };
+  const [dialog, setDialog] = useState<"rename" | "export">();
+  const archive = useAction(
+    () => send(api.sessions[":id"].archive.$post({ param, json: { archived: !session.archived } })),
+    { onSuccess: () => !session.archived && navigate("/") },
+  );
+  const remove = useAction(() => send(api.sessions[":id"].$delete({ param })), {
+    onSuccess: () => navigate("/"),
+  });
+  return (
+    <>
+      <PageBar
+        before={
+          <span className={classes.back}>
+            <IconButton icon={ArrowLeft} label="Back" onClick={() => navigate("/")} />
+          </span>
+        }
+        title={
+          <>
+            <Title order={1} className={classes.title}>
+              {session.title}
+            </Title>
+            <UnstyledButton className={classes.place} onClick={() => navigate(`/boxes/${session.box}`)}>
+              {session.box}
+            </UnstyledButton>
+          </>
+        }
+        actions={
+          <>
+            <SessionDot session={session} />
+            <IconButton
+              icon={PanelRight}
+              label={beside ? "Hide the box" : "Show changes and files"}
+              onClick={onToggle}
+            />
+            <Menu position="bottom-end" shadow="md">
+              <Menu.Target>
+                <span>
+                  <IconButton icon={EllipsisVertical} label="Session options" />
+                </span>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setDialog("rename")}>
+                  Rename
+                </Menu.Item>
+                <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
+                  Export
+                </Menu.Item>
+                <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
+                  {session.archived ? "Move out of the archive" : "Archive"}
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item
+                  color="red"
+                  leftSection={<Trash2 size={16} />}
+                  onClick={() =>
+                    confirm(
+                      "Delete this session?",
+                      "The chat is deleted for good. Files in the box stay.",
+                      "Delete session",
+                      () => remove.mutate(),
+                    )
+                  }
+                >
+                  Delete
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </>
+        }
+      />
+      {dialog === "rename" && (
+        <AskText
+          title="Rename"
+          label="Name"
+          button="Rename"
+          initial={session.title}
+          onClose={() => setDialog(undefined)}
+          onSubmit={(title) => send(api.sessions[":id"].$patch({ param, json: { title } }))}
+        />
+      )}
+      {dialog === "export" && <ExportDialog session={session} onClose={() => setDialog(undefined)} />}
+    </>
+  );
+}

@@ -1,0 +1,22 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+/* Phones zoom in on a field with smaller text. */
+@media (pointer: coarse) {
+  input,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

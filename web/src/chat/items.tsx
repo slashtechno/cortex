@@ -1,0 +1,249 @@
+// One row of a chat. Nothing here knows which agent it came from.
+import { Button, Checkbox, Code, Group, Loader, Modal, Stack, Text, Textarea } from "@mantine/core";
+import {
+  Bot,
+  Check,
+  FilePen,
+  FileText,
+  type LucideIcon,
+  PencilLine,
+  Search,
+  SquareTerminal,
+  TriangleAlert,
+  Wrench,
+  X,
+} from "lucide-react";
+import { lazy, memo, Suspense, useState } from "react";
+import type { Item, Step } from "../../../server/sessions/items.ts";
+import { Markdown } from "../components/markdown.tsx";
+import { Problem } from "../components/ui.tsx";
+import { api, type Session, send, useAction } from "../lib/api.ts";
+import { fullTime } from "../lib/time.ts";
+import classes from "./chat.module.css";
+import { SignInDialog } from "./sign-in-dialog.tsx";
+
+const FileDiff = lazy(() => import("./file-diff.tsx"));
+
+type Of<Type extends Item["type"]> = Extract<Item, { type: Type }>;
+
+export const ChatItem = memo(({ item, session }: { item: Item; session: Session }) => {
+  switch (item.type) {
+    case "user":
+      return <Message item={item} session={session} />;
+    case "text":
+      return <Markdown>{item.data.text}</Markdown>;
+    case "thinking":
+      return <p className={classes.thinking}>{item.data.text.trim().split("\n").pop()}</p>;
+    case "step":
+      return <StepRow step={item.data} />;
+    case "approval":
+      return <Approval item={item} session={session} />;
+    case "note":
+      return <Note item={item} session={session} />;
+  }
+});
+
+function Message({ item, session }: { item: Of<"user">; session: Session }) {
+  const [editing, setEditing] = useState(false);
+  const { text, from, sent } = item.data;
+  return (
+    <div className={classes.message}>
+      {from && <span className={classes.from}>{from}</span>}
+      <div className={classes.bubble} title={fullTime(item.created_at)}>
+        {text}
+      </div>
+      <Group gap={4} justify="flex-end" className={classes.under}>
+        {!sent && (
+          <Text size="xs" c="dimmed">
+            Sent after the current step
+          </Text>
+        )}
+        {!from && (
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="gray"
+            leftSection={<PencilLine size={13} />}
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </Button>
+        )}
+      </Group>
+      {editing && <EditDialog item={item} session={session} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** Changes a message and goes on from there. What came after it leaves the chat. */
+function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Session; onClose: () => void }) {
+  const [text, setText] = useState(item.data.text);
+  const [undoFiles, setUndoFiles] = useState(false);
+  const edit = useAction(
+    () =>
+      send(
+        api.sessions[":id"].edit.$post({
+          param: { id: session.id },
+          json: { item: item.id, text, undoFiles },
+        }),
+      ),
+    { onSuccess: onClose, shown: true },
+  );
+  return (
+    <Modal opened onClose={onClose} title="Edit from here" size="lg">
+      <Stack>
+        <Textarea
+          autosize
+          minRows={3}
+          maxRows={16}
+          aria-label="Message"
+          value={text}
+          onChange={(event) => setText(event.currentTarget.value)}
+          data-autofocus
+        />
+        <Text size="sm" c="dimmed">
+          Everything after this message leaves the chat{session.working ? ", and the agent stops" : ""}.
+        </Text>
+        {item.data.snapshot && (
+          <Checkbox
+            label="Also undo file changes made since"
+            description={`Puts ${session.folder.replace("/home/dev", "~")} back as it was, including changes made by you or another session.`}
+            checked={undoFiles}
+            onChange={(event) => setUndoFiles(event.currentTarget.checked)}
+          />
+        )}
+        <Problem error={edit.error} />
+        <Group justify="flex-end" gap="xs">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="filled"
+            onClick={() => edit.mutate()}
+            loading={edit.isPending}
+            disabled={!text.trim()}
+          >
+            Send
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+const icons: Record<Step["kind"], LucideIcon> = {
+  command: SquareTerminal,
+  edit: FilePen,
+  read: FileText,
+  search: Search,
+  tool: Wrench,
+  subagent: Bot,
+};
+
+const verbs: Record<Step["kind"], string> = {
+  command: "",
+  edit: "Changed ",
+  read: "Read ",
+  search: "Searched for ",
+  tool: "",
+  subagent: "Subagent: ",
+};
+
+/** A line that opens to show what went in and what came out. */
+function StepRow({ step }: { step: Step }) {
+  const [open, setOpen] = useState(false);
+  const Icon = icons[step.kind];
+  const title = verbs[step.kind] + step.title.split("\n")[0];
+  return (
+    <div>
+      <button type="button" className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {step.status === "running" ? (
+          <Loader size={14} color="gray" />
+        ) : (
+          <Icon size={15} strokeWidth={1.75} />
+        )}
+        <span className={step.kind === "command" ? classes.command : classes.stepTitle}>{title}</span>
+        {step.status === "failed" && <span className={classes.failed}>did not work</span>}
+      </button>
+      {open && (
+        <div className={classes.details}>
+          {step.diffs && (
+            <Suspense fallback={<Loader size="xs" />}>
+              {step.diffs.map((diff) => (
+                <FileDiff key={diff.path + diff.before} {...diff} />
+              ))}
+            </Suspense>
+          )}
+          {step.input && !step.diffs && <pre>{step.input}</pre>}
+          {step.output && step.kind !== "edit" && <pre>{step.output}</pre>}
+          {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const answers = {
+  allowed: { icon: Check, text: "You allowed" },
+  denied: { icon: X, text: "You refused" },
+  gone: { icon: X, text: "Not answered in time" },
+};
+
+function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
+  const { title, detail, answer } = item.data;
+  const reply = useAction(
+    (allowed: boolean) =>
+      send(
+        api.sessions[":id"].approvals[":item"].$post({
+          param: { id: session.id, item: String(item.id) },
+          json: { allowed },
+        }),
+      ),
+    { shown: true },
+  );
+  if (answer !== "waiting") {
+    const { icon: Icon, text } = answers[answer];
+    return (
+      <p className={classes.answered}>
+        <Icon size={15} strokeWidth={1.75} /> {text}: {title.split("\n")[0]}
+      </p>
+    );
+  }
+  return (
+    <section className={classes.approval} aria-label="Approval">
+      <Text fw={600}>Allow this?</Text>
+      <Code block className={classes.what}>
+        {title}
+        {detail && detail !== title && `\n\n${detail}`}
+      </Code>
+      <Problem error={reply.error} />
+      <Group gap="xs">
+        <Button
+          variant="filled"
+          onClick={() => reply.mutate(true)}
+          loading={reply.isPending && reply.variables}
+        >
+          Allow
+        </Button>
+        <Button onClick={() => reply.mutate(false)} loading={reply.isPending && !reply.variables}>
+          Refuse
+        </Button>
+      </Group>
+    </section>
+  );
+}
+
+function Note({ item, session }: { item: Of<"note">; session: Session }) {
+  const { text, error, signIn } = item.data;
+  const [signingIn, setSigningIn] = useState(false);
+  return (
+    <div className={classes.note} data-error={error || undefined} role={error ? "alert" : undefined}>
+      {error && <TriangleAlert size={16} strokeWidth={1.75} />}
+      <span>{text}</span>
+      {signIn && (
+        <Button size="xs" onClick={() => setSigningIn(true)}>
+          Sign in
+        </Button>
+      )}
+      {signingIn && <SignInDialog account={signIn!} box={session.box} onClose={() => setSigningIn(false)} />}
+    </div>
+  );
+}

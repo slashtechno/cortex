@@ -1,0 +1,116 @@
+import { Stack, Text } from "@mantine/core";
+import { Box as BoxIcon } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { NewBox } from "../box/new-box.tsx";
+import { Composer, type Mode } from "../components/composer.tsx";
+import { ModelPicker } from "../components/model-picker.tsx";
+import { Picker } from "../components/picker.tsx";
+import { SessionRow } from "../components/session-row.tsx";
+import { Empty, Loaded, Page, Rows, Section, TextLink } from "../components/ui.tsx";
+import { api, type Session, send, useAccounts, useBoxes, usePouch, useSessions } from "../lib/api.ts";
+
+export function HomePage() {
+  const sessions = useSessions();
+  return (
+    <Page title="Home">
+      <Loaded query={sessions}>
+        {(all) => {
+          const open = all.filter(({ archived }) => !archived);
+          const needs = open.filter(({ waiting }) => waiting);
+          const fresh = open.filter(({ waiting, working, seen }) => !waiting && !working && !seen);
+          const working = open.filter(({ waiting, working }) => working && !waiting);
+          return (
+            <>
+              <Start last={all[0]} />
+              <List title="Needs you" sessions={needs} />
+              <List title="New results" sessions={fresh} />
+              <List title="Working" sessions={working} />
+              {needs.length + fresh.length + working.length === 0 && open.length > 0 && (
+                <Empty>Nothing is waiting for you.</Empty>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </Page>
+  );
+}
+
+const List = ({ title, sessions }: { title: string; sessions: Session[] }) =>
+  sessions.length > 0 && (
+    <Section title={title}>
+      <Rows>
+        {sessions.map((session) => (
+          <SessionRow key={session.id} session={session} />
+        ))}
+      </Rows>
+    </Section>
+  );
+
+/** Starts a session, with the choices of the last one. */
+function Start({ last }: { last: Session | undefined }) {
+  const navigate = useNavigate();
+  const pouch = usePouch();
+  const boxes = useBoxes();
+  const accounts = useAccounts();
+  const [chosenBox, setBox] = useState<string>();
+  const [chosenModel, setModel] = useState<{ account_id: string; model: string }>();
+  const [mode, setMode] = useState<Mode>(last?.mode ?? "auto");
+  const [making, setMaking] = useState<string>();
+
+  const names = boxes.data?.map(({ name }) => name) ?? [];
+  const box = chosenBox ?? (last && names.includes(last.box) ? last.box : (names[0] ?? null));
+  const kept = last?.account_id && accounts.data?.some(({ id }) => id === last.account_id);
+  const model = chosenModel ?? (kept ? { account_id: last.account_id!, model: last.model } : null);
+
+  if (pouch.data?.url === null)
+    return (
+      <Empty action={<TextLink to="/settings/pouch">Connect to pouch</TextLink>}>
+        Agents work in boxes, which a pouch server makes. Connect to one to start.
+      </Empty>
+    );
+  if (accounts.data?.length === 0)
+    return (
+      <Empty action={<TextLink to="/settings/models">Add an account</TextLink>}>
+        Add a Claude or ChatGPT plan, an API key, or a local model to start.
+      </Empty>
+    );
+
+  return (
+    <Stack gap="xs">
+      <Composer
+        draft="new"
+        placeholder="What should be done?"
+        box={box}
+        mode={mode}
+        onMode={setMode}
+        onSend={async (text) => {
+          if (!box) throw new Error("Choose a box");
+          if (!model) throw new Error("Choose a model");
+          const { id } = await send(api.sessions.$post({ json: { text, box, folder: "", mode, ...model } }));
+          navigate(`/session/${id}`);
+        }}
+      >
+        <Picker
+          quiet
+          icon={BoxIcon}
+          label="Choose a box"
+          choices={names.map((name) => ({ value: name, label: name }))}
+          value={box}
+          onChange={setBox}
+          onCreate={{ label: (typed) => `Make a box called “${typed}”`, run: setMaking }}
+          footer={{ label: "New box", run: () => setMaking("") }}
+          empty="No boxes yet"
+        />
+        <ModelPicker box={box} value={model} onChange={setModel} />
+      </Composer>
+      {boxes.error && (
+        <Text size="sm" c="var(--bad)">
+          {boxes.error.message}
+        </Text>
+      )}
+      {making !== undefined && <NewBox name={making} onClose={() => setMaking(undefined)} onMade={setBox} />}
+    </Stack>
+  );
+}

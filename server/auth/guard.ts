@@ -1,0 +1,36 @@
+import { getCookie } from "hono/cookie";
+import { createMiddleware } from "hono/factory";
+import { type User, userForToken } from "./users.ts";
+
+export const cookieName = "cortex";
+
+export type SignedIn = { Variables: { user: User } };
+
+/** Lets a request through only for a signed-in user, who the route then finds as c.var.user. */
+export const signedIn = createMiddleware<SignedIn>(async (c, next) => {
+  const user = userForToken(getCookie(c, cookieName) ?? "", "login");
+  if (!user) return c.json({ error: "Sign in first" }, 401);
+  c.set("user", user);
+  await next();
+});
+
+export const adminOnly = createMiddleware<SignedIn>(async (c, next) => {
+  if (!c.var.user.admin) return c.json({ error: "Only an admin can do that" }, 403);
+  await next();
+});
+
+/** Slows down guessing: after five wrong tries for a name, each next one waits a minute. */
+const failures = new Map<string, { count: number; last: number }>();
+const minute = 60 * 1000;
+
+export function tooManyTries(name: string) {
+  const failed = failures.get(name.toLowerCase());
+  return failed !== undefined && failed.count >= 5 && Date.now() - failed.last < minute;
+}
+
+export function countTry(name: string, worked: boolean) {
+  const key = name.toLowerCase();
+  if (worked) failures.delete(key);
+  else failures.set(key, { count: (failures.get(key)?.count ?? 0) + 1, last: Date.now() });
+  if (failures.size > 10_000) failures.clear(); // made-up names must not fill the memory
+}

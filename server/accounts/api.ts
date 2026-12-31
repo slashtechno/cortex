@@ -1,0 +1,60 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { type SignedIn, signedIn } from "../auth/guard.ts";
+import { openBox } from "../boxes/live.ts";
+import { body } from "../http.ts";
+import { accountFolder, type Kind, kinds } from "./kinds.ts";
+import { listModels } from "./models.ts";
+import * as store from "./store.ts";
+
+const newAccount = z.object({
+  name: z.string().trim().min(1, "Give it a name").max(60),
+  kind: z.enum(Object.keys(kinds) as [Kind, ...Kind[]]),
+  url: z.union([z.literal(""), z.url("Enter a full address, starting with http")]).default(""),
+  key: z.string().trim().default(""),
+});
+
+export const accounts = new Hono<SignedIn>()
+  .use(signedIn)
+  .get("/accounts", (c) =>
+    // The key stays here. The page only learns whether there is one.
+    c.json(
+      store
+        .listAccounts(c.var.user.id)
+        .map(({ key, user_id, ...account }) => ({ ...account, hasKey: Boolean(key) })),
+    ),
+  )
+  .post("/accounts", body(newAccount), async (c) => {
+    const input = c.req.valid("json");
+    if (input.kind === "anthropic") input.url ||= "https://api.anthropic.com";
+    if (kinds[input.kind].signIn === null) {
+      if (!input.url) return c.json({ error: "Enter an address" }, 400);
+      await listModels({ ...input, id: "", user_id: "", created_at: 0 }, noBox); // fails if the key or address is wrong
+    }
+    const { id } = store.addAccount(c.var.user.id, input);
+    return c.json({ id });
+  })
+  .patch("/accounts/:id", body(newAccount.pick({ name: true })), (c) => {
+    store.renameAccount(c.var.user.id, c.req.param("id"), c.req.valid("json").name);
+    return c.json({});
+  })
+  .delete("/accounts/:id", (c) => {
+    store.deleteAccount(c.var.user.id, c.req.param("id"));
+    return c.json({});
+  })
+  .get("/accounts/:id/models", async (c) => {
+    const account = store.getAccount(c.req.param("id"));
+    if (account?.user_id !== c.var.user.id) return c.json({ error: "That account was removed" }, 404);
+    const box = c.req.query("box");
+    return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
+  })
+  /** What to run in a box's terminal to sign in to a plan there. */
+  .get("/accounts/:id/sign-in", (c) => {
+    const account = store.getAccount(c.req.param("id"));
+    if (account?.user_id !== c.var.user.id) return c.json({ error: "That account was removed" }, 404);
+    const { signIn, engine } = kinds[account.kind];
+    const setting = engine === "claude" ? "CLAUDE_CONFIG_DIR" : "FX_NO_OPEN_BROWSER=1 FX_HOME";
+    return c.json({ command: `${setting}=${accountFolder(account.id)} ${signIn}` });
+  });
+
+const noBox = () => Promise.reject(new Error("Choose a box first"));

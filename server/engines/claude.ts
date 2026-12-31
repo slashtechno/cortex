@@ -15,6 +15,8 @@ export const claude: Engine = {
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
 
+    if (run.prompt && !run.agentId) nameConversation(conversation, run);
+
     const done = (async () => {
       const read = reader(run);
       try {
@@ -43,6 +45,15 @@ export const claude: Engine = {
   },
 };
 
+/** Has Claude Code write a title. The SDK can do this but does not list it in its types, so it may go away. */
+async function nameConversation(conversation: ReturnType<typeof query>, run: Run) {
+  const { generateSessionTitle } = conversation as {
+    generateSessionTitle?(about: string): Promise<string | null>;
+  };
+  const title = await generateSessionTitle?.call(conversation, run.prompt!).catch(() => null);
+  if (title) run.on({ type: "title", title });
+}
+
 function optionsFor(run: Run): Options {
   const env: Record<string, string> = {
     CLAUDE_CONFIG_DIR: accountFolder(run.account.id),
@@ -51,6 +62,9 @@ function optionsFor(run: Run): Options {
   if (run.account.kind === "anthropic") {
     env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${run.box.port}/models`;
     env.ANTHROPIC_AUTH_TOKEN = run.token;
+    // Small jobs, such as titles, go to a Haiku model, which only Anthropic has.
+    if (run.account.url && new URL(run.account.url).host !== "api.anthropic.com")
+      env.ANTHROPIC_DEFAULT_HAIKU_MODEL = run.model;
   }
   return {
     model: run.model,
@@ -77,6 +91,7 @@ function optionsFor(run: Run): Options {
         headers: { authorization: `Bearer ${run.token}` },
       },
     },
+    askWhenAutoModeCannotCheck: true, // the usual is to refuse, which leaves the user nothing to answer
     async canUseTool(name, input) {
       const { title, input: detail, diffs } = describe(name, input);
       const allowed = await run.ask(title, detail ?? diffs?.map((diff) => diff.after).join("\n") ?? "");

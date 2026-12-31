@@ -1,0 +1,173 @@
+import { posix } from "node:path";
+import { Readable } from "node:stream";
+import { Hono } from "hono";
+import mime from "mime-types";
+import { z } from "zod";
+import { type SignedIn, signedIn } from "../auth/guard.ts";
+import { changed } from "../changes.ts";
+import { getSetting } from "../db.ts";
+import { quote } from "../engines/process.ts";
+import { body } from "../http.ts";
+import * as files from "./files.ts";
+import { getGit, setGit } from "./git.ts";
+import { currentPouch, openBox, usePouch } from "./live.ts";
+import * as pouch from "./pouch.ts";
+
+const boxName = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,30}[a-z0-9]$/, "Use 2 to 32 lowercase letters, digits and dashes");
+
+export const boxes = new Hono<SignedIn>()
+  .use(signedIn)
+
+  // ---- the pouch server ----
+  .get("/pouch", async (c) => {
+    const saved = getSetting<pouch.Pouch>(c.var.user.id, "pouch");
+    return c.json({ url: saved?.url ?? null, suggested: process.env.CORTEX_POUCH_URL ?? "" });
+  })
+  .post(
+    "/pouch/start",
+    body(z.object({ url: z.url("Enter an address, such as https://pouch.example.com") })),
+    async (c) => {
+      const url = c.req.valid("json").url.replace(/\/+$/, "");
+      const login = await pouch.startLogin(url).catch((error) => {
+        if (error instanceof pouch.PouchError) throw error;
+        throw new Error(`Cortex cannot reach a pouch server at ${url}`);
+      });
+      return c.json({ server: url, ...login });
+    },
+  )
+  .post("/pouch/finish", body(z.object({ url: z.url(), secret: z.string() })), async (c) => {
+    const { url, secret } = c.req.valid("json");
+    const { approved, token } = await pouch.finishLogin(url, secret);
+    if (approved) {
+      await usePouch(c.var.user.id, { url, token });
+      changed(c.var.user.id, "boxes");
+    }
+    return c.json({ approved });
+  })
+
+  // ---- git in every box ----
+  .get("/git", (c) => c.json(getGit(c.var.user.id)))
+  .put(
+    "/git",
+    body(
+      z.object({
+        on: z.boolean(),
+        name: z.string().trim().min(1, "Enter a name"),
+        email: z.email("Enter an email address"),
+      }),
+    ),
+    (c) => {
+      setGit(c.var.user.id, c.req.valid("json"));
+      return c.json({});
+    },
+  )
+
+  // ---- boxes ----
+  .get("/boxes", async (c) => c.json(await pouch.listBoxes(currentPouch(c.var.user.id))))
+  .post("/boxes", body(z.object({ name: boxName })), async (c) => {
+    await pouch.createBox(currentPouch(c.var.user.id), c.req.valid("json").name);
+    changed(c.var.user.id, "boxes");
+    return c.json({});
+  })
+  .delete("/boxes/:box", async (c) => {
+    await pouch.deleteBox(currentPouch(c.var.user.id), c.req.param("box"));
+    changed(c.var.user.id, "boxes");
+    return c.json({});
+  })
+  .post("/boxes/:box/:action{start|stop|restart}", async (c) => {
+    const action = c.req.param("action") as "start" | "stop" | "restart";
+    await pouch.setBox(currentPouch(c.var.user.id), c.req.param("box"), action);
+    changed(c.var.user.id, "boxes");
+    return c.json({});
+  })
+
+  // ---- files ----
+  .get("/boxes/:box/files", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const path = files.fullPath(c.req.query("path") ?? "~");
+    return c.json({ path, entries: await files.listFolder(box, path) });
+  })
+  .get("/boxes/:box/file", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const path = files.fullPath(c.req.query("path") ?? "");
+    const size = await files.fileSize(box, path);
+    const disposition = c.req.query("download") === undefined ? "inline" : "attachment";
+    return c.body(Readable.toWeb(await files.readFile(box, path)) as ReadableStream, 200, {
+      "content-type": mime.contentType(posix.basename(path)) || "application/octet-stream",
+      "content-length": String(size),
+      "content-disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(posix.basename(path))}`,
+      // A page from a box must not act as Cortex.
+      "content-security-policy":
+        "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+      "x-content-type-options": "nosniff",
+    });
+  })
+  .put("/boxes/:box/file", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const path = files.fullPath(c.req.query("path") ?? "");
+    await files.writeFile(box, path, Buffer.from(await c.req.arrayBuffer()));
+    return c.json({ path });
+  })
+  .post("/boxes/:box/folder", body(z.object({ path: z.string().min(1) })), async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    await files.makeFolder(box, files.fullPath(c.req.valid("json").path));
+    return c.json({});
+  })
+  .post("/boxes/:box/move", body(z.object({ from: z.string().min(1), to: z.string().min(1) })), async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const { from, to } = c.req.valid("json");
+    await files.movePath(box, files.fullPath(from), files.fullPath(to));
+    return c.json({});
+  })
+  .delete("/boxes/:box/file", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    await files.deletePath(box, files.fullPath(c.req.query("path") || "/nothing-was-named"));
+    return c.json({});
+  })
+
+  /**
+   * Some sign-ins end by sending the browser to "localhost", meaning the computer that asked, which is
+   * the box. The user pastes that address here and it is opened in the box.
+   */
+  .post("/boxes/:box/callback", body(z.object({ address: z.url("Paste the whole address") })), async (c) => {
+    const address = new URL(c.req.valid("json").address);
+    if (address.hostname !== "localhost" && address.hostname !== "127.0.0.1")
+      return c.json({ error: "The address should start with http://localhost" }, 400);
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const { code } = await box.run(`curl -sSf -o /dev/null --max-time 20 -- ${quote(address.href)}`);
+    if (code !== 0)
+      return c.json({ error: "Nothing in the box is waiting for this. Start signing in again." }, 400);
+    return c.json({});
+  })
+
+  // ---- web apps running in a box ----
+  .get("/boxes/:box/ports", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    const { out } = await box.run("ss -Hltnp");
+    const ports = out
+      .split("\n")
+      .map((line) => ({ port: Number(/:(\d+)\s/.exec(line)?.[1]), program: /"([^"]+)"/.exec(line)?.[1] }))
+      // Programs without a name belong to the system or are this connection's own way back to Cortex.
+      .filter((found) => found.port && found.program);
+    return c.json([...new Map(ports.map((found) => [found.port, found])).values()]);
+  })
+  .post(
+    "/boxes/:box/apps",
+    body(z.object({ port: z.number().int().min(1).max(65535), visibility: z.enum(["private", "public"]) })),
+    async (c) => {
+      const server = currentPouch(c.var.user.id);
+      const { port, visibility } = c.req.valid("json");
+      const { app_domain } = await pouch.getInfo(server);
+      const hostname = `${c.req.param("box")}-${port}.${app_domain}`;
+      const app = await pouch.exposeApp(server, hostname, c.req.param("box"), port, visibility);
+      changed(c.var.user.id, "boxes");
+      return c.json(app);
+    },
+  )
+  .delete("/apps/:hostname", async (c) => {
+    await pouch.unexposeApp(currentPouch(c.var.user.id), c.req.param("hostname"));
+    changed(c.var.user.id, "boxes");
+    return c.json({});
+  });

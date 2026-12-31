@@ -4,6 +4,26 @@ CREATE TABLE users (
     name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
     admin      INTEGER NOT NULL DEFAULT 0, -- may add and remove users, and nothing more
     password   TEXT NOT NULL DEFAULT '',   -- hashed; empty until the invitation is used
+    totp       TEXT NOT NULL DEFAULT '',   -- the secret of their authenticator app, if they use one
+    created_at INTEGER NOT NULL
+) STRICT;
+
+-- What lets somebody in without a password: a signed-in browser, or an invitation or reset link.
+CREATE TABLE tokens (
+    hash       TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('login', 'invite')),
+    label      TEXT NOT NULL DEFAULT '', -- the browser, for the list of signed-in devices
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE passkeys (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    public_key BLOB NOT NULL,
+    counter    INTEGER NOT NULL,
     created_at INTEGER NOT NULL
 ) STRICT;
 

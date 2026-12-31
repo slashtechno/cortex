@@ -19,6 +19,7 @@ import {
   getSession,
   listItems,
   saveItem,
+  titleFrom,
   unfinishedSessions,
   updateSession,
 } from "./store.ts";
@@ -185,7 +186,8 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
       } else if (event.type === "signIn") {
         const text = `Sign in to ${account.name} in this box to go on.`;
         addItem(sessionId, { type: "note", data: { text, error: true, signIn: account.id } });
-      } else chat.write(event);
+      } else if (event.type === "title") nameSession(sessionId, event.title);
+      else chat.write(event);
     },
   };
   try {
@@ -198,6 +200,14 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     job.agent = undefined;
     chat.finish();
   }
+}
+
+/** Takes the agent's title, unless the user has already chosen one. */
+function nameSession(sessionId: string, title: string) {
+  if (!exists(sessionId)) return;
+  const first = listItems(sessionId).find((item) => item.type === "user") as UserItem | undefined;
+  if (first && getSession(sessionId).title === titleFrom(first.data.text))
+    updateSession(sessionId, { title });
 }
 
 /** The text for the agent, or null when there is nothing new and it should carry on. */

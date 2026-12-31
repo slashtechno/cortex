@@ -54,9 +54,10 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     return { code, out: Buffer.concat(out).toString(), err: Buffer.concat(err).toString() };
   }
 
-  const terminal = (cols: number, rows: number) =>
+  /** Runs a command with a screen to draw on. */
+  const terminal = (command: string, cols: number, rows: number) =>
     new Promise<ClientChannel>((resolve, reject) =>
-      client.shell({ term: "xterm-256color", cols, rows }, (error, channel) =>
+      client.exec(command, { pty: { term: "xterm-256color", cols, rows } }, (error, channel) =>
         error ? reject(error) : resolve(channel),
       ),
     );
@@ -77,6 +78,14 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     );
   }
 
+  /** The same on a socket file, which only the box's user can open. */
+  function listenOnSocket(path: string, onConnection: (stream: Duplex) => void) {
+    client.on("unix connection", (_details, accept) => onConnection(accept()));
+    return new Promise<void>((resolve, reject) =>
+      client.openssh_forwardInStreamLocal(path, (error) => (error ? reject(error) : resolve())),
+    );
+  }
+
   let sftp: Promise<SFTPWrapper> | undefined;
   /** The box's files. */
   function files() {
@@ -92,6 +101,7 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     terminal,
     dial,
     listen,
+    listenOnSocket,
     files,
     close: () => client.end(),
     get closed() {

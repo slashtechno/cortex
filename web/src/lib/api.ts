@@ -1,0 +1,58 @@
+import { notifications } from "@mantine/notifications";
+import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { type ClientResponse, hc, type InferResponseType } from "hono/client";
+import type { Api } from "../../../server/api.ts";
+
+export const api = hc<Api>("/api");
+
+type Failure = { error: string };
+type Answer<R> = R extends ClientResponse<infer Body, number, string> ? Exclude<Body, Failure> : never;
+
+/** Sends a request and gives back its answer, or fails with the words the server used. */
+export async function send<R extends ClientResponse<unknown>>(request: Promise<R>): Promise<Answer<R>> {
+  const response = await request.catch(() => {
+    throw new Error("Cortex cannot be reached. Check your connection.");
+  });
+  if (response.status === 401) queries.invalidateQueries({ queryKey: ["me"] });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => null)) as Failure | null;
+    throw new Error(failure?.error ?? `Cortex answered ${response.status}`);
+  }
+  return (await response.json()) as Answer<R>;
+}
+
+export const queries = new QueryClient({
+  defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } },
+  // An error nothing else shows still has to be seen.
+  mutationCache: new MutationCache({
+    onError(error, _input, _context, mutation) {
+      if (!mutation.meta?.shown) notifications.show({ message: error.message, color: "red" });
+    },
+  }),
+});
+
+/** Does something on the server. Give shown when the caller shows the error itself. */
+export function useAction<Input = void, Output = unknown>(
+  action: (input: Input) => Promise<Output>,
+  options: { onSuccess?: (output: Output, input: Input) => unknown; shown?: boolean } = {},
+) {
+  return useMutation({ mutationFn: action, onSuccess: options.onSuccess, meta: { shown: options.shown } });
+}
+
+export type Session = InferResponseType<typeof api.sessions.$get, 200>[number];
+export type Account = InferResponseType<typeof api.accounts.$get, 200>[number];
+export type Box = InferResponseType<typeof api.boxes.$get, 200>[number];
+
+// ---- what several screens show. The key is the name the server uses when it changes. ----
+
+export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => send(api.me.$get()), retry: false });
+export const useSessions = () =>
+  useQuery({ queryKey: ["sessions"], queryFn: () => send(api.sessions.$get()) });
+export const useAccounts = () =>
+  useQuery({ queryKey: ["accounts"], queryFn: () => send(api.accounts.$get()) });
+export const usePouch = () => useQuery({ queryKey: ["pouch"], queryFn: () => send(api.pouch.$get()) });
+
+export function useBoxes() {
+  const connected = Boolean(usePouch().data?.url);
+  return useQuery({ queryKey: ["boxes"], queryFn: () => send(api.boxes.$get()), enabled: connected });
+}

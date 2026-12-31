@@ -5,11 +5,19 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Kind } from "../server/accounts/kinds.ts";
 import { addAccount } from "../server/accounts/store.ts";
+import { setGit } from "../server/boxes/git.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
 import type { Item } from "../server/sessions/items.ts";
 import { answerAgent, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
-import { addSession, getSession, listItems, type Session } from "../server/sessions/store.ts";
+import {
+  addSession,
+  getSession,
+  listItems,
+  type Session,
+  titleFrom,
+  updateSession,
+} from "../server/sessions/store.ts";
 import { answerBoxes } from "../server/tools/gateway.ts";
 
 const { POUCH_URL: url = "", POUCH_TOKEN: token = "", POUCH_BOX: box = "" } = process.env;
@@ -72,6 +80,31 @@ for (const [agent, kind, where] of [
       const asked = await answerAll(session, false);
       assert.ok(asked.length >= 3, `asked only about: ${asked}`);
       assert.equal(await inFolder(session, "ls"), "");
+    });
+
+    test("gives the session a title, but not over one the user chose", async () => {
+      const text = "Reply with one short sentence about why the sky is blue.";
+      const [own, other] = [start("auto"), start("auto")];
+      updateSession(own.id, { title: titleFrom(text) });
+      updateSession(other.id, { title: "Mine" });
+      await Promise.all([sendMessage(own.id, text), sendMessage(other.id, text)]);
+      await until(() => getSession(own.id).title !== titleFrom(text));
+      await Promise.all([idle(own), idle(other)]);
+      assert.ok(getSession(own.id).title.length > 3);
+      assert.equal(getSession(other.id).title, "Mine");
+    });
+
+    test("signs a commit with a key that is not in the box", async () => {
+      setGit(user, { on: true, name: "Robin Example", email: "robin@example.com" });
+      const session = start("strict");
+      await sendMessage(
+        session.id,
+        "Run exactly this and nothing else: `git init -q . && echo hi > a && git add a && git commit -qm first`. Then say done.",
+      );
+      await answerAll(session, true);
+      const commit = await inFolder(session, "git log -1 --format='%an %ae' && git cat-file commit HEAD");
+      assert.match(commit, /^Robin Example robin@example\.com\n/, chat(session));
+      assert.match(commit, /BEGIN SSH SIGNATURE/);
     });
 
     test("takes a message while it works", async () => {
@@ -147,10 +180,14 @@ describe("a lost connection", { skip: !url, timeout: 55_000 }, () => {
     await Promise.all(sessions.map(idle));
     for (const { folder, id } of sessions) {
       const { out } = await (await openBox(user, box)).run(`cd ${folder}; cat after.txt; ls`);
-      assert.match(out, /done/, JSON.stringify(listItems(id).map((item) => [item.type, item.data])));
+      assert.match(out, /done/, chat({ id }));
     }
   });
 });
+
+/** The whole chat, for when a test fails. */
+const chat = ({ id }: Pick<Session, "id">) =>
+  JSON.stringify(listItems(id).map((item) => [item.type, item.data]));
 
 const lastText = (items: Item[]) =>
   (items.findLast((item) => item.type === "text")?.data as { text: string })?.text;

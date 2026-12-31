@@ -1,0 +1,117 @@
+import { Button, Menu } from "@mantine/core";
+import { EllipsisVertical, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { NewBox } from "../box/new-box.tsx";
+import { confirm } from "../components/dialogs.tsx";
+import { Dot, Empty, IconButton, Loaded, Page, Row, Rows, TextLink } from "../components/ui.tsx";
+import { api, type Box, send, useAction, useBoxes, usePouch, useSessions } from "../lib/api.ts";
+
+export function BoxesPage() {
+  const boxes = useBoxes();
+  const pouch = usePouch();
+  const sessions = useSessions().data ?? [];
+  const navigate = useNavigate();
+  const [making, setMaking] = useState(false);
+
+  if (pouch.data?.url === null)
+    return (
+      <Page title="Boxes">
+        <Empty action={<TextLink to="/settings/pouch">Connect to pouch</TextLink>}>
+          Boxes are made by a pouch server. Connect to one first.
+        </Empty>
+      </Page>
+    );
+  return (
+    <Page
+      title="Boxes"
+      actions={
+        <Button leftSection={<Plus size={16} />} onClick={() => setMaking(true)}>
+          New box
+        </Button>
+      }
+    >
+      <Loaded query={boxes}>
+        {(list) =>
+          list.length === 0 ? (
+            <Empty>A box is a small Linux computer with its own files, where agents work.</Empty>
+          ) : (
+            <Rows>
+              {list.map((box) => {
+                const count = sessions.filter(
+                  (session) => session.box === box.name && !session.archived,
+                ).length;
+                return (
+                  <Row
+                    key={box.name}
+                    icon={<Dot kind={box.status === "running" ? "on" : "off"} label={box.status} />}
+                    title={box.name}
+                    about={`${box.status}, ${count === 1 ? "1 session" : `${count} sessions`}`}
+                    to={`/boxes/${box.name}`}
+                    right={<BoxMenu box={box} />}
+                  />
+                );
+              })}
+            </Rows>
+          )
+        }
+      </Loaded>
+      {making && (
+        <NewBox name="" onClose={() => setMaking(false)} onMade={(name) => navigate(`/boxes/${name}`)} />
+      )}
+    </Page>
+  );
+}
+
+export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }) {
+  const act = useAction((action: "start" | "stop" | "restart") =>
+    send(api.boxes[":box"][":action{start|stop|restart}"].$post({ param: { box: box.name, action } })),
+  );
+  const remove = useAction(() => send(api.boxes[":box"].$delete({ param: { box: box.name } })), {
+    onSuccess: onDeleted,
+  });
+  return (
+    <Menu position="bottom-end" shadow="md">
+      <Menu.Target>
+        <span>
+          <IconButton
+            icon={EllipsisVertical}
+            label={`Options for ${box.name}`}
+            loading={act.isPending || remove.isPending}
+          />
+        </span>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {box.status === "running" ? (
+          <>
+            <Menu.Item leftSection={<RotateCw size={16} />} onClick={() => act.mutate("restart")}>
+              Restart
+            </Menu.Item>
+            <Menu.Item leftSection={<Square size={16} />} onClick={() => act.mutate("stop")}>
+              Stop
+            </Menu.Item>
+          </>
+        ) : (
+          <Menu.Item leftSection={<Play size={16} />} onClick={() => act.mutate("start")}>
+            Start
+          </Menu.Item>
+        )}
+        <Menu.Divider />
+        <Menu.Item
+          color="red"
+          leftSection={<Trash2 size={16} />}
+          onClick={() =>
+            confirm(
+              `Delete ${box.name}?`,
+              "All its files are deleted for good. Chats of its sessions stay, but cannot go on.",
+              "Delete box",
+              () => remove.mutate(),
+            )
+          }
+        >
+          Delete
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}

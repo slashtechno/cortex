@@ -1,0 +1,40 @@
+import { Title } from "@mantine/core";
+import { ArrowLeft } from "lucide-react";
+import { useNavigate, useParams } from "react-router";
+import { Dot, IconButton, PageBar } from "../components/ui.tsx";
+import { useBoxes } from "../lib/api.ts";
+import { BoxMenu } from "../pages/boxes.tsx";
+import { Apps } from "./apps.tsx";
+import classes from "./box.module.css";
+import { Files } from "./files.tsx";
+import { Panes } from "./panes.tsx";
+import { Terminal } from "./terminal.tsx";
+
+export function BoxPage() {
+  const { box: name = "" } = useParams();
+  const navigate = useNavigate();
+  const box = useBoxes().data?.find((box) => box.name === name);
+  return (
+    <div className={classes.whole}>
+      <PageBar
+        before={<IconButton icon={ArrowLeft} label="Back to boxes" onClick={() => navigate("/boxes")} />}
+        title={<Title order={1}>{name}</Title>}
+        actions={
+          box && (
+            <>
+              <Dot kind={box.status === "running" ? "on" : "off"} label={box.status} />
+              <BoxMenu box={box} onDeleted={() => navigate("/boxes")} />
+            </>
+          )
+        }
+      />
+      <Panes
+        panes={{
+          Files: () => <Files box={name} start="/home/dev" />,
+          Terminal: () => <Terminal box={name} />,
+          Apps: () => <Apps box={name} />,
+        }}
+      />
+    </div>
+  );
+}

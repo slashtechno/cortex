@@ -1,0 +1,50 @@
+.whole {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.whole h1 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.panes {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.padded {
+  padding: 14px;
+  max-width: 900px;
+}
+.fileBar {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.plain {
+  color: inherit;
+}
+.picture {
+  max-width: 100%;
+  display: block;
+  margin: auto;
+}
+.terminal {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 0 0 12px;
+  background: #131416;
+  overflow: hidden;
+}

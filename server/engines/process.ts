@@ -1,5 +1,6 @@
 import type { ClientChannel } from "ssh2";
 import type { Connection } from "../boxes/connection.ts";
+import type { LiveBox } from "../boxes/live.ts";
 
 export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
@@ -10,14 +11,16 @@ export const unitName = (sessionId: string) => `cortex-${sessionId}`;
  * last one. After a lost connection the old process may still be running, and two would do the work twice.
  */
 export function startAgent(
-  box: Connection,
+  box: LiveBox,
   sessionId: string,
   folder: string,
   env: Record<string, string>,
   command: string[],
 ): Promise<ClientChannel> {
   const unit = unitName(sessionId);
-  const settings = Object.entries(env).map(([name, value]) => `--setenv=${quote(`${name}=${value}`)}`);
+  const settings = Object.entries({ ...box.env(), ...env }).map(
+    ([name, value]) => `--setenv=${quote(`${name}=${value}`)}`,
+  );
   return box.start(
     [
       `mkdir -p ${quote(folder)}; systemctl --user stop ${unit} 2>/dev/null;`,

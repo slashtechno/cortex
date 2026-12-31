@@ -3,10 +3,16 @@ import { createServer } from "node:http";
 import { getSetting, setSetting } from "../db.ts";
 import { ConnectionLost } from "../engines/engine.ts";
 import { type Connection, connect, newSshKey } from "./connection.ts";
+import { gitEnv, lendGitKey } from "./git.ts";
 import { addSshKey, type Pouch, PouchError } from "./pouch.ts";
 
-/** port is where programs in the box reach boxServer, on their own localhost. */
-export type LiveBox = Connection & { name: string; port: number };
+export type LiveBox = Connection & {
+  name: string;
+  /** Where programs in the box reach boxServer, on their own localhost. */
+  port: number;
+  /** Variables for every agent and terminal started now. */
+  env(): Record<string, string>;
+};
 
 /** Answers programs in boxes. It listens on no port of this computer; see tools/gateway.ts. */
 export const boxServer = createServer();
@@ -31,8 +37,9 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
     const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
     const connection = await connect(currentPouch(userId), name, secret, onClose);
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
+    const socket = await lendGitKey(userId, connection);
     // Kept as one object, because "closed" changes.
-    return Object.assign(connection, { name, port });
+    return Object.assign(connection, { name, port, env: () => gitEnv(userId, socket) });
   } catch (error) {
     if (error instanceof PouchError) throw error; // pouch answered, so trying again will not help
     throw new ConnectionLost((error as Error).message);

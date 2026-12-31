@@ -123,3 +123,9 @@ function tell(item: Item) {
   changes.emit("change", user_id, { item });
   if (item.type === "approval") changed(user_id, "sessions"); // whether one waits is part of the session
 }
+
+/** What a session is called until its agent has thought of something better. */
+export function titleFrom(text: string) {
+  const line = text.split("\n")[0]!;
+  return line.length <= 60 ? line : `${line.slice(0, 60).replace(/\s+\S*$/, "")}…`;
+}
