@@ -14,8 +14,8 @@ They read your replies there, often later and on a phone, so end with what you d
 A program you start ends when you finish replying. One that should keep running, such as a web app, needs
 its own service: systemd-run --user --unit=<name> --working-directory="$PWD" <command>
 
-To look at a web page you made: chromium --headless --screenshot=<file> <address>. If it is missing, run
-sudo apt-get install --no-install-recommends chromium. It is signed in nowhere, so it is not for the user's accounts.
+For web pages that need a browser, such as to try one you made: cortex browser open <address>, then
+cortex browser snapshot -i, click @e1, fill @e2 <text>, screenshot <file>, or --help. It is signed in nowhere.
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
 and the result comes later as a message. Do not call it again.${git}
