@@ -5,27 +5,33 @@ import { type Duplex, Transform } from "node:stream";
 import ssh2, { type ParsedKey } from "ssh2";
 import { getSetting, setSetting } from "../db.ts";
 import type { Connection } from "./connection.ts";
-import { getGpgKey } from "./gpg.ts";
+import { parseSsh, pushKey, signingKey } from "./keys.ts";
 
-/** on lends the key, which is enough to push. sign says what else signs every commit, if anything. */
-export type Git = { on: boolean; sign: "no" | "ssh" | "gpg"; name: string; email: string };
-type Key = { secret: string; open: string };
+/** on lends the push key. sign says what signs every commit, if anything: that key, or one of its own. */
+export type Git = { on: boolean; sign: "no" | "push" | "own"; name: string; email: string };
 
 export function getGit(userId: string) {
   const git = getSetting<Git>(userId, "git") ?? { on: false, sign: "no", name: "", email: "" };
-  return { ...git, key: gitKey(userId).open, gpg: getGpgKey(userId) };
+  return { ...git, key: pushKey(userId).label, signingKey: signingKey(userId)?.label ?? null };
 }
 
 export const setGit = (userId: string, git: Git) => setSetting(userId, "git", git);
 
-/** Made on first use, and one for all boxes, so that it is added to a site like GitHub only once. */
-function gitKey(userId: string): Key {
-  const saved = getSetting<Key>(userId, "gitKey");
-  if (saved) return saved;
-  const pair = ssh2.utils.generateKeyPairSync("ed25519", { comment: "cortex" });
-  const key = { secret: pair.private, open: pair.public };
-  setSetting(userId, "gitKey", key);
-  return key;
+/** The key every commit is signed with, if any. */
+export function commitKey(userId: string) {
+  const { on, sign } = getGit(userId);
+  if (!on || sign === "no") return null;
+  return sign === "push" ? pushKey(userId) : signingKey(userId);
+}
+
+/** The SSH keys a box may use now. The one to push with comes first, because ssh tries them in turn. */
+function lentKeys(userId: string): ParsedKey[] {
+  const { on, sign } = getGit(userId);
+  if (!on) return [];
+  const signer = commitKey(userId);
+  const keys = [pushKey(userId)];
+  if (sign === "own" && signer?.type === "ssh") keys.push(signer);
+  return keys.map(({ secret, passphrase }) => parseSsh(secret, passphrase));
 }
 
 /**
@@ -43,14 +49,10 @@ export async function lendGitKey(userId: string, box: Connection) {
 function answer(userId: string, stream: Duplex) {
   const agent = new ssh2.AgentProtocol(false);
   // Looked up for each request, so that turning it off works at once.
-  const key = () =>
-    getGit(userId).on ? (ssh2.utils.parseKey(gitKey(userId).secret) as ParsedKey) : undefined;
-  agent.on("identities", (request) => {
-    const lent = key();
-    agent.getIdentitiesReply(request, lent ? [lent] : []);
-  });
-  agent.on("sign", (request, _wanted, data) => {
-    const signature = key()?.sign(data);
+  agent.on("identities", (request) => agent.getIdentitiesReply(request, lentKeys(userId)));
+  agent.on("sign", (request, wanted, data, { hash }) => {
+    const key = lentKeys(userId).find((key) => key.getPublicSSH().equals(wanted.getPublicSSH()));
+    const signature = key?.sign(data, hash);
     if (signature && !(signature instanceof Error)) agent.signReply(request, signature);
     else agent.failureReply(request);
   });
@@ -83,16 +85,18 @@ function withoutUnknown() {
 
 /** What programs started by Cortex need to use the key. The box's own git settings stay as they are. */
 export function gitEnv(userId: string, socket: string): Record<string, string> {
-  const { on, sign, name, email, key, gpg } = getGit(userId);
+  const { on, name, email } = getGit(userId);
   if (!on) return {};
+  const signer = commitKey(userId);
+  const id = signer?.label.split(" ")[0] ?? "";
   const settings = {
     "user.name": name,
     "user.email": email,
     // Off is said too: a box set up to sign with a key on the user's own computer could not commit without them.
-    "commit.gpgsign": String(sign !== "no"),
-    ...(sign === "ssh" && { "user.signingkey": `key::${key}`, "gpg.format": "ssh" }),
-    ...(sign === "gpg" && {
-      "user.signingkey": gpg?.id ?? "",
+    "commit.gpgsign": String(Boolean(signer)),
+    ...(signer?.type === "ssh" && { "user.signingkey": `key::${signer.label}`, "gpg.format": "ssh" }),
+    ...(signer?.type === "gpg" && {
+      "user.signingkey": id,
       "gpg.format": "openpgp",
       "gpg.program": "/home/dev/.cortex/gpg",
     }),

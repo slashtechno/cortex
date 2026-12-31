@@ -98,7 +98,7 @@ for (const [agent, kind, where] of [
     });
 
     test("signs a commit with a key that is not in the box", async () => {
-      setGit(user, { on: true, sign: "ssh", name: "Robin Example", email: "robin@example.com" });
+      setGit(user, { on: true, sign: "push", name: "Robin Example", email: "robin@example.com" });
       const session = start("strict");
       await sendMessage(
         session.id,

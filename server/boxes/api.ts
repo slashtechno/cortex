@@ -10,7 +10,7 @@ import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
 import * as files from "./files.ts";
 import { getGit, setGit } from "./git.ts";
-import { deleteGpgKey, getGpgKey, setGpgKey } from "./gpg.ts";
+import { createPushKey, forgetSigningKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 
@@ -55,23 +55,35 @@ export const boxes = new Hono<SignedIn>()
     body(
       z.object({
         on: z.boolean(),
-        sign: z.enum(["no", "ssh", "gpg"]),
+        sign: z.enum(["no", "push", "own"]),
         name: z.string().trim().min(1, "Enter a name"),
         email: z.email("Enter an email address"),
-        gpgKey: z.string().optional(),
-        passphrase: z.string().default(""),
       }),
     ),
-    async (c) => {
-      const { gpgKey, passphrase, ...git } = c.req.valid("json");
+    (c) => {
+      const git = c.req.valid("json");
       const { id } = c.var.user;
-      if (gpgKey) await setGpgKey(id, gpgKey, passphrase);
-      if (git.sign === "gpg" && !getGpgKey(id)) return c.json({ error: "Paste your GPG key" }, 400);
-      if (git.sign !== "gpg") deleteGpgKey(id); // a key that is not used is only a risk
+      if (git.on && git.sign === "own" && !signingKey(id))
+        return c.json({ error: "Add the signing key" }, 400);
+      if (git.sign !== "own") forgetSigningKey(id); // a key that is not used is only a risk
       setGit(id, git);
       return c.json({});
     },
   )
+  .put(
+    "/git/keys/:use",
+    body(z.object({ secret: z.string().trim().min(1, "Paste the key"), passphrase: z.string() })),
+    async (c) => {
+      const { secret, passphrase } = c.req.valid("json");
+      const use = c.req.param("use") === "sign" ? "sign" : "push";
+      await useOwnKey(c.var.user.id, use, `${secret}\n`, passphrase);
+      return c.json({});
+    },
+  )
+  .post("/git/keys/push/new", (c) => {
+    createPushKey(c.var.user.id);
+    return c.json({});
+  })
 
   // ---- boxes ----
   .get("/boxes", async (c) => c.json(await pouch.listBoxes(currentPouch(c.var.user.id))))
