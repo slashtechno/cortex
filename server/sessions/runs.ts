@@ -176,6 +176,8 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
   updateSession(sessionId, { working: 1 });
   job.finished = run(job)
     .catch((error: Error) => {
+      console.error(`Session ${sessionId}:`, error);
+      if (!exists(sessionId)) return;
       addItem(sessionId, { type: "note", data: { text: error.message, error: true } });
     })
     .finally(() => {
@@ -208,7 +210,10 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       if (!(error instanceof ConnectionLost)) throw error;
       closeApprovals(sessionId);
       cutOff = true;
-      outage ??= addItem(sessionId, { type: "note", data: { text: "Cannot reach the box. Trying again." } });
+      outage ??= addItem(sessionId, {
+        type: "note",
+        data: { text: `Cannot reach the box. Trying again. (${error.message})` },
+      });
       const wait = [1, 2, 5, 10, 30][Math.min(failures++, 4)]!;
       await sleep(wait * 1000, undefined, { signal }).catch(() => {});
     }

@@ -44,9 +44,10 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
     tokens.delete(token);
     onClose();
   };
+  const pouch = currentPouch(userId);
+  const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
   try {
-    const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
-    const connection = await connect(currentPouch(userId), name, secret, closed);
+    const connection = await connect(pouch, name, secret, closed);
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
     const socket = await lendGitKey(userId, name, connection);
     tokens.set(token, { userId, name });

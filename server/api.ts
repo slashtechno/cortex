@@ -51,7 +51,8 @@ export const api = new Hono()
 
 api.onError((error, c) => {
   if (error instanceof HTTPException) return error.getResponse();
-  // Every error here is written for the user, whose page shows it.
+  // Most are written for the user, whose page shows them. The rest are bugs, which are found by this.
+  console.error(`${c.req.method} ${c.req.path}:`, error);
   return c.json({ error: error.message }, 500);
 });
 

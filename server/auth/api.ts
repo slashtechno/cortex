@@ -4,6 +4,8 @@ import { Secret, TOTP } from "otpauth";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { body } from "../http.ts";
+import { stopSession } from "../sessions/runs.ts";
+import { listSessions } from "../sessions/store.ts";
 import { adminOnly, cookieName, countTry, type SignedIn, signedIn, tooManyTries } from "./guard.ts";
 import * as passkeys from "./passkeys.ts";
 import * as users from "./users.ts";
@@ -11,7 +13,7 @@ import * as users from "./users.ts";
 const password = z.string().min(10, "Use at least 10 characters");
 const name = z.string().trim().min(1, "Enter a name").max(60);
 
-/** The address the user has open, which passkeys belong to. The csrf check in http.ts vouches for it. */
+/** The address the user has open, which passkeys belong to. A browser does not let a page change this header. */
 const originOf = (c: Context) => c.req.header("origin") ?? "";
 
 function signIn(c: Context, user: users.User) {
@@ -149,8 +151,10 @@ export const account = new Hono<SignedIn>()
   .post("/users/:id/invite", adminOnly, (c) =>
     c.json({ invite: users.issueToken(c.req.param("id"), "invite") }),
   )
-  .delete("/users/:id", adminOnly, (c) => {
-    if (c.req.param("id") === c.var.user.id) return c.json({ error: "You cannot remove yourself" }, 400);
-    users.deleteUser(c.req.param("id"));
+  .delete("/users/:id", adminOnly, async (c) => {
+    const id = c.req.param("id");
+    if (id === c.var.user.id) return c.json({ error: "You cannot remove yourself" }, 400);
+    await Promise.all(listSessions(id).map((session) => stopSession(session.id)));
+    users.deleteUser(id);
     return c.json({});
   });

@@ -31,13 +31,18 @@ async function call<T>(
 ) {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (pouch.token) headers.authorization = `Bearer ${pouch.token}`;
-  const response = await fetch(`${pouch.url}/api${path}`, {
+  const request = fetch(`${pouch.url}/api${path}`, {
     method,
     headers,
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(60_000), // stopping a busy box is the slowest of these
   });
+  const response = await request.catch((error: Error) => {
+    throw new Error(`Cortex cannot reach pouch at ${pouch.url}`, { cause: error });
+  });
   const text = await response.text();
+  // A proxy in front of a pouch that restarts answers with these. That is no refusal, and trying again helps.
+  if (response.status >= 500 && !errorIn(text)) throw new Error(`pouch is not ready (${response.status})`);
   if (!response.ok)
     throw new PouchError(response.status, errorIn(text) ?? `pouch answered ${response.status}`);
   return (text ? JSON.parse(text) : undefined) as T;

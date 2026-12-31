@@ -39,7 +39,7 @@ export function SignInPage() {
   const [needsCode, setNeedsCode] = useState(false);
 
   const signIn = useAction((code: string) => send(api.login.$post({ json: { name, password, code } })), {
-    onSuccess: (answer) => ("needsCode" in answer ? setNeedsCode(true) : enter()),
+    onSuccess: (answer) => (answer.needsCode ? setNeedsCode(true) : enter()),
     shown: true,
   });
   const passkey = useAction(
