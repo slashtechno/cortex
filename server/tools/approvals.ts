@@ -10,7 +10,9 @@ import type { Tool } from "./tool.ts";
  * Uses a tool for an agent, or asks the user first. An answer can take days and an agent gives up on a tool
  * after minutes, so the agent is told to go on, and Cortex does the thing itself once it is allowed.
  */
-export async function useTool(session: Session, tool: Tool, input: unknown): Promise<string> {
+export async function useTool(session: Session, name: string, given: unknown): Promise<string> {
+  const tool = findTool(session, name);
+  const input = tool.parse(given);
   const auto = session.mode === "auto";
   const question = await tool.asks?.(input as never, session);
   if (!question || (auto && tool.allowed)) return tool.run(input as never, session);
@@ -44,10 +46,15 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
 async function perform(sessionId: string, action: { tool: string; input: unknown }) {
   try {
     const session = getSession(sessionId);
-    const tool = (await toolsFor(session)).find(({ name }) => name === action.tool);
-    if (!tool) return "This did not happen: the tool is no longer there.";
+    const tool = findTool(session, action.tool);
     return `The user allowed this. ${await tool.run(action.input as never, session)}`;
   } catch (error) {
     return `The user allowed this, but it did not work: ${(error as Error).message}`;
   }
+}
+
+function findTool(session: Session, name: string): Tool {
+  const tool = toolsFor(session).find((tool) => tool.name === name);
+  if (!tool) throw new Error(`There is no tool ${name} any more.`);
+  return tool;
 }

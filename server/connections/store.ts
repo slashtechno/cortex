@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
 
@@ -17,14 +18,32 @@ export type MailData = {
   recipients: string[];
 };
 export type CalendarData = { secret: string };
+export type McpData = {
+  url: string;
+  /** A token the user pasted. Without one, oauth holds what signing in on the server's own page gave. */
+  secret: string;
+  oauth: {
+    redirect?: string;
+    client?: OAuthClientInformationMixed;
+    tokens?: OAuthTokens;
+    ends?: number;
+    state?: string;
+    verifier?: string;
+  };
+  /** What the server listed last. */
+  tools: { name: string; title?: string; description: string; schema: object; reads: boolean }[];
+};
+type Kinds =
+  | { kind: "mail"; data: MailData }
+  | { kind: "calendar"; data: CalendarData }
+  | { kind: "mcp"; data: McpData };
 
 /** What the user chose for a tool. Without a choice, the tool itself says how it starts out. */
 export type Rule = "off" | "ask" | "allow";
 
 type Row = { id: string; user_id: string; name: string; rules: Record<string, Rule>; created_at: number };
-export type Connection = Row & ({ kind: "mail"; data: MailData } | { kind: "calendar"; data: CalendarData });
-export type NewConnection = Pick<Connection, "name"> &
-  ({ kind: "mail"; data: MailData } | { kind: "calendar"; data: CalendarData });
+export type Connection = Row & Kinds;
+export type NewConnection = Pick<Row, "name"> & Kinds;
 
 const read = (row: Record<string, unknown>) =>
   ({

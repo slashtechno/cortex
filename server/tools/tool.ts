@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { Session } from "../sessions/store.ts";
 
 type Question = { title: string; detail: string } | undefined;
@@ -7,7 +7,10 @@ type Question = { title: string; detail: string } | undefined;
 export type Tool = {
   name: string;
   description: string;
-  input: z.ZodObject;
+  /** The fields, as JSON Schema. */
+  schema: object;
+  /** Checks what an agent sent, and fails with words it can act on. */
+  parse: (input: unknown) => unknown;
   /** What the user reads before allowing it. Left out for a tool that only reads, and nothing if there is no need. */
   asks?: (input: never, session: Session) => Question | Promise<Question>;
   /** Used without asking in Auto. The user can change this for the tools of a connection. */
@@ -17,12 +20,24 @@ export type Tool = {
   run: (input: never, session: Session) => Promise<string> | string;
 };
 
-/** Checks that asks and run take what input describes. */
-export const tool = <Input extends z.ZodObject>(definition: {
+/** A tool of Cortex's own. Its fields are written with zod, so that asks and run know what they get. */
+export const tool = <Input extends z.ZodObject>({
+  input,
+  ...definition
+}: {
   name: string;
   description: string;
   input: Input;
   asks?: (input: z.infer<Input>, session: Session) => Question | Promise<Question>;
   allowed?: boolean;
   run: (input: z.infer<Input>, session: Session) => Promise<string> | string;
-}) => definition as unknown as Tool;
+}) =>
+  ({
+    ...definition,
+    schema: z.toJSONSchema(input, { io: "input" }),
+    parse(given) {
+      const { data, error } = input.safeParse(given);
+      if (error) throw new Error(z.prettifyError(error));
+      return data;
+    },
+  }) as Tool;

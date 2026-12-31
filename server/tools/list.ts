@@ -4,7 +4,4 @@ import type { Session } from "../sessions/store.ts";
 import type { Tool } from "./tool.ts";
 
 /** Everything a session's agent can use of Cortex. */
-export const toolsFor = async ({ user_id }: Session): Promise<Tool[]> => [
-  ...scheduleTools,
-  ...connectionTools(user_id),
-];
+export const toolsFor = ({ user_id }: Session): Tool[] => [...scheduleTools, ...connectionTools(user_id)];

@@ -4,10 +4,11 @@ import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { body } from "../http.ts";
 import { loadCalendar } from "./calendar.ts";
 import { withMail } from "./mail/account.ts";
+import { finishSignIn, loadTools, NeedsSignIn, startSignIn } from "./mcp.ts";
 import * as store from "./store.ts";
 import { prefixOf, toolsOf } from "./tools.ts";
 
-const name = z.string().trim().min(1, "Give it a name").max(40);
+const name = z.string().trim().min(1, "Give it a name").max(24);
 const secret = z.string().trim().min(1, "Enter the password");
 const host = z
   .string()
@@ -16,6 +17,13 @@ const host = z
 
 const newConnection = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("calendar"), name, link: z.url("Paste the whole link") }),
+  z.object({
+    kind: z.literal("mcp"),
+    name,
+    url: z.url("Enter the whole address, starting with https"),
+    secret: z.string().trim().default(""),
+    redirect: z.url(),
+  }),
   z.object({
     kind: z.literal("mail"),
     ...{ name, secret, imap: host, smtp: host },
@@ -53,11 +61,34 @@ function shown(connection: store.Connection) {
     kind === "mail"
       ? { address: data.address, sender: data.sender, folders: data.folders, recipients: data.recipients }
       : null;
-  return { id, name, kind, tools, mail };
+  const mcp =
+    kind === "mcp"
+      ? {
+          url: data.url,
+          signsIn: Boolean(data.oauth.redirect), // else it takes a token, or anybody
+          signedIn: Boolean(data.oauth.tokens),
+        }
+      : null;
+  return { id, name, kind, tools, mail, mcp };
 }
 
-const check = ({ kind, data }: store.NewConnection) =>
-  kind === "mail" ? withMail(data, async () => {}) : loadCalendar(data.secret);
+/** Fails if the password or link is wrong. */
+async function check({ kind, data }: store.Connection | store.NewConnection) {
+  if (kind === "mail") await withMail(data, async () => {});
+  if (kind === "calendar") await loadCalendar(data.secret);
+}
+
+/** Lists a server's tools, or gives the page to sign in on first. */
+async function openMcp(userId: string, id: string, redirect: string): Promise<string | undefined> {
+  const connection = store.getConnection(userId, id);
+  if (connection.kind !== "mcp") return;
+  try {
+    await loadTools(connection);
+  } catch (error) {
+    if (!(error instanceof NeedsSignIn) || connection.data.secret) throw error;
+    return startSignIn(userId, id, redirect);
+  }
+}
 
 function checkName(userId: string, name: string, id?: string) {
   if (!prefixOf(name)) throw new Error("Use a name with letters or digits");
@@ -73,6 +104,20 @@ export const connections = new Hono<SignedIn>()
   .post("/connections", body(newConnection), async (c) => {
     const { name, ...given } = c.req.valid("json");
     checkName(c.var.user.id, name);
+    if (given.kind === "mcp") {
+      const { kind, url, secret, redirect } = given;
+      const id = store.addConnection(c.var.user.id, {
+        name,
+        kind,
+        data: { url, secret, oauth: {}, tools: [] },
+      });
+      try {
+        return c.json({ id, signIn: (await openMcp(c.var.user.id, id, redirect)) ?? null });
+      } catch (error) {
+        store.removeConnection(c.var.user.id, id);
+        throw error;
+      }
+    }
     let added: store.NewConnection;
     if (given.kind === "calendar") added = { name, kind: "calendar", data: { secret: given.link } };
     else {
@@ -84,7 +129,7 @@ export const connections = new Hono<SignedIn>()
       };
     }
     await check(added);
-    return c.json({ id: store.addConnection(c.var.user.id, added) });
+    return c.json({ id: store.addConnection(c.var.user.id, added), signIn: null });
   })
   .patch("/connections/:id", body(change), async (c) => {
     const connection = store.getConnection(c.var.user.id, c.req.param("id"));
@@ -98,7 +143,22 @@ export const connections = new Hono<SignedIn>()
     } as store.Connection;
     if (changes.secret) await check(changed);
     store.saveConnection(changed);
+    if (changes.secret && changed.kind === "mcp") await loadTools(changed);
     return c.json({});
+  })
+  .post("/connections/:id/sign-in", body(z.object({ redirect: z.url() })), async (c) => {
+    const { redirect } = c.req.valid("json");
+    return c.json({ signIn: (await startSignIn(c.var.user.id, c.req.param("id"), redirect)) ?? null });
+  })
+  /** Where a server sends the user back to after they agreed there. */
+  .get("/connections/signed-in", async (c) => {
+    const { state = "", code = "", error_description, error } = c.req.query();
+    try {
+      if (!code) throw new Error(error_description ?? error ?? "The sign-in was not finished");
+      return c.redirect(`/settings/connections?open=${await finishSignIn(c.var.user.id, state, code)}`);
+    } catch (error) {
+      return c.redirect(`/settings/connections?problem=${encodeURIComponent((error as Error).message)}`);
+    }
   })
   .get("/connections/:id/folders", async (c) => {
     const connection = store.getConnection(c.var.user.id, c.req.param("id"));

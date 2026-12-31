@@ -1,10 +1,18 @@
 // What can be connected. The web app shows this list.
-export type Kind = "mail" | "calendar";
+export type Kind = "mail" | "calendar" | "mcp";
 
 /** Where a mail account lives, as host or host:port. */
 type Servers = { imap: string; smtp: string };
 
-type Service = { name: string; kind: Kind; help: string; servers?: Servers };
+type Service = {
+  name: string;
+  kind: Kind;
+  help: string;
+  servers?: Servers;
+  /** The address of an MCP server, and whether it takes a token instead of a sign-in on its own page. */
+  url?: string;
+  token?: boolean;
+};
 
 export const services: Service[] = [
   {
@@ -31,4 +39,21 @@ export const services: Service[] = [
     kind: "calendar",
     help: "A private link ending in .ics. Google Calendar calls it the secret address in iCal format.",
   },
+  { name: "Notion", kind: "mcp", url: "https://mcp.notion.com/mcp", help: "" },
+  { name: "Linear", kind: "mcp", url: "https://mcp.linear.app/mcp", help: "" },
+  { name: "Todoist", kind: "mcp", url: "https://ai.todoist.net/mcp", help: "" },
+  {
+    name: "GitHub",
+    kind: "mcp",
+    url: "https://api.githubcopilot.com/mcp/",
+    token: true,
+    help: "Create a personal access token at github.com/settings/personal-access-tokens.",
+  },
+  {
+    name: "Exa web search",
+    kind: "mcp",
+    url: "https://mcp.exa.ai/mcp",
+    help: "",
+  },
+  { name: "Other MCP server", kind: "mcp", help: "Leave empty to sign in on the server's own page." },
 ];

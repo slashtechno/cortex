@@ -12,20 +12,28 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, Mail, Plus, Trash2 } from "lucide-react";
+import { Calendar, Mail, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { services } from "../../../server/connections/services.ts";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { Empty, IconButton, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
-const icons = { mail: Mail, calendar: Calendar };
+const icons = { mail: Mail, calendar: Calendar, mcp: Plug };
+
+/** Where an MCP server sends the user back to. */
+const redirect = `${location.origin}/api/connections/signed-in`;
 
 export function ConnectionSettings() {
   const connections = useConnections();
   const [adding, setAdding] = useState(false);
-  const [opened, setOpened] = useState<string>();
+  // A server that signed the user in on its own page leads back here with one of these.
+  const [params, setParams] = useSearchParams();
+  const opened = params.get("open");
+  const problem = params.get("problem");
+  const setOpened = (id?: string) => setParams(id ? { open: id } : {}, { replace: true });
   const remove = useAction((id: string) => send(api.connections[":id"].$delete({ param: { id } })));
   const connection = connections.data?.find(({ id }) => id === opened);
   return (
@@ -38,20 +46,21 @@ export function ConnectionSettings() {
         </Button>
       }
     >
+      <Problem error={problem ? new Error(problem) : null} />
       <Loaded query={connections}>
         {(list) =>
           list.length === 0 ? (
-            <Empty>No connections yet. Add your mail or a calendar.</Empty>
+            <Empty>No connections yet. Add your mail, a calendar or a service such as Notion.</Empty>
           ) : (
             <Rows>
-              {list.map(({ id, name, kind, mail }) => {
+              {list.map(({ id, name, kind, mail, mcp }) => {
                 const Icon = icons[kind];
                 return (
                   <Row
                     key={id}
                     icon={<Icon size={18} strokeWidth={1.75} />}
                     title={name}
-                    about={mail?.address ?? "Read only"}
+                    about={mail?.address ?? (mcp ? aboutMcp(mcp) : "Read only")}
                     onClick={() => setOpened(id)}
                     right={
                       <IconButton
@@ -90,6 +99,9 @@ export function ConnectionSettings() {
   );
 }
 
+const aboutMcp = ({ url, signsIn, signedIn }: NonNullable<Connection["mcp"]>) =>
+  signsIn && !signedIn ? "Not signed in" : new URL(url).host;
+
 function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => unknown }) {
   const [service, setService] = useState<(typeof services)[number]>();
   const [typed, setTyped] = useState({
@@ -98,6 +110,7 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
     sender: "",
     user: "",
     secret: "",
+    url: "",
     imap: "",
     smtp: "",
   });
@@ -108,20 +121,28 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
       setTyped((typed) => ({ ...typed, [name]: value }));
     },
   });
-  const { name, address, sender, user, secret, imap, smtp } = typed;
+  const { name, address, sender, user, secret, url, imap, smtp } = typed;
   const isMail = service?.kind === "mail";
+  const isMcp = service?.kind === "mcp";
+  const missing =
+    !name.trim() ||
+    (isMcp ? !url || (service.token && !secret) : !secret) ||
+    (isMail && (!address || !imap || !smtp));
   return (
     <FormDialog
       title="Add a connection"
       button="Add"
       onClose={onClose}
-      disabled={!service || !name.trim() || !secret || (isMail && (!address || !imap || !smtp))}
+      disabled={!service || missing}
       onSubmit={async () => {
         const json = isMail
           ? { kind: "mail" as const, name, address, sender, user, secret, imap, smtp }
-          : { kind: "calendar" as const, name, link: secret };
-        const { id } = await send(api.connections.$post({ json }));
-        await onAdded(id);
+          : isMcp
+            ? { kind: "mcp" as const, name, url, secret, redirect }
+            : { kind: "calendar" as const, name, link: secret };
+        const { id, signIn } = await send(api.connections.$post({ json }));
+        if (signIn) location.assign(signIn);
+        else await onAdded(id);
       }}
     >
       <div>
@@ -132,8 +153,11 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
           onChange={(name) => {
             const chosen = services.find((service) => service.name === name)!;
             setService(chosen);
-            const short = { mail: "Mail", calendar: "Calendar" }[chosen.kind];
-            setTyped((typed) => ({ ...typed, name: short, imap: "", smtp: "", ...chosen.servers }));
+            const short = { mail: "Mail", calendar: "Calendar", mcp: chosen.url ? chosen.name : "" };
+            setTyped((typed) => ({
+              ...{ ...typed, name: short[chosen.kind], url: chosen.url ?? "", imap: "", smtp: "" },
+              ...chosen.servers,
+            }));
           }}
         />
       </div>
@@ -143,13 +167,21 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
           <TextInput label="Your name, as others see it" {...field("sender")} />
         </>
       )}
-      {service && (
+      {isMcp && !service.url && (
+        <TextInput label="Address" placeholder="https://mcp.example.com/mcp" {...field("url")} />
+      )}
+      {service?.help && (
         <PasswordInput
-          label={isMail ? "App password" : "Link"}
+          label={{ mail: "App password", calendar: "Link", mcp: "Token" }[service.kind]}
           description={service.help}
           autoComplete="off"
           {...field("secret")}
         />
+      )}
+      {isMcp && !service.token && (
+        <Text size="sm" c="dimmed">
+          If it needs a sign-in, its own page opens next.
+        </Text>
       )}
       {isMail && !service.servers && (
         <>
@@ -164,7 +196,7 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
 }
 
 function EditConnection({ connection, onClose }: { connection: Connection; onClose: () => void }) {
-  const { id, mail, tools } = connection;
+  const { id, mail, mcp, tools } = connection;
   const param = { id };
   const [name, setName] = useState(connection.name);
   const [secret, setSecret] = useState("");
@@ -172,6 +204,10 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
   const [folders, setFolders] = useState(mail?.folders ?? null);
   const [recipients, setRecipients] = useState(mail?.recipients ?? []);
   const [rules, setRules] = useState(Object.fromEntries(tools.map(({ name, rule }) => [name, rule])));
+  const signIn = useAction(
+    () => send(api.connections[":id"]["sign-in"].$post({ param, json: { redirect } })),
+    { onSuccess: ({ signIn }) => signIn && location.assign(signIn) },
+  );
   const available = useQuery({
     queryKey: ["folders", id],
     queryFn: () => send(api.connections[":id"].folders.$get({ param })),
@@ -234,6 +270,14 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           onChange={setRecipients}
         />
       )}
+      {mcp?.signsIn && (
+        <Group justify="space-between">
+          <Text size="sm">{mcp.signedIn ? `Signed in at ${new URL(mcp.url).host}` : aboutMcp(mcp)}</Text>
+          <Button onClick={() => signIn.mutate()} loading={signIn.isPending}>
+            {mcp.signedIn ? "Sign in again" : "Sign in"}
+          </Button>
+        </Group>
+      )}
       <Input.Wrapper label="Tools" description="In Strict, whatever changes something always asks.">
         <Stack gap="xs" mt="xs">
           {tools.map(({ name, reads }) => (
@@ -247,13 +291,15 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           ))}
         </Stack>
       </Input.Wrapper>
-      <PasswordInput
-        label={mail ? "New password" : "New link"}
-        placeholder="Unchanged"
-        autoComplete="off"
-        value={secret}
-        onChange={(event) => setSecret(event.currentTarget.value)}
-      />
+      {!mcp?.signsIn && (
+        <PasswordInput
+          label={{ mail: "New password", calendar: "New link", mcp: "New token" }[connection.kind]}
+          placeholder="Unchanged"
+          autoComplete="off"
+          value={secret}
+          onChange={(event) => setSecret(event.currentTarget.value)}
+        />
+      )}
     </FormDialog>
   );
 }
