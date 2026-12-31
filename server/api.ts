@@ -8,6 +8,7 @@ import { account, ways } from "./auth/api.ts";
 import { type SignedIn, signedIn } from "./auth/guard.ts";
 import { boxes } from "./boxes/api.ts";
 import { type Change, changes } from "./changes.ts";
+import { connections } from "./connections/api.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { push } from "./push/api.ts";
 import { schedules } from "./schedules/api.ts";
@@ -40,6 +41,7 @@ export const api = new Hono()
   .route("/", account)
   .route("/", boxes)
   .route("/", accounts)
+  .route("/", connections)
   .route("/", sessions)
   .route("/", schedules)
   .route("/", push)

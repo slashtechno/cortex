@@ -1,0 +1,68 @@
+import { randomUUID } from "node:crypto";
+import { changed } from "../changes.ts";
+import { db } from "../db.ts";
+
+/** What each kind needs to know. secret is the password, or the calendar's link, which is as good as one. */
+export type MailData = {
+  address: string;
+  /** The name others see beside the address. */
+  sender: string;
+  user: string;
+  secret: string;
+  imap: string;
+  smtp: string;
+  /** The folders agents may use, or null for all of them. */
+  folders: string[] | null;
+  /** Mail to these is allowed in every folder. "@example.com" is everyone there. */
+  recipients: string[];
+};
+export type CalendarData = { secret: string };
+
+/** What the user chose for a tool. Without a choice, the tool itself says how it starts out. */
+export type Rule = "off" | "ask" | "allow";
+
+type Row = { id: string; user_id: string; name: string; rules: Record<string, Rule>; created_at: number };
+export type Connection = Row & ({ kind: "mail"; data: MailData } | { kind: "calendar"; data: CalendarData });
+export type NewConnection = Pick<Connection, "name"> &
+  ({ kind: "mail"; data: MailData } | { kind: "calendar"; data: CalendarData });
+
+const read = (row: Record<string, unknown>) =>
+  ({
+    ...row,
+    data: JSON.parse(row.data as string),
+    rules: JSON.parse(row.rules as string),
+  }) as Connection;
+
+export const listConnections = (userId: string) =>
+  db.prepare("SELECT * FROM connections WHERE user_id = ? ORDER BY created_at").all(userId).map(read);
+
+export function getConnection(userId: string, id: string): Connection {
+  const row = db.prepare("SELECT * FROM connections WHERE id = ? AND user_id = ?").get(id, userId);
+  if (!row) throw new Error("That connection was removed");
+  return read(row);
+}
+
+export function addConnection(userId: string, { name, kind, data }: NewConnection) {
+  const id = randomUUID().slice(0, 8);
+  db.prepare(
+    "INSERT INTO connections (id, user_id, name, kind, data, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(id, userId, name, kind, JSON.stringify(data), Date.now());
+  changed(userId, "connections");
+  return id;
+}
+
+export function saveConnection({ id, user_id, name, data, rules }: Connection) {
+  db.prepare("UPDATE connections SET name = ?, data = ?, rules = ? WHERE id = ? AND user_id = ?").run(
+    name,
+    JSON.stringify(data),
+    JSON.stringify(rules),
+    id,
+    user_id,
+  );
+  changed(user_id, "connections");
+}
+
+export function removeConnection(userId: string, id: string) {
+  db.prepare("DELETE FROM connections WHERE id = ? AND user_id = ?").run(id, userId);
+  changed(userId, "connections");
+}

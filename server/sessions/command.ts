@@ -2,7 +2,7 @@
 // terminal, and git has its commits signed.
 import { Hono } from "hono";
 import { commitKey } from "../boxes/git.ts";
-import { signWithGpg } from "../boxes/keys.ts";
+import { signWithGpg } from "../boxes/gpg.ts";
 import { boxForToken, openRunning } from "../boxes/live.ts";
 import { openInTerminal } from "./runs.ts";
 import { boxesInUse, findSession, listSessions } from "./store.ts";

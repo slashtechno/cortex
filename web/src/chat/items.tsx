@@ -189,13 +189,13 @@ const answers = {
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
-  const { title, detail, answer } = item.data;
+  const { title, detail, answer, action } = item.data;
   const reply = useAction(
-    (allowed: boolean) =>
+    ({ allowed, always }: { allowed: boolean; always?: boolean }) =>
       send(
         api.sessions[":id"].approvals[":item"].$post({
           param: { id: session.id, item: String(item.id) },
-          json: { allowed },
+          json: { allowed, always },
         }),
       ),
     { shown: true },
@@ -219,12 +219,23 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
       <Group gap="xs">
         <Button
           variant="filled"
-          onClick={() => reply.mutate(true)}
-          loading={reply.isPending && reply.variables}
+          onClick={() => reply.mutate({ allowed: true })}
+          loading={reply.isPending && reply.variables.allowed && !reply.variables.always}
         >
           Allow
         </Button>
-        <Button onClick={() => reply.mutate(false)} loading={reply.isPending && !reply.variables}>
+        {action?.rule && (
+          <Button
+            onClick={() => reply.mutate({ allowed: true, always: true })}
+            loading={reply.isPending && reply.variables.always}
+          >
+            Always allow
+          </Button>
+        )}
+        <Button
+          onClick={() => reply.mutate({ allowed: false })}
+          loading={reply.isPending && !reply.variables.allowed}
+        >
           Refuse
         </Button>
       </Group>

@@ -10,7 +10,7 @@ import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
 import * as files from "./files.ts";
 import { getGit, setGit } from "./git.ts";
-import { createPushKey, forgetSigningKey, signingKey, useOwnKey } from "./keys.ts";
+import { createPushKey, forgetSigningKey, pushKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 
@@ -80,6 +80,12 @@ export const boxes = new Hono<SignedIn>()
       return c.json({});
     },
   )
+  .get("/git/keys/:use", (c) => {
+    const { id } = c.var.user;
+    const key = c.req.param("use") === "sign" ? signingKey(id) : pushKey(id);
+    if (!key) return c.json({ error: "There is no such key" }, 404);
+    return c.body(key.secret, 200, { "content-disposition": 'attachment; filename="cortex-key"' });
+  })
   .post("/git/keys/push/new", (c) => {
     createPushKey(c.var.user.id);
     return c.json({});

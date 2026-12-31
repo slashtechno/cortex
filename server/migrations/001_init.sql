@@ -47,6 +47,17 @@ CREATE TABLE accounts (
     created_at INTEGER NOT NULL
 ) STRICT;
 
+-- What agents can use besides their box, such as a mail account. Cortex does the work, so passwords stay here.
+CREATE TABLE connections (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    data       TEXT NOT NULL,              -- JSON; what each kind keeps is in connections/store.ts
+    rules      TEXT NOT NULL DEFAULT '{}', -- JSON: the tools the user turned off, or lets agents use unasked
+    created_at INTEGER NOT NULL
+) STRICT;
+
 -- A conversation with an agent working in a folder of a box.
 CREATE TABLE sessions (
     id          TEXT PRIMARY KEY,

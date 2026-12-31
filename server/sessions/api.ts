@@ -107,12 +107,19 @@ export const sessions = new Hono<SignedIn>()
       return c.json({});
     },
   )
-  .post("/sessions/:id/approvals/:item", ownSession, body(z.object({ allowed: z.boolean() })), async (c) => {
-    const item = store.getItem(Number(c.req.param("item")));
-    if (item.session_id !== c.var.session.id) return c.json({ error: "That is no longer in the chat" }, 404);
-    await answerApproval(item, c.req.valid("json").allowed);
-    return c.json({});
-  })
+  .post(
+    "/sessions/:id/approvals/:item",
+    ownSession,
+    body(z.object({ allowed: z.boolean(), always: z.boolean().optional() })),
+    async (c) => {
+      const item = store.getItem(Number(c.req.param("item")));
+      if (item.session_id !== c.var.session.id)
+        return c.json({ error: "That is no longer in the chat" }, 404);
+      const { allowed, always } = c.req.valid("json");
+      await answerApproval(item, allowed, always);
+      return c.json({});
+    },
+  )
   .get("/sessions/:id/changes", ownSession, async (c) => {
     const { id, box, folder } = c.var.session;
     const first = store.listItems(id).find((item) => item.type === "user" && item.data.snapshot);

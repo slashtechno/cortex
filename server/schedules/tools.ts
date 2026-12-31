@@ -1,14 +1,11 @@
 import { z } from "zod";
-import { getSetting } from "../db.ts";
+import { clock, zoneOf } from "../time.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { deleteSchedule, getSchedule, listSchedules, type Schedule, saveSchedule } from "./store.ts";
 import { describeTiming, isOnce, nextTime } from "./timing.ts";
 
-/** Where the user last opened Cortex. A box has the time zone of its server, which says nothing about them. */
-const zoneOf = (userId: string) => getSetting<string>(userId, "timeZone") ?? "UTC";
-
 const inZone = (time: number | null, timeZone: string) =>
-  time ? `${new Date(time).toLocaleString("sv-SE", { timeZone })} ${timeZone}` : "never";
+  time ? `${clock(time, timeZone)} ${timeZone}` : "never";
 
 const line = ({ id, text, timing, next_at, paused, time_zone, session_id }: Schedule) =>
   `${id}: ${isOnce(timing) ? "once" : timing}, ${paused ? "paused" : `next ${inZone(next_at, time_zone)}`}, ${session_id ? `in session ${session_id}` : "a new session each time"}: ${text}`;

@@ -7,12 +7,13 @@ import {
   SegmentedControl,
   Stack,
   Switch,
+  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { confirm, FormDialog } from "../components/dialogs.tsx";
+import { FormDialog } from "../components/dialogs.tsx";
 import { Loaded, Problem, Section } from "../components/ui.tsx";
 import { api, send, useAction } from "../lib/api.ts";
 
@@ -35,13 +36,12 @@ function GitForm({ saved }: { saved: Saved }) {
   const [sign, setSign] = useState(saved.sign);
   const [name, setName] = useState(saved.name);
   const [email, setEmail] = useState(saved.email);
-  const [pasting, setPasting] = useState<"push" | "sign">();
+  const [replacing, setReplacing] = useState<"push" | "sign">();
   const reload = () => queries.invalidateQueries({ queryKey: ["git"] });
   const save = useAction(() => send(api.git.$put({ json: { on, sign, name, email } })), {
     onSuccess: reload,
     shown: true,
   });
-  const createKey = useAction(() => send(api.git.keys.push.new.$post()), { onSuccess: reload });
   const changed = on !== saved.on || sign !== saved.sign || name !== saved.name || email !== saved.email;
   return (
     <Stack>
@@ -56,19 +56,8 @@ function GitForm({ saved }: { saved: Saved }) {
         about="The public part. Add it to your account on GitHub, GitLab, Gitea or any other Git server."
         value={saved.key}
       >
-        <Button onClick={() => setPasting("push")}>Use my own key</Button>
-        <Button
-          onClick={() =>
-            confirm(
-              "Create a new push key?",
-              "The present one is deleted. Pushing fails until you add the new one to your Git servers.",
-              "Create",
-              () => createKey.mutate(),
-            )
-          }
-        >
-          Create a new one
-        </Button>
+        <Button onClick={() => setReplacing("push")}>Replace</Button>
+        <DownloadKey use="push" />
       </KeyField>
       <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
       <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
@@ -92,7 +81,8 @@ function GitForm({ saved }: { saved: Saved }) {
           about="An SSH or GPG key. Add its public part to your Git server as a signing key."
           value={saved.signingKey}
         >
-          <Button onClick={() => setPasting("sign")}>{saved.signingKey ? "Use another" : "Add a key"}</Button>
+          <Button onClick={() => setReplacing("sign")}>{saved.signingKey ? "Replace" : "Add a key"}</Button>
+          {saved.signingKey && <DownloadKey use="sign" />}
         </KeyField>
       )}
       <Problem error={save.error} />
@@ -101,7 +91,14 @@ function GitForm({ saved }: { saved: Saved }) {
           Save
         </Button>
       </Group>
-      {pasting && <PasteKey use={pasting} onClose={() => setPasting(undefined)} onSaved={reload} />}
+      {replacing && (
+        <NewKey
+          use={replacing}
+          replaces={replacing === "push" || Boolean(saved.signingKey)}
+          onClose={() => setReplacing(undefined)}
+          onSaved={reload}
+        />
+      )}
     </Stack>
   );
 }
@@ -131,42 +128,81 @@ function KeyField(props: { label: string; about: string; value: string | null; c
   );
 }
 
-function PasteKey(props: { use: "push" | "sign"; onClose: () => void; onSaved: () => unknown }) {
+const DownloadKey = ({ use }: { use: "push" | "sign" }) => (
+  <Button component="a" href={`/api/git/keys/${use}`} download>
+    Download
+  </Button>
+);
+
+/** Cortex can create a push key. A signing key is one the user has already. */
+function NewKey(props: {
+  use: "push" | "sign";
+  replaces: boolean;
+  onClose: () => void;
+  onSaved: () => unknown;
+}) {
+  const { use, replaces } = props;
+  const [own, setOwn] = useState(use === "sign");
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
   return (
     <FormDialog
-      title={props.use === "push" ? "Use my own push key" : "Add a signing key"}
-      button="Save"
-      disabled={!secret.trim()}
+      title={`${replaces ? "Replace the" : "Add a"} ${use === "push" ? "push" : "signing"} key`}
+      button={replaces ? "Replace" : "Add"}
+      disabled={own && !secret.trim()}
       onClose={props.onClose}
       onSubmit={async () => {
-        const param = { use: props.use };
-        await send(api.git.keys[":use"].$put({ param, json: { secret, passphrase } }));
+        if (own) await send(api.git.keys[":use"].$put({ param: { use }, json: { secret, passphrase } }));
+        else await send(api.git.keys.push.new.$post());
         await props.onSaved();
       }}
     >
-      <Textarea
-        label="Private key"
-        description={
-          props.use === "push"
-            ? "Such as the file ~/.ssh/id_ed25519. It stays in Cortex."
-            : "An SSH key file, or: gpg --armor --export-secret-subkeys <id>. It stays in Cortex."
-        }
-        placeholder="-----BEGIN"
-        autosize
-        minRows={4}
-        maxRows={8}
-        value={secret}
-        onChange={(event) => setSecret(event.currentTarget.value)}
-        data-autofocus
-      />
-      <PasswordInput
-        label="Passphrase, if it has one"
-        autoComplete="off"
-        value={passphrase}
-        onChange={(event) => setPassphrase(event.currentTarget.value)}
-      />
+      {replaces && (
+        <>
+          <Text size="sm">
+            The present key is deleted from Cortex. Download it first if you want to keep it.
+            {use === "push" && " Pushing fails until the new one is on your Git servers."}
+          </Text>
+          <div>
+            <DownloadKey use={use} />
+          </div>
+        </>
+      )}
+      {use === "push" && (
+        <SegmentedControl
+          fullWidth
+          value={own ? "own" : "new"}
+          onChange={(value) => setOwn(value === "own")}
+          data={[
+            { value: "new", label: "Create a new key" },
+            { value: "own", label: "Use my own" },
+          ]}
+        />
+      )}
+      {own && (
+        <>
+          <Textarea
+            label="Private key"
+            description={
+              use === "push"
+                ? "Such as the file ~/.ssh/id_ed25519."
+                : "An SSH key file, or: gpg --armor --export-secret-subkeys <id>"
+            }
+            placeholder="-----BEGIN"
+            autosize
+            minRows={4}
+            maxRows={8}
+            value={secret}
+            onChange={(event) => setSecret(event.currentTarget.value)}
+          />
+          <PasswordInput
+            label="Passphrase, if it has one"
+            autoComplete="off"
+            value={passphrase}
+            onChange={(event) => setPassphrase(event.currentTarget.value)}
+          />
+        </>
+      )}
     </FormDialog>
   );
 }

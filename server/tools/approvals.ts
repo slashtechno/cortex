@@ -1,4 +1,5 @@
 // The one place where a tool of Cortex is allowed or not. It is the same for every agent and every tool.
+import { getConnection, saveConnection } from "../connections/store.ts";
 import type { Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
 import { getSession, type Session, saveItem } from "../sessions/store.ts";
@@ -10,14 +11,21 @@ import type { Tool } from "./tool.ts";
  * after minutes, so the agent is told to go on, and Cortex does the thing itself once it is allowed.
  */
 export async function useTool(session: Session, tool: Tool, input: unknown): Promise<string> {
-  if (!tool.asks) return tool.run(input as never, session);
-  const { title, detail } = tool.asks(input as never, session);
-  askForTool(session.id, { title, detail, action: { tool: tool.name, input } });
+  const auto = session.mode === "auto";
+  const question = await tool.asks?.(input as never, session);
+  if (!question || (auto && tool.allowed)) return tool.run(input as never, session);
+  askForTool(session.id, {
+    ...question,
+    action: { tool: tool.name, input, ...(auto && { rule: tool.rule }) },
+  });
   return "Waiting for the user, who has been asked. Nothing has happened yet. The result comes as a message, so finish what you can and end your reply.";
 }
 
-/** Answers an approval, whether an agent waits on it or Cortex is to do the thing itself. */
-export async function answerApproval(item: Item, allowed: boolean) {
+/**
+ * Answers an approval, whether an agent waits on it or Cortex is to do the thing itself. always is for the
+ * tool of a connection, which then no longer asks in Auto.
+ */
+export async function answerApproval(item: Item, allowed: boolean, always = false) {
   if (item.type !== "approval" || item.data.answer !== "waiting")
     throw new Error("That was already answered");
   if (answerAgent(item, allowed)) return;
@@ -25,6 +33,10 @@ export async function answerApproval(item: Item, allowed: boolean) {
   if (!action) throw new Error("The agent is no longer waiting for this");
   // Written down first: a second tap or a restart must not do it twice.
   saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
+  if (allowed && always && action.rule) {
+    const connection = getConnection(getSession(item.session_id).user_id, action.rule.connection);
+    saveConnection({ ...connection, rules: { ...connection.rules, [action.rule.tool]: "allow" } });
+  }
   const result = allowed ? await perform(item.session_id, action) : "The user refused this.";
   await sendMessage(item.session_id, `${title}\n\n${result}`, "Cortex");
 }
