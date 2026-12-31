@@ -98,6 +98,7 @@ CREATE TABLE items (
 ) STRICT;
 CREATE INDEX items_by_session ON items (session_id, id);
 CREATE INDEX waiting_approvals ON items (session_id) WHERE type = 'approval' AND data ->> 'answer' = 'waiting';
+CREATE INDEX message_keys ON items (data ->> 'key') WHERE type = 'user';
 
 -- A message that is sent by itself, once or again and again. It goes to one session, or starts a new one each time.
 CREATE TABLE schedules (

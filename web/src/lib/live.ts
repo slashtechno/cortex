@@ -2,6 +2,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Change } from "../../../server/changes.ts";
 import type { Item } from "../../../server/sessions/items.ts";
+import { api, send } from "./api.ts";
+
+const loading = new Set<{ session: string; arrived: Item[] }>();
+
+/** Loads a chat, with what changes while it loads put on top. */
+export async function loadItems(session: string) {
+  const load = { session, arrived: [] as Item[] };
+  loading.add(load);
+  try {
+    const items = (await send(api.sessions[":id"].items.$get({ param: { id: session } }))) as Item[];
+    return load.arrived.reduce(put, items);
+  } finally {
+    loading.delete(load);
+  }
+}
 
 /** Keeps everything on the page up to date, and catches up after the connection was lost. Says if it is lost now. */
 export function useLiveUpdates() {
@@ -25,8 +40,11 @@ export function useLiveUpdates() {
         listen();
         const change: Change = JSON.parse(message.data);
         if ("list" in change) queries.invalidateQueries({ queryKey: change.list.split("/") });
-        else
-          queries.setQueryData<Item[]>(["items", change.item.session_id], (items) => put(items, change.item));
+        else {
+          const { item } = change;
+          for (const { session, arrived } of loading) if (session === item.session_id) arrived.push(item);
+          queries.setQueryData<Item[]>(["items", item.session_id], (items) => items && put(items, item));
+        }
       };
       listen();
     }
@@ -46,8 +64,7 @@ export function useLiveUpdates() {
   return lost;
 }
 
-function put(items: Item[] | undefined, item: Item) {
-  if (!items) return items; // not loaded, so not shown
+function put(items: Item[], item: Item) {
   const at = items.findLastIndex(({ id }) => id === item.id);
   return at < 0 ? [...items, item] : items.with(at, item);
 }

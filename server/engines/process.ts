@@ -58,7 +58,7 @@ export function watchTerminal(box: LiveBox, sessionId: string): Agent {
       },
     ),
     stop: () => void stopAgent(box, sessionId).catch(() => {}),
-    steer: async () => false,
+    steer() {},
   };
 }
 

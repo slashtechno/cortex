@@ -18,16 +18,16 @@ npm test         tests that need a box or a model are skipped unless you name on
 
 The server is Node running the TypeScript as it is, with one SQLite file. The page is React.
 
-| Folder               | What is in it                                                                     |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `server/sessions`    | sessions and their chats; `runs.ts` is the heart: it keeps an agent working       |
-| `server/engines`     | how to talk to Claude Code and fx, each in its own file behind `engine.ts`        |
-| `server/boxes`       | pouch, the SSH line to a box, its files, terminals, Git keys                      |
-| `server/tools`       | the MCP server agents use, and `approvals.ts`, which decides what asks first      |
-| `server/connections` | mail, calendars and other MCP servers                                             |
-| `server/accounts`    | where models come from                                                            |
-| `server/schedules`, `memories`, `push`, `auth` | what they say                                           |
-| `web/src`            | the page: a folder for each part, shared pieces in `components`, requests in `lib` |
+| Folder                                         | What is in it                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `server/sessions`                              | sessions and their chats; `runs.ts` is the heart: it keeps an agent working        |
+| `server/engines`                               | how to talk to Claude Code and fx, each in its own file behind `engine.ts`         |
+| `server/boxes`                                 | pouch, the SSH line to a box, its files, terminals, Git keys                       |
+| `server/tools`                                 | the MCP server agents use, and `approvals.ts`, which decides what asks first       |
+| `server/connections`                           | mail, calendars and other MCP servers                                              |
+| `server/accounts`                              | where models come from                                                             |
+| `server/schedules`, `memories`, `push`, `auth` | what they say                                                                      |
+| `web/src`                                      | the page: a folder for each part, shared pieces in `components`, requests in `lib` |
 
 A feature's folder has `store.ts` (its SQL), `api.ts` (what the page asks) and `tools.ts` (what agents can do),
 as far as it needs them. The web app takes its types from the server, so a changed answer shows as a type error.

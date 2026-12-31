@@ -6,18 +6,21 @@ import CodeMirror from "@uiw/react-codemirror";
 import { ArrowLeft, Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Choose } from "../components/choose.tsx";
-import { putFile } from "../components/composer.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
 import { IconButton, Loaded, Problem } from "../components/ui.tsx";
 import { useAction } from "../lib/api.ts";
+import { Changed, fileUrl, putFile } from "../lib/files.ts";
 import classes from "./box.module.css";
-import { CannotShow, fileUrl } from "./files.tsx";
+import { CannotShow } from "./files.tsx";
 
 const tooLong = 2_000_000; // the editor slows down in a browser past this; the download has no limit
 
 /** Text of files that was changed but not saved, for when the panel was closed over it. */
-const unsaved = new Map<string, string>();
+const unsaved = new Map<string, Draft>();
+
+/** opened is when the version it was made from was written. */
+type Draft = { text: string; opened: string };
 
 /** One file: a picture, a page to read, or text to change. */
 export default function FileView({ box, path, onClose }: { box: string; path: string; onClose: () => void }) {
@@ -25,10 +28,13 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
   const colours = useComputedColorScheme();
   const queries = useQueryClient();
   const id = `${box}:${path}`;
-  const [text, setText] = useState(unsaved.get(id));
+  const [draft, setDraft] = useState(unsaved.get(id));
+  const text = draft?.text;
   const write = (text: string) => {
-    unsaved.set(id, text);
-    setText(text);
+    if (file.data?.kind !== "text") return;
+    const next = { text, opened: draft?.opened ?? file.data.modified };
+    unsaved.set(id, next);
+    setDraft(next);
   };
   const leave = () => {
     unsaved.delete(id);
@@ -39,13 +45,24 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
   const file = useQuery({ queryKey: ["file", box, path], queryFn: () => load(box, path), staleTime: 0 });
   const saved = file.data?.kind === "text" ? file.data.text : undefined;
   const changed = text !== undefined && text !== saved;
-  const save = useAction(() => putFile(box, path, text!), {
-    onSuccess: () => {
+  const save = useAction(
+    async (replace: boolean) => {
+      const { text, opened } = draft!;
+      const { modified } = await putFile(box, path, text, replace ? {} : { opened });
       unsaved.delete(id);
-      queries.setQueryData(["file", box, path], { kind: "text", text });
+      setDraft(undefined);
+      queries.setQueryData<Content>(["file", box, path], { kind: "text", text, modified: String(modified) });
     },
-    shown: true,
-  });
+    {
+      shown: true,
+      onError(error) {
+        if (error instanceof Changed)
+          confirm("Replace the newer version?", `${error.message}.`, "Replace", replace);
+      },
+    },
+  );
+
+  const replace = () => save.mutate(true);
 
   useEffect(() => {
     LanguageDescription.matchFilename(languages, name)?.load().then(setLanguage);
@@ -70,13 +87,13 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
           />
         )}
         {changed && (
-          <Button variant="filled" size="xs" onClick={() => save.mutate()} loading={save.isPending}>
+          <Button variant="filled" size="xs" onClick={() => save.mutate(false)} loading={save.isPending}>
             Save
           </Button>
         )}
         <IconButton icon={Download} label="Download" href={fileUrl(box, path, true)} />
       </Group>
-      <Problem error={save.error} />
+      <Problem error={!(save.error instanceof Changed) && save.error} />
       <div className={classes.pane}>
         <Loaded query={file}>
           {(content) => {
@@ -100,7 +117,7 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
                 onKeyDown={(event) => {
                   if (event.key !== "s" || !(event.metaKey || event.ctrlKey)) return;
                   event.preventDefault();
-                  if (changed) save.mutate();
+                  if (changed) save.mutate(false);
                 }}
               />
             );
@@ -111,7 +128,8 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
   );
 }
 
-type Content = { kind: "text"; text: string } | { kind: "picture" } | { kind: "other"; why: string };
+type Content =
+  { kind: "text"; text: string; modified: string } | { kind: "picture" } | { kind: "other"; why: string };
 
 async function load(box: string, path: string): Promise<Content> {
   if (/\.(png|jpe?g|gif|webp|avif|svg|ico)$/i.test(path)) return { kind: "picture" };
@@ -123,7 +141,8 @@ async function load(box: string, path: string): Promise<Content> {
   }
   const bytes = await response.arrayBuffer();
   try {
-    return { kind: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return { kind: "text", text, modified: response.headers.get("x-modified")! };
   } catch {
     return { kind: "other", why: "This file is not text." };
   }

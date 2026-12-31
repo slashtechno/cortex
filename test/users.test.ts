@@ -54,7 +54,7 @@ test("nobody reaches a session or account of somebody else, not even an admin", 
   for (const [path, method, json] of [
     [`/sessions/${id}/items`, "GET"],
     [`/sessions/${id}/export?format=json`, "GET"],
-    [`/sessions/${id}/messages`, "POST", { text: "hello" }],
+    [`/sessions/${id}/messages`, "POST", { text: "hello", key: "1" }],
     [`/sessions/${id}`, "PATCH", { title: "Taken" }],
     [`/sessions/${id}`, "DELETE"],
     [`/accounts/${account.id}/models`, "GET"],
@@ -66,6 +66,7 @@ test("nobody reaches a session or account of somebody else, not even an admin", 
   // Somebody else's account cannot be used for a session of one's own either.
   const borrowed = {
     text: "hi",
+    key: "2",
     box: "box",
     folder: "/home/dev/work",
     account_id: account.id,

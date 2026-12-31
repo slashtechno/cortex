@@ -58,7 +58,7 @@ for (const [agent, kind, where] of [
 
     test("changes a file and runs a command, and the chat shows both", async () => {
       const session = start("auto");
-      await sendMessage(
+      sendMessage(
         session.id,
         "With your tool for writing files, create a.txt containing exactly: one. Then run `cat a.txt`. Then reply with the word finished.",
       );
@@ -77,7 +77,7 @@ for (const [agent, kind, where] of [
 
     test("in Strict, asks before each command and change, and no means no", async () => {
       const session = start("strict");
-      await sendMessage(
+      sendMessage(
         session.id,
         "Do each of these with its own tool call, going on if one is refused: 1) run `ls` 2) run `touch b.txt` 3) create c.txt containing hi with your file writing tool. Do not retry.",
       );
@@ -91,7 +91,8 @@ for (const [agent, kind, where] of [
       const [own, other] = [start("auto"), start("auto")];
       updateSession(own.id, { title: titleFrom(text) });
       updateSession(other.id, { title: "Mine" });
-      await Promise.all([sendMessage(own.id, text), sendMessage(other.id, text)]);
+      sendMessage(own.id, text);
+      sendMessage(other.id, text);
       await until(() => getSession(own.id).title !== titleFrom(text));
       await Promise.all([idle(own), idle(other)]);
       assert.ok(getSession(own.id).title.length > 3);
@@ -102,7 +103,7 @@ for (const [agent, kind, where] of [
       createPushKey(user);
       changeGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com", without: [] });
       const session = start("strict");
-      await sendMessage(
+      sendMessage(
         session.id,
         "Run exactly this and nothing else: `git init -q . && echo hi > a && git add a && git commit -qm first`. Then say done.",
       );
@@ -114,7 +115,7 @@ for (const [agent, kind, where] of [
 
     test("sets a schedule once the user allows it, even after the agent has stopped", async () => {
       const session = start("auto");
-      await sendMessage(
+      sendMessage(
         session.id,
         `Every weekday at 9:00, send me the message: water the ${agent} plants. Set that up.`,
       );
@@ -132,20 +133,24 @@ for (const [agent, kind, where] of [
 
     test("takes a message while it works", async () => {
       const session = start("auto");
-      await sendMessage(
+      sendMessage(
         session.id,
-        "Run `sleep 6; echo one`, then create note.txt containing the word apple.",
+        "Run `sleep 6; echo one`, then create note.txt containing the word apple. Then add the line `done` to log.txt with `echo done >> log.txt`.",
       );
       await firstStep(session);
       await sleep(1000);
-      await sendMessage(session.id, "Change of plan: write banana instead of apple.");
+      sendMessage(
+        session.id,
+        "Change of plan: write banana instead of apple, and run `echo extra >> log.txt` once.",
+      );
       await idle(session);
       assert.match(await inFolder(session, "cat note.txt"), /banana/);
+      assert.equal(await inFolder(session, "grep -c extra log.txt"), "1", chat(session)); // not done twice
     });
 
     test("stops when told to, with what it started", async () => {
       const session = start("auto");
-      await sendMessage(session.id, `Run \`sleep 20; touch late-${session.id}.txt\` in the foreground.`);
+      sendMessage(session.id, `Run \`sleep 20; touch late-${session.id}.txt\` in the foreground.`);
       await firstStep(session);
       await sleep(1500);
       await stopSession(session.id);
@@ -155,7 +160,7 @@ for (const [agent, kind, where] of [
 
     test("goes on in the agent's own interface, and comes back with what was said there", async () => {
       const session = start("auto");
-      await sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
+      sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
       await idle(session);
       const connection = await openBox(user, box);
       const tmux = (command: string) => connection.run(`tmux -L ${session.id} ${command}`);
@@ -178,7 +183,7 @@ for (const [agent, kind, where] of [
       );
       await sleep(500);
       await tmux("send-keys Enter");
-      await sendMessage(session.id, "What are my cat and my dog called? Do not use tools.");
+      sendMessage(session.id, "What are my cat and my dog called? Do not use tools.");
       await shows(/\b42\b/);
       await sleep(1000);
       await tmux("kill-server"); // as when the terminal's window is closed
@@ -195,9 +200,9 @@ for (const [agent, kind, where] of [
 
     test("goes back to an earlier message, and undoes the files", async () => {
       const session = start("auto");
-      await sendMessage(session.id, "My favourite number is 71. Reply with only: ok");
+      sendMessage(session.id, "My favourite number is 71. Reply with only: ok");
       await idle(session);
-      await sendMessage(session.id, "Create wrong.txt containing: wrong. My favourite colour is green.");
+      sendMessage(session.id, "Create wrong.txt containing: wrong. My favourite colour is green.");
       await idle(session);
       const second = listItems(session.id).filter((item) => item.type === "user")[1]!;
       await editMessage(
@@ -231,7 +236,7 @@ describe("a lost connection", { skip: !url, timeout: 55_000 }, () => {
     }
     await Promise.all(
       sessions.map(async (session) => {
-        await sendMessage(
+        sendMessage(
           session.id,
           "Run `echo x >> count.txt; sleep 8`, then create after.txt containing the word done.",
         );

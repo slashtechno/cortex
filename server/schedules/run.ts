@@ -27,6 +27,6 @@ export async function runSchedule(schedule: Schedule): Promise<string> {
   const sessionId =
     schedule.session_id ?? addSession({ user_id, title: titleFrom(text), ...schedule.start! }).id;
   markRun(schedule, sessionId); // first, so that nothing that goes wrong below can send it twice
-  await sendMessage(sessionId, text, "Schedule");
+  sendMessage(sessionId, text, { from: "Schedule" });
   return sessionId;
 }

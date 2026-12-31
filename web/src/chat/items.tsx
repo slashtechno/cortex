@@ -56,7 +56,7 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
       <Group gap={4} justify="flex-end" className={classes.under}>
         {!sent && (
           <Text size="xs" c="dimmed">
-            Sent after the current step
+            {session.working ? "Sent after the current step" : "Not sent"}
           </Text>
         )}
         {!from && (

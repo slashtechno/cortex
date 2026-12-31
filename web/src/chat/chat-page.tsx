@@ -26,6 +26,7 @@ import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
 import { api, type Session, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
+import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
@@ -58,7 +59,7 @@ function Chat({ session }: { session: Session }) {
   const [scheduling, setScheduling] = useState(false);
   const items = useQuery({
     queryKey: ["items", id],
-    queryFn: () => send(api.sessions[":id"].items.$get({ param })),
+    queryFn: () => loadItems(id),
   });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
   const change = useAction(
@@ -101,7 +102,7 @@ function Chat({ session }: { session: Session }) {
             {(items) => (
               <StickToBottom className={classes.log} resize="instant" initial="instant">
                 <StickToBottom.Content className={classes.rows}>
-                  {visible(items as Item[]).map((item, index, all) => (
+                  {visible(items).map((item, index, all) => (
                     <ChatItem key={item.id} item={item} session={session} last={index === all.length - 1} />
                   ))}
                   {Boolean(session.working) && !session.waiting && (
@@ -127,7 +128,7 @@ function Chat({ session }: { session: Session }) {
               box={box}
               mode={session.mode}
               onMode={(mode) => change.mutate({ mode })}
-              onSend={(text) => send(api.sessions[":id"].messages.$post({ param, json: { text } }))}
+              onSend={(text, key) => send(api.sessions[":id"].messages.$post({ param, json: { text, key } }))}
               menu={
                 <Menu.Item leftSection={<CalendarClock size={16} />} onClick={() => setScheduling(true)}>
                   Run on a schedule

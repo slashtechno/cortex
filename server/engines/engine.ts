@@ -54,12 +54,13 @@ export type AgentEvent =
   | ChatEvent
   | { type: "started"; agentId: string }
   | { type: "accepted" } // the agent has the prompt
+  | { type: "steered"; id: number } // it has this message, which came while it worked
   | { type: "title"; title: string } // what the agent calls the conversation
   | { type: "signIn" }; // the account is not signed in in this box
 
 export type Agent = {
-  /** Adds a message while the agent works. False if it was too late. */
-  steer(text: string): Promise<boolean>;
+  /** Adds a message while the agent works. It may come too late, so only "steered" says that it arrived. */
+  steer(id: number, text: string): void;
   stop(): void;
   /** Ends when the agent has finished. Fails with ConnectionLost if it was cut off. */
   done: Promise<void>;

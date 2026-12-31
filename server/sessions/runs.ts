@@ -45,6 +45,8 @@ type Job = {
   token: string;
   stopped: AbortController;
   agent?: Agent;
+  /** Going on makes no sense before the user has signed in. */
+  blocked?: boolean;
   /** The user was there for the last of it, in a terminal. */
   seen: boolean;
   finished: Promise<void>;
@@ -60,8 +62,12 @@ export function sessionForToken(token: string) {
 }
 
 /** Sends a message. If the agent is working, it gets the message between two steps. */
-export async function sendMessage(sessionId: string, text: string, from?: string) {
-  const item = addItem(sessionId, { type: "user", data: { text, from, sent: false } }) as UserItem;
+export function sendMessage(
+  sessionId: string,
+  text: string,
+  more: Omit<UserItem["data"], "text" | "sent"> = {},
+) {
+  const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false } });
   updateSession(sessionId, { updated_at: Date.now(), archived: 0 });
   const job = jobs.get(sessionId);
   if (!job) {
@@ -69,7 +75,7 @@ export async function sendMessage(sessionId: string, text: string, from?: string
     return;
   }
   // When this is too late, the message is still unsent, and work() sends it next.
-  if (await job.agent?.steer(asPrompt(item.data))) markSent(item);
+  job.agent?.steer(item.id, asPrompt(item.data));
 }
 
 export async function stopSession(sessionId: string) {
@@ -143,7 +149,8 @@ export async function editMessage(sessionId: string, itemId: number, text: strin
     .findLast(Boolean);
   cutItems(sessionId, itemId);
   updateSession(sessionId, point ? { agent_point: point } : { agent_id: null, agent_point: null });
-  await sendMessage(sessionId, text);
+  // The files from before it are still the ones to compare with and to go back to.
+  sendMessage(sessionId, text, { snapshot: message.data.snapshot });
 }
 
 /** Answers an approval that an agent waits on. False if none does. */
@@ -207,7 +214,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
   const { signal } = job.stopped;
   let failures = 0;
   let outage: Item | undefined;
-  while (!signal.aborted) {
+  while (!signal.aborted && !job.blocked) {
     const inTerminal = getSession(sessionId).terminal !== null;
     const unsent = unsentIn(sessionId);
     if (unsent.length === 0 && !cutOff && !inTerminal) return;
@@ -303,7 +310,9 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
       else if (event.type === "accepted") {
         updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
-      } else if (event.type === "signIn") {
+      } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
+      else if (event.type === "signIn") {
+        job.blocked = true;
         const { id, name, kind } = setup.account;
         const plan = kinds[kind].signIn !== null;
         const text = plan

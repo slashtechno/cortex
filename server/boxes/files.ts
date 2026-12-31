@@ -1,7 +1,7 @@
 // The files of a box, over the box's connection.
 
 import { posix } from "node:path";
-import type { SFTPWrapper } from "ssh2";
+import type { SFTPWrapper, Stats } from "ssh2";
 import { home, quote } from "./shell.ts";
 import type { OpenBox } from "./ssh.ts";
 
@@ -25,11 +25,11 @@ export async function listFolder(box: OpenBox, path: string): Promise<Entry[]> {
     .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name));
 }
 
-export async function fileSize(box: OpenBox, path: string) {
+export async function fileStats(box: OpenBox, path: string) {
   const sftp = await box.files();
-  const stats = await wait<{ size: number; isDirectory(): boolean }>((done) => sftp.stat(path, done));
+  const stats = await wait<Stats>((done) => sftp.stat(path, done));
   if (stats.isDirectory()) throw new Error("That is a folder");
-  return stats.size;
+  return { size: stats.size, modified: stats.mtime * 1000 };
 }
 
 export const readFile = async (box: OpenBox, path: string) => (await box.files()).createReadStream(path);

@@ -36,10 +36,16 @@ export const fx: Engine = {
     let stop = () => {
       stopped = true;
     };
-    let steer = async (_text: string) => false;
+    let steer = (_id: number, _text: string) => {};
+    const steering: number[] = []; // in the order fx takes them
 
     const done = (async () => {
-      const connection = await connect(run, run.ask, reader(run.on));
+      const read = reader(run.on);
+      const connection = await connect(run, run.ask, (update) => {
+        if (update.sessionUpdate === "user_message_chunk" && steering.length > 0)
+          run.on({ type: "steered", id: steering.shift()! });
+        read(update);
+      });
       const { agent } = connection;
       try {
         await hello(agent);
@@ -47,17 +53,14 @@ export const fx: Engine = {
         run.on({ type: "started", agentId: sessionId });
         if (stopped) return;
         stop = () => void agent.notify(methods.agent.session.cancel, { sessionId });
-        steer = (text) =>
+        steer = (id, text) => {
+          steering.push(id);
+          const prompt = [{ type: "text" as const, text }];
+          // It answers after the whole turn, when nobody listens any more.
           agent
-            .request(methods.agent.session.prompt, {
-              sessionId,
-              prompt: [{ type: "text", text }],
-              _meta: { fx: { steer: true } },
-            })
-            .then(
-              () => true,
-              () => false,
-            );
+            .request(methods.agent.session.prompt, { sessionId, prompt, _meta: { fx: { steer: true } } })
+            .catch(() => {});
+        };
         const turn = agent.request(methods.agent.session.prompt, {
           sessionId,
           prompt: run.prompt === null ? [] : [{ type: "text", text: run.prompt }],
@@ -76,7 +79,7 @@ export const fx: Engine = {
       }
     })();
 
-    return { done, stop: () => stop(), steer: (text) => steer(text) } satisfies Agent;
+    return { done, stop: () => stop(), steer: (id, text) => steer(id, text) } satisfies Agent;
   },
 };
 

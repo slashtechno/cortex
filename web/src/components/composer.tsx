@@ -4,6 +4,7 @@ import { ArrowUp, Paperclip, Plus, ShieldQuestion, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
+import { putFile } from "../lib/files.ts";
 import classes from "./composer.module.css";
 import { Tag } from "./tag.tsx";
 import { Problem } from "./ui.tsx";
@@ -13,7 +14,8 @@ export type Mode = "strict" | "auto";
 export function Composer(props: {
   draft: string;
   placeholder: string;
-  onSend: (text: string) => Promise<unknown>;
+  /** The key is the same when the same text is sent again after a problem. */
+  onSend: (text: string, key: string) => Promise<unknown>;
   mode: Mode;
   onMode: (mode: Mode) => void;
   /** Where files go that are attached. Null when there is no box to put them in yet. */
@@ -28,6 +30,7 @@ export function Composer(props: {
   const [text, setText] = useDraft(props.draft);
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
+  const attempt = useRef({ text: "", key: "" });
   const picker = useRef<HTMLInputElement>(null);
   const empty = !text.trim() && files.length === 0;
 
@@ -35,10 +38,13 @@ export function Composer(props: {
     async () => {
       const paths = await Promise.all(files.map((file) => upload(props.box, file)));
       const attached = paths.length > 0 ? `\n\nAttached files:\n${paths.join("\n")}` : "";
-      await props.onSend((text.trim() + attached).trim());
+      if (attempt.current.text !== text || !attempt.current.key)
+        attempt.current = { text, key: `${Date.now()}-${Math.random()}` };
+      await props.onSend((text.trim() + attached).trim(), attempt.current.key);
     },
     {
       onSuccess() {
+        attempt.current.key = "";
         setText("");
         setFiles([]);
       },
@@ -166,21 +172,4 @@ async function upload(box: string | null, file: File): Promise<string> {
   if (!box) throw new Error("Choose a box first");
   const path = `~/uploads/${Date.now().toString(36)}/${file.name}`;
   return (await putFile(box, path, file)).path;
-}
-
-/** Replaces what is there, unless it has to be new. */
-export async function putFile(
-  box: string,
-  path: string,
-  content: Blob | string,
-  isNew = false,
-): Promise<{ path: string }> {
-  const query = new URLSearchParams({ path, ...(isNew && { new: "" }) });
-  const response = await fetch(`/api/boxes/${box}/file?${query}`, {
-    method: "PUT",
-    body: content,
-  });
-  const answer = await response.json();
-  if (!response.ok) throw new Error(answer.error);
-  return answer;
 }

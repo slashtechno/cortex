@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import prettyBytes from "pretty-bytes";
 import { z } from "zod";
-import { fileSize, readFile, writeFile } from "../../boxes/files.ts";
+import { fileStats, readFile, writeFile } from "../../boxes/files.ts";
 import { openBox } from "../../boxes/live.ts";
 import type { Session } from "../../sessions/store.ts";
 import { clock, zoneOf } from "../../time.ts";
@@ -193,7 +193,7 @@ async function openFiles(session: Session, paths: string[]): Promise<File[]> {
   const box = await openBox(session.user_id, session.box);
   const full = paths.map((path) => posix.resolve(session.folder, path));
   let size = 0;
-  for (const path of full) size += await fileSize(box, path);
+  for (const path of full) size += (await fileStats(box, path)).size;
   if (size > mostBytes) throw new Error(`These files are ${prettyBytes(size)}. Mail takes up to 25 MB.`);
   const files: File[] = [];
   for (const path of full)

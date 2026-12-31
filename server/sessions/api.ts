@@ -12,6 +12,8 @@ import * as store from "./store.ts";
 import { transcript } from "./transcript.ts";
 
 const text = z.string().trim().min(1, "Write a message");
+/** The page's own name for a message, so that one sent again after a lost answer is not done twice. */
+const key = z.string().min(1);
 const settings = z.object({
   title: z.string().trim().min(1, "Give it a name").max(200),
   model: z.string().min(1, "Choose a model"),
@@ -34,24 +36,28 @@ const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { sessi
 export const sessions = new Hono<SignedIn>()
   .use(signedIn)
   .get("/sessions", (c) => c.json(store.listSessions(c.var.user.id)))
+  .get("/search", (c) => c.json(store.searchSessions(c.var.user.id, c.req.query("words") ?? "", 50, 0)))
   .post(
     "/sessions",
     body(
       settings.omit({ title: true }).extend({
         text,
+        key,
         box: z.string().min(1, "Choose a box"),
         folder: z.string().startsWith("/", "Choose a folder"),
       }),
     ),
-    async (c) => {
-      const { text, ...input } = c.req.valid("json");
+    (c) => {
+      const { text, key, ...input } = c.req.valid("json");
+      const sent = store.findSent(c.var.user.id, key);
+      if (sent) return c.json({ id: sent });
       if (!getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
       const session = store.addSession({
         ...input,
         user_id: c.var.user.id,
         title: store.titleFrom(text),
       });
-      await runs.sendMessage(session.id, text);
+      runs.sendMessage(session.id, text, { key });
       return c.json({ id: session.id });
     },
   )
@@ -85,8 +91,9 @@ export const sessions = new Hono<SignedIn>()
       .catch(() => {});
     return c.json({});
   })
-  .post("/sessions/:id/messages", ownSession, body(z.object({ text })), async (c) => {
-    await runs.sendMessage(c.var.session.id, c.req.valid("json").text);
+  .post("/sessions/:id/messages", ownSession, body(z.object({ text, key })), (c) => {
+    const { text, key } = c.req.valid("json");
+    if (!store.findSent(c.var.user.id, key)) runs.sendMessage(c.var.session.id, text, { key });
     return c.json({});
   })
   .post("/sessions/:id/carry-on", ownSession, (c) => {

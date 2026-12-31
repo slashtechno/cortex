@@ -15,17 +15,14 @@ import {
 import prettyBytes from "pretty-bytes";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { putFile } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { Empty, IconButton, Loaded, More, Row, Rows, Waiting } from "../components/ui.tsx";
 import { api, send, useAction } from "../lib/api.ts";
+import { fileUrl, putFile } from "../lib/files.ts";
 import { when } from "../lib/time.ts";
 import classes from "./box.module.css";
 
 const FileView = lazy(() => import("./file-view.tsx"));
-
-export const fileUrl = (box: string, path: string, download = false) =>
-  `/api/boxes/${box}/file?path=${encodeURIComponent(path)}${download ? "&download" : ""}`;
 
 /** Look at, change, add and remove the files of a box. The open place is in the address. */
 export function Files({ box, start }: { box: string; start: string }) {
@@ -191,7 +188,7 @@ export function Files({ box, start }: { box: string; start: string }) {
           onClose={() => setAsking(undefined)}
           onSubmit={async (name) => {
             const path = `${folder}/${name}`;
-            if (asking === "file") await putFile(box, path, "", true);
+            if (asking === "file") await putFile(box, path, "", { new: "" });
             else if (asking === "folder")
               await send(api.boxes[":box"].folder.$post({ param: { box }, json: { path } }));
             else

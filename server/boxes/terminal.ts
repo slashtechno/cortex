@@ -29,7 +29,11 @@ export function answerUpgrade(request: IncomingMessage, socket: Duplex, head: Bu
         rows: Number(url.searchParams.get("rows")) || 24,
       });
       shell.on("data", (bytes: Buffer) => page.send(bytes));
-      shell.on("close", () => page.close(1000));
+      let ended = false; // or else the line to the box broke
+      shell.on("exit", () => {
+        ended = true;
+      });
+      shell.on("close", () => page.close(ended ? 1000 : 1011));
       page.on("message", (data) => {
         const message = JSON.parse(String(data)) as { keys?: string; cols?: number; rows?: number };
         if (message.keys) shell.write(message.keys);

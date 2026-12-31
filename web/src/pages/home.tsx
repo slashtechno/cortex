@@ -1,5 +1,7 @@
-import { Box, Menu, Stack, Text } from "@mantine/core";
-import { Box as BoxIcon, Folder } from "lucide-react";
+import { Box, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Box as BoxIcon, Folder, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ChooseFolder, shortPath, usualFolder } from "../box/choose-folder.tsx";
@@ -14,6 +16,7 @@ import { api, type Session, send, useAccounts, useBoxes, usePouch, useSessions }
 
 export function HomePage() {
   const sessions = useSessions();
+  const [words, setWords] = useState("");
   return (
     <Page title="Home">
       <Loaded query={sessions}>
@@ -22,9 +25,8 @@ export function HomePage() {
           const needs = open.filter(({ waiting }) => waiting);
           const fresh = open.filter(({ waiting, working, seen }) => !waiting && !working && !seen);
           const working = open.filter(({ waiting, working }) => working && !waiting);
-          return (
+          const lists = (
             <>
-              <Start last={all[0]} />
               <List title="Needs you" sessions={needs} />
               <List title="New results" sessions={fresh} />
               <List title="Working" sessions={working} />
@@ -42,9 +44,46 @@ export function HomePage() {
               )}
             </>
           );
+          return (
+            <>
+              <Start last={all[0]} />
+              {all.length > 0 && (
+                <TextInput
+                  mt="lg"
+                  aria-label="Search sessions"
+                  placeholder="Search sessions"
+                  leftSection={<Search size={16} />}
+                  value={words}
+                  onChange={(event) => setWords(event.currentTarget.value)}
+                />
+              )}
+              {words.trim() ? <Found words={words.trim()} /> : lists}
+            </>
+          );
         }}
       </Loaded>
     </Page>
+  );
+}
+
+/** Looks in titles and chats, the archive too. */
+function Found({ words }: { words: string }) {
+  const [settled] = useDebouncedValue(words, 250);
+  const found = useQuery({
+    queryKey: ["sessions", "search", settled],
+    queryFn: () => send(api.search.$get({ query: { words: settled } } as never)),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <Loaded query={found}>
+      {(sessions) =>
+        sessions.length > 0 ? (
+          <List title="Found" sessions={sessions} />
+        ) : (
+          <Empty>No session has “{settled}” in it.</Empty>
+        )
+      }
+    </Loaded>
   );
 }
 
@@ -115,10 +154,10 @@ function Start({ last }: { last: Session | undefined }) {
             Work in another folder
           </Menu.Item>
         }
-        onSend={async (text) => {
+        onSend={async (text, key) => {
           if (!box) throw new Error("Choose a box");
           if (!model) throw new Error("Choose a model");
-          const { id } = await send(api.sessions.$post({ json: { text, box, folder, mode, ...model } }));
+          const { id } = await send(api.sessions.$post({ json: { text, key, box, folder, mode, ...model } }));
           navigate(`/session/${id}`);
         }}
       >

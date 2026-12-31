@@ -1,4 +1,5 @@
 // Runs Claude Code in a box, through Anthropic's Agent SDK.
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -43,6 +44,7 @@ export const claude: Engine = {
     const messages = inbox(run.prompt ?? carryOn);
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
+    const steered = new Map<string, number>();
 
     const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
 
@@ -50,6 +52,11 @@ export const claude: Engine = {
       const read = reader(run.on);
       try {
         for await (const message of conversation) {
+          for (const uuid of ("user_message_uuids" in message && message.user_message_uuids) || []) {
+            const id = steered.get(uuid);
+            if (id !== undefined) run.on({ type: "steered", id });
+            steered.delete(uuid);
+          }
           read(message);
           if (message.type === "result" && messages.waiting === 0) {
             working = false;
@@ -67,9 +74,11 @@ export const claude: Engine = {
     return {
       done,
       stop: () => void conversation.interrupt().then(messages.close, messages.close),
-      async steer(text) {
-        if (working) messages.add(text);
-        return working;
+      steer(id, text) {
+        if (!working) return;
+        const uuid = randomUUID();
+        steered.set(uuid, id);
+        messages.add(text, uuid);
       },
     } satisfies Agent;
   },
@@ -216,8 +225,9 @@ function inBox(run: Run, env: Record<string, string>, args: string[]) {
 /** The messages for Claude. The SDK reads them one at a time and stops when this ends. */
 function inbox(first: string) {
   const messages = new PassThrough({ objectMode: true });
-  const add = (content: string) =>
+  const add = (content: string, uuid = randomUUID()) =>
     messages.write({
+      uuid,
       type: "user",
       message: { role: "user", content },
       parent_tool_use_id: null,

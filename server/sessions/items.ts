@@ -18,6 +18,8 @@ export type UserMessage = {
   sent: boolean;
   /** The folder as it was just before, for "undo file changes". */
   snapshot?: string;
+  /** What the page called it when it sent it. */
+  key?: string;
 };
 
 /** Something the agent did: a command, a file change, a search, a tool, or a subagent. */

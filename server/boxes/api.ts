@@ -134,11 +134,12 @@ export const boxes = new Hono<SignedIn>()
   .get("/boxes/:box/file", async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));
     const path = files.fullPath(c.req.query("path") ?? "");
-    const size = await files.fileSize(box, path);
+    const { size, modified } = await files.fileStats(box, path);
     const disposition = c.req.query("download") === undefined ? "inline" : "attachment";
     return c.body(Readable.toWeb(await files.readFile(box, path)) as ReadableStream, 200, {
       "content-type": mime.contentType(posix.basename(path)) || "application/octet-stream",
       "content-length": String(size),
+      "x-modified": String(modified),
       "content-disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(posix.basename(path))}`,
       // A page from a box must not act as Cortex.
       "content-security-policy":
@@ -150,8 +151,12 @@ export const boxes = new Hono<SignedIn>()
     const box = await openBox(c.var.user.id, c.req.param("box"));
     const path = files.fullPath(c.req.query("path") ?? "");
     if (c.req.query("new") !== undefined) await files.mustBeFree(box, path);
+    // Given when the file was opened before: the agent may have changed it since.
+    const opened = c.req.query("opened");
+    if (opened && opened !== String((await files.fileStats(box, path)).modified))
+      return c.json({ error: "This file changed after you opened it" }, 409);
     await files.writeFile(box, path, Buffer.from(await c.req.arrayBuffer()));
-    return c.json({ path });
+    return c.json({ path, modified: (await files.fileStats(box, path)).modified });
   })
   .post("/boxes/:box/folder", body(z.object({ path: z.string().min(1) })), async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));

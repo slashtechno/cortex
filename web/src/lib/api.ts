@@ -34,9 +34,14 @@ export const queries = new QueryClient({
 /** Does something on the server. Give shown when the caller shows the error itself. */
 export function useAction<Input = void, Output = unknown>(
   action: (input: Input) => Promise<Output>,
-  options: { onSuccess?: (output: Output, input: Input) => unknown; shown?: boolean } = {},
+  options: {
+    onSuccess?: (output: Output, input: Input) => unknown;
+    onError?: (error: Error) => unknown;
+    shown?: boolean;
+  } = {},
 ) {
-  return useMutation({ mutationFn: action, onSuccess: options.onSuccess, meta: { shown: options.shown } });
+  const { onSuccess, onError, shown } = options;
+  return useMutation({ mutationFn: action, onSuccess, onError, meta: { shown } });
 }
 
 export type Session = InferResponseType<typeof api.sessions.$get, 200>[number];

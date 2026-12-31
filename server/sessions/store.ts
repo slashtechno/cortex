@@ -139,6 +139,15 @@ export function saveItem(item: Item) {
   tell(item);
 }
 
+/** The session that already has the message of this name, if any. */
+export const findSent = (userId: string, key: string) =>
+  db
+    .prepare(
+      `SELECT session_id FROM items JOIN sessions ON sessions.id = session_id
+       WHERE type = 'user' AND data ->> 'key' = ? AND user_id = ?`,
+    )
+    .get(key, userId)?.session_id as string | undefined;
+
 /** Removes a row of the chat and all that follow it. */
 export function cutItems(sessionId: string, fromId: number) {
   db.prepare("DELETE FROM items WHERE session_id = ? AND id >= ?").run(sessionId, fromId);

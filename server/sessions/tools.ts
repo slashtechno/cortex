@@ -50,7 +50,7 @@ export const sessionTools: Tool[] = [
       detail: text,
     }),
     async run({ id, text }, session) {
-      await sendMessage(own(session.user_id, id).id, text, `${session.title} (session ${session.id})`);
+      sendMessage(own(session.user_id, id).id, text, { from: `${session.title} (session ${session.id})` });
       return "Sent.";
     },
   }),

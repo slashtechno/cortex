@@ -40,7 +40,7 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
     saveConnection({ ...connection, rules: { ...connection.rules, [action.rule.tool]: "allow" } });
   }
   const result = allowed ? await perform(item.session_id, action) : "The user refused this.";
-  await sendMessage(item.session_id, `${title}\n\n${result}`, "Cortex");
+  sendMessage(item.session_id, `${title}\n\n${result}`, { from: "Cortex" });
 }
 
 async function perform(sessionId: string, action: { tool: string; input: unknown }) {
