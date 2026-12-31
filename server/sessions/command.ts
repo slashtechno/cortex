@@ -1,7 +1,7 @@
 // What the scripts that Cortex puts in a box ask of it: "cortex" lists the box's sessions and opens one in the
 // terminal, and git has its commits signed.
 import { Hono } from "hono";
-import { commitKey } from "../boxes/git.ts";
+import { keysFor } from "../boxes/git.ts";
 import { signWithGpg } from "../boxes/gpg.ts";
 import { boxForToken, openRunning } from "../boxes/live.ts";
 import { openInTerminal } from "./runs.ts";
@@ -29,7 +29,7 @@ export const commandApi = new Hono<{ Variables: { box: { userId: string; name: s
     return c.text(await openInTerminal(session.id));
   })
   .post("/sign", async (c) => {
-    const key = commitKey(c.var.box.userId);
+    const key = keysFor(c.var.box.userId, c.var.box.name).signer;
     if (key?.type !== "gpg") return c.text("Signing with GPG is off in Cortex.", 403);
     return c.text(await signWithGpg(key, new Uint8Array(await c.req.arrayBuffer())));
   })

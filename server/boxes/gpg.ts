@@ -9,6 +9,10 @@ export async function checkGpg(secret: string, passphrase: string) {
   const signer = await key.getSigningKey().catch(() => {
     throw new Error("That key cannot sign, or it has expired.");
   });
+  // A file with only the subkeys has an empty main key, and most keys sign with the main one.
+  await signWithGpg({ secret, passphrase }, Buffer.from("test")).catch(() => {
+    throw new Error("The part that signs is missing. Export the whole key with --export-secret-keys.");
+  });
   const owner = (await key.getPrimaryUser()).user.userID?.userID ?? "";
   return `${signer.getKeyID().toHex().toUpperCase()} ${owner}`.trim();
 }
@@ -26,7 +30,10 @@ async function openGpg(armoredKey: string, passphrase: string) {
 }
 
 /** The signature for a commit or tag, in the form git stores. */
-export async function signWithGpg({ secret, passphrase }: Key, content: Uint8Array): Promise<string> {
+export async function signWithGpg(
+  { secret, passphrase }: Pick<Key, "secret" | "passphrase">,
+  content: Uint8Array,
+): Promise<string> {
   const message = await createMessage({ binary: content });
   return sign({ message, signingKeys: await openGpg(secret, passphrase), detached: true });
 }

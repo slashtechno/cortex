@@ -1,10 +1,10 @@
-import { getGit } from "../boxes/git.ts";
+import { keysFor } from "../boxes/git.ts";
 import { describeMemories } from "../memories/tools.ts";
 import type { Session } from "./store.ts";
 
 /** What an agent is told besides its own instructions. Each tool explains itself. */
 export function instructionsFor(session: Session): string {
-  const git = getGit(session.user_id).on
+  const git = keysFor(session.user_id, session.box).push
     ? "\n\nGit can push as the user, over SSH only: use remotes like git@host:owner/repo.git, not https."
     : "";
   return `
@@ -13,6 +13,9 @@ They read your replies there, often later and on a phone, so end with what you d
 
 A program you start ends when you finish replying. One that should keep running, such as a web app, needs
 its own service: systemd-run --user --unit=<name> --working-directory="$PWD" <command>
+
+To look at a web page you made: chromium --headless --screenshot=<file> <address>. If it is missing, run
+sudo apt-get install --no-install-recommends chromium. It is signed in nowhere, so it is not for the user's accounts.
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
 and the result comes later as a message. Do not call it again.${git}

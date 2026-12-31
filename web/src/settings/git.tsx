@@ -14,91 +14,164 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Choose } from "../components/choose.tsx";
-import { FormDialog } from "../components/dialogs.tsx";
-import { Loaded, Problem, Section } from "../components/ui.tsx";
-import { api, send, useAction } from "../lib/api.ts";
+import { confirm, FormDialog } from "../components/dialogs.tsx";
+import { Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
+import { api, send, useAction, useBoxes } from "../lib/api.ts";
 
 const load = () => send(api.git.$get());
 
 export function GitSettings() {
   const git = useQuery({ queryKey: ["git"], queryFn: load });
   return (
-    <Section title="Git" about="Lets agents and terminals in your boxes push as you.">
+    <Section
+      title="Git"
+      about="Agents and terminals in your boxes push and sign as you, with keys kept here."
+    >
       <Loaded query={git}>{(saved) => <GitForm saved={saved} />}</Loaded>
     </Section>
   );
 }
 
 type Saved = Awaited<ReturnType<typeof load>>;
+type Use = "push" | "sign";
 
 function GitForm({ saved }: { saved: Saved }) {
   const queries = useQueryClient();
-  const [on, setOn] = useState(saved.on);
   const [sign, setSign] = useState(saved.sign);
   const [name, setName] = useState(saved.name);
   const [email, setEmail] = useState(saved.email);
-  const [replacing, setReplacing] = useState<"push" | "sign">();
+  const [adding, setAdding] = useState<Use>();
   const reload = () => queries.invalidateQueries({ queryKey: ["git"] });
-  const save = useAction(() => send(api.git.$put({ json: { on, sign, name, email } })), {
+  const { without } = saved;
+  const save = useAction(() => send(api.git.$put({ json: { sign, name, email, without } })), {
     onSuccess: reload,
     shown: true,
   });
-  const changed = on !== saved.on || sign !== saved.sign || name !== saved.name || email !== saved.email;
+  const remove = useAction((use: Use) => send(api.git.keys[":use"].$delete({ param: { use } })), {
+    onSuccess: () => {
+      setSign("no");
+      return reload();
+    },
+  });
+  const buttons = (use: Use, key: string | null) =>
+    key ? (
+      <>
+        <Button onClick={() => setAdding(use)}>Replace</Button>
+        <DownloadKey use={use} />
+        <Button
+          onClick={() =>
+            confirm(
+              `Remove the ${names[use]}?`,
+              "Your boxes can no longer use it. Download it first if you want to keep it.",
+              "Remove",
+              () => remove.mutate(use),
+            )
+          }
+        >
+          Remove
+        </Button>
+      </>
+    ) : (
+      <Button onClick={() => setAdding(use)}>Add a key</Button>
+    );
+  const changed = sign !== saved.sign || name !== saved.name || email !== saved.email;
   return (
     <Stack>
-      <Switch
-        label="Lend my key to my boxes"
-        description="Any program in a box can use it while Cortex is connected. The key itself stays here."
-        checked={on}
-        onChange={(event) => setOn(event.currentTarget.checked)}
-      />
       <KeyField
         label="Push key"
-        about="The public part. Add it to your account on GitHub, GitLab, Gitea or any other Git server."
+        about={
+          saved.key
+            ? "The public part. Add it to your account on GitHub, GitLab, Gitea or any other Git server."
+            : "Without one, your boxes cannot push as you."
+        }
         value={saved.key}
       >
-        <Button onClick={() => setReplacing("push")}>Replace</Button>
-        <DownloadKey use="push" />
+        {buttons("push", saved.key)}
       </KeyField>
-      <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
-      <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
       <Input.Wrapper label="Sign commits" description={signing[sign]}>
         <Box mt="xs">
-          {" "}
           <Choose
             label="Sign commits"
             value={sign}
             onChange={setSign}
-            disabled={!on}
-            choices={{ no: "No", push: "With the push key", own: "With another key" }}
+            choices={{
+              no: "No",
+              ...(saved.key && { push: "With the push key" }),
+              own: saved.key ? "With another key" : "With a key",
+            }}
           />
         </Box>
       </Input.Wrapper>
-      {on && sign === "own" && (
+      {sign === "own" && (
         <KeyField
           label="Signing key"
           about="An SSH or GPG key. Add its public part to your Git server as a signing key."
           value={saved.signingKey}
         >
-          <Button onClick={() => setReplacing("sign")}>{saved.signingKey ? "Replace" : "Add a key"}</Button>
-          {saved.signingKey && <DownloadKey use="sign" />}
+          {buttons("sign", saved.signingKey)}
         </KeyField>
       )}
-      <Problem error={save.error} />
+      <TextInput
+        label="Name"
+        description="On the commits. Empty uses what is set in the box."
+        value={name}
+        onChange={(event) => setName(event.currentTarget.value)}
+      />
+      <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+      <Problem error={save.error ?? remove.error} />
       <Group>
         <Button variant="filled" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
           Save
         </Button>
       </Group>
-      {replacing && (
+      {(saved.key || saved.signingKey) && <BoxesWithKeys saved={saved} onSaved={reload} />}
+      {adding && (
         <NewKey
-          use={replacing}
-          replaces={replacing === "push" || Boolean(saved.signingKey)}
-          onClose={() => setReplacing(undefined)}
+          use={adding}
+          replaces={Boolean(adding === "push" ? saved.key : saved.signingKey)}
+          onClose={() => setAdding(undefined)}
           onSaved={reload}
         />
       )}
     </Stack>
+  );
+}
+
+function BoxesWithKeys({ saved, onSaved }: { saved: Saved; onSaved: () => unknown }) {
+  const boxes = useBoxes();
+  const { sign, name, email, without } = saved;
+  const save = useAction(
+    (without: string[]) => send(api.git.$put({ json: { sign, name, email, without } })),
+    { onSuccess: onSaved },
+  );
+  if (!boxes.data?.length) return null;
+  return (
+    <Input.Wrapper label="Boxes that can use the keys" description="New boxes can.">
+      <Box mt="xs">
+        <Rows>
+          {boxes.data.map((box) => (
+            <Row
+              key={box.name}
+              title={box.name}
+              right={
+                <Switch
+                  aria-label={box.name}
+                  checked={!without.includes(box.name)}
+                  disabled={save.isPending}
+                  onChange={(event) =>
+                    save.mutate(
+                      event.currentTarget.checked
+                        ? without.filter((other) => other !== box.name)
+                        : [...without, box.name],
+                    )
+                  }
+                />
+              }
+            />
+          ))}
+        </Rows>
+      </Box>
+    </Input.Wrapper>
   );
 }
 
@@ -127,26 +200,21 @@ function KeyField(props: { label: string; about: string; value: string | null; c
   );
 }
 
-const DownloadKey = ({ use }: { use: "push" | "sign" }) => (
+const DownloadKey = ({ use }: { use: Use }) => (
   <Button component="a" href={`/api/git/keys/${use}`} download>
     Download
   </Button>
 );
 
 /** Cortex can create a push key. A signing key is one the user has already. */
-function NewKey(props: {
-  use: "push" | "sign";
-  replaces: boolean;
-  onClose: () => void;
-  onSaved: () => unknown;
-}) {
+function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSaved: () => unknown }) {
   const { use, replaces } = props;
   const [own, setOwn] = useState(use === "sign");
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
   return (
     <FormDialog
-      title={`${replaces ? "Replace the" : "Add a"} ${use === "push" ? "push" : "signing"} key`}
+      title={`${replaces ? "Replace the" : "Add a"} ${names[use]}`}
       button={replaces ? "Replace" : "Add"}
       disabled={own && !secret.trim()}
       onClose={props.onClose}
@@ -182,7 +250,7 @@ function NewKey(props: {
             description={
               use === "push"
                 ? "Such as the file ~/.ssh/id_ed25519."
-                : "An SSH key file, or: gpg --armor --export-secret-subkeys <id>"
+                : "An SSH key file, or: gpg --armor --export-secret-keys <id>"
             }
             placeholder="-----BEGIN"
             autosize
@@ -202,6 +270,8 @@ function NewKey(props: {
     </FormDialog>
   );
 }
+
+const names = { push: "push key", sign: "signing key" };
 
 const signing = {
   no: "You can sign them later yourself.",

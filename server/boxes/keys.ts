@@ -9,22 +9,18 @@ export type Key = { type: "ssh" | "gpg"; secret: string; passphrase: string; lab
 export type Use = "push" | "sign";
 
 const setting = { push: "pushKey", sign: "signingKey" };
-const saved = (userId: string, use: Use) => getSetting<Key>(userId, setting[use]);
+const saved = (userId: string, use: Use) => getSetting<Key | null>(userId, setting[use]) ?? null;
 
-/** Created on first use, and one for all boxes, so that it is added to a Git server only once. */
-export function pushKey(userId: string): Key {
-  return saved(userId, "push") ?? createPushKey(userId);
-}
+export const pushKey = (userId: string) => saved(userId, "push");
+export const signingKey = (userId: string) => saved(userId, "sign");
+export const removeKey = (userId: string, use: Use) => setSetting(userId, setting[use], null);
 
-export function createPushKey(userId: string): Key {
+/** One for all boxes, so that it is added to a Git server only once. */
+export function createPushKey(userId: string) {
   const pair = ssh2.utils.generateKeyPairSync("ed25519", { comment: "cortex" });
   const key: Key = { type: "ssh", secret: pair.private, passphrase: "", label: pair.public };
   setSetting(userId, setting.push, key);
-  return key;
 }
-
-export const signingKey = (userId: string) => saved(userId, "sign");
-export const forgetSigningKey = (userId: string) => setSetting(userId, setting.sign, null);
 
 /** Saves a private key the user has already. */
 export async function useOwnKey(userId: string, use: Use, secret: string, passphrase: string) {

@@ -6,19 +6,20 @@ import { join } from "node:path";
 import { type Duplex, duplexPair } from "node:stream";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { generateKey, type SecretKeyPacket } from "openpgp";
 import type { Connection } from "../server/boxes/connection.ts";
-import { getGit, lendGitKey, setGit } from "../server/boxes/git.ts";
-import { useOwnKey } from "../server/boxes/keys.ts";
+import { getGit, gitEnv, lendGitKey, setGit } from "../server/boxes/git.ts";
+import { createPushKey, removeKey, useOwnKey } from "../server/boxes/keys.ts";
 import { db } from "../server/db.ts";
 
 // ssh sends a message before every login that ssh2 does not know, and ssh2 then misread the next one.
 test("the lent key is offered to ssh, not only to programs that ask nothing else first", async () => {
   db.prepare("INSERT INTO users (id, name, created_at) VALUES ('git', 'git', 0)").run();
-  setGit("git", { on: true, sign: "no", name: "Robin", email: "robin@example.com" });
+  createPushKey("git");
   const [ssh, cortex] = duplexPair();
   const listenOnSocket = async (_path: string, onConnection: (stream: Duplex) => void) =>
     onConnection(cortex);
-  await lendGitKey("git", { run: async () => {}, listenOnSocket } as unknown as Connection);
+  await lendGitKey("git", "box", { run: async () => {}, listenOnSocket } as unknown as Connection);
 
   const sessionBind = Buffer.concat([Buffer.from([0, 0, 0, 9, 27]), Buffer.from("contents")]);
   const listKeys = Buffer.from([0, 0, 0, 1, 11]);
@@ -47,6 +48,24 @@ test("a private key of the user's own works with its passphrase, and a mistake s
   await assert.rejects(useOwnKey("git", "push", own.open, ""), /public key/);
   await assert.rejects(useOwnKey("git", "push", create("ecdsa").secret, "secret"), /ed25519 and RSA/);
   await useOwnKey("git", "push", own.secret, "secret");
-  assert.equal(getGit("git").key.split(" ")[1], own.open.split(" ")[1]);
+  assert.equal(getGit("git").key?.split(" ")[1], own.open.split(" ")[1]);
   rmSync(folder, { recursive: true });
+});
+
+test("a box that is switched off gets no key, and neither does any box once the key is removed", () => {
+  createPushKey("git");
+  setGit("git", { sign: "push", name: "", email: "", without: ["untrusted"] });
+  assert.ok(gitEnv("git", "box", "/s").SSH_AUTH_SOCK);
+  assert.deepEqual(gitEnv("git", "untrusted", "/s"), {});
+  removeKey("git", "push");
+  assert.deepEqual(gitEnv("git", "box", "/s"), {});
+});
+
+// Most GPG keys sign with their main part, which --export-secret-subkeys leaves out.
+test("a GPG key without the part that signs is refused when it is added", async () => {
+  const { privateKey } = await generateKey({ userIDs: [{ name: "Robin" }], format: "object" });
+  const whole = privateKey.armor();
+  (privateKey.keyPacket as SecretKeyPacket).makeDummy();
+  await assert.rejects(useOwnKey("git", "sign", privateKey.armor(), ""), /part that signs is missing/);
+  await useOwnKey("git", "sign", whole, "");
 });

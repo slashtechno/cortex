@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Kind } from "../server/accounts/kinds.ts";
 import { addAccount } from "../server/accounts/store.ts";
 import { setGit } from "../server/boxes/git.ts";
+import { createPushKey } from "../server/boxes/keys.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
 import { listSchedules } from "../server/schedules/store.ts";
@@ -98,7 +99,8 @@ for (const [agent, kind, where] of [
     });
 
     test("signs a commit with a key that is not in the box", async () => {
-      setGit(user, { on: true, sign: "push", name: "Robin Example", email: "robin@example.com" });
+      createPushKey(user);
+      setGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com", without: [] });
       const session = start("strict");
       await sendMessage(
         session.id,
@@ -172,7 +174,7 @@ for (const [agent, kind, where] of [
       await shows(/Biscuit[\s\S]*(auto mode|auto ·)/);
       await sleep(1000);
       await tmux(
-        `send-keys -l 'My dog is called Pepper. Use the cortex list_schedules tool, trying again if the call fails. Then say only what 40 plus 2 is.'`,
+        `send-keys -l 'My dog is called Pepper. List my schedules with your tool for it. Then say only what 40 plus 2 is.'`,
       );
       await sleep(500);
       await tmux("send-keys Enter");
@@ -238,7 +240,7 @@ describe("a lost connection", { skip: !url, timeout: 55_000 }, () => {
     );
     await sleep(1500);
     (await openBox(user, box)).close();
-    await Promise.all(sessions.map(idle));
+    await Promise.all(sessions.map((session) => answerAll(session, true)));
     for (const { folder, id } of sessions) {
       const { out } = await (await openBox(user, box)).run(`cd ${folder}; cat after.txt; ls`);
       assert.match(out, /done/, chat({ id }));

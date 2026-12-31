@@ -48,11 +48,11 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
     const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
     const connection = await connect(currentPouch(userId), name, secret, closed);
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
-    const socket = await lendGitKey(userId, connection);
+    const socket = await lendGitKey(userId, name, connection);
     tokens.set(token, { userId, name });
     await connection.run(commandSetup(port, token));
     // Kept as one object, because "closed" changes.
-    return Object.assign(connection, { name, port, env: () => gitEnv(userId, socket) });
+    return Object.assign(connection, { name, port, env: () => gitEnv(userId, name, socket) });
   } catch (error) {
     if (error instanceof PouchError) throw error; // pouch answered, so trying again will not help
     throw new ConnectionLost((error as Error).message);

@@ -10,7 +10,7 @@ import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
 import * as files from "./files.ts";
 import { getGit, setGit } from "./git.ts";
-import { createPushKey, forgetSigningKey, pushKey, signingKey, useOwnKey } from "./keys.ts";
+import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 
@@ -54,18 +54,18 @@ export const boxes = new Hono<SignedIn>()
     "/git",
     body(
       z.object({
-        on: z.boolean(),
         sign: z.enum(["no", "push", "own"]),
-        name: z.string().trim().min(1, "Enter a name"),
-        email: z.email("Enter an email address"),
+        name: z.string().trim(),
+        email: z.union([z.literal(""), z.email("Enter an email address")]),
+        without: z.array(z.string()),
       }),
     ),
     (c) => {
       const git = c.req.valid("json");
       const { id } = c.var.user;
-      if (git.on && git.sign === "own" && !signingKey(id))
-        return c.json({ error: "Add the signing key" }, 400);
-      if (git.sign !== "own") forgetSigningKey(id); // a key that is not used is only a risk
+      if (git.sign === "own" && !signingKey(id)) return c.json({ error: "Add the signing key" }, 400);
+      if (git.sign === "push" && !pushKey(id)) return c.json({ error: "Add a push key first" }, 400);
+      if (git.sign !== "own") removeKey(id, "sign"); // a key that is not used is only a risk
       setGit(id, git);
       return c.json({});
     },
@@ -85,6 +85,14 @@ export const boxes = new Hono<SignedIn>()
     const key = c.req.param("use") === "sign" ? signingKey(id) : pushKey(id);
     if (!key) return c.json({ error: "There is no such key" }, 404);
     return c.body(key.secret, 200, { "content-disposition": 'attachment; filename="cortex-key"' });
+  })
+  .delete("/git/keys/:use", (c) => {
+    const { id } = c.var.user;
+    const use = c.req.param("use") === "sign" ? "sign" : "push";
+    removeKey(id, use);
+    const { sign, name, email, without } = getGit(id);
+    if (sign === (use === "sign" ? "own" : "push")) setGit(id, { sign: "no", name, email, without });
+    return c.json({});
   })
   .post("/git/keys/push/new", (c) => {
     createPushKey(c.var.user.id);

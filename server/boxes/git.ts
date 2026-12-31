@@ -1,5 +1,5 @@
 // Lets git in a box push and sign as the user. The key stays in Cortex: a box asks for each signature, over a
-// socket that works like ssh-agent's, so there is nothing in the box to steal and turning this off ends it.
+// socket that works like ssh-agent's, so there is nothing in the box to steal, and removing the key here ends it.
 import { randomUUID } from "node:crypto";
 import { type Duplex, Transform } from "node:stream";
 import ssh2, { type ParsedKey } from "ssh2";
@@ -7,51 +7,49 @@ import { getSetting, setSetting } from "../db.ts";
 import type { Connection } from "./connection.ts";
 import { parseSsh, pushKey, signingKey } from "./keys.ts";
 
-/** on lends the push key. sign says what signs every commit, if anything: that key, or one of its own. */
-export type Git = { on: boolean; sign: "no" | "push" | "own"; name: string; email: string };
+/** sign says what signs every commit, if anything: the push key, or one of its own. without lists boxes that get no key. */
+export type Git = { sign: "no" | "push" | "own"; name: string; email: string; without: string[] };
 
 export function getGit(userId: string) {
-  const git = getSetting<Git>(userId, "git") ?? { on: false, sign: "no", name: "", email: "" };
-  return { ...git, key: pushKey(userId).label, signingKey: signingKey(userId)?.label ?? null };
+  const git = getSetting<Git>(userId, "git") ?? { sign: "no", name: "", email: "", without: [] };
+  return { ...git, key: pushKey(userId)?.label ?? null, signingKey: signingKey(userId)?.label ?? null };
 }
 
 export const setGit = (userId: string, git: Git) => setSetting(userId, "git", git);
 
-/** The key every commit is signed with, if any. */
-export function commitKey(userId: string) {
-  const { on, sign } = getGit(userId);
-  if (!on || sign === "no") return null;
-  return sign === "push" ? pushKey(userId) : signingKey(userId);
+/** The keys a box may use now: one to push with, and one that signs every commit. */
+export function keysFor(userId: string, box: string) {
+  const { sign, without } = getGit(userId);
+  if (without.includes(box)) return { push: null, signer: null };
+  const push = pushKey(userId);
+  return { push, signer: { no: null, push, own: signingKey(userId) }[sign] };
 }
 
-/** The SSH keys a box may use now. The one to push with comes first, because ssh tries them in turn. */
-function lentKeys(userId: string): ParsedKey[] {
-  const { on, sign } = getGit(userId);
-  if (!on) return [];
-  const signer = commitKey(userId);
-  const keys = [pushKey(userId)];
-  if (sign === "own" && signer?.type === "ssh") keys.push(signer);
-  return keys.map(({ secret, passphrase }) => parseSsh(secret, passphrase));
+/** The one to push with comes first, because ssh tries them in turn. */
+function sshKeys(userId: string, box: string): ParsedKey[] {
+  const { push, signer } = keysFor(userId, box);
+  const keys = new Set([push, signer?.type === "ssh" ? signer : null].filter((key) => key !== null));
+  return [...keys].map(({ secret, passphrase }) => parseSsh(secret, passphrase));
 }
 
 /**
  * Answers the box's requests for as long as it is connected. Returns the socket's place, which is new for
  * each connection: an old one that ends late deletes its socket, and must not take the next one's with it.
  */
-export async function lendGitKey(userId: string, box: Connection) {
+export async function lendGitKey(userId: string, name: string, box: Connection) {
   const socket = `/tmp/cortex-git-${randomUUID()}.sock`;
   // A connection that broke leaves its socket behind.
   await box.run('for s in /tmp/cortex-git-*.sock; do ss -xlH | grep -qF "$s" || rm -f "$s"; done');
-  await box.listenOnSocket(socket, (stream) => answer(userId, stream));
+  await box.listenOnSocket(socket, (stream) => answer(userId, name, stream));
   return socket;
 }
 
-function answer(userId: string, stream: Duplex) {
+function answer(userId: string, box: string, stream: Duplex) {
   const agent = new ssh2.AgentProtocol(false);
-  // Looked up for each request, so that turning it off works at once.
-  agent.on("identities", (request) => agent.getIdentitiesReply(request, lentKeys(userId)));
+  // Looked up for each request, so that taking a key away works at once.
+  agent.on("identities", (request) => agent.getIdentitiesReply(request, sshKeys(userId, box)));
   agent.on("sign", (request, wanted, data, { hash }) => {
-    const key = lentKeys(userId).find((key) => key.getPublicSSH().equals(wanted.getPublicSSH()));
+    const key = sshKeys(userId, box).find((key) => key.getPublicSSH().equals(wanted.getPublicSSH()));
     const signature = key?.sign(data, hash);
     if (signature && !(signature instanceof Error)) agent.signReply(request, signature);
     else agent.failureReply(request);
@@ -84,14 +82,14 @@ function withoutUnknown() {
 }
 
 /** What programs started by Cortex need to use the key. The box's own git settings stay as they are. */
-export function gitEnv(userId: string, socket: string): Record<string, string> {
-  const { on, name, email } = getGit(userId);
-  if (!on) return {};
-  const signer = commitKey(userId);
+export function gitEnv(userId: string, box: string, socket: string): Record<string, string> {
+  const { name, email } = getGit(userId);
+  const { push, signer } = keysFor(userId, box);
+  if (!push && !signer) return {};
   const id = signer?.label.split(" ")[0] ?? "";
   const settings = {
-    "user.name": name,
-    "user.email": email,
+    ...(name && { "user.name": name }),
+    ...(email && { "user.email": email }),
     // Off is said too: a box set up to sign with a key on the user's own computer could not commit without them.
     "commit.gpgsign": String(Boolean(signer)),
     ...(signer?.type === "ssh" && { "user.signingkey": `key::${signer.label}`, "gpg.format": "ssh" }),
