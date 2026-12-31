@@ -19,6 +19,8 @@ export type Session = {
   archived: number;
   agent_id: string | null;
   agent_point: string | null;
+  /** Set while the user has the session open in a terminal: the last message before that. */
+  terminal: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -42,6 +44,13 @@ export function getSession(id: string): Session {
   const session = findSession(id);
   if (!session) throw new Error("That session no longer exists");
   return session;
+}
+
+/** The boxes that have sessions which are not archived, for each user. */
+export function boxesInUse() {
+  const rows = db.prepare("SELECT DISTINCT user_id, box FROM sessions WHERE archived = 0").all() as Session[];
+  const boxes = Map.groupBy(rows, ({ user_id }) => user_id);
+  return new Map([...boxes].map(([userId, rows]) => [userId, rows.map(({ box }) => box)]));
 }
 
 export type NewSession = Pick<
@@ -119,6 +128,12 @@ export function saveItem(item: Item) {
 export function cutItems(sessionId: string, fromId: number) {
   db.prepare("DELETE FROM items WHERE session_id = ? AND id >= ?").run(sessionId, fromId);
   changed(getSession(sessionId).user_id, `items/${sessionId}`);
+}
+
+/** Puts a message that is still to be sent below what was said in the meantime. */
+export function moveToEnd(item: Item) {
+  db.prepare("UPDATE items SET id = (SELECT max(id) + 1 FROM items) WHERE id = ?").run(item.id);
+  changed(getSession(item.session_id).user_id, `items/${item.session_id}`);
 }
 
 function tell(item: Item) {

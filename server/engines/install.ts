@@ -10,9 +10,10 @@ const sdk = JSON.parse(
   ),
 ) as { claudeCodeVersion: string };
 
-const claudeFolder = `/home/dev/.cortex/tools/claude-${sdk.claudeCodeVersion}`;
+const tools = "/home/dev/.cortex/tools";
+const claudeFolder = `${tools}/claude-${sdk.claudeCodeVersion}`;
 const fxVersion = "0.0.21";
-const fxFolder = `/home/dev/.cortex/tools/fx-${fxVersion}`;
+const fxFolder = `${tools}/fx-${fxVersion}`;
 
 export const programs = {
   claude: {
@@ -39,7 +40,11 @@ export function installed(box: LiveBox, engine: keyof typeof programs, onStart =
     if ((await box.run(`test -x ${path}`)).code === 0) return;
     onStart();
     const folder = path.slice(0, path.lastIndexOf(engine === "claude" ? "/bin/" : "/"));
-    const { code, out, err } = await box.run(`set -o pipefail; mkdir -p ${folder} && ${install}`);
+    // Versions that an older Cortex used.
+    const removeOthers = `find ${tools} -maxdepth 1 -name '${engine}-*' ! -path ${folder} -exec rm -rf {} +`;
+    const { code, out, err } = await box.run(
+      `set -o pipefail; mkdir -p ${folder} && ${install} && ${removeOthers}`,
+    );
     if (code !== 0)
       throw new Error(`Could not install ${name} in ${box.name}: ${(err || out).trim().slice(-500)}`);
   };

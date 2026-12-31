@@ -31,6 +31,15 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
       });
     }),
 
+    t.test("runs more programs at once than one SSH connection carries", async () => {
+      const running = Array.from({ length: 25 }, (_, index) => box.run(`sleep 1; echo ${index}`));
+      const answers = await Promise.all(running);
+      assert.deepEqual(
+        answers.map(({ out }) => Number(out)),
+        [...answers.keys()],
+      );
+    }),
+
     t.test("a program in the box can reach Cortex", async () => {
       const server = createServer((_request, response) => response.end("from Cortex"));
       const port = await box.listen((stream) => server.emit("connection", stream));

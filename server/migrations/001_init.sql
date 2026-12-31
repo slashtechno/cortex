@@ -62,6 +62,7 @@ CREATE TABLE sessions (
     archived    INTEGER NOT NULL DEFAULT 0,
     agent_id    TEXT,                           -- the agent's own name for the conversation
     agent_point TEXT,                           -- after an edit: where in it to go on from
+    terminal    TEXT,                           -- while open in a terminal: the last message before that
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL
 ) STRICT;

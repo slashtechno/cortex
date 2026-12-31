@@ -55,11 +55,17 @@ export const sessions = new Hono<SignedIn>()
       return c.json({ id: session.id });
     },
   )
+  .post("/boxes/:box/clean", async (c) => {
+    await runs.leaveBox(c.var.user.id, c.req.param("box"));
+    return c.json({});
+  })
   .use("/sessions/:id/*", ownSession)
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
     const input = c.req.valid("json");
     if (input.account_id && !getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
+    if (input.account_id && c.var.session.terminal !== null)
+      return c.json({ error: "It is open in a terminal. Leave it there first." }, 409);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
     store.updateSession(c.var.session.id, { ...input, ...(moved && { agent_id: null, agent_point: null }) });

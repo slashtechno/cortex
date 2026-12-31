@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
 import { getAccount } from "../accounts/store.ts";
+import { cleanUp } from "../boxes/command.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
 import { claude } from "../engines/claude.ts";
-import { type Agent, type AgentEvent, ConnectionLost, type Run } from "../engines/engine.ts";
+import { type Agent, type ChatEvent, ConnectionLost, type Setup } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
-import { stopAgent } from "../engines/process.ts";
+import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Item } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
@@ -19,6 +20,8 @@ import {
   getItem,
   getSession,
   listItems,
+  listSessions,
+  moveToEnd,
   saveItem,
   titleFrom,
   unfinishedSessions,
@@ -37,7 +40,14 @@ type UserItem = Extract<Item, { type: "user" }>;
 type ApprovalItem = Extract<Item, { type: "approval" }>;
 
 /** A session that is working now. */
-type Job = { token: string; stopped: AbortController; agent?: Agent; finished: Promise<void> };
+type Job = {
+  token: string;
+  stopped: AbortController;
+  agent?: Agent;
+  /** The user was there for the last of it, in a terminal. */
+  seen: boolean;
+  finished: Promise<void>;
+};
 const jobs = new Map<string, Job>();
 
 /** Approvals an agent is waiting on. The answer goes straight to it. */
@@ -53,7 +63,10 @@ export async function sendMessage(sessionId: string, text: string, from?: string
   const item = addItem(sessionId, { type: "user", data: { text, from, sent: false } }) as UserItem;
   updateSession(sessionId, { updated_at: Date.now(), archived: 0 });
   const job = jobs.get(sessionId);
-  if (!job) return startWork(sessionId);
+  if (!job) {
+    startWork(sessionId, (job) => work(sessionId, job));
+    return;
+  }
   // When this is too late, the message is still unsent, and work() sends it next.
   if (await job.agent?.steer(text)) markSent(item);
 }
@@ -67,6 +80,47 @@ export async function stopSession(sessionId: string) {
   const ended = await Promise.race([job.finished.then(() => true), sleep(5000)]);
   if (!ended) await stopAgent(await boxOf(sessionId), sessionId);
   await job.finished;
+}
+
+/** Gets a session ready for a terminal in its box, and returns the command that opens it there. */
+export async function openInTerminal(sessionId: string): Promise<string> {
+  const session = getSession(sessionId);
+  if (session.terminal !== null && jobs.has(sessionId)) throw new Error("It is already open in a terminal.");
+  if (jobs.has(sessionId)) throw new Error("It is working. Wait until it is done, or stop it in Cortex.");
+  if (!session.agent_id)
+    throw new Error("Nothing has been said in it yet. Send the first message in Cortex.");
+  const ready = Promise.withResolvers<string>();
+  startWork(sessionId, async (job) => {
+    job.seen = true;
+    try {
+      const { engine, setup } = await prepare(sessionId, job, await boxOf(sessionId));
+      const last = (await engine.history(setup)).at(-1)?.id ?? "";
+      const command = await engine.inTerminal(setup);
+      updateSession(sessionId, { terminal: last });
+      ready.resolve(terminalCommand(setup.box, sessionId, setup.folder, command));
+    } catch (error) {
+      ready.reject(error);
+      return;
+    }
+    await work(sessionId, job);
+  });
+  return ready.promise;
+}
+
+/** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
+export async function leaveBox(userId: string, name: string) {
+  const box = await openBox(userId, name);
+  const sessions = listSessions(userId).filter((session) => session.box === name);
+  await Promise.all(sessions.map(({ id }) => stopSession(id)));
+  for (const { id } of sessions) {
+    for (const item of listItems(id))
+      if (item.type === "user" && item.data.snapshot)
+        saveItem({ ...item, data: { ...item.data, snapshot: undefined } });
+    updateSession(id, { archived: 1, seen: 1, agent_id: null, agent_point: null, terminal: null });
+  }
+  const { code, err } = await box.run(cleanUp);
+  box.close();
+  if (code !== 0) throw new Error(err.trim() || "Not everything could be removed. Try again.");
 }
 
 /** Goes back to an earlier message, changes it, and continues from there. */
@@ -105,44 +159,49 @@ export function answerAgent(item: ApprovalItem, allowed: boolean): boolean {
 export function resumeSessions() {
   for (const { id } of unfinishedSessions()) {
     closeApprovals(id);
-    startWork(id, true);
+    startWork(id, (job) => work(id, job, true));
   }
 }
 
 // ---- the work itself ----
 
-function startWork(sessionId: string, cutOff = false) {
-  const job: Job = { token: randomUUID(), stopped: new AbortController(), finished: Promise.resolve() };
+function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
+  const job: Job = {
+    token: randomUUID(),
+    stopped: new AbortController(),
+    seen: false,
+    finished: Promise.resolve(),
+  };
   jobs.set(sessionId, job);
   updateSession(sessionId, { working: 1 });
-  job.finished = work(sessionId, job, cutOff)
+  job.finished = run(job)
     .catch((error: Error) => {
       addItem(sessionId, { type: "note", data: { text: error.message, error: true } });
     })
     .finally(() => {
       jobs.delete(sessionId);
       closeApprovals(sessionId);
-      if (exists(sessionId)) updateSession(sessionId, { working: 0, seen: 0, updated_at: Date.now() });
+      if (exists(sessionId))
+        updateSession(sessionId, { working: 0, seen: Number(job.seen), updated_at: Date.now() });
     });
 }
 
 const exists = (id: string) => findSession(id) !== undefined;
 
 /** Runs the agent until every message has been answered. After a lost connection it tries again. */
-async function work(sessionId: string, job: Job, cutOff: boolean) {
+async function work(sessionId: string, job: Job, cutOff = false) {
   const { signal } = job.stopped;
   let failures = 0;
   let outage: Item | undefined;
   while (!signal.aborted) {
-    const unsent = listItems(sessionId).filter(
-      (item) => item.type === "user" && !item.data.sent,
-    ) as UserItem[];
-    if (unsent.length === 0 && !cutOff) return;
+    const inTerminal = getSession(sessionId).terminal !== null;
+    const unsent = unsentIn(sessionId);
+    if (unsent.length === 0 && !cutOff && !inTerminal) return;
     try {
       const box = await boxOf(sessionId);
       if (outage) saveItem({ ...outage, data: { text: "Lost the box for a while. Carried on." } } as Item);
       outage = undefined;
-      await runOnce(sessionId, job, box, unsent);
+      await (inTerminal ? followTerminal(sessionId, job, box) : runOnce(sessionId, job, box, unsent));
       cutOff = false;
       failures = 0;
     } catch (error) {
@@ -156,25 +215,22 @@ async function work(sessionId: string, job: Job, cutOff: boolean) {
   }
 }
 
-async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserItem[]) {
+const unsentIn = (sessionId: string) =>
+  listItems(sessionId).filter((item) => item.type === "user" && !item.data.sent) as UserItem[];
+
+/** What the session's agent needs, with the agent itself installed. */
+async function prepare(sessionId: string, job: Job, box: LiveBox) {
   const session = getSession(sessionId);
   const account = getAccount(session.user_id, session.account_id);
   if (!account) throw new Error("The account this session used was removed. Choose another model.");
-  if (unsent[0] && !unsent[0].data.snapshot) {
-    unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
-    saveItem(unsent[0]);
-  }
   const { engine } = kinds[account.kind];
-  let setup: Item | undefined;
+  let note: Item | undefined;
   await installed(box, engine, () => {
     const text = `Installing ${programs[engine].name} in this box. This happens once.`;
-    setup = addItem(sessionId, { type: "note", data: { text } });
+    note = addItem(sessionId, { type: "note", data: { text } });
   });
-  if (setup)
-    saveItem({ ...setup, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
-  const chat = chatWriter(sessionId);
-  let agentId = "";
-  const run: Run = {
+  if (note) saveItem({ ...note, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
+  const setup: Setup = {
     sessionId,
     account,
     box,
@@ -183,9 +239,47 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     mode: session.mode,
     folder: session.folder,
     agentId: session.agent_id,
+    instructions: instructionsFor(session),
+  };
+  return { engine: engines[engine], setup };
+}
+
+/** Waits until the user leaves the terminal, then adds what was said there to the chat. */
+async function followTerminal(sessionId: string, job: Job, box: LiveBox) {
+  const { engine, setup } = await prepare(sessionId, job, box);
+  job.seen = true;
+  job.agent = watchTerminal(box, sessionId);
+  if (job.stopped.signal.aborted) job.agent.stop();
+  await job.agent.done;
+  job.agent = undefined;
+  const turns = await engine.history(setup);
+  const before = turns.findIndex(({ id }) => id === getSession(sessionId).terminal);
+  const added = turns.slice(before + 1);
+  if (added.length > 0) addItem(sessionId, { type: "note", data: { text: "Continued in a terminal." } });
+  for (const { text, events } of added) {
+    addItem(sessionId, { type: "user", data: { text, sent: true } });
+    const chat = chatWriter(sessionId);
+    for (const event of events) chat.write(event);
+    chat.finish();
+  }
+  if (added.length > 0) for (const item of unsentIn(sessionId)) moveToEnd(item);
+  updateSession(sessionId, { terminal: null });
+}
+
+async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserItem[]) {
+  const { engine, setup } = await prepare(sessionId, job, box);
+  const session = getSession(sessionId);
+  job.seen = false;
+  if (unsent[0] && !unsent[0].data.snapshot) {
+    unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
+    saveItem(unsent[0]);
+  }
+  const chat = chatWriter(sessionId);
+  let agentId = "";
+  job.agent = engine.start({
+    ...setup,
     agentPoint: session.agent_point,
     prompt: promptFor(session.agent_id, unsent),
-    instructions: instructionsFor(session),
     ask: (title, detail) => askUser(sessionId, title, detail),
     on(event) {
       if (event.type === "started") agentId = event.agentId;
@@ -193,14 +287,14 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
         updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
       } else if (event.type === "signIn") {
-        const text = `Sign in to ${account.name} in this box to go on.`;
-        addItem(sessionId, { type: "note", data: { text, error: true, signIn: account.id } });
+        const { id, name } = setup.account;
+        const text = `Sign in to ${name} in this box to go on.`;
+        addItem(sessionId, { type: "note", data: { text, error: true, signIn: id } });
       } else if (event.type === "title") nameSession(sessionId, event.title);
       else chat.write(event);
     },
-  };
+  });
   try {
-    job.agent = engines[engine].start(run);
     if (job.stopped.signal.aborted) job.agent.stop();
     await job.agent.done;
   } catch (error) {
@@ -268,7 +362,7 @@ function chatWriter(sessionId: string) {
   };
   const timer = setInterval(save, 100);
   return {
-    write(event: Extract<AgentEvent, { type: "text" | "thinking" | "step" | "note" }>) {
+    write(event: ChatEvent) {
       if (event.type === "note") {
         addItem(sessionId, { type: "note", data: { text: event.text, error: event.error } });
         return;

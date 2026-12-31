@@ -1,4 +1,4 @@
-import { Menu, Title, UnstyledButton } from "@mantine/core";
+import { CopyButton, Menu, Title, UnstyledButton } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -9,6 +9,7 @@ import {
   EllipsisVertical,
   PanelRight,
   PencilLine,
+  SquareTerminal,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -99,7 +100,7 @@ function Chat({ session }: { session: Session }) {
                   ))}
                   {Boolean(session.working) && !session.waiting && (
                     <p className={classes.working} role="status">
-                      Working
+                      {session.terminal === null ? "Working" : "Open in a terminal"}
                     </p>
                   )}
                 </StickToBottom.Content>
@@ -109,7 +110,13 @@ function Chat({ session }: { session: Session }) {
           <div className={classes.composer}>
             <Composer
               draft={id}
-              placeholder={session.working ? "Add something while it works" : "Reply"}
+              placeholder={
+                session.terminal !== null
+                  ? "Send something for when the terminal is closed"
+                  : session.working
+                    ? "Add something while it works"
+                    : "Reply"
+              }
               box={box}
               mode={session.mode}
               onMode={(mode) => change.mutate({ mode })}
@@ -200,6 +207,17 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
                 <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
                   Export
                 </Menu.Item>
+                <CopyButton value={`cortex ${session.id}`}>
+                  {({ copied, copy }) => (
+                    <Menu.Item
+                      leftSection={<SquareTerminal size={16} />}
+                      onClick={copy}
+                      closeMenuOnClick={false}
+                    >
+                      {copied ? "Copied. Run it in the box." : "Copy terminal command"}
+                    </Menu.Item>
+                  )}
+                </CopyButton>
                 <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
                   {session.archived ? "Move out of the archive" : "Archive"}
                 </Menu.Item>

@@ -151,6 +151,46 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
+    test("goes on in the agent's own interface, and comes back with what was said there", async () => {
+      const session = start("auto");
+      await sendMessage(session.id, "Remember: my cat is called Biscuit. Reply with only: ok");
+      await idle(session);
+      const connection = await openBox(user, box);
+      const tmux = (command: string) => connection.run(`tmux -L ${session.id} ${command}`);
+      const screen = async () => (await tmux("capture-pane -p")).out;
+      const shows = async (text: RegExp) => {
+        for (let tries = 0; tries < 100; tries++) {
+          if (text.test(await screen())) return;
+          await sleep(200);
+        }
+        assert.fail(`Not on the screen: ${text}\n${await screen()}`);
+      };
+      await connection.run(
+        `systemd-run --user --quiet --setenv=PATH="$PATH" --setenv=TERM=xterm-256color tmux -L ${session.id} -D; sleep .5`,
+      );
+      await tmux(`new-session -d -x 110 -y 40 "~/.local/bin/cortex ${session.id} || sleep 60"`);
+      await shows(/Biscuit[\s\S]*(auto mode|auto ·)/);
+      await sleep(1000);
+      await tmux(
+        `send-keys -l 'My dog is called Pepper. Use the cortex list_schedules tool, trying again if the call fails. Then say only what 40 plus 2 is.'`,
+      );
+      await sleep(500);
+      await tmux("send-keys Enter");
+      await sendMessage(session.id, "What are my cat and my dog called? Do not use tools.");
+      await shows(/\b42\b/);
+      await sleep(1000);
+      await tmux("kill-server"); // as when the terminal's window is closed
+      await idle(session);
+      const items = listItems(session.id);
+      const said = items.filter((item) => item.type === "user").map(({ data }) => data.text.slice(0, 11));
+      assert.deepEqual(said, ["Remember: m", "My dog is c", "What are my"], chat(session));
+      assert.ok(
+        items.some((item) => item.type === "step" && item.data.title.includes("schedules")),
+        chat(session),
+      );
+      assert.match(lastText(items), /Biscuit[\s\S]*Pepper/, chat(session));
+    });
+
     test("goes back to an earlier message, and undoes the files", async () => {
       const session = start("auto");
       await sendMessage(session.id, "My favourite number is 71. Reply with only: ok");

@@ -26,7 +26,7 @@ export function answerUpgrade(request: IncomingMessage, socket: Duplex, head: Bu
       const env = Object.entries(live.env()).map(([name, value]) => quote(`${name}=${value}`));
       const folder = quote(url.searchParams.get("folder") ?? "/home/dev");
       const command = `cd ${folder} 2>/dev/null; exec env ${env.join(" ")} "$SHELL" -l`;
-      const shell = await live.terminal(command, size("cols", 80), size("rows", 24));
+      const shell = await live.start(command, { cols: size("cols", 80), rows: size("rows", 24) });
       shell.on("data", (bytes: Buffer) => page.send(bytes));
       shell.on("close", () => page.close());
       page.on("message", (data) => {

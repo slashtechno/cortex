@@ -8,6 +8,7 @@ import { addUser, issueToken, listUsers } from "./auth/users.ts";
 import { answerUpgrade } from "./boxes/terminal.ts";
 import { startPush } from "./push/send.ts";
 import { startSchedules } from "./schedules/run.ts";
+import { startCommand } from "./sessions/command.ts";
 import { resumeSessions } from "./sessions/runs.ts";
 import { answerBoxes } from "./tools/gateway.ts";
 
@@ -29,6 +30,7 @@ answerBoxes();
 startPush();
 resumeSessions();
 startSchedules();
+startCommand();
 
 // The first person to use Cortex runs it, so they get the first invitation.
 const [first = addUser("admin", true)] = listUsers();

@@ -45,14 +45,21 @@ When two conflict, the earlier one wins.
   Each user connects to pouch themselves, so pouch keeps their boxes apart. The only role is admin,
   who adds and removes people.
 - **Cortex installs the agents itself,** in fixed versions and its own folder of the box.
+- **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
+  command and sockets in `/tmp`. Something new outside it must be added to `server/boxes/command.ts`.
+- **Claude Code is for Claude models,** and fx for all others. From February 16, 2027 Claude Code's Auto
+  mode no longer checks what other models do.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
   Cortex does itself (undoing file changes), or every session goes without. A difference that
   cannot be removed is said where the user chooses.
+- **One setup per agent.** `cortex` in a box opens a session in its agent's own interface, with exactly what
+  the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
+  conversation has room for one writer. What was said there comes back through the same reader.
 - **Any pouch server.** Cortex connects through the approval page every pouch server has, and
   never knows how the user signs in to pouch.
-- **One service per session.** An agent runs as a systemd unit named after its session, and the
-  unit is stopped before it is started. Without this, a lost connection leaves two agents
+- **One unit per session.** An agent runs as a systemd unit named after its session. An old one is
+  stopped before the next starts, and one in a terminal is waited for. Without this, a lost connection leaves two agents
   working on the same files.
 - **Notion and the like are presets:** entries in the list of MCP servers, with no code of
   their own.

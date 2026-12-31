@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
-import { openBox } from "../boxes/live.ts";
+import { openBox, openRunning } from "../boxes/live.ts";
 import { installed, programs } from "../engines/install.ts";
 import { body } from "../http.ts";
+import { boxesInUse } from "../sessions/store.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import { listModels } from "./models.ts";
 import * as store from "./store.ts";
@@ -40,7 +41,14 @@ export const accounts = new Hono<SignedIn>()
     return c.json({});
   })
   .delete("/accounts/:id", (c) => {
-    store.deleteAccount(c.var.user.id, c.req.param("id"));
+    const id = c.req.param("id");
+    const { user } = c.var;
+    if (!store.getAccount(user.id, id)) return c.json({});
+    store.deleteAccount(user.id, id);
+    // Its sign-in and the agent's own files, in every box that runs.
+    openRunning(user.id, boxesInUse().get(user.id) ?? [])
+      .then((boxes) => Promise.all(boxes.map((box) => box.run(`rm -rf ${accountFolder(id)}`))))
+      .catch(() => {});
     return c.json({});
   })
   .get("/accounts/:id/models", async (c) => {

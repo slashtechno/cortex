@@ -1,10 +1,28 @@
 import type { ClientChannel } from "ssh2";
 import type { Connection } from "../boxes/connection.ts";
 import type { LiveBox } from "../boxes/live.ts";
+import { type Agent, type Command, ConnectionLost } from "./engine.ts";
 
 export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-export const unitName = (sessionId: string) => `cortex-${sessionId}`;
+/**
+ * Each session's agent is a systemd unit named after it: a service when Cortex talks to it, or a scope,
+ * which is the same around a program on the user's own terminal. It ends with everything the agent started.
+ */
+const service = (sessionId: string) => `cortex-${sessionId}.service`;
+const scope = (sessionId: string) => `cortex-${sessionId}.scope`;
+
+function asUnit(box: LiveBox, folder: string, agent: Command, options: string) {
+  const settings = Object.entries({ ...box.env(), ...agent.env }).map(
+    ([name, value]) => `--setenv=${quote(`${name}=${value}`)}`,
+  );
+  return [
+    `mkdir -p ${quote(folder)}; cd ${quote(folder)};`,
+    `exec systemd-run --user --quiet --collect ${options} --setenv=PATH="$PATH"`,
+    ...settings,
+    ...agent.command.map(quote),
+  ].join(" ");
+}
 
 /**
  * Starts an agent in a box as the systemd service of its session, first stopping what is left of the
@@ -14,23 +32,36 @@ export function startAgent(
   box: LiveBox,
   sessionId: string,
   folder: string,
-  env: Record<string, string>,
-  command: string[],
+  agent: Command,
 ): Promise<ClientChannel> {
-  const unit = unitName(sessionId);
-  const settings = Object.entries({ ...box.env(), ...env }).map(
-    ([name, value]) => `--setenv=${quote(`${name}=${value}`)}`,
-  );
   return box.start(
-    [
-      `mkdir -p ${quote(folder)}; systemctl --user stop ${unit} 2>/dev/null;`,
-      `exec systemd-run --user --quiet --collect --pipe --wait --unit=${unit} --working-directory=${quote(folder)}`,
-      `--setenv=PATH="$PATH"`,
-      ...settings,
-      ...command.map(quote),
-    ].join(" "),
+    `systemctl --user stop ${service(sessionId)} 2>/dev/null;
+    ${asUnit(box, folder, agent, `--pipe --wait --same-dir --unit=${service(sessionId)}`)}`,
   );
 }
 
+/** The command for a terminal in the box. */
+export const terminalCommand = (box: LiveBox, sessionId: string, folder: string, agent: Command) =>
+  asUnit(box, folder, agent, `--scope --unit=${scope(sessionId)}`);
+
+/** An agent that the user talks to in a terminal. It is done when they leave it. */
+export function watchTerminal(box: LiveBox, sessionId: string): Agent {
+  const active = `systemctl --user --quiet is-active ${scope(sessionId)}`;
+  // The user's terminal starts it a moment after it gets the command.
+  const wait = `for i in $(seq 60); do ${active} && break; sleep .25; done; while ${active}; do sleep .5; done`;
+  return {
+    done: box.run(wait).then(
+      () => {
+        if (box.closed) throw new ConnectionLost();
+      },
+      () => {
+        throw new ConnectionLost();
+      },
+    ),
+    stop: () => void stopAgent(box, sessionId).catch(() => {}),
+    steer: async () => false,
+  };
+}
+
 export const stopAgent = (box: Connection, sessionId: string) =>
-  box.run(`systemctl --user stop ${unitName(sessionId)} 2>/dev/null`);
+  box.run(`systemctl --user stop ${service(sessionId)} ${scope(sessionId)} 2>/dev/null`);

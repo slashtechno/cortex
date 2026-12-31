@@ -3,9 +3,20 @@ import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import type { Step } from "../sessions/items.ts";
 
-export type Engine = { start(run: Run): Agent };
+export type Engine = {
+  start(run: Run): Agent;
+  /** The same agent set up the same way, but as its own interface on a terminal. */
+  inTerminal(setup: Setup): Promise<Command>;
+  /** Every message of the saved conversation with what followed it, oldest first. */
+  history(setup: Setup): Promise<Turn[]>;
+};
 
-export type Run = {
+export type Command = { env: Record<string, string>; command: string[] };
+
+export type Turn = { id: string; text: string; events: ChatEvent[] };
+
+/** What an agent needs to know, whoever talks to it. */
+export type Setup = {
   sessionId: string;
   account: Account;
   model: string;
@@ -16,23 +27,33 @@ export type Run = {
   token: string;
   /** The conversation to go on with, or null to start one. */
   agentId: string | null;
+  /** Added to the agent's own instructions. */
+  instructions: string;
+};
+
+export type Run = Setup & {
   /** After an edit: the last thing in that conversation to keep. */
   agentPoint: string | null;
   /** The message to send, or null to carry on with what was cut off. */
   prompt: string | null;
-  /** Added to the agent's own instructions. */
-  instructions: string;
   on(event: AgentEvent): void;
   /** Asks the user. False means no. */
   ask(title: string, detail: string): Promise<boolean>;
 };
 
-export type AgentEvent =
-  | { type: "started"; agentId: string }
-  | { type: "accepted" } // the agent has the prompt
+/** What becomes a row of the chat. */
+export type ChatEvent =
   | { type: "text" | "thinking"; key: string; text: string; point?: string } // the whole text so far
   | { type: "step"; step: Step }
-  | { type: "note"; text: string; error?: boolean }
+  | { type: "note"; text: string; error?: boolean };
+
+export const isForChat = (event: AgentEvent): event is ChatEvent =>
+  ["text", "thinking", "step", "note"].includes(event.type);
+
+export type AgentEvent =
+  | ChatEvent
+  | { type: "started"; agentId: string }
+  | { type: "accepted" } // the agent has the prompt
   | { type: "title"; title: string } // what the agent calls the conversation
   | { type: "signIn" }; // the account is not signed in in this box
 

@@ -1,4 +1,4 @@
-// One SSH connection to a box. Everything Cortex does in a box goes through it.
+// The connection to a box, over SSH. Everything Cortex does in a box goes through it.
 import type { Duplex } from "node:stream";
 import ssh2, { type ClientChannel, type SFTPWrapper } from "ssh2";
 import { getBox, openSsh, type Pouch } from "./pouch.ts";
@@ -12,34 +12,44 @@ export function newSshKey() {
 
 /** Connects to a box. onClose runs once, however the connection ends. */
 export async function connect(pouch: Pouch, name: string, secretKey: string, onClose: () => void) {
-  const box = await getBox(pouch, name);
-  const expected = box.ssh_host_key.split(/\s+/)[1];
-  const client = new ssh2.Client();
-  const ready = Promise.withResolvers<void>();
-  client.on("ready", ready.resolve);
-  client.on("error", ready.reject); // after "ready" this does nothing, and "close" follows
+  const lines: ssh2.Client[] = [];
   let closed = false;
-  client.on("close", () => {
+  const close = () => {
+    if (closed) return;
     closed = true;
-    ready.reject(new Error(`The connection to ${name} closed`));
+    for (const line of lines) line.end();
     onClose();
-  });
-  client.connect({
-    sock: await openSsh(pouch, name),
-    username: "dev",
-    privateKey: secretKey,
-    hostVerifier: (key: Buffer) => key.toString("base64") === expected,
-    // A laptop that slept leaves a connection that looks open. Two unanswered checks end it.
-    keepaliveInterval: 15_000,
-    keepaliveCountMax: 2,
-  });
-  await ready.promise;
+  };
 
-  /** Starts a program and hands back its input and output. */
-  const start = (command: string) =>
-    new Promise<ClientChannel>((resolve, reject) =>
-      client.exec(command, (error, channel) => (error ? reject(error) : resolve(channel))),
-    );
+  let adding: Promise<void> | undefined;
+  const addLine = async () => {
+    lines.push(await signIn(pouch, name, secretKey, close));
+    adding = undefined;
+  };
+  await addLine();
+  const client = lines[0]!;
+
+  /** Starts a program and hands back its input and output. With a screen, it has one to draw on. */
+  async function start(command: string, screen?: { cols: number; rows: number }): Promise<ClientChannel> {
+    const options = screen ? { pty: { term: "xterm-256color", ...screen } } : {};
+    // The box's SSH server runs 10 programs on one connection and refuses more. Those go on the next.
+    for (let index = 0; ; index++) {
+      if (!lines[index]) {
+        adding ??= addLine();
+        await adding;
+      }
+      try {
+        return await new Promise<ClientChannel>((resolve, reject) =>
+          lines[index]!.exec(command, options, (error, channel) =>
+            error ? reject(error) : resolve(channel),
+          ),
+        );
+      } catch (error) {
+        const refused = (error as { reason?: number }).reason !== undefined;
+        if (!refused || index === 50) throw error; // a server that refuses everything is not full
+      }
+    }
+  }
 
   /** Runs a command to its end. */
   async function run(command: string, input = "") {
@@ -53,14 +63,6 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     const code = (await ended) ?? null; // null when a signal or a lost connection ended it
     return { code, out: Buffer.concat(out).toString(), err: Buffer.concat(err).toString() };
   }
-
-  /** Runs a command with a screen to draw on. */
-  const terminal = (command: string, cols: number, rows: number) =>
-    new Promise<ClientChannel>((resolve, reject) =>
-      client.exec(command, { pty: { term: "xterm-256color", cols, rows } }, (error, channel) =>
-        error ? reject(error) : resolve(channel),
-      ),
-    );
 
   /** Opens a connection to something listening in the box, such as an app on port 3000. */
   const dial = (port: number) =>
@@ -98,14 +100,38 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
   return {
     start,
     run,
-    terminal,
     dial,
     listen,
     listenOnSocket,
     files,
-    close: () => client.end(),
+    close,
     get closed() {
       return closed;
     },
   };
+}
+
+/** Opens one SSH connection. onClose runs if it ends later. */
+async function signIn(pouch: Pouch, name: string, secretKey: string, onClose: () => void) {
+  const box = await getBox(pouch, name);
+  const expected = box.ssh_host_key.split(/\s+/)[1];
+  const client = new ssh2.Client();
+  const ready = Promise.withResolvers<void>();
+  client.on("ready", ready.resolve);
+  client.on("error", ready.reject); // after "ready" this does nothing, and "close" follows
+  client.on("close", () => {
+    ready.reject(new Error(`The connection to ${name} closed`));
+    onClose();
+  });
+  client.connect({
+    sock: await openSsh(pouch, name),
+    username: "dev",
+    privateKey: secretKey,
+    hostVerifier: (key: Buffer) => key.toString("base64") === expected,
+    // A laptop that slept leaves a connection that looks open. Two unanswered checks end it.
+    keepaliveInterval: 15_000,
+    keepaliveCountMax: 2,
+  });
+  await ready.promise;
+  return client;
 }

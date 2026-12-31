@@ -1,5 +1,5 @@
 import { Button, Menu } from "@mantine/core";
-import { EllipsisVertical, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { EllipsisVertical, Eraser, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { NewBox } from "../box/new-box.tsx";
@@ -70,6 +70,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
   const remove = useAction(() => send(api.boxes[":box"].$delete({ param: { box: box.name } })), {
     onSuccess: onDeleted,
   });
+  const clean = useAction(() => send(api.boxes[":box"].clean.$post({ param: { box: box.name } })));
   return (
     <Menu position="bottom-end" shadow="md">
       <Menu.Target>
@@ -77,7 +78,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
           <IconButton
             icon={EllipsisVertical}
             label={`Options for ${box.name}`}
-            loading={act.isPending || remove.isPending}
+            loading={act.isPending || remove.isPending || clean.isPending}
           />
         </span>
       </Menu.Target>
@@ -89,6 +90,19 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
             </Menu.Item>
             <Menu.Item leftSection={<Square size={16} />} onClick={() => act.mutate("stop")}>
               Stop
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<Eraser size={16} />}
+              onClick={() =>
+                confirm(
+                  `Remove Cortex from ${box.name}?`,
+                  "Its sessions stop and go to the archive. The agents, their sign-ins and the copies for undoing changes are deleted from the box. Your own files stay.",
+                  "Remove",
+                  () => clean.mutate(),
+                )
+              }
+            >
+              Remove Cortex from it
             </Menu.Item>
           </>
         ) : (

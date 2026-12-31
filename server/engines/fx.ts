@@ -2,15 +2,25 @@
 import { Readable, Writable } from "node:stream";
 import {
   client,
+  type McpServerHttp,
   methods,
-  type NewSessionRequest,
   ndJsonStream,
   RequestError,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { accountFolder } from "../accounts/kinds.ts";
+import type { LiveBox } from "../boxes/live.ts";
 import type { Step } from "../sessions/items.ts";
-import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
+import {
+  type Agent,
+  type Command,
+  ConnectionLost,
+  type Engine,
+  isForChat,
+  type Run,
+  type Setup,
+  type Turn,
+} from "./engine.ts";
 import { programs } from "./install.ts";
 import { quote, startAgent } from "./process.ts";
 
@@ -18,6 +28,8 @@ const notSignedIn = -32000;
 const invalid = -32602;
 
 export const fx: Engine = {
+  inTerminal,
+  history,
   start(run) {
     let stopped = false;
     let stop = () => {
@@ -26,13 +38,10 @@ export const fx: Engine = {
     let steer = async (_text: string) => false;
 
     const done = (async () => {
-      const connection = await connect(run);
+      const connection = await connect(run, run.ask, reader(run.on));
       const { agent } = connection;
       try {
-        await agent.request(methods.agent.initialize, {
-          protocolVersion: 1,
-          clientCapabilities: { session: { notices: {} } }, // or fx mixes its own remarks into the reply
-        });
+        await hello(agent);
         const sessionId = await openConversation(run, agent);
         run.on({ type: "started", agentId: sessionId });
         if (stopped) return;
@@ -70,35 +79,102 @@ export const fx: Engine = {
   },
 };
 
-async function connect(run: Run) {
-  const home = accountFolder(run.account.id);
-  const provider = run.account.kind === "chatgpt" ? "codex" : "cortex";
-  await writeSettings(run, home);
-  const channel = await startAgent(
-    run.box,
-    run.sessionId,
-    run.folder,
-    { FX_HOME: home, CORTEX_TOKEN: run.token },
-    [
-      programs.fx.path,
-      "acp",
-      run.mode === "auto" ? "--auto" : "--ask",
-      "--provider",
-      provider,
-      "--model",
-      run.model,
-    ],
+/** Everything fx is started with, over its protocol and in a terminal alike. */
+async function setupFor(setup: Setup) {
+  const { account, box, mode, model, token } = setup;
+  const home = accountFolder(account.id);
+  await box.run(`mkdir -p ${quote(home)}`);
+  // Only fx's own interface reads this. Over the protocol they are sent.
+  const [{ name, type, url }] = toolsFor(setup);
+  const server = { type, url, bearer_token_env: "CORTEX_TOKEN" };
+  await writeJson(box, `${home}/mcp.json`, { mcpServers: { [name]: server } });
+  await writeJson(box, `${home}/settings.json`, {
+    auto_upgrade: false,
+    permission: { "mcp_cortex_*": "allow" }, // Cortex asks about its own tools itself
+    providers: {
+      // Cortex passes these requests on to the account's own address with the key added.
+      cortex: {
+        protocol: "openai-chat-completions",
+        base_url: `http://127.0.0.1:${box.port}/models`,
+        auth: { type: "bearer", env: "CORTEX_TOKEN" },
+        title_model: model,
+      },
+    },
+  });
+  const provider = account.kind === "chatgpt" ? "codex" : "cortex";
+  return {
+    env: { FX_HOME: home, CORTEX_TOKEN: token },
+    flags: [mode === "auto" ? "--auto" : "--ask", "--provider", provider, "--model", model],
+  };
+}
+
+/** Cortex's tools. */
+const toolsFor = ({ box, token }: Setup): [McpServerHttp & { type: "http" }] => [
+  {
+    type: "http",
+    name: "cortex",
+    url: `http://127.0.0.1:${box.port}/mcp`,
+    headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+  },
+];
+
+const writeJson = (box: LiveBox, path: string, value: object) =>
+  box.run(`cat > ${quote(path)}`, JSON.stringify(value, null, 2));
+
+async function inTerminal(setup: Setup): Promise<Command> {
+  const { env, flags } = await setupFor(setup);
+  return { env, command: [programs.fx.path, "--resume", setup.agentId!, ...flags] };
+}
+
+async function history(setup: Setup): Promise<Turn[]> {
+  const turns: Turn[] = [];
+  let messageId: string | null | undefined;
+  const read = reader((event) => isForChat(event) && turns.at(-1)?.events.push(event));
+  const connection = await connect(
+    setup,
+    async () => false,
+    (update) => {
+      if (update.sessionUpdate !== "user_message_chunk") return read(update);
+      // Its message ids are new in every replay, so a message is known by its place.
+      if (update.messageId !== messageId) turns.push({ id: String(turns.length + 1), text: "", events: [] });
+      messageId = update.messageId;
+      if (update.content.type === "text") turns.at(-1)!.text += update.content.text;
+    },
   );
+  try {
+    await hello(connection.agent);
+    await connection.agent.request(methods.agent.session.load, {
+      sessionId: setup.agentId!,
+      cwd: setup.folder,
+      mcpServers: [],
+    });
+  } finally {
+    connection.close();
+  }
+  return turns;
+}
+
+const hello = (agent: Client) =>
+  agent.request(methods.agent.initialize, {
+    protocolVersion: 1,
+    clientCapabilities: { session: { notices: {} } }, // or fx mixes its own remarks into the reply
+  });
+
+async function connect(setup: Setup, ask: Run["ask"], read: (update: SessionUpdate) => void) {
+  const { env, flags } = await setupFor(setup);
+  const channel = await startAgent(setup.box, setup.sessionId, setup.folder, {
+    env,
+    command: [programs.fx.path, "acp", ...flags],
+  });
   let problem = "";
   channel.stderr.on("data", (bytes: Buffer) => {
     problem = (problem + bytes).slice(-2000);
   });
-  const read = reader(run);
   const stream = ndJsonStream(Writable.toWeb(channel), Readable.toWeb(channel) as ReadableStream<Uint8Array>);
   const connection = client({ name: "Cortex" })
     .onRequest(methods.client.session.requestPermission, async ({ params }) => {
       const { title, input, diffs } = describe(params.toolCall as ToolCall);
-      const allowed = await run.ask(title, input ?? diffs?.map((diff) => diff.after).join("\n") ?? "");
+      const allowed = await ask(title, input ?? diffs?.map((diff) => diff.after).join("\n") ?? "");
       const option = params.options.find(({ kind }) => kind === (allowed ? "allow_once" : "reject_once"));
       return {
         outcome: option ? { outcome: "selected", optionId: option.optionId } : { outcome: "cancelled" },
@@ -113,17 +189,7 @@ async function connect(run: Run) {
 type Client = Awaited<ReturnType<typeof connect>>["agent"];
 
 async function openConversation(run: Run, agent: Client): Promise<string> {
-  const options: Pick<NewSessionRequest, "cwd" | "mcpServers"> = {
-    cwd: run.folder,
-    mcpServers: [
-      {
-        type: "http",
-        name: "cortex",
-        url: `http://127.0.0.1:${run.box.port}/mcp`,
-        headers: [{ name: "Authorization", value: `Bearer ${run.token}` }],
-      },
-    ],
-  };
+  const options = { cwd: run.folder, mcpServers: toolsFor(run) };
   if (run.agentId) {
     await agent.request(methods.agent.session.resume, { sessionId: run.agentId, ...options });
     return run.agentId;
@@ -135,26 +201,6 @@ async function openConversation(run: Run, agent: Client): Promise<string> {
   return sessionId;
 }
 
-/** Points fx at Cortex, which passes its requests on to the account's own address with the key added. */
-async function writeSettings(run: Run, home: string) {
-  const settings = {
-    auto_upgrade: false,
-    permission: { "mcp_cortex_*": "allow" }, // Cortex asks about its own tools itself
-    providers: {
-      cortex: {
-        protocol: "openai-chat-completions",
-        base_url: `http://127.0.0.1:${run.box.port}/models`,
-        auth: { type: "bearer", env: "CORTEX_TOKEN" },
-        title_model: run.model,
-      },
-    },
-  };
-  await run.box.run(
-    `mkdir -p ${quote(home)} && cat > ${quote(`${home}/settings.json`)}`,
-    JSON.stringify(settings, null, 2),
-  );
-}
-
 type ToolCall = {
   toolCallId: string;
   name?: string;
@@ -164,7 +210,7 @@ type ToolCall = {
 };
 
 /** Turns what fx reports into rows of the chat. */
-function reader(run: Run) {
+function reader(on: Run["on"]) {
   const steps = new Map<string, Step>();
   const texts = new Map<string, string>();
   let accepted = false;
@@ -174,14 +220,14 @@ function reader(run: Run) {
     const key = `${type}:${id}:${block}`;
     const text = (texts.get(key) ?? "") + more;
     texts.set(key, text);
-    run.on({ type, key, text });
+    on({ type, key, text });
   }
 
   return (update: SessionUpdate) => {
     // Only a reaction shows that fx has the message. If the line breaks before, it is sent again.
     if (!accepted && /^(agent_|tool_call$)/.test(update.sessionUpdate)) {
       accepted = true;
-      run.on({ type: "accepted" });
+      on({ type: "accepted" });
     }
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
@@ -191,13 +237,13 @@ function reader(run: Run) {
         if (update.content.type === "text") add("thinking", update.messageId ?? "", update.content.text);
         break;
       case "session_info_update":
-        if (update.title) run.on({ type: "title", title: update.title });
+        if (update.title) on({ type: "title", title: update.title });
         break;
       case "tool_call": {
         block++;
         const step: Step = { key: update.toolCallId, status: "running", ...describe(update as ToolCall) };
         steps.set(step.key, step);
-        run.on({ type: "step", step });
+        on({ type: "step", step });
         break;
       }
       case "tool_call_update": {
@@ -209,7 +255,7 @@ function reader(run: Run) {
         if (output) step.output = unwrapped(output, step.kind);
         if (update.status === "completed") step.status = "done";
         if (update.status === "failed") step.status = "failed";
-        run.on({ type: "step", step });
+        on({ type: "step", step });
         break;
       }
     }

@@ -33,6 +33,8 @@ function gitKey(userId: string): Key {
  */
 export async function lendGitKey(userId: string, box: Connection) {
   const socket = `/tmp/cortex-git-${randomUUID()}.sock`;
+  // A connection that broke leaves its socket behind.
+  await box.run('for s in /tmp/cortex-git-*.sock; do ss -xlH | grep -qF "$s" || rm -f "$s"; done');
   await box.listenOnSocket(socket, (stream) => answer(userId, stream));
   return socket;
 }

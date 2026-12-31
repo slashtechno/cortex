@@ -2,12 +2,27 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Options, query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  type Options,
+  query,
+  type SDKMessage,
+  type SDKUserMessage,
+  type SessionStoreEntry,
+} from "@anthropic-ai/claude-agent-sdk";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Step } from "../sessions/items.ts";
-import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
+import {
+  type Agent,
+  type Command,
+  ConnectionLost,
+  type Engine,
+  isForChat,
+  type Run,
+  type Setup,
+  type Turn,
+} from "./engine.ts";
 import { programs } from "./install.ts";
-import { startAgent } from "./process.ts";
+import { quote, startAgent } from "./process.ts";
 
 /**
  * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
@@ -21,6 +36,8 @@ const builtIn = [
 const carryOn = "The connection was lost and is back. Check what was already done, then carry on.";
 
 export const claude: Engine = {
+  inTerminal,
+  history,
   start(run) {
     const messages = inbox(run.prompt ?? carryOn);
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
@@ -29,7 +46,7 @@ export const claude: Engine = {
     const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
 
     const done = (async () => {
-      const read = reader(run);
+      const read = reader(run.on);
       try {
         for await (const message of conversation) {
           read(message);
@@ -66,42 +83,97 @@ async function nameConversation(conversation: ReturnType<typeof query>, run: Run
   if (title) run.on({ type: "title", title });
 }
 
-function optionsFor(run: Run): Options {
+/** Everything Claude Code is started with, by the SDK and in a terminal alike. */
+function setupFor(setup: Setup) {
+  const { account, box, mode, model, token } = setup;
   const env: Record<string, string> = {
-    CLAUDE_CONFIG_DIR: accountFolder(run.account.id),
+    CLAUDE_CONFIG_DIR: accountFolder(account.id),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   };
-  if (run.account.kind === "anthropic") {
-    env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${run.box.port}/models`;
-    env.ANTHROPIC_AUTH_TOKEN = run.token;
+  if (account.kind === "anthropic") {
+    env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${box.port}/models`;
+    env.ANTHROPIC_AUTH_TOKEN = token;
     // Small jobs, such as titles, go to a Haiku model, which only Anthropic has.
-    if (run.account.url && new URL(run.account.url).host !== "api.anthropic.com")
-      env.ANTHROPIC_DEFAULT_HAIKU_MODEL = run.model;
+    if (account.url && new URL(account.url).host !== "api.anthropic.com")
+      env.ANTHROPIC_DEFAULT_HAIKU_MODEL = model;
   }
+  const cortex = {
+    type: "http",
+    url: `http://127.0.0.1:${box.port}/mcp`,
+    headers: { authorization: `Bearer ${token}` },
+  };
+  const flags = {
+    model,
+    "permission-mode": mode === "auto" ? "auto" : "default",
+    settings: JSON.stringify({
+      autoMemoryEnabled: false, // or it keeps notes about the user that they never see
+      // Without this rule Claude Code runs commands it knows to be harmless without asking.
+      ...(mode === "strict" && { permissions: { ask: ["Bash"] } }),
+    }),
+    "setting-sources": "user,project",
+    tools: builtIn.join(","),
+    "mcp-config": JSON.stringify({ mcpServers: { cortex } }),
+    // Cortex asks about its own tools itself, the same way for every agent.
+    allowedTools: "mcp__cortex",
+    "append-system-prompt": setup.instructions,
+  };
+  return { env, flags };
+}
+
+async function inTerminal(setup: Setup): Promise<Command> {
+  const { env, flags } = setupFor(setup);
+  await skipQuestions(setup);
+  const args = Object.entries(flags).map(([name, value]) => `--${name}=${value}`);
+  return { env, command: [programs.claude.path, `--resume=${setup.agentId}`, ...args] };
+}
+
+/** Answers what Claude Code asks in a terminal the first time: a theme, and whether to trust the folder. */
+async function skipQuestions({ box, account, folder }: Setup) {
+  const file = quote(`${accountFolder(account.id)}/.claude.json`);
+  const { out } = await box.run(`cat ${file}`);
+  const settings = JSON.parse(out || "{}");
+  settings.hasCompletedOnboarding = true;
+  settings.projects ??= {};
+  settings.projects[folder] = { ...settings.projects[folder], hasTrustDialogAccepted: true };
+  await box.run(`cat > ${file}`, JSON.stringify(settings, null, 2));
+}
+
+/**
+ * Reads Claude Code's own record. The SDK can read it too, but leaves out what was said before Claude Code
+ * last shortened the conversation. The format may change, but only when Cortex installs another version.
+ */
+async function history(setup: Setup): Promise<Turn[]> {
+  const folder = quote(`${accountFolder(setup.account.id)}/projects`);
+  const { out } = await setup.box.run(`cat ${folder}/*/${setup.agentId}.jsonl`);
+  const turns: Turn[] = [];
+  const read = reader((event) => isForChat(event) && turns.at(-1)?.events.push(event));
+  for (const line of out.split("\n").filter(Boolean)) {
+    const entry = JSON.parse(line) as SessionStoreEntry;
+    if (entry.isSidechain) continue; // a subagent's
+    // Only what somebody asked has a source. Summaries and the output of commands like /model do not.
+    if (entry.promptSource) turns.push({ id: entry.uuid!, text: promptIn(entry.message), events: [] });
+    else if (entry.type === "assistant" || entry.type === "user") read(entry as unknown as SDKMessage);
+  }
+  return turns;
+}
+
+function promptIn(message: unknown): string {
+  const { content } = message as { content: string | { type: string; text?: string }[] };
+  if (typeof content === "string") return content;
+  return content.map(({ type, text }) => (type === "text" ? text : `(${type})`)).join("\n");
+}
+
+function optionsFor(run: Run): Options {
+  const { env, flags } = setupFor(run);
   return {
-    model: run.model,
+    extraArgs: flags,
     pathToClaudeCodeExecutable: "claude",
     spawnClaudeCodeProcess: ({ args }) => inBox(run, env, args),
     resume: run.agentId ?? undefined,
     resumeSessionAt: run.agentPoint ?? undefined,
     forkSession: run.agentPoint !== null,
     includePartialMessages: true,
-    systemPrompt: { type: "preset", preset: "claude_code", append: run.instructions },
-    settingSources: ["user", "project"],
-    permissionMode: run.mode === "auto" ? "auto" : "default",
-    // Without this rule Claude Code runs commands it knows to be harmless without asking.
-    settings: run.mode === "strict" ? { permissions: { ask: ["Bash"] } } : {},
-    settingsDelivery: "initialize",
-    // Cortex asks about its own tools itself, the same way for every agent.
-    allowedTools: ["mcp__cortex"],
-    tools: builtIn,
-    mcpServers: {
-      cortex: {
-        type: "http",
-        url: `http://127.0.0.1:${run.box.port}/mcp`,
-        headers: { authorization: `Bearer ${run.token}` },
-      },
-    },
+    systemPrompt: { type: "preset", preset: "claude_code" },
     askWhenAutoModeCannotCheck: true, // the usual is to refuse, which leaves the user nothing to answer
     async canUseTool(name, input) {
       const { title, input: detail, diffs } = describe(name, input);
@@ -127,7 +199,7 @@ function inBox(run: Run, env: Record<string, string>, args: string[]) {
     },
   });
   const flags = args.slice(args.findIndex((arg) => arg.startsWith("--")));
-  startAgent(run.box, run.sessionId, run.folder, env, [programs.claude.path, ...flags]).then(
+  startAgent(run.box, run.sessionId, run.folder, { env, command: [programs.claude.path, ...flags] }).then(
     (channel) => {
       child.stdin.pipe(channel);
       channel.pipe(child.stdout);
@@ -178,7 +250,7 @@ function inbox(first: string) {
 }
 
 /** Turns what Claude Code reports into rows of the chat. */
-function reader(run: Run) {
+function reader(on: Run["on"]) {
   const steps = new Map<string, Step>();
   let messageId = "";
   let key = "";
@@ -189,8 +261,8 @@ function reader(run: Run) {
     if ("parent_tool_use_id" in message && message.parent_tool_use_id) return;
 
     if (message.type === "system" && message.subtype === "init") {
-      run.on({ type: "started", agentId: message.session_id });
-      run.on({ type: "accepted" });
+      on({ type: "started", agentId: message.session_id });
+      on({ type: "accepted" });
     }
 
     if (message.type === "stream_event") {
@@ -203,23 +275,23 @@ function reader(run: Run) {
       if (event.type === "content_block_delta") {
         if (event.delta.type === "text_delta") {
           text += event.delta.text;
-          run.on({ type: "text", key, text });
+          on({ type: "text", key, text });
         }
         if (event.delta.type === "thinking_delta") {
           text += event.delta.thinking;
-          run.on({ type: "thinking", key, text });
+          on({ type: "thinking", key, text });
         }
       }
     }
 
     if (message.type === "assistant") {
       if (message.error === "authentication_failed") {
-        run.on({ type: "signIn" });
+        on({ type: "signIn" });
         return;
       }
       for (const block of message.message.content) {
         if (block.type === "text" && block.text)
-          run.on({ type: "text", key: key || message.uuid, text: block.text, point: message.uuid });
+          on({ type: "text", key: key || message.uuid, text: block.text, point: message.uuid });
         if (block.type === "tool_use") {
           const step: Step = {
             key: block.id,
@@ -227,7 +299,7 @@ function reader(run: Run) {
             ...describe(block.name, block.input as Record<string, unknown>),
           };
           steps.set(block.id, step);
-          run.on({ type: "step", step });
+          on({ type: "step", step });
         }
       }
     }
@@ -238,12 +310,12 @@ function reader(run: Run) {
         if (!step) continue;
         step.status = block.is_error ? "failed" : "done";
         step.output = plainText(block.content);
-        run.on({ type: "step", step });
+        on({ type: "step", step });
       }
     }
 
     if (message.type === "result" && message.subtype !== "success")
-      run.on({ type: "note", text: message.errors.join("\n") || "Claude Code stopped early.", error: true });
+      on({ type: "note", text: message.errors.join("\n") || "Claude Code stopped early.", error: true });
   };
 }
 
