@@ -35,8 +35,11 @@ export const listSessions = (userId: string) =>
 
 export const unfinishedSessions = () => db.prepare(`${select} WHERE working = 1`).all() as Session[];
 
+export const findSession = (id: string) =>
+  db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;
+
 export function getSession(id: string): Session {
-  const session = db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;
+  const session = findSession(id);
   if (!session) throw new Error("That session no longer exists");
   return session;
 }

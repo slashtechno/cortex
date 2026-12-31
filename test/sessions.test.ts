@@ -8,16 +8,19 @@ import { addAccount } from "../server/accounts/store.ts";
 import { setGit } from "../server/boxes/git.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
+import { listSchedules } from "../server/schedules/store.ts";
 import type { Item } from "../server/sessions/items.ts";
 import { answerAgent, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
 import {
   addSession,
+  getItem,
   getSession,
   listItems,
   type Session,
   titleFrom,
   updateSession,
 } from "../server/sessions/store.ts";
+import { answerApproval } from "../server/tools/approvals.ts";
 import { answerBoxes } from "../server/tools/gateway.ts";
 
 const { POUCH_URL: url = "", POUCH_TOKEN: token = "", POUCH_BOX: box = "" } = process.env;
@@ -107,6 +110,24 @@ for (const [agent, kind, where] of [
       assert.match(commit, /BEGIN SSH SIGNATURE/);
     });
 
+    test("sets a schedule once the user allows it, even after the agent has stopped", async () => {
+      const session = start("auto");
+      await sendMessage(
+        session.id,
+        `Every weekday at 9:00, send me the message: water the ${agent} plants. Set that up.`,
+      );
+      await idle(session);
+      const saved = () => listSchedules(user).filter(({ text }) => text.includes(`${agent} plants`));
+      const approval = listItems(session.id).find((item) => item.type === "approval");
+      assert.ok(approval, chat(session));
+      assert.deepEqual(saved(), []);
+      await answerApproval(approval, true);
+      await idle(session);
+      const [schedule] = saved();
+      assert.match(schedule?.timing ?? "", /^0+ 0?9 \* \* (1-5|1,2,3,4,5|MON-FRI)$/i, chat(session));
+      await assert.rejects(answerApproval(getItem(approval.id), true), /already/);
+    });
+
     test("takes a message while it works", async () => {
       const session = start("auto");
       await sendMessage(
@@ -122,12 +143,12 @@ for (const [agent, kind, where] of [
 
     test("stops when told to, with what it started", async () => {
       const session = start("auto");
-      await sendMessage(session.id, "Run `sleep 20; touch late.txt` in the foreground.");
+      await sendMessage(session.id, `Run \`sleep 20; touch late-${session.id}.txt\` in the foreground.`);
       await firstStep(session);
       await sleep(1500);
       await stopSession(session.id);
       assert.equal(getSession(session.id).working, 0);
-      assert.equal(await inFolder(session, "pgrep -fc 'sleep 2[0]; touch'"), "0");
+      assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
     test("goes back to an earlier message, and undoes the files", async () => {
@@ -192,7 +213,7 @@ const chat = ({ id }: Pick<Session, "id">) =>
 const lastText = (items: Item[]) =>
   (items.findLast((item) => item.type === "text")?.data as { text: string })?.text;
 
-async function until(check: () => boolean, limit = 50_000) {
+async function until(check: () => boolean, limit = 45_000) {
   const end = Date.now() + limit;
   while (!check()) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -205,7 +226,9 @@ const firstStep = ({ id }: Session) =>
 
 /** Waits for the end of the work, and fails with what the chat says went wrong. */
 async function idle({ id }: Session) {
-  await until(() => !getSession(id).working);
+  await until(() => !getSession(id).working).catch((error: Error) => {
+    throw new Error(`${error.message}: ${chat({ id })}`);
+  });
   for (const item of listItems(id))
     if (item.type === "note" && item.data.error) throw new Error(item.data.text);
 }

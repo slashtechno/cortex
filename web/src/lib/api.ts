@@ -41,6 +41,7 @@ export function useAction<Input = void, Output = unknown>(
 
 export type Session = InferResponseType<typeof api.sessions.$get, 200>[number];
 export type Account = InferResponseType<typeof api.accounts.$get, 200>[number];
+export type Schedule = InferResponseType<typeof api.schedules.$get, 200>[number];
 export type Box = InferResponseType<typeof api.boxes.$get, 200>[number];
 
 // ---- what several screens show. The key is the name the server uses when it changes. ----
@@ -50,6 +51,8 @@ export const useSessions = () =>
   useQuery({ queryKey: ["sessions"], queryFn: () => send(api.sessions.$get()) });
 export const useAccounts = () =>
   useQuery({ queryKey: ["accounts"], queryFn: () => send(api.accounts.$get()) });
+export const useSchedules = () =>
+  useQuery({ queryKey: ["schedules"], queryFn: () => send(api.schedules.$get()) });
 export const usePouch = () => useQuery({ queryKey: ["pouch"], queryFn: () => send(api.pouch.$get()) });
 
 export function useBoxes() {

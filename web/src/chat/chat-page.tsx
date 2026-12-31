@@ -1,7 +1,16 @@
 import { Menu, Title, UnstyledButton } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, ArrowLeft, Download, EllipsisVertical, PanelRight, PencilLine, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArrowLeft,
+  CalendarClock,
+  Download,
+  EllipsisVertical,
+  PanelRight,
+  PencilLine,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { StickToBottom } from "use-stick-to-bottom";
@@ -15,6 +24,7 @@ import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, PageBar, TextLink } from "../components/ui.tsx";
 import { api, type Session, send, useAction, useSessions } from "../lib/api.ts";
+import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
 import { ExportDialog } from "./export-dialog.tsx";
@@ -43,6 +53,7 @@ function Chat({ session }: { session: Session }) {
   const [search, setSearch] = useSearchParams();
   const narrow = useMediaQuery("(max-width: 1000px)");
   const beside = search.has("show");
+  const [scheduling, setScheduling] = useState(false);
   const items = useQuery({
     queryKey: ["items", id],
     queryFn: () => send(api.sessions[":id"].items.$get({ param })),
@@ -54,7 +65,7 @@ function Chat({ session }: { session: Session }) {
 
   // A result counts as seen once it is on a screen somebody looks at.
   useEffect(() => {
-    if (session.seen || session.working) return;
+    if (session.seen) return;
     const look = () => {
       if (document.visibilityState === "visible")
         send(api.sessions[":id"].seen.$post({ param: { id } })).catch(() => {});
@@ -62,7 +73,7 @@ function Chat({ session }: { session: Session }) {
     look();
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
-  }, [id, session.seen, session.working]);
+  }, [id, session.seen]);
 
   const toggle = () =>
     setSearch(
@@ -103,6 +114,11 @@ function Chat({ session }: { session: Session }) {
               mode={session.mode}
               onMode={(mode) => change.mutate({ mode })}
               onSend={(text) => send(api.sessions[":id"].messages.$post({ param, json: { text } }))}
+              menu={
+                <Menu.Item leftSection={<CalendarClock size={16} />} onClick={() => setScheduling(true)}>
+                  Run on a schedule
+                </Menu.Item>
+              }
               onStop={session.working ? () => stop.mutate() : undefined}
             >
               <ModelPicker
@@ -111,6 +127,7 @@ function Chat({ session }: { session: Session }) {
                 onChange={(choice) => change.mutate(choice)}
               />
             </Composer>
+            {scheduling && <ScheduleDialog session={session} onClose={() => setScheduling(false)} />}
           </div>
         </section>
         {beside && (

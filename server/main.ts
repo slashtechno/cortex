@@ -6,6 +6,8 @@ import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
 import { answerUpgrade } from "./boxes/terminal.ts";
+import { startPush } from "./push/send.ts";
+import { startSchedules } from "./schedules/run.ts";
 import { resumeSessions } from "./sessions/runs.ts";
 import { answerBoxes } from "./tools/gateway.ts";
 
@@ -24,7 +26,9 @@ server.on("upgrade", answerUpgrade);
 server.listen(port, host, () => console.log(`Cortex is at ${address}`));
 
 answerBoxes();
+startPush();
 resumeSessions();
+startSchedules();
 
 // The first person to use Cortex runs it, so they get the first invitation.
 const [first = addUser("admin", true)] = listUsers();

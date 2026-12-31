@@ -59,7 +59,7 @@ export async function checkPassword(user: User | undefined, password: string): P
 
 // ---- tokens ----
 
-const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 const lifetimes = { login: 90 * day, invite: 7 * day };
 
@@ -70,7 +70,7 @@ export function issueToken(userId: string, kind: keyof typeof lifetimes, label =
   db.prepare("DELETE FROM tokens WHERE expires_at < ?").run(now);
   db.prepare(
     "INSERT INTO tokens (hash, user_id, kind, label, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run(hashOf(token), userId, kind, label, now + lifetimes[kind], now);
+  ).run(hashToken(token), userId, kind, label, now + lifetimes[kind], now);
   return token;
 }
 
@@ -80,7 +80,7 @@ export const userForToken = (token: string, kind: keyof typeof lifetimes) =>
       `SELECT users.* FROM tokens JOIN users ON users.id = user_id
        WHERE hash = ? AND kind = ? AND expires_at > ?`,
     )
-    .get(hashOf(token), kind, Date.now()) as User | undefined;
+    .get(hashToken(token), kind, Date.now()) as User | undefined;
 
 export const listDevices = (userId: string, current: string) =>
   (
@@ -89,7 +89,11 @@ export const listDevices = (userId: string, current: string) =>
         "SELECT hash, label, created_at FROM tokens WHERE user_id = ? AND kind = 'login' ORDER BY created_at",
       )
       .all(userId) as { hash: string; label: string; created_at: number }[]
-  ).map(({ hash, ...device }) => ({ id: hash.slice(0, 16), current: hash === hashOf(current), ...device }));
+  ).map(({ hash, ...device }) => ({
+    id: hash.slice(0, 16),
+    current: hash === hashToken(current),
+    ...device,
+  }));
 
 export const signOutDevice = (userId: string, id: string) =>
   db
@@ -97,7 +101,7 @@ export const signOutDevice = (userId: string, id: string) =>
     .run(userId, id);
 
 export const revokeToken = (token: string) =>
-  db.prepare("DELETE FROM tokens WHERE hash = ?").run(hashOf(token));
+  db.prepare("DELETE FROM tokens WHERE hash = ?").run(hashToken(token));
 
 export const revokeTokens = (userId: string) =>
   db.prepare("DELETE FROM tokens WHERE user_id = ?").run(userId);

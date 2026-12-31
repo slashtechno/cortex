@@ -4,6 +4,7 @@ import {
   PasswordInput,
   SegmentedControl,
   Stack,
+  Switch,
   Text,
   TextInput,
   useMantineColorScheme,
@@ -15,6 +16,7 @@ import { useState } from "react";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useMe } from "../lib/api.ts";
+import { canNotify, usePush } from "../lib/push.ts";
 import { when } from "../lib/time.ts";
 
 export function ProfileSettings() {
@@ -52,6 +54,7 @@ export function ProfileSettings() {
               </Button>
             }
           />
+          <Notifications />
           <Row
             title="Appearance"
             right={
@@ -144,6 +147,27 @@ export function ProfileSettings() {
         />
       )}
     </Stack>
+  );
+}
+
+function Notifications() {
+  const { state, change } = usePush();
+  const about = !canNotify
+    ? "This browser has none. On an iPhone, add Cortex to the home screen first."
+    : (change.error?.message ?? "When a session needs you or has a new result.");
+  return (
+    <Row
+      title="Notifications on this device"
+      about={about}
+      right={
+        <Switch
+          aria-label="Notifications on this device"
+          checked={state.data?.on ?? false}
+          disabled={!state.data || change.isPending}
+          onChange={(event) => change.mutate(event.currentTarget.checked)}
+        />
+      }
+    />
   );
 }
 

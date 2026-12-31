@@ -1,12 +1,22 @@
 // Runs Claude Code in a box, through Anthropic's Agent SDK.
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type Options, query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Step } from "../sessions/items.ts";
 import { type Agent, ConnectionLost, type Engine, type Run } from "./engine.ts";
 import { programs } from "./install.ts";
 import { startAgent } from "./process.ts";
+
+/**
+ * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
+ * own CronCreate ends with the process, and AskUserQuestion waits for its own terminal.
+ */
+const builtIn = [
+  ...["Bash", "Read", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
+  ...["Task", "TaskStop", "Skill", "ToolSearch"],
+];
 
 const carryOn = "The connection was lost and is back. Check what was already done, then carry on.";
 
@@ -16,7 +26,7 @@ export const claude: Engine = {
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
 
-    if (run.prompt && !run.agentId) nameConversation(conversation, run);
+    const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
 
     const done = (async () => {
       const read = reader(run);
@@ -25,7 +35,8 @@ export const claude: Engine = {
           read(message);
           if (message.type === "result" && messages.waiting === 0) {
             working = false;
-            messages.close();
+            // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
+            Promise.race([naming, sleep(10_000)]).then(messages.close);
           }
         }
       } catch (error) {
@@ -83,8 +94,7 @@ function optionsFor(run: Run): Options {
     settingsDelivery: "initialize",
     // Cortex asks about its own tools itself, the same way for every agent.
     allowedTools: ["mcp__cortex"],
-    // These wait for an answer in Claude Code's own terminal. Without them it asks in the chat.
-    disallowedTools: ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"],
+    tools: builtIn,
     mcpServers: {
       cortex: {
         type: "http",

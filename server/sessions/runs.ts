@@ -4,7 +4,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
 import { getAccount } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
-import { db } from "../db.ts";
 import { claude } from "../engines/claude.ts";
 import { type Agent, type AgentEvent, ConnectionLost, type Run } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
@@ -16,6 +15,7 @@ import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
   cutItems,
+  findSession,
   getItem,
   getSession,
   listItems,
@@ -126,7 +126,7 @@ function startWork(sessionId: string, cutOff = false) {
     });
 }
 
-const exists = (id: string) => db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(id) !== undefined;
+const exists = (id: string) => findSession(id) !== undefined;
 
 /** Runs the agent until every message has been answered. After a lost connection it tries again. */
 async function work(sessionId: string, job: Job, cutOff: boolean) {
@@ -238,7 +238,14 @@ function markSent(item: UserItem) {
 function askUser(sessionId: string, title: string, detail: string) {
   if (jobs.get(sessionId)?.stopped.signal.aborted) return Promise.resolve(false);
   const item = addItem(sessionId, { type: "approval", data: { title, detail, answer: "waiting" } });
+  updateSession(sessionId, { seen: 0 });
   return new Promise<boolean>((resolve) => waiting.set(item.id, resolve));
+}
+
+/** Asks for something that Cortex does itself once it is allowed; see tools/approvals.ts. */
+export function askForTool(sessionId: string, approval: Omit<ApprovalItem["data"], "answer">) {
+  addItem(sessionId, { type: "approval", data: { ...approval, answer: "waiting" } });
+  updateSession(sessionId, { seen: 0 });
 }
 
 /** Ends the approvals whose agent is no longer there to do what it asked about. */

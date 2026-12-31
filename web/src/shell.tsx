@@ -1,6 +1,6 @@
 // What surrounds every page: the list of sessions beside it, or a bar of tabs below it on a phone.
 import { Button, UnstyledButton } from "@mantine/core";
-import { Archive, Boxes, House, type LucideIcon, Plus, Settings } from "lucide-react";
+import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { SessionDot } from "./components/session-dot.tsx";
@@ -9,6 +9,7 @@ import classes from "./shell.module.css";
 
 const places: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/", label: "Home", icon: House },
+  { to: "/schedules", label: "Schedules", icon: CalendarClock },
   { to: "/boxes", label: "Boxes", icon: Boxes },
   { to: "/settings", label: "Settings", icon: Settings },
 ];

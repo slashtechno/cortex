@@ -5,8 +5,10 @@ import { ChatPage } from "./chat/chat-page.tsx";
 import { Problem, Waiting } from "./components/ui.tsx";
 import { useMe } from "./lib/api.ts";
 import { useLiveUpdates } from "./lib/live.ts";
+import { useOpenedNotification } from "./lib/push.ts";
 import { BoxesPage } from "./pages/boxes.tsx";
 import { HomePage } from "./pages/home.tsx";
+import { SchedulesPage } from "./pages/schedules.tsx";
 import { InvitePage, SignInPage } from "./pages/sign-in.tsx";
 import { SettingsPage } from "./settings/settings-page.tsx";
 import { Shell } from "./shell.tsx";
@@ -35,11 +37,13 @@ function SignedIn() {
 
 function Pages() {
   useLiveUpdates();
+  useOpenedNotification();
   return (
     <Shell>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/session/:id" element={<ChatPage />} />
+        <Route path="/schedules" element={<SchedulesPage />} />
         <Route path="/boxes" element={<BoxesPage />} />
         <Route path="/boxes/:box" element={<BoxPage />} />
         <Route path="/settings/:section?" element={<SettingsPage />} />

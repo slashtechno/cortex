@@ -1,10 +1,41 @@
+// The one place where a tool of Cortex is allowed or not. It is the same for every agent and every tool.
 import type { Item } from "../sessions/items.ts";
-import { answerAgent } from "../sessions/runs.ts";
+import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
+import { getSession, type Session, saveItem } from "../sessions/store.ts";
+import { toolsFor } from "./list.ts";
+import type { Tool } from "./tool.ts";
+
+/**
+ * Uses a tool for an agent, or asks the user first. An answer can take days and an agent gives up on a tool
+ * after minutes, so the agent is told to go on, and Cortex does the thing itself once it is allowed.
+ */
+export async function useTool(session: Session, tool: Tool, input: unknown): Promise<string> {
+  if (!tool.asks) return tool.run(input as never, session);
+  const { title, detail } = tool.asks(input as never, session);
+  askForTool(session.id, { title, detail, action: { tool: tool.name, input } });
+  return "Waiting for the user, who has been asked. Nothing has happened yet. The result comes as a message, so finish what you can and end your reply.";
+}
 
 /** Answers an approval, whether an agent waits on it or Cortex is to do the thing itself. */
 export async function answerApproval(item: Item, allowed: boolean) {
   if (item.type !== "approval" || item.data.answer !== "waiting")
     throw new Error("That was already answered");
   if (answerAgent(item, allowed)) return;
-  throw new Error("The agent is no longer waiting for this");
+  const { action, title } = item.data;
+  if (!action) throw new Error("The agent is no longer waiting for this");
+  // Written down first: a second tap or a restart must not do it twice.
+  saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
+  const result = allowed ? await perform(item.session_id, action) : "The user refused this.";
+  await sendMessage(item.session_id, `${title}\n\n${result}`, "Cortex");
+}
+
+async function perform(sessionId: string, action: { tool: string; input: unknown }) {
+  try {
+    const session = getSession(sessionId);
+    const tool = (await toolsFor(session)).find(({ name }) => name === action.tool);
+    if (!tool) return "This did not happen: the tool is no longer there.";
+    return `The user allowed this. ${await tool.run(action.input as never, session)}`;
+  } catch (error) {
+    return `The user allowed this, but it did not work: ${(error as Error).message}`;
+  }
 }

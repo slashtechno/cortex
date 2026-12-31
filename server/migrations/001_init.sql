@@ -14,6 +14,7 @@ CREATE TABLE tokens (
     user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     kind       TEXT NOT NULL CHECK (kind IN ('login', 'invite')),
     label      TEXT NOT NULL DEFAULT '', -- the browser, for the list of signed-in devices
+    push       TEXT,                     -- where to send this browser notifications, if it wants them
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL
 ) STRICT;
@@ -76,3 +77,22 @@ CREATE TABLE items (
 ) STRICT;
 CREATE INDEX items_by_session ON items (session_id, id);
 CREATE INDEX waiting_approvals ON items (session_id) WHERE type = 'approval' AND data ->> 'answer' = 'waiting';
+
+-- A message that is sent by itself, once or again and again. It goes to one session, or starts a new one each time.
+CREATE TABLE schedules (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text       TEXT NOT NULL,
+    timing     TEXT NOT NULL,              -- "0 9 * * 1-5" to repeat, or "2027-01-31T09:00" for once
+    time_zone  TEXT NOT NULL,
+    session_id TEXT REFERENCES sessions (id) ON DELETE CASCADE, -- null to start a new one each time, with:
+    box        TEXT NOT NULL,
+    folder     TEXT NOT NULL,
+    account_id TEXT REFERENCES accounts (id) ON DELETE SET NULL,
+    model      TEXT NOT NULL,
+    mode       TEXT NOT NULL CHECK (mode IN ('strict', 'auto')),
+    paused     INTEGER NOT NULL DEFAULT 0,
+    next_at    INTEGER,                    -- kept, so that a time missed while Cortex was off is made up for once
+    last_id    TEXT REFERENCES sessions (id) ON DELETE SET NULL, -- the session it last wrote to
+    created_at INTEGER NOT NULL
+) STRICT;

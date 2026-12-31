@@ -15,6 +15,7 @@ import { programs } from "./install.ts";
 import { quote, startAgent } from "./process.ts";
 
 const notSignedIn = -32000;
+const invalid = -32602;
 
 export const fx: Engine = {
   start(run) {
@@ -52,10 +53,12 @@ export const fx: Engine = {
           prompt: run.prompt === null ? [] : [{ type: "text", text: run.prompt }],
           ...(run.prompt === null && { _meta: { fx: { continueRecovery: true } } }),
         });
-        run.on({ type: "accepted" });
         await turn;
+        run.on({ type: "accepted" });
       } catch (error) {
         if (run.box.closed) throw new ConnectionLost();
+        // The line broke after fx had finished, so there is nothing left to carry on with.
+        if (run.prompt === null && error instanceof RequestError && error.code === invalid) return;
         if (error instanceof RequestError && error.code === notSignedIn) run.on({ type: "signIn" });
         else throw error;
       } finally {
@@ -164,6 +167,7 @@ type ToolCall = {
 function reader(run: Run) {
   const steps = new Map<string, Step>();
   const texts = new Map<string, string>();
+  let accepted = false;
   let block = 0; // fx names a whole reply, which can have steps between its paragraphs
 
   function add(type: "text" | "thinking", id: string, more: string) {
@@ -174,6 +178,11 @@ function reader(run: Run) {
   }
 
   return (update: SessionUpdate) => {
+    // Only a reaction shows that fx has the message. If the line breaks before, it is sent again.
+    if (!accepted && /^(agent_|tool_call$)/.test(update.sessionUpdate)) {
+      accepted = true;
+      run.on({ type: "accepted" });
+    }
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
         if (update.content.type === "text") add("text", update.messageId ?? "", update.content.text);
@@ -197,7 +206,7 @@ function reader(run: Run) {
         const output = update.content
           ?.map((part) => (part.type === "content" && part.content.type === "text" ? part.content.text : ""))
           .join("\n");
-        if (output) step.output = step.kind === "subagent" ? subagentReply(output) : output;
+        if (output) step.output = unwrapped(output, step.kind);
         if (update.status === "completed") step.status = "done";
         if (update.status === "failed") step.status = "failed";
         run.on({ type: "step", step });
@@ -207,11 +216,13 @@ function reader(run: Run) {
   };
 }
 
-/** fx reports a subagent as JSON after a line of explanation. The user wants what it said. */
-function subagentReply(output: string): string {
+/** fx puts what a subagent or a tool said inside JSON of its own. The user wants only what it said. */
+function unwrapped(output: string, kind: Step["kind"]): string {
+  if (kind !== "subagent" && kind !== "tool") return output;
   try {
     const reply = JSON.parse(output.slice(output.indexOf("{")));
-    return reply.output ?? reply.result ?? output;
+    const said = reply.result?.content?.map(({ text = "" }) => text).join("\n");
+    return said ?? reply.output ?? reply.result ?? output;
   } catch {
     return output;
   }

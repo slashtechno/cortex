@@ -14,6 +14,7 @@ export function ModelPicker(props: {
   box: string | null;
   value: ModelChoice | null;
   onChange: (choice: ModelChoice) => void;
+  quiet?: boolean;
 }) {
   const navigate = useNavigate();
   const [signingIn, setSigningIn] = useState<string>();
@@ -48,7 +49,7 @@ export function ModelPicker(props: {
   return (
     <>
       <Picker
-        quiet
+        quiet={props.quiet ?? true}
         icon={Cpu}
         label="Choose a model"
         choices={[...(missing ? [{ value: current!, label: value.model }] : []), ...known, ...signIns]}
