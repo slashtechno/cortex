@@ -1,5 +1,5 @@
 import "@xterm/xterm/css/xterm.css";
-import { Button, Group, Tabs, Text } from "@mantine/core";
+import { Group, Tabs, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
@@ -26,7 +26,11 @@ export function Terminals({ box, owner, folder }: { box: string; owner: string; 
   };
   const close = useAction(
     (number: number) =>
-      send(api.boxes[":box"].terminals[":name"].$delete({ param: { box, name: `${owner}-${number}` } })),
+      send(
+        api.boxes[":box"].terminals[":owner"][":number"].$delete({
+          param: { box, owner, number: String(number) },
+        }),
+      ),
     { onSuccess: (_, number) => closed(number) },
   );
   return (
@@ -64,7 +68,8 @@ export function Terminals({ box, owner, folder }: { box: string; owner: string; 
               key={`${open} ${ends}`}
               box={box}
               folder={folder}
-              name={`${owner}-${open}`}
+              owner={owner}
+              number={open}
               onEnd={() => closed(open)}
             />
           </div>
@@ -74,22 +79,21 @@ export function Terminals({ box, owner, folder }: { box: string; owner: string; 
   );
 }
 
-/**
- * A shell in the box. With a name it goes on when this closes, and is found again by it. first is typed for the
- * user, who still presses Enter.
- */
+/** One of them. It goes on when this closes. first is typed for the user, who still presses Enter. */
 export function Terminal(props: {
   box: string;
+  owner: string;
+  number: number;
   folder?: string;
   first?: string;
-  name?: string;
-  onEnd?: () => void;
+  onEnd: () => void;
 }) {
-  const { box, folder, first, name } = props;
+  const { box, owner, number, folder, first } = props;
   const end = useRef(props.onEnd);
   end.current = props.onEnd;
+  const typed = useRef(false);
   const place = useRef<HTMLDivElement>(null);
-  const [ended, setEnded] = useState<string>();
+  const [problem, setProblem] = useState<string>();
   const [round, setRound] = useState(0);
 
   useEffect(() => {
@@ -105,29 +109,29 @@ export function Terminal(props: {
     fit.fit();
     terminal.focus();
 
-    const size = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows) });
+    const size = new URLSearchParams({
+      ...{ owner, number: String(number) },
+      ...{ cols: String(terminal.cols), rows: String(terminal.rows) },
+    });
     if (folder) size.set("folder", folder);
-    if (name) size.set("name", name);
     const socket = new WebSocket(`/api/boxes/${box}/terminal?${size}`);
     socket.binaryType = "arraybuffer";
     const tell = (message: object) =>
       socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
-    let typed = false;
     socket.onmessage = ({ data }) => {
       terminal.write(new Uint8Array(data));
-      if (first && !typed) {
-        typed = true;
+      if (first && !typed.current) {
+        typed.current = true;
         tell({ keys: first });
       }
     };
     let retry: ReturnType<typeof setTimeout>;
     socket.onclose = ({ code, reason }) => {
-      if (!name) return setEnded(reason || "The terminal has ended.");
-      if (code === 1000) return end.current?.();
-      setEnded(reason || "The connection was lost. Trying again.");
+      if (code === 1000) return end.current();
+      setProblem(reason || "The connection was lost. Trying again.");
       retry = setTimeout(() => setRound((round) => round + 1), 3000);
     };
-    socket.onopen = () => setEnded(undefined);
+    socket.onopen = () => setProblem(undefined);
     terminal.onData((keys) => tell({ keys }));
     terminal.onResize(({ cols, rows }) => tell({ cols, rows }));
     const resizes = new ResizeObserver(() => fit.fit());
@@ -139,19 +143,14 @@ export function Terminal(props: {
       socket.close();
       terminal.dispose();
     };
-  }, [box, folder, first, name, round]);
+  }, [box, owner, number, folder, first, round]);
 
   return (
     <div className={classes.whole}>
-      {ended && (
-        <Group p="xs" justify="space-between">
-          <Text size="sm">{ended}</Text>
-          {!name && (
-            <Button size="xs" onClick={() => setRound(round + 1)}>
-              Open a new one
-            </Button>
-          )}
-        </Group>
+      {problem && (
+        <Text size="sm" p="xs" role="status">
+          {problem}
+        </Text>
       )}
       <div ref={place} className={classes.terminal} />
     </div>

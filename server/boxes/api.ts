@@ -13,7 +13,7 @@ import { getGit, setGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
-import { endTerminal, listTerminals, terminalName } from "./terminal.ts";
+import { endTerminal, listTerminals } from "./terminal.ts";
 
 const boxName = z
   .string()
@@ -179,13 +179,12 @@ export const boxes = new Hono<SignedIn>()
   })
 
   // ---- terminals; what they show goes over the socket in terminal.ts ----
-  .get("/boxes/:box/terminals/:owner", async (c) => {
-    const box = await openBox(c.var.user.id, c.req.param("box"));
-    return c.json(await listTerminals(box, c.req.param("owner")));
-  })
-  .delete("/boxes/:box/terminals/:name", async (c) => {
-    const name = c.req.param("name");
-    if (terminalName.test(name)) await endTerminal(await openBox(c.var.user.id, c.req.param("box")), name);
+  .get("/boxes/:box/terminals/:owner", (c) =>
+    c.json(listTerminals(c.var.user.id, c.req.param("box"), c.req.param("owner"))),
+  )
+  .delete("/boxes/:box/terminals/:owner/:number", async (c) => {
+    const { box, owner, number } = c.req.param();
+    await endTerminal(c.var.user.id, box, owner, number);
     return c.json({});
   })
 

@@ -12,7 +12,6 @@ const browser = read("./browser.sh");
  */
 export const cleanUp = `
   systemctl --user stop 'cortex-????????.service' 'cortex-????????.scope' 2>/dev/null
-  tmux -L cortex kill-server 2>/dev/null
   rm -rf ~/.cortex /tmp/cortex-git-*.sock
   if grep -q 'Put here by Cortex' ~/.local/bin/cortex 2>/dev/null; then rm ~/.local/bin/cortex; fi`;
 
