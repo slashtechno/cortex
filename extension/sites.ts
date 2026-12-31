@@ -1,0 +1,33 @@
+// Which sites agents may use. Chrome keeps the list and enforces it: without its permission for a site, this
+// extension cannot see or touch a page there, whatever Cortex asks for.
+
+export type Saved = {
+  /** Where Cortex is, with the token that says which browser this is. */
+  link?: string;
+  /** Sites an agent asked for that are not allowed yet. */
+  asked?: string[];
+  /** Sites allowed until the browser closes. */
+  temporary?: string[];
+};
+
+export const load = () => chrome.storage.local.get() as Promise<Saved>;
+export const save = (changes: Saved) => chrome.storage.local.set(changes);
+
+const pattern = (site: string) => `*://${site}/*`;
+
+export const isAllowed = (site: string) => chrome.permissions.contains({ origins: [pattern(site)] });
+export const disallow = (site: string) => chrome.permissions.remove({ origins: [pattern(site)] });
+
+export async function allowedSites(): Promise<string[]> {
+  const { origins = [] } = await chrome.permissions.getAll();
+  return origins.map(siteIn);
+}
+
+export const siteIn = (pattern: string) => pattern.replace(/^.*:\/\//, "").replace(/\/.*$/, "");
+
+/** Has Chrome ask the user. This needs a click, and may close the popup, so all else is done before or in background.ts. */
+export function allow(site: string, always: boolean, saved: Saved) {
+  const others = (saved.temporary ?? []).filter((other) => other !== site);
+  save({ temporary: always ? others : [...others, site] });
+  return chrome.permissions.request({ origins: [pattern(site)] });
+}

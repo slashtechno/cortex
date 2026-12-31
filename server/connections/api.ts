@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { body } from "../http.ts";
+import { disconnect, extensionZip, isConnected } from "./browser.ts";
 import { loadCalendar } from "./calendar.ts";
 import { withMail } from "./mail/account.ts";
 import { finishSignIn, loadTools, NeedsSignIn, startSignIn } from "./mcp.ts";
@@ -16,6 +18,7 @@ const host = z
   .regex(/^[\w.-]+(:\d+)?$/, "Enter a server such as imap.example.com");
 
 const newConnection = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("browser"), name }),
   z.object({ kind: z.literal("calendar"), name, link: z.url("Paste the whole link") }),
   z.object({
     kind: z.literal("mcp"),
@@ -50,7 +53,7 @@ const change = z.object({
   rules: z.record(z.string(), z.enum(["off", "ask", "allow"])),
 });
 
-/** What the page shows. The password or link stays here. */
+/** What the page shows. A password or a calendar's link stays here. */
 function shown(connection: store.Connection) {
   const { id, name, kind, rules, data } = connection;
   const tools = toolsOf(connection).map(({ name, asks, allowed }) => {
@@ -69,7 +72,8 @@ function shown(connection: store.Connection) {
           signedIn: Boolean(data.oauth.tokens),
         }
       : null;
-  return { id, name, kind, tools, mail, mcp };
+  const browser = kind === "browser" ? { secret: data.secret, connected: isConnected(id) } : null;
+  return { id, name, kind, tools, mail, mcp, browser };
 }
 
 /** Fails if the password or link is wrong. */
@@ -119,7 +123,8 @@ export const connections = new Hono<SignedIn>()
       }
     }
     let added: store.NewConnection;
-    if (given.kind === "calendar") added = { name, kind: "calendar", data: { secret: given.link } };
+    if (given.kind === "browser") added = { name, kind: "browser", data: { secret: randomUUID() } };
+    else if (given.kind === "calendar") added = { name, kind: "calendar", data: { secret: given.link } };
     else {
       const { kind, ...mail } = given;
       added = {
@@ -165,7 +170,14 @@ export const connections = new Hono<SignedIn>()
     if (connection.kind !== "mail") return c.json([]);
     return c.json(await withMail(connection.data, (account) => account.folders()));
   })
+  .get("/extension", (c) =>
+    c.body(extensionZip(), 200, {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="cortex-extension.zip"',
+    }),
+  )
   .delete("/connections/:id", (c) => {
+    disconnect(store.getConnection(c.var.user.id, c.req.param("id")).id);
     store.removeConnection(c.var.user.id, c.req.param("id"));
     return c.json({});
   });

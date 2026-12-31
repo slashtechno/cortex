@@ -18,6 +18,8 @@ export type MailData = {
   recipients: string[];
 };
 export type CalendarData = { secret: string };
+/** secret is in the link the user gives the extension. */
+export type BrowserData = { secret: string };
 export type McpData = {
   url: string;
   /** A token the user pasted. Without one, oauth holds what signing in on the server's own page gave. */
@@ -36,6 +38,7 @@ export type McpData = {
 type Kinds =
   | { kind: "mail"; data: MailData }
   | { kind: "calendar"; data: CalendarData }
+  | { kind: "browser"; data: BrowserData }
   | { kind: "mcp"; data: McpData };
 
 /** What the user chose for a tool. Without a choice, the tool itself says how it starts out. */
@@ -59,6 +62,14 @@ export function getConnection(userId: string, id: string): Connection {
   const row = db.prepare("SELECT * FROM connections WHERE id = ? AND user_id = ?").get(id, userId);
   if (!row) throw new Error("That connection was removed");
   return read(row);
+}
+
+/** Finds the browser that knows this secret, whoever it belongs to. */
+export function findBrowser(secret: string): Connection | undefined {
+  const row = db
+    .prepare("SELECT * FROM connections WHERE kind = 'browser' AND data ->> 'secret' = ?")
+    .get(secret);
+  return row && read(row);
 }
 
 export function addConnection(userId: string, { name, kind, data }: NewConnection) {

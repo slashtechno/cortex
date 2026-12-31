@@ -11,7 +11,7 @@ import { home, quote } from "./shell.ts";
 const sockets = new WebSocketServer({ noServer: true });
 
 /** Handles /api/boxes/<box>/terminal. The page sends {keys} and {cols, rows}, and gets what the shell prints. */
-export function answerUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {
+export function answerTerminal(request: IncomingMessage, socket: Duplex, head: Buffer) {
   const url = new URL(request.url ?? "", "http://cortex");
   const box = /^\/api\/boxes\/([a-z0-9-]+)\/terminal$/.exec(url.pathname)?.[1];
   const user = userForToken(parse(request.headers.cookie ?? "")[cookieName] ?? "", "login");

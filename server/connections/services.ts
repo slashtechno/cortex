@@ -1,5 +1,5 @@
 // What can be connected. The web app shows this list.
-export type Kind = "mail" | "calendar" | "mcp";
+export type Kind = "mail" | "calendar" | "browser" | "mcp";
 
 /** Where a mail account lives, as host or host:port. */
 type Servers = { imap: string; smtp: string };
@@ -39,6 +39,7 @@ export const services: Service[] = [
     kind: "calendar",
     help: "A private link ending in .ics. Google Calendar calls it the secret address in iCal format.",
   },
+  { name: "Your own browser", kind: "browser", help: "" },
   { name: "Notion", kind: "mcp", url: "https://mcp.notion.com/mcp", help: "" },
   { name: "Linear", kind: "mcp", url: "https://mcp.linear.app/mcp", help: "" },
   { name: "Todoist", kind: "mcp", url: "https://ai.todoist.net/mcp", help: "" },

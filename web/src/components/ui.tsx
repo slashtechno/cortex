@@ -4,12 +4,15 @@ import {
   Alert,
   Anchor,
   Box,
+  Button,
   Center,
+  CopyButton,
   Group,
   Loader,
   Menu,
   Stack,
   Text,
+  TextInput,
   Title,
   Tooltip,
 } from "@mantine/core";
@@ -140,6 +143,22 @@ export const More = (props: { label: string; loading?: boolean; children: ReactN
     </Menu.Target>
     <Menu.Dropdown>{props.children}</Menu.Dropdown>
   </Menu>
+);
+
+/** Something to copy to another place. */
+export const Copyable = ({ label, value }: { label: string; value: string }) => (
+  <Group gap="xs" wrap="nowrap">
+    <TextInput
+      flex={1}
+      aria-label={label}
+      value={value}
+      readOnly
+      styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+    />
+    <CopyButton value={value}>
+      {({ copied, copy }) => <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>}
+    </CopyButton>
+  </Group>
 );
 
 export const Problem = ({ error }: { error: Error | null | undefined | false }) =>

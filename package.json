@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite web & node --watch server/main.ts",
-    "build": "vite build web",
+    "build": "vite build web && vite build extension",
     "start": "node server/main.ts",
     "test": "node --import ./test/setup.ts --test",
     "check": "biome check && tsc --noEmit",
@@ -37,6 +37,7 @@
     "croner": "11.2.0",
     "cronstrue": "3.71.0",
     "dayjs": "1.11.23",
+    "fflate": "0.8.4",
     "hono": "5.0.5",
     "html-to-text": "10.0.1",
     "imapflow": "2.15.2",
@@ -64,6 +65,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@types/chrome": "0.3.10",
     "@types/html-to-text": "9.0.4",
     "@types/markdown-it": "14.2.0",
     "@types/mime-types": "3.0.1",
@@ -76,6 +78,7 @@
     "@types/web-push": "3.6.4",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.4.0",
+    "dom-accessibility-api": "0.7.1",
     "typescript": "7.1.2",
     "vite": "8.4.6"
   },

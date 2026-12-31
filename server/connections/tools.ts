@@ -1,6 +1,7 @@
 // The tools of everything a user connected, named after the connection: "Work mail" gives work_mail_search.
 import slugify from "slugify";
 import type { Tool } from "../tools/tool.ts";
+import { browserTools } from "./browser.ts";
 import { calendarTools } from "./calendar.ts";
 import { mailTools } from "./mail/tools.ts";
 import { mcpTools } from "./mcp.ts";
@@ -10,6 +11,7 @@ import { type Connection, listConnections } from "./store.ts";
 export function toolsOf(connection: Connection): Tool[] {
   if (connection.kind === "mail") return mailTools(connection.data);
   if (connection.kind === "calendar") return calendarTools(connection.data);
+  if (connection.kind === "browser") return browserTools(connection);
   return mcpTools(connection);
 }
 

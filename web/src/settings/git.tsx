@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   Code,
-  CopyButton,
   Group,
   Input,
   PasswordInput,
@@ -16,7 +15,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
-import { Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
+import { Copyable, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
 import { api, send, useAction, useBoxes } from "../lib/api.ts";
 
 const load = () => send(api.git.$get());
@@ -184,20 +183,7 @@ function KeyField(props: { label: string; about: string; value: string | null; c
   return (
     <Input.Wrapper label={props.label} description={props.about}>
       <Stack gap="xs" mt="xs">
-        {props.value && (
-          <Group gap="xs" wrap="nowrap">
-            <TextInput
-              flex={1}
-              aria-label={props.label}
-              value={props.value}
-              readOnly
-              styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
-            />
-            <CopyButton value={props.value}>
-              {({ copied, copy }) => <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>}
-            </CopyButton>
-          </Group>
-        )}
+        {props.value && <Copyable label={props.label} value={props.value} />}
         <Group gap="xs">{props.children}</Group>
       </Stack>
     </Input.Wrapper>
