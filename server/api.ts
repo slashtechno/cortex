@@ -10,6 +10,7 @@ import { boxes } from "./boxes/api.ts";
 import { type Change, changes } from "./changes.ts";
 import { connections } from "./connections/api.ts";
 import { getSetting, setSetting } from "./db.ts";
+import { memories } from "./memories/api.ts";
 import { push } from "./push/api.ts";
 import { schedules } from "./schedules/api.ts";
 import { sessions } from "./sessions/api.ts";
@@ -42,6 +43,7 @@ export const api = new Hono()
   .route("/", boxes)
   .route("/", accounts)
   .route("/", connections)
+  .route("/", memories)
   .route("/", sessions)
   .route("/", schedules)
   .route("/", push)

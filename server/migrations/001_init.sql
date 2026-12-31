@@ -58,6 +58,15 @@ CREATE TABLE connections (
     created_at INTEGER NOT NULL
 ) STRICT;
 
+-- What the user wants agents to know, in every box.
+CREATE TABLE memories (
+    id      TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    title   TEXT NOT NULL,
+    text    TEXT NOT NULL,
+    always  INTEGER NOT NULL -- 1 to give the text to every session, 0 to only name it
+) STRICT;
+
 -- A conversation with an agent working in a folder of a box.
 CREATE TABLE sessions (
     id          TEXT PRIMARY KEY,

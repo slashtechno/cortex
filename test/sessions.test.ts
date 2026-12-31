@@ -153,7 +153,7 @@ for (const [agent, kind, where] of [
 
     test("goes on in the agent's own interface, and comes back with what was said there", async () => {
       const session = start("auto");
-      await sendMessage(session.id, "Remember: my cat is called Biscuit. Reply with only: ok");
+      await sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
       await idle(session);
       const connection = await openBox(user, box);
       const tmux = (command: string) => connection.run(`tmux -L ${session.id} ${command}`);
@@ -183,7 +183,7 @@ for (const [agent, kind, where] of [
       await idle(session);
       const items = listItems(session.id);
       const said = items.filter((item) => item.type === "user").map(({ data }) => data.text.slice(0, 11));
-      assert.deepEqual(said, ["Remember: m", "My dog is c", "What are my"], chat(session));
+      assert.deepEqual(said, ["My cat is c", "My dog is c", "What are my"], chat(session));
       assert.ok(
         items.some((item) => item.type === "step" && item.data.title.includes("schedules")),
         chat(session),

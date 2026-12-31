@@ -1,10 +1,11 @@
 import { LanguageDescription, type LanguageSupport } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { Button, Group, SegmentedControl, Text, useComputedColorScheme } from "@mantine/core";
+import { Button, Group, Text, useComputedColorScheme } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import CodeMirror from "@uiw/react-codemirror";
 import { ArrowLeft, Download } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Choose } from "../components/choose.tsx";
 import { putFile } from "../components/composer.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
@@ -47,11 +48,12 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
           {name}
         </Text>
         {/\.(md|markdown)$/i.test(name) && (
-          <SegmentedControl
-            size="xs"
-            value={reading ? "Read" : "Edit"}
-            onChange={(value) => setReading(value === "Read")}
-            data={["Read", "Edit"]}
+          <Choose
+            small
+            label="Show as"
+            value={reading ? "read" : "edit"}
+            onChange={(value) => setReading(value === "read")}
+            choices={{ read: "Read", edit: "Edit" }}
           />
         )}
         {changed && (

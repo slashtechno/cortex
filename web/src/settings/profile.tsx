@@ -2,7 +2,6 @@ import {
   Button,
   Image,
   PasswordInput,
-  SegmentedControl,
   Stack,
   Switch,
   Text,
@@ -13,6 +12,7 @@ import { type PublicKeyCredentialCreationOptionsJSON, startRegistration } from "
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useMe } from "../lib/api.ts";
@@ -58,15 +58,12 @@ export function ProfileSettings() {
           <Row
             title="Appearance"
             right={
-              <SegmentedControl
-                size="xs"
+              <Choose
+                small
+                label="Appearance"
                 value={colorScheme}
-                onChange={(value) => setColorScheme(value as typeof colorScheme)}
-                data={[
-                  { value: "auto", label: "System" },
-                  { value: "light", label: "Light" },
-                  { value: "dark", label: "Dark" },
-                ]}
+                onChange={setColorScheme}
+                choices={{ auto: "System", light: "Light", dark: "Dark" }}
               />
             }
           />

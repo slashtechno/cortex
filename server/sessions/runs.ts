@@ -68,7 +68,7 @@ export async function sendMessage(sessionId: string, text: string, from?: string
     return;
   }
   // When this is too late, the message is still unsent, and work() sends it next.
-  if (await job.agent?.steer(text)) markSent(item);
+  if (await job.agent?.steer(asPrompt(item.data))) markSent(item);
 }
 
 export async function stopSession(sessionId: string) {
@@ -317,12 +317,15 @@ function nameSession(sessionId: string, title: string) {
 function promptFor(agentId: string | null, unsent: UserItem[]): string | null {
   const first = unsent[0];
   if (!first) return null;
-  const text = unsent.map((item) => item.data.text).join("\n\n");
+  const text = unsent.map(({ data }) => asPrompt(data)).join("\n\n");
   if (agentId) return text;
   const earlier = listItems(first.session_id).filter((item) => item.id < first.id);
   if (earlier.length === 0) return text;
   return `This continues an earlier conversation:\n\n${transcript(earlier)}\n\n---\n\nThe next message:\n\n${text}`;
 }
+
+/** Says who a message is from, so that an agent does not take another one's word for the user's. */
+const asPrompt = ({ text, from }: UserItem["data"]) => (from ? `From ${from}:\n\n${text}` : text);
 
 function markSent(item: UserItem) {
   item.data.sent = true;

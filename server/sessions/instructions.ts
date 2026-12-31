@@ -1,4 +1,5 @@
 import { getGit } from "../boxes/git.ts";
+import { describeMemories } from "../memories/tools.ts";
 import type { Session } from "./store.ts";
 
 /** What an agent is told besides its own instructions. Each tool explains itself. */
@@ -14,5 +15,7 @@ A program you start ends when you finish replying. One that should keep running,
 its own service: systemd-run --user --unit=<name> --working-directory="$PWD" <command>
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
-and the result comes later as a message. Do not call it again.${git}`.trim();
+and the result comes later as a message. Do not call it again.${git}
+
+${describeMemories(session.user_id)}`.trim();
 }

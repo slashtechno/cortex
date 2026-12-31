@@ -53,10 +53,10 @@ const change = z.object({
 /** What the page shows. The password or link stays here. */
 function shown(connection: store.Connection) {
   const { id, name, kind, rules, data } = connection;
-  const tools = toolsOf(connection).map(({ name, description, asks, allowed }) => ({
-    ...{ name, description, reads: !asks },
-    rule: rules[name] ?? (!asks || allowed ? ("allow" as const) : ("ask" as const)),
-  }));
+  const tools = toolsOf(connection).map(({ name, asks, allowed }) => {
+    const usual: store.Rule = !asks || allowed ? "allow" : "ask";
+    return { name, reads: !asks, usual, rule: rules[name] ?? usual };
+  });
   const mail =
     kind === "mail"
       ? { address: data.address, sender: data.sender, folders: data.folders, recipients: data.recipients }

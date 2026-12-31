@@ -1,10 +1,11 @@
-import { Chip, Group, NumberInput, SegmentedControl, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Chip, Group, NumberInput, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DateInput, TimePicker } from "@mantine/dates";
 import dayjs from "dayjs";
 import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { nextTime } from "../../../server/schedules/timing.ts";
 import { usualFolder } from "../box/choose-folder.tsx";
+import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
@@ -132,17 +133,11 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
   };
   return (
     <>
-      <SegmentedControl
-        aria-label="When"
+      <Choose
+        label="When"
         value={timing.every}
-        onChange={(every) => onChange(starts[every as Timing["every"]])}
-        data={[
-          { value: "once", label: "Once" },
-          { value: "hour", label: "Hourly" },
-          { value: "week", label: "Days" },
-          { value: "month", label: "Monthly" },
-          { value: "custom", label: "Cron" },
-        ]}
+        onChange={(every) => onChange(starts[every])}
+        choices={{ once: "Once", hour: "Hourly", week: "Days", month: "Monthly", custom: "Cron" }}
       />
       {timing.every === "week" && (
         <Chip.Group

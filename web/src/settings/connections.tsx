@@ -5,7 +5,6 @@ import {
   Input,
   PasswordInput,
   ScrollArea,
-  SegmentedControl,
   Stack,
   TagsInput,
   Text,
@@ -16,6 +15,7 @@ import { Calendar, Mail, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { services } from "../../../server/connections/services.ts";
+import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Empty, IconButton, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
@@ -204,6 +204,9 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
   const [folders, setFolders] = useState(mail?.folders ?? null);
   const [recipients, setRecipients] = useState(mail?.recipients ?? []);
   const [rules, setRules] = useState(Object.fromEntries(tools.map(({ name, rule }) => [name, rule])));
+  const changedRules = Object.fromEntries(
+    tools.flatMap(({ name, usual }) => (rules[name] && rules[name] !== usual ? [[name, rules[name]]] : [])),
+  );
   const signIn = useAction(
     () => send(api.connections[":id"]["sign-in"].$post({ param, json: { redirect } })),
     { onSuccess: ({ signIn }) => signIn && location.assign(signIn) },
@@ -223,7 +226,12 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
         send(
           api.connections[":id"].$patch({
             param,
-            json: { name, rules, ...(mail && { sender, folders, recipients }), ...(secret && { secret }) },
+            json: {
+              name,
+              rules: changedRules,
+              ...(mail && { sender, folders, recipients }),
+              ...(secret && { secret }),
+            },
           }),
         )
       }
@@ -280,12 +288,13 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
       )}
       <Input.Wrapper label="Tools" description="In Strict, whatever changes something always asks.">
         <Stack gap="xs" mt="xs">
-          {tools.map(({ name, reads }) => (
-            <ToolRule
+          {tools.map(({ name, reads, usual }) => (
+            <ChooseRow
               key={name}
-              name={name}
-              choices={reads ? ["off", "allow"] : ["off", "ask", "allow"]}
-              value={rules[name]!}
+              label={name}
+              choices={{ off: "Off", ...(!reads && { ask: "Ask" }), allow: "Allow" }}
+              usual={usual}
+              value={rules[name] ?? usual}
               onChange={(rule) => setRules({ ...rules, [name]: rule })}
             />
           ))}
@@ -303,19 +312,3 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
     </FormDialog>
   );
 }
-
-type Rule = Connection["tools"][number]["rule"];
-const words: Record<Rule, string> = { off: "Off", ask: "Ask", allow: "Allow" };
-
-const ToolRule = (props: { name: string; choices: Rule[]; value: Rule; onChange: (rule: Rule) => void }) => (
-  <Group justify="space-between" wrap="nowrap">
-    <Text size="sm">{props.name}</Text>
-    <SegmentedControl
-      size="xs"
-      aria-label={props.name}
-      value={props.value}
-      onChange={(rule) => props.onChange(rule as Rule)}
-      data={props.choices.map((value) => ({ value, label: words[value] }))}
-    />
-  </Group>
-);

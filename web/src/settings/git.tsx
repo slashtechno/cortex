@@ -1,10 +1,10 @@
 import {
+  Box,
   Button,
   CopyButton,
   Group,
   Input,
   PasswordInput,
-  SegmentedControl,
   Stack,
   Switch,
   Text,
@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Loaded, Problem, Section } from "../components/ui.tsx";
 import { api, send, useAction } from "../lib/api.ts";
@@ -62,18 +63,16 @@ function GitForm({ saved }: { saved: Saved }) {
       <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
       <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
       <Input.Wrapper label="Sign commits" description={signing[sign]}>
-        <SegmentedControl
-          mt="xs"
-          fullWidth
-          value={sign}
-          onChange={(value) => setSign(value as Saved["sign"])}
-          disabled={!on}
-          data={[
-            { value: "no", label: "No" },
-            { value: "push", label: "With the push key" },
-            { value: "own", label: "With another key" },
-          ]}
-        />
+        <Box mt="xs">
+          {" "}
+          <Choose
+            label="Sign commits"
+            value={sign}
+            onChange={setSign}
+            disabled={!on}
+            choices={{ no: "No", push: "With the push key", own: "With another key" }}
+          />
+        </Box>
       </Input.Wrapper>
       {on && sign === "own" && (
         <KeyField
@@ -169,14 +168,11 @@ function NewKey(props: {
         </>
       )}
       {use === "push" && (
-        <SegmentedControl
-          fullWidth
+        <Choose
+          label="Which key"
           value={own ? "own" : "new"}
           onChange={(value) => setOwn(value === "own")}
-          data={[
-            { value: "new", label: "Create a new key" },
-            { value: "own", label: "Use my own" },
-          ]}
+          choices={{ new: "Create a new key", own: "Use my own" }}
         />
       )}
       {own && (
