@@ -26,7 +26,7 @@ export function ScheduleDialog(props: {
     ({ id, archived }) => !archived || id === props.schedule?.session_id,
   );
   const boxes = useBoxes().data ?? [];
-  const from = props.schedule ?? props.session ?? sessions[0]; // the choices of the last session
+  const from = props.schedule?.start ?? props.session ?? sessions[0]; // the choices of the last session
   const [text, setText] = useState(props.schedule?.text ?? props.text ?? "");
   const [timing, setTiming] = useState<Timing>(() => fromTiming(props.schedule?.timing ?? "0 9 * * *"));
   const [target, setTarget] = useState(props.schedule?.session_id ?? props.session?.id ?? newSession);
@@ -49,12 +49,15 @@ export function ScheduleDialog(props: {
           text,
           timing: toTiming(timing),
           time_zone,
-          session_id: session?.id ?? null,
-          box: session?.box ?? box!,
-          folder: session?.folder ?? (box === from?.box ? from.folder : usualFolder),
-          account_id: session?.account_id ?? model?.account_id ?? "",
-          model: session?.model ?? model?.model ?? "",
-          mode: session?.mode ?? mode,
+          ...(session
+            ? { session_id: session.id, start: null }
+            : {
+                session_id: null,
+                start: {
+                  ...{ box: box!, ...model!, mode },
+                  folder: box === from?.box ? from.folder : usualFolder,
+                },
+              }),
         };
         return props.schedule
           ? send(api.schedules[":id"].$put({ param: { id: props.schedule.id }, json }))

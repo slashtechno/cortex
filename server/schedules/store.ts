@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
+import type { NewSession } from "../sessions/store.ts";
 import { nextTime } from "./timing.ts";
 
 export type Schedule = {
@@ -9,43 +10,49 @@ export type Schedule = {
   text: string;
   timing: string;
   time_zone: string;
+  /** Either the session it goes on in, or how it starts a new one each time. */
   session_id: string | null;
-  box: string;
-  folder: string;
-  account_id: string | null;
-  model: string;
-  mode: "strict" | "auto";
+  start: Start | null;
   paused: number;
   next_at: number | null;
   last_id: string | null;
   created_at: number;
 };
 
+export type Start = Pick<NewSession, "box" | "folder" | "account_id" | "model" | "mode">;
+
 export type NewSchedule = Omit<Schedule, "id" | "user_id" | "paused" | "next_at" | "last_id" | "created_at">;
 
+type Row = Omit<Schedule, "start"> & { start: string | null };
+const parse = (row: Row): Schedule => ({ ...row, start: row.start && JSON.parse(row.start) });
+
 export const listSchedules = (userId: string) =>
-  db
-    .prepare("SELECT * FROM schedules WHERE user_id = ? ORDER BY paused, next_at IS NULL, next_at")
-    .all(userId) as Schedule[];
+  (
+    db
+      .prepare("SELECT * FROM schedules WHERE user_id = ? ORDER BY paused, next_at IS NULL, next_at")
+      .all(userId) as Row[]
+  ).map(parse);
 
 /** Only finds what belongs to the user. */
-export const getSchedule = (userId: string, id: string) =>
-  db.prepare("SELECT * FROM schedules WHERE id = ? AND user_id = ?").get(id, userId) as Schedule | undefined;
+export function getSchedule(userId: string, id: string) {
+  const row = db.prepare("SELECT * FROM schedules WHERE id = ? AND user_id = ?").get(id, userId);
+  return row && parse(row as Row);
+}
 
 export const dueSchedules = (now: number) =>
-  db.prepare("SELECT * FROM schedules WHERE paused = 0 AND next_at <= ?").all(now) as Schedule[];
+  (db.prepare("SELECT * FROM schedules WHERE paused = 0 AND next_at <= ?").all(now) as Row[]).map(parse);
 
 /** Creates a schedule, or replaces what one does when given its id. */
 export function saveSchedule(userId: string, input: NewSchedule, id: string = randomUUID().slice(0, 8)) {
   const next = nextTime(input.timing, input.time_zone);
   if (next === null) throw new Error("That time has passed");
   db.prepare(
-    `INSERT INTO schedules (id, user_id, text, timing, time_zone, session_id, box, folder, account_id, model, mode, next_at, created_at)
-     VALUES (@id, @userId, @text, @timing, @time_zone, @session_id, @box, @folder, @account_id, @model, @mode, @next, @now)
+    `INSERT INTO schedules (id, user_id, text, timing, time_zone, session_id, start, next_at, created_at)
+     VALUES (@id, @userId, @text, @timing, @time_zone, @session_id, @start, @next, @now)
      ON CONFLICT (id) DO UPDATE SET text = @text, timing = @timing, time_zone = @time_zone, session_id = @session_id,
-       box = @box, folder = @folder, account_id = @account_id, model = @model, mode = @mode, next_at = @next, paused = 0
+       start = @start, next_at = @next, paused = 0
      WHERE user_id = @userId`,
-  ).run({ ...input, id, userId, next, now: Date.now() });
+  ).run({ ...input, start: input.start && JSON.stringify(input.start), id, userId, next, now: Date.now() });
   changed(userId, "schedules");
   return getSchedule(userId, id)!;
 }

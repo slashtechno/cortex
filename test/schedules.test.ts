@@ -9,13 +9,13 @@ import { nextTime } from "../server/schedules/timing.ts";
 import { addItem, listItems, listSessions } from "../server/sessions/store.ts";
 
 const user = addUser("robin").id;
-const place = { box: "box", folder: "/home/dev/work", account_id: null, model: "m", mode: "auto" as const };
+const start = { box: "box", folder: "/home/dev/work", account_id: null, model: "m", mode: "auto" as const };
 const everyMorning = {
-  ...place,
   text: "Look",
   timing: "0 9 * * *",
   time_zone: "Europe/Berlin",
   session_id: null,
+  start,
 };
 const overslept = (id: string) =>
   db.prepare("UPDATE schedules SET next_at = ? WHERE id = ?").run(Date.now() - 3 * 86_400_000, id);

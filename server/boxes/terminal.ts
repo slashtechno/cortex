@@ -5,8 +5,8 @@ import { parse } from "hono/utils/cookie";
 import { WebSocketServer } from "ws";
 import { cookieName } from "../auth/guard.ts";
 import { userForToken } from "../auth/users.ts";
-import { quote } from "../engines/process.ts";
 import { openBox } from "./live.ts";
+import { home, quote } from "./shell.ts";
 
 const sockets = new WebSocketServer({ noServer: true });
 
@@ -23,7 +23,7 @@ export function answerUpgrade(request: IncomingMessage, socket: Duplex, head: Bu
     try {
       const live = await openBox(user.id, box);
       const env = Object.entries(live.env()).map(([name, value]) => quote(`${name}=${value}`));
-      const folder = quote(url.searchParams.get("folder") ?? "/home/dev");
+      const folder = quote(url.searchParams.get("folder") ?? home);
       const shell = await live.start(`cd ${folder} 2>/dev/null; exec env ${env.join(" ")} "$SHELL" -l`, {
         cols: Number(url.searchParams.get("cols")) || 80,
         rows: Number(url.searchParams.get("rows")) || 24,

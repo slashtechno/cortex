@@ -139,20 +139,21 @@ const icons: Record<Step["kind"], LucideIcon> = {
   subagent: Bot,
 };
 
-const verbs: Record<Step["kind"], string> = {
-  command: "",
-  edit: "Changed ",
-  read: "Read ",
-  search: "Searched for ",
-  tool: "",
-  subagent: "Subagent: ",
+/** What it says while it runs or when it failed, and once it is done. */
+const verbs: Record<Step["kind"], [string, string]> = {
+  command: ["", ""],
+  edit: ["Changing ", "Changed "],
+  read: ["Reading ", "Read "],
+  search: ["Searching for ", "Searched for "],
+  tool: ["", ""],
+  subagent: ["Subagent: ", "Subagent: "],
 };
 
 /** A line that opens to show what went in and what came out. */
 function StepRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
   const Icon = icons[step.kind];
-  const title = verbs[step.kind] + step.title.split("\n")[0];
+  const title = verbs[step.kind][step.status === "done" ? 1 : 0] + step.title.split("\n")[0];
   return (
     <div>
       <button type="button" className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -196,7 +197,7 @@ const questions: Record<Step["kind"], string> = {
 const answers = {
   allowed: { icon: Check, text: "You allowed" },
   refused: { icon: X, text: "You refused" },
-  gone: { icon: X, text: "Not answered in time" },
+  gone: { icon: X, text: "Not answered" },
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {

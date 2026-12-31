@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { quote } from "../engines/process.ts";
+import { quote } from "./shell.ts";
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 const cortex = read("./cortex.sh");

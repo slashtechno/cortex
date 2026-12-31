@@ -1,5 +1,7 @@
 // Talks to a pouch server, the program that makes the boxes: https://github.com/slashtechno/pouch
-import { Duplex } from "node:stream";
+import { once } from "node:events";
+import type { Duplex } from "node:stream";
+import { createWebSocketStream, WebSocket } from "ws";
 
 export type Pouch = { url: string; token: string };
 
@@ -85,48 +87,29 @@ export const exposeApp = (pouch: Pouch, hostname: string, box: string, port: num
 export const unexposeApp = (pouch: Pouch, hostname: string) =>
   call<void>(pouch, "DELETE", `/apps/${encodeURIComponent(hostname)}`);
 
-/** Makes a box. If the connection drops, look at listBoxes: pouch may still have made it. */
+/** Creates a box. If the connection drops, look at listBoxes: pouch may still have created it. */
 export async function createBox(pouch: Pouch, name: string): Promise<void> {
   const socket = await openSocket(pouch, `${boxPath(name)}/new`);
   const { promise, resolve, reject } = Promise.withResolvers<void>();
-  socket.onmessage = (message) => {
-    const { error } = JSON.parse(String(message.data));
+  socket.on("message", (message) => {
+    const { error } = JSON.parse(String(message));
     if (error) reject(new Error(error));
     else resolve();
-  };
-  socket.onclose = () => reject(new Error("The connection to pouch was lost while it made the box"));
+  });
+  socket.on("close", () => reject(new Error("The connection to pouch was lost while it created the box")));
   await promise.finally(() => socket.close());
 }
 
 /** Opens a connection to a box's SSH server. This also starts the box if it is stopped. */
-export async function openSsh(pouch: Pouch, name: string): Promise<Duplex> {
-  const socket = await openSocket(pouch, `${boxPath(name)}/ssh`);
-  // Neither side can flood the other: SSH stops sending when its reader falls behind.
-  const stream = new Duplex({
-    read() {},
-    write(bytes, _encoding, done) {
-      socket.send(bytes);
-      done();
-    },
-    destroy(error, done) {
-      socket.close();
-      done(error);
-    },
-  });
-  socket.onmessage = (message) => stream.push(Buffer.from(message.data));
-  socket.onclose = () => stream.push(null);
-  return stream;
-}
+export const openSsh = async (pouch: Pouch, name: string): Promise<Duplex> =>
+  createWebSocketStream(await openSocket(pouch, `${boxPath(name)}/ssh`));
 
 async function openSocket(pouch: Pouch, path: string): Promise<WebSocket> {
   const address = `${pouch.url.replace(/^http/, "ws")}/api${path}`;
-  // Node takes headers here; the browser types TypeScript uses do not know that.
-  const options = { headers: { authorization: `Bearer ${pouch.token}` } } as unknown as string[];
-  const socket = new WebSocket(address, options);
-  socket.binaryType = "arraybuffer";
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
-  socket.onopen = () => resolve();
-  socket.onerror = () => reject(new Error("Could not connect to pouch"));
-  await promise;
+  const socket = new WebSocket(address, { headers: { authorization: `Bearer ${pouch.token}` } });
+  await once(socket, "open").catch((cause) => {
+    throw new Error(`Cortex cannot connect to pouch at ${pouch.url}`, { cause });
+  });
+  socket.on("error", () => {}); // "close" follows, which everybody listens to
   return socket;
 }

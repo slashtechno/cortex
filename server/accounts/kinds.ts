@@ -1,5 +1,6 @@
 // Where models can come from. The kind decides which agent runs them.
 
+import { home } from "../boxes/shell.ts";
 export const kinds = {
   claude: { engine: "claude", signIn: "auth login" },
   chatgpt: { engine: "fx", signIn: "login codex" },
@@ -22,4 +23,4 @@ export const services: { name: string; group: string; kind: Kind; url: string }[
 ];
 
 /** Where an account keeps its sign-in and the agent's own files, in every box. */
-export const accountFolder = (id: string) => `/home/dev/.cortex/accounts/${id}`;
+export const accountFolder = (id: string) => `${home}/.cortex/accounts/${id}`;

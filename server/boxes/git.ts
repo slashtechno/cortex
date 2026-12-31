@@ -1,11 +1,13 @@
 // Lets git in a box push and sign as the user. The key stays in Cortex: a box asks for each signature, over a
 // socket that works like ssh-agent's, so there is nothing in the box to steal, and removing the key here ends it.
+
 import { randomUUID } from "node:crypto";
 import { type Duplex, Transform } from "node:stream";
 import ssh2, { type ParsedKey } from "ssh2";
 import { getSetting, setSetting } from "../db.ts";
-import type { Connection } from "./connection.ts";
 import { parseSsh, pushKey, signingKey } from "./keys.ts";
+import { home } from "./shell.ts";
+import type { OpenBox } from "./ssh.ts";
 
 /** sign says what signs every commit, if anything: the push key, or one of its own. without lists boxes that get no key. */
 export type Git = { sign: "no" | "push" | "own"; name: string; email: string; without: string[] };
@@ -40,7 +42,7 @@ function sshKeys(userId: string, box: string): ParsedKey[] {
  * Answers the box's requests for as long as it is connected. Returns the socket's place, which is new for
  * each connection: an old one that ends late deletes its socket, and must not take the next one's with it.
  */
-export async function lendGitKey(userId: string, name: string, box: Connection) {
+export async function lendGitKey(userId: string, name: string, box: OpenBox) {
   const socket = `/tmp/cortex-git-${randomUUID()}.sock`;
   // A connection that broke leaves its socket behind.
   await box.run('for s in /tmp/cortex-git-*.sock; do ss -xlH | grep -qF "$s" || rm -f "$s"; done');
@@ -100,7 +102,7 @@ export function gitEnv(userId: string, box: string, socket: string): Record<stri
     ...(signer?.type === "gpg" && {
       "user.signingkey": id,
       "gpg.format": "openpgp",
-      "gpg.program": "/home/dev/.cortex/gpg",
+      "gpg.program": `${home}/.cortex/gpg`,
     }),
     "core.sshCommand": "ssh -o StrictHostKeyChecking=accept-new", // nobody is there to answer about a new host
   };

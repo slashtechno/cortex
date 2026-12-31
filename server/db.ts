@@ -27,7 +27,7 @@ function migrate(db: Db) {
   for (const file of readdirSync(migrations).sort()) {
     const number = Number.parseInt(file, 10);
     if (number <= done) continue;
-    transactionOn(db, () => {
+    transaction(db, () => {
       db.exec(readFileSync(join(migrations, file), "utf8"));
       db.exec(`PRAGMA user_version = ${number}`);
     });
@@ -35,16 +35,11 @@ function migrate(db: Db) {
 }
 
 /** Makes every change in work, or none of them. */
-export function transaction<T>(work: () => T): T {
-  return transactionOn(db, work);
-}
-
-function transactionOn<T>(db: Db, work: () => T): T {
+function transaction(db: Db, work: () => void) {
   db.exec("BEGIN IMMEDIATE");
   try {
-    const result = work();
+    work();
     db.exec("COMMIT");
-    return result;
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

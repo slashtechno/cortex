@@ -7,25 +7,31 @@ import { findSession } from "../sessions/store.ts";
 import { runSchedule } from "./run.ts";
 import * as store from "./store.ts";
 
-const input = z.object({
-  text: z.string().trim().min(1, "Write what should be done"),
-  timing: z.string().trim().min(1, "Choose when"),
-  time_zone: z.string().min(1),
-  session_id: z.string().nullable(),
+const start = z.object({
   box: z.string().min(1, "Choose a box"),
   folder: z.string().startsWith("/", "Choose a folder"),
   account_id: z.string({ error: "Choose a model" }).min(1, "Choose a model"),
   model: z.string().min(1, "Choose a model"),
   mode: z.enum(["strict", "auto"]),
 });
+const when = {
+  text: z.string().trim().min(1, "Write what should be done"),
+  timing: z.string().trim().min(1, "Choose when"),
+  time_zone: z.string().min(1),
+};
+const input = z.union([
+  z.object({ ...when, session_id: z.string(), start: z.null() }),
+  z.object({ ...when, session_id: z.null(), start }),
+]);
 
 type Request = Context<SignedIn>;
 const missing = (c: Request) => c.json({ error: "That schedule no longer exists" }, 404);
 
 /** Says what is wrong when a schedule names something that is not the user's. */
-function problemWith(userId: string, { session_id, account_id }: z.infer<typeof input>) {
+function problemWith(userId: string, { session_id, start }: z.infer<typeof input>) {
   if (session_id && findSession(session_id)?.user_id !== userId) return "That session no longer exists";
-  if (!getAccount(userId, account_id)) return "That account was removed. Choose another model.";
+  if (start && !getAccount(userId, start.account_id))
+    return "That account was removed. Choose another model.";
 }
 
 export const schedules = new Hono<SignedIn>()

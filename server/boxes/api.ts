@@ -6,7 +6,6 @@ import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
-import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
 import { leaveBox, stopSessionsIn } from "../sessions/runs.ts";
 import * as files from "./files.ts";
@@ -14,6 +13,7 @@ import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
+import { quote } from "./shell.ts";
 
 const boxName = z
   .string()

@@ -10,6 +10,7 @@ import {
 } from "@agentclientprotocol/sdk";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { LiveBox } from "../boxes/live.ts";
+import { quote } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
@@ -22,7 +23,7 @@ import {
   type Turn,
 } from "./engine.ts";
 import { programs } from "./install.ts";
-import { quote, startAgent } from "./process.ts";
+import { startAgent } from "./process.ts";
 
 const notSignedIn = -32000;
 const invalid = -32602;
@@ -84,10 +85,6 @@ async function setupFor(setup: Setup) {
   const { account, box, mode, model, token } = setup;
   const home = accountFolder(account.id);
   await box.run(`mkdir -p ${quote(home)}`);
-  // Only fx's own interface reads this. Over the protocol they are sent.
-  const [{ name, type, url }] = toolsFor(setup);
-  const server = { type, url, bearer_token_env: "CORTEX_TOKEN" };
-  await writeJson(box, `${home}/mcp.json`, { mcpServers: { [name]: server } });
   await writeJson(box, `${home}/settings.json`, {
     auto_upgrade: false,
     permission: { "mcp_cortex_*": "allow" }, // Cortex asks about its own tools itself
@@ -123,6 +120,11 @@ const writeJson = (box: LiveBox, path: string, value: object) =>
 
 async function inTerminal(setup: Setup): Promise<Command> {
   const { env, flags } = await setupFor(setup);
+  const [{ name, type, url }] = toolsFor(setup); // over the protocol they are sent
+  const server = { type, url, bearer_token_env: "CORTEX_TOKEN" };
+  await writeJson(setup.box, `${accountFolder(setup.account.id)}/mcp.json`, {
+    mcpServers: { [name]: server },
+  });
   return { env, command: [programs.fx.path, "--resume", setup.agentId!, ...flags] };
 }
 

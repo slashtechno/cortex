@@ -1,6 +1,7 @@
 import { Title } from "@mantine/core";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
+import { home } from "../../../server/boxes/shell.ts";
 import { Dot, IconButton, PageBar } from "../components/ui.tsx";
 import { useBoxes } from "../lib/api.ts";
 import { BoxMenu } from "../pages/boxes.tsx";
@@ -30,7 +31,7 @@ export function BoxPage() {
       />
       <Panes
         panes={{
-          Files: () => <Files box={name} start="/home/dev" />,
+          Files: () => <Files box={name} start={home} />,
           Terminal: () => <Terminals box={name} />,
           Apps: () => <Apps box={name} />,
         }}

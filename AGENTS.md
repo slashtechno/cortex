@@ -7,6 +7,44 @@ memory and a browser. It never runs a model itself.
 
 Its owner is a hobbyist who wants to read, maintain and re-architect all of it by hand.
 
+## Finding your way
+
+```
+npm install
+npm run dev      Cortex at localhost:5173, restarted and reloaded as you edit
+npm run check    types, mistakes and formatting; npm run format writes the formatting
+npm test         tests that need a box or a model are skipped unless you name one, see test/
+```
+
+The server is Node running the TypeScript as it is, with one SQLite file. The page is React.
+
+| Folder               | What is in it                                                                     |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `server/sessions`    | sessions and their chats; `runs.ts` is the heart: it keeps an agent working       |
+| `server/engines`     | how to talk to Claude Code and fx, each in its own file behind `engine.ts`        |
+| `server/boxes`       | pouch, the SSH line to a box, its files, terminals, Git keys                      |
+| `server/tools`       | the MCP server agents use, and `approvals.ts`, which decides what asks first      |
+| `server/connections` | mail, calendars and other MCP servers                                             |
+| `server/accounts`    | where models come from                                                            |
+| `server/schedules`, `memories`, `push`, `auth` | what they say                                           |
+| `web/src`            | the page: a folder for each part, shared pieces in `components`, requests in `lib` |
+
+A feature's folder has `store.ts` (its SQL), `api.ts` (what the page asks) and `tools.ts` (what agents can do),
+as far as it needs them. The web app takes its types from the server, so a changed answer shows as a type error.
+
+What happens to a message:
+
+1. The page posts it. `sendMessage` in `runs.ts` writes it to the chat and starts `work` if nothing runs.
+2. `work` connects to the box, starts the agent there over SSH, and goes round again until every message is
+   answered. If the line breaks, it connects again and lets the agent carry on.
+3. The engine turns what the agent says into events, and `writer.ts` writes them to the chat as rows.
+4. Each saved row goes to every open page through `changes.ts`. A page that was away loads the rows again.
+5. An agent asks before a step in one of two ways. For its own commands and edits it waits (`askUser`). For a
+   tool of Cortex it is told to go on, and Cortex does the thing itself once it is allowed (`askForTool`).
+
+To add a kind of connection: an entry in `connections/services.ts`, its form fields and check in
+`connections/api.ts`, its tools in `connections/tools.ts`, and its form in `web/src/settings/connections.tsx`.
+
 ## Pillars
 
 When two conflict, the earlier one wins.
@@ -46,7 +84,7 @@ When two conflict, the earlier one wins.
   who adds and removes people.
 - **Cortex installs the agents itself,** in fixed versions and its own folder of the box.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
-  command and sockets in `/tmp`. Something new outside it must be added to `server/boxes/command.ts`.
+  command and sockets in `/tmp`. Something new outside it must be added to `server/boxes/scripts.ts`.
 - **Claude Code is for Claude models,** and fx for all others. From February 16, 2027 Claude Code's Auto
   mode no longer checks what other models do.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into

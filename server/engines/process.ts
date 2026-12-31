@@ -1,9 +1,8 @@
 import type { ClientChannel } from "ssh2";
-import type { Connection } from "../boxes/connection.ts";
 import type { LiveBox } from "../boxes/live.ts";
+import { quote } from "../boxes/shell.ts";
+import type { OpenBox } from "../boxes/ssh.ts";
 import { type Agent, type Command, ConnectionLost } from "./engine.ts";
-
-export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /**
  * Each session's agent is a systemd unit named after it: a service when Cortex talks to it, or a scope,
@@ -63,5 +62,5 @@ export function watchTerminal(box: LiveBox, sessionId: string): Agent {
   };
 }
 
-export const stopAgent = (box: Connection, sessionId: string) =>
+export const stopAgent = (box: OpenBox, sessionId: string) =>
   box.run(`systemctl --user stop ${service(sessionId)} ${scope(sessionId)} 2>/dev/null`);

@@ -1,6 +1,6 @@
 import type { LiveBox } from "../boxes/live.ts";
+import { quote } from "../boxes/shell.ts";
 import { programs } from "../engines/install.ts";
-import { quote } from "../engines/process.ts";
 import { accountFolder } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
@@ -17,15 +17,17 @@ export async function listModels(account: Account, box: () => Promise<LiveBox>):
     }
     case "anthropic":
       return fetchModels(`${account.url}/v1/models?limit=100`, {
-        "x-api-key": account.key,
+        ...keyHeaders(account),
         "anthropic-version": "2023-06-01",
       });
     case "openai":
-      return fetchModels(
-        `${account.url}/models`,
-        account.key ? { authorization: `Bearer ${account.key}` } : {},
-      );
+      return fetchModels(`${account.url}/models`, keyHeaders(account));
   }
+}
+
+export function keyHeaders({ kind, key }: Account): Record<string, string> {
+  if (!key) return {};
+  return kind === "anthropic" ? { "x-api-key": key } : { authorization: `Bearer ${key}` };
 }
 
 async function fetchModels(url: string, headers: Record<string, string>) {

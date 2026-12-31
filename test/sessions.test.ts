@@ -60,7 +60,7 @@ for (const [agent, kind, where] of [
       const session = start("auto");
       await sendMessage(
         session.id,
-        "Create a.txt containing exactly: one. Then run `cat a.txt`. Then reply with the word finished.",
+        "With your tool for writing files, create a.txt containing exactly: one. Then run `cat a.txt`. Then reply with the word finished.",
       );
       await idle(session);
       assert.equal(await inFolder(session, "cat a.txt"), "one");

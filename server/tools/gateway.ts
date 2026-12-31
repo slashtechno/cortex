@@ -4,6 +4,7 @@
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import { proxy } from "hono/proxy";
+import { keyHeaders } from "../accounts/models.ts";
 import { getAccount } from "../accounts/store.ts";
 import { boxServer } from "../boxes/live.ts";
 import { commandApi } from "../sessions/command.ts";
@@ -40,10 +41,5 @@ gateway.post("/models/*", (c) => {
     headers: { ...c.req.header(), host: undefined, authorization: undefined, ...keyHeaders(account) },
   });
 });
-
-export function keyHeaders({ kind, key }: { kind: string; key: string }): Record<string, string> {
-  if (!key) return {};
-  return kind === "anthropic" ? { "x-api-key": key } : { authorization: `Bearer ${key}` };
-}
 
 export const answerBoxes = () => boxServer.on("request", getRequestListener(gateway.fetch));

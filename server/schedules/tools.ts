@@ -57,9 +57,9 @@ export const scheduleTools: Tool[] = [
       const saved = saveSchedule(
         user_id,
         {
-          ...{ text, timing, box, folder, account_id, model, mode },
-          time_zone: zoneOf(user_id),
+          ...{ text, timing, time_zone: zoneOf(user_id) },
           session_id: new_session ? null : session.id,
+          start: new_session ? { box, folder, account_id, model, mode } : null,
         },
         id,
       );

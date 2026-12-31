@@ -3,7 +3,7 @@ import type { Duplex } from "node:stream";
 import ssh2, { type ClientChannel, type SFTPWrapper } from "ssh2";
 import { getBox, openSsh, type Pouch } from "./pouch.ts";
 
-export type Connection = Awaited<ReturnType<typeof connect>>;
+export type OpenBox = Awaited<ReturnType<typeof connect>>;
 
 export function newSshKey() {
   const { private: secret, public: open } = ssh2.utils.generateKeyPairSync("ed25519");
@@ -64,14 +64,6 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     return { code, out: Buffer.concat(out).toString(), err: Buffer.concat(err).toString() };
   }
 
-  /** Opens a connection to something listening in the box, such as an app on port 3000. */
-  const dial = (port: number) =>
-    new Promise<Duplex>((resolve, reject) =>
-      client.forwardOut("127.0.0.1", 0, "127.0.0.1", port, (error, channel) =>
-        error ? reject(error) : resolve(channel),
-      ),
-    );
-
   /** Lets programs in the box reach Cortex, on the returned port of their own localhost. */
   function listen(onConnection: (stream: Duplex) => void) {
     client.on("tcp connection", (_details, accept) => onConnection(accept()));
@@ -100,7 +92,6 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
   return {
     start,
     run,
-    dial,
     listen,
     listenOnSocket,
     files,

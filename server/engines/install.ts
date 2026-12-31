@@ -1,7 +1,9 @@
 // Puts the agents in a box: the versions Cortex was tested with, in a folder of its own, so the user's own
 // copies in the box stay as they are.
+
 import { readFileSync } from "node:fs";
 import type { LiveBox } from "../boxes/live.ts";
+import { home } from "../boxes/shell.ts";
 
 const sdk = JSON.parse(
   readFileSync(
@@ -10,7 +12,7 @@ const sdk = JSON.parse(
   ),
 ) as { claudeCodeVersion: string };
 
-const tools = "/home/dev/.cortex/tools";
+const tools = `${home}/.cortex/tools`;
 const claudeFolder = `${tools}/claude-${sdk.claudeCodeVersion}`;
 const fxVersion = "0.0.21";
 const fxFolder = `${tools}/fx-${fxVersion}`;

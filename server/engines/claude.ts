@@ -10,6 +10,7 @@ import {
   type SessionStoreEntry,
 } from "@anthropic-ai/claude-agent-sdk";
 import { accountFolder } from "../accounts/kinds.ts";
+import { quote } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
@@ -22,7 +23,7 @@ import {
   type Turn,
 } from "./engine.ts";
 import { programs } from "./install.ts";
-import { quote, startAgent } from "./process.ts";
+import { startAgent } from "./process.ts";
 
 /**
  * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
@@ -212,37 +213,22 @@ function inBox(run: Run, env: Record<string, string>, args: string[]) {
   return child;
 }
 
-/** The messages for Claude. The SDK reads them one at a time and stops when this closes. */
+/** The messages for Claude. The SDK reads them one at a time and stops when this ends. */
 function inbox(first: string) {
-  const queue = [first];
-  let closed = false;
-  let wake = () => {};
-  async function* stream(): AsyncGenerator<SDKUserMessage> {
-    while (true) {
-      while (queue.length > 0)
-        yield {
-          type: "user",
-          message: { role: "user", content: queue.shift()! },
-          parent_tool_use_id: null,
-        };
-      if (closed) return;
-      await new Promise<void>((resolve) => {
-        wake = resolve;
-      });
-    }
-  }
+  const messages = new PassThrough({ objectMode: true });
+  const add = (content: string) =>
+    messages.write({
+      type: "user",
+      message: { role: "user", content },
+      parent_tool_use_id: null,
+    } satisfies SDKUserMessage);
+  add(first);
   return {
-    stream: stream(),
+    stream: messages as AsyncIterable<SDKUserMessage>,
+    add,
+    close: () => void messages.end(),
     get waiting() {
-      return queue.length;
-    },
-    add(text: string) {
-      queue.push(text);
-      wake();
-    },
-    close() {
-      closed = true;
-      wake();
+      return messages.readableLength + messages.writableLength;
     },
   };
 }
@@ -340,9 +326,6 @@ function describe(name: string, input: Record<string, unknown>): Deed {
       return { kind: "edit", title: path, diffs: [{ path, before: "", after: text("content") }] };
     case "Read":
       return { kind: "read", title: path };
-    case "Grep":
-    case "Glob":
-      return { kind: "search", title: text("pattern") };
     case "WebSearch":
       return { kind: "search", title: text("query") };
     case "WebFetch":

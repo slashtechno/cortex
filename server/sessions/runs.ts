@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
 import { getAccount } from "../accounts/store.ts";
-import { cleanUp } from "../boxes/command.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
+import { cleanUp } from "../boxes/scripts.ts";
 import { claude } from "../engines/claude.ts";
-import { type Agent, type ChatEvent, ConnectionLost, type Setup } from "../engines/engine.ts";
+import { type Agent, ConnectionLost, type Setup } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
@@ -28,6 +28,7 @@ import {
   updateSession,
 } from "./store.ts";
 import { transcript } from "./transcript.ts";
+import { chatWriter } from "./writer.ts";
 
 const engines = { claude, fx };
 
@@ -372,40 +373,4 @@ function closeApprovals(sessionId: string) {
     waiting.get(item.id)?.(false);
     waiting.delete(item.id);
   }
-}
-
-/** Writes an agent's text and steps to the chat. Text arrives in many small pieces, so it is saved a few times a second. */
-function chatWriter(sessionId: string) {
-  const rows = new Map<string, Item>();
-  const unsaved = new Set<Item>();
-  const save = () => {
-    for (const item of unsaved) saveItem(item);
-    unsaved.clear();
-  };
-  const timer = setInterval(save, 100);
-  return {
-    write(event: ChatEvent) {
-      if (event.type === "note") {
-        addItem(sessionId, { type: "note", data: { text: event.text, error: event.error } });
-        return;
-      }
-      const { type } = event;
-      const key = type === "step" ? event.step.key : event.key;
-      const data = type === "step" ? { ...event.step } : { text: event.text, point: event.point };
-      const row = rows.get(key);
-      if (row) {
-        row.data = data;
-        unsaved.add(row);
-      } else rows.set(key, addItem(sessionId, { type, data } as Item));
-    },
-    finish() {
-      clearInterval(timer);
-      for (const row of rows.values()) {
-        if (row.type !== "step" || row.data.status !== "running") continue;
-        row.data.status = "failed";
-        unsaved.add(row);
-      }
-      save();
-    },
-  };
 }

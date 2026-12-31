@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { type Connection, connect, newSshKey } from "../server/boxes/connection.ts";
 import { addSshKey, getBox, PouchError } from "../server/boxes/pouch.ts";
+import { connect, newSshKey, type OpenBox } from "../server/boxes/ssh.ts";
 import {
   changesSince,
   deleteSnapshots,
@@ -15,7 +15,7 @@ const { POUCH_URL: url = "", POUCH_TOKEN: token = "", POUCH_BOX: name = "" } = p
 const pouch = { url, token };
 
 test("a box", { skip: !url, concurrency: true }, async (t) => {
-  let box: Connection;
+  let box: OpenBox;
   let closed = 0;
   before(async () => {
     const key = newSshKey();

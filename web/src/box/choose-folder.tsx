@@ -2,12 +2,12 @@ import { Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Folder } from "lucide-react";
 import { useState } from "react";
+import { home } from "../../../server/boxes/shell.ts";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Loaded } from "../components/ui.tsx";
 import { api, send } from "../lib/api.ts";
 
-const home = "/home/dev";
 export const usualFolder = `${home}/work`;
 export const shortPath = (path: string) => path.replace(/^\/home\/dev(?=\/|$)/, "~");
 const fullPath = (path: string) => (/^[/~]/.test(path) ? path.replace(/^~/, home) : `${home}/${path}`);

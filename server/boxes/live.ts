@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { getSetting, setSetting } from "../db.ts";
 import { ConnectionLost } from "../engines/engine.ts";
-import { commandSetup } from "./command.ts";
-import { type Connection, connect, newSshKey } from "./connection.ts";
 import { gitEnv, lendGitKey } from "./git.ts";
 import { addSshKey, listBoxes, type Pouch, PouchError } from "./pouch.ts";
+import { commandSetup } from "./scripts.ts";
+import { connect, newSshKey, type OpenBox } from "./ssh.ts";
 
-export type LiveBox = Connection & {
+export type LiveBox = OpenBox & {
   name: string;
   /** Where programs in the box reach boxServer, on their own localhost. */
   port: number;

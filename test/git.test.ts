@@ -7,9 +7,9 @@ import { type Duplex, duplexPair } from "node:stream";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generateKey, type SecretKeyPacket } from "openpgp";
-import type { Connection } from "../server/boxes/connection.ts";
 import { changeGit, getGit, gitEnv, lendGitKey } from "../server/boxes/git.ts";
 import { createPushKey, removeKey, useOwnKey } from "../server/boxes/keys.ts";
+import type { OpenBox } from "../server/boxes/ssh.ts";
 import { db } from "../server/db.ts";
 
 // ssh sends a message before every login that ssh2 does not know, and ssh2 then misread the next one.
@@ -19,7 +19,7 @@ test("the lent key is offered to ssh, not only to programs that ask nothing else
   const [ssh, cortex] = duplexPair();
   const listenOnSocket = async (_path: string, onConnection: (stream: Duplex) => void) =>
     onConnection(cortex);
-  await lendGitKey("git", "box", { run: async () => {}, listenOnSocket } as unknown as Connection);
+  await lendGitKey("git", "box", { run: async () => {}, listenOnSocket } as unknown as OpenBox);
 
   const sessionBind = Buffer.concat([Buffer.from([0, 0, 0, 9, 27]), Buffer.from("contents")]);
   const listKeys = Buffer.from([0, 0, 0, 1, 11]);
