@@ -28,6 +28,7 @@ import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../component
 import { api, type Session, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
 import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
+import { Browser } from "./browser.tsx";
 import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
 import { ExportDialog } from "./export-dialog.tsx";
@@ -151,6 +152,7 @@ function Chat({ session }: { session: Session }) {
             <Panes
               panes={{
                 Changes: () => <Changes session={session} />,
+                Browser: () => <Browser session={session} />,
                 Files: () => <Files box={box} start={folder} />,
                 Terminal: () => <Terminals box={box} folder={folder} />,
                 Apps: () => <Apps box={box} />,

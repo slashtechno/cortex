@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox } from "../boxes/live.ts";
+import { home } from "../boxes/shell.ts";
 import { body } from "../http.ts";
 import { answerApproval } from "../tools/approvals.ts";
 import * as runs from "./runs.ts";
@@ -20,6 +21,8 @@ const settings = z.object({
   account_id: z.string().min(1, "Choose a model"),
   mode: z.enum(["strict", "auto"]),
 });
+
+const browserFolder = (id: string) => `${home}/.cortex/pictures/cortex-${id}`;
 
 const noAccount = { error: "That account was removed. Choose another model." };
 
@@ -85,9 +88,12 @@ export const sessions = new Hono<SignedIn>()
     const { id, box } = c.var.session;
     await runs.stopSession(id);
     store.deleteSession(id);
-    // The box may be stopped or gone. Then its copies go when it does.
+    // The box may be stopped or gone. Then its copies and pictures go when it does.
     openBox(c.var.user.id, box)
-      .then((connection) => deleteSnapshots(connection, id))
+      .then(async (connection) => {
+        await deleteSnapshots(connection, id);
+        await connection.run(`rm -rf ${browserFolder(id)}`);
+      })
       .catch(() => {});
     return c.json({});
   })
@@ -133,6 +139,18 @@ export const sessions = new Hono<SignedIn>()
     const snapshot = first?.type === "user" && first.data.snapshot;
     if (!snapshot) return c.json({ diff: "" });
     return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), id, folder, snapshot) });
+  })
+  /** What the agent did in the box's browser. Each step has a picture in the folder: see boxes/browser.sh. */
+  .get("/sessions/:id/browser", ownSession, async (c) => {
+    const { id, box } = c.var.session;
+    const folder = browserFolder(id);
+    const { out } = await (await openBox(c.var.user.id, box)).run(`cat ${folder}/steps 2>/dev/null`);
+    const steps = out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"))
+      .map(([time, command = ""]) => ({ time: Number(time), command }));
+    return c.json({ folder, steps });
   })
   /** The chat to keep or send: Markdown, with or without the steps, or everything for finding a problem. */
   .get("/sessions/:id/export", ownSession, (c) => {

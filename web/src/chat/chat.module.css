@@ -247,3 +247,13 @@
   background: var(--mantine-color-body);
   box-shadow: var(--mantine-shadow-sm);
 }
+.browser {
+  padding: 14px;
+}
+.browser img {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+}
