@@ -19,7 +19,7 @@ import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
 import { Files } from "../box/files.tsx";
 import { Panes } from "../box/panes.tsx";
-import { Terminal } from "../box/terminal.tsx";
+import { Terminals } from "../box/terminal.tsx";
 import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
@@ -143,7 +143,7 @@ function Chat({ session }: { session: Session }) {
               panes={{
                 Changes: () => <Changes session={session} />,
                 Files: () => <Files box={box} start={folder} />,
-                Terminal: () => <Terminal box={box} folder={folder} />,
+                Terminal: () => <Terminals box={box} owner={id} folder={folder} />,
                 Apps: () => <Apps box={box} />,
               }}
             />

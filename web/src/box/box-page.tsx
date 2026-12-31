@@ -8,7 +8,7 @@ import { Apps } from "./apps.tsx";
 import classes from "./box.module.css";
 import { Files } from "./files.tsx";
 import { Panes } from "./panes.tsx";
-import { Terminal } from "./terminal.tsx";
+import { Terminals } from "./terminal.tsx";
 
 export function BoxPage() {
   const { box: name = "" } = useParams();
@@ -31,7 +31,7 @@ export function BoxPage() {
       <Panes
         panes={{
           Files: () => <Files box={name} start="/home/dev" />,
-          Terminal: () => <Terminal box={name} />,
+          Terminal: () => <Terminals box={name} owner="box" />,
           Apps: () => <Apps box={name} />,
         }}
       />
