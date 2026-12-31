@@ -42,6 +42,7 @@
     "hono": "5.0.5",
     "lucide-react": "1.96.0",
     "mime-types": "3.0.2",
+    "openpgp": "6.3.3",
     "otpauth": "9.6.0",
     "pretty-bytes": "7.2.0",
     "qrcode": "1.5.4",

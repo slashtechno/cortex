@@ -10,6 +10,7 @@ import { quote } from "../engines/process.ts";
 import { body } from "../http.ts";
 import * as files from "./files.ts";
 import { getGit, setGit } from "./git.ts";
+import { deleteGpgKey, getGpgKey, setGpgKey } from "./gpg.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 
@@ -54,13 +55,20 @@ export const boxes = new Hono<SignedIn>()
     body(
       z.object({
         on: z.boolean(),
-        sign: z.boolean(),
+        sign: z.enum(["no", "ssh", "gpg"]),
         name: z.string().trim().min(1, "Enter a name"),
         email: z.email("Enter an email address"),
+        gpgKey: z.string().optional(),
+        passphrase: z.string().default(""),
       }),
     ),
-    (c) => {
-      setGit(c.var.user.id, c.req.valid("json"));
+    async (c) => {
+      const { gpgKey, passphrase, ...git } = c.req.valid("json");
+      const { id } = c.var.user;
+      if (gpgKey) await setGpgKey(id, gpgKey, passphrase);
+      if (git.sign === "gpg" && !getGpgKey(id)) return c.json({ error: "Paste your GPG key" }, 400);
+      if (git.sign !== "gpg") deleteGpgKey(id); // a key that is not used is only a risk
+      setGit(id, git);
       return c.json({});
     },
   )

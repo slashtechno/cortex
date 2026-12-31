@@ -1,7 +1,11 @@
+import { getGit } from "../boxes/git.ts";
 import type { Session } from "./store.ts";
 
 /** What an agent is told besides its own instructions. Each tool explains itself. */
 export function instructionsFor(session: Session): string {
+  const git = getGit(session.user_id).on
+    ? "\n\nGit can push as the user, over SSH only: use remotes like git@host:owner/repo.git, not https."
+    : "";
   return `
 You are working in a Linux machine of the user's called ${session.box}, through an app called Cortex.
 They read your replies there, often later and on a phone, so end with what you did or what you need.
@@ -10,5 +14,5 @@ A program you start ends when you finish replying. One that should keep running,
 its own service: systemd-run --user --unit=<name> --working-directory="$PWD" <command>
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
-and the result comes later as a message. Do not call it again.`.trim();
+and the result comes later as a message. Do not call it again.${git}`.trim();
 }

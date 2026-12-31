@@ -50,8 +50,7 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
     const socket = await lendGitKey(userId, connection);
     tokens.set(token, { userId, name });
-    const { command, input } = commandSetup(port, token);
-    await connection.run(command, input);
+    await connection.run(commandSetup(port, token));
     // Kept as one object, because "closed" changes.
     return Object.assign(connection, { name, port, env: () => gitEnv(userId, socket) });
   } catch (error) {

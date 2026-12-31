@@ -1,10 +1,13 @@
-// The "cortex" command that is in every box: it lists the box's sessions and opens one in the terminal.
+// What the scripts that Cortex puts in a box ask of it: "cortex" lists the box's sessions and opens one in the
+// terminal, and git has its commits signed.
 import { Hono } from "hono";
+import { getGit } from "../boxes/git.ts";
+import { signWithGpg } from "../boxes/gpg.ts";
 import { boxForToken, openRunning } from "../boxes/live.ts";
 import { openInTerminal } from "./runs.ts";
 import { boxesInUse, findSession, listSessions } from "./store.ts";
 
-/** What the command asks Cortex. Plain text, because it is a shell script. */
+/** Plain text, because shell scripts read it. */
 export const commandApi = new Hono<{ Variables: { box: { userId: string; name: string } } }>()
   .use(async (c, next) => {
     const box = boxForToken((c.req.header("authorization") ?? "").replace(/^Bearer /, ""));
@@ -24,6 +27,12 @@ export const commandApi = new Hono<{ Variables: { box: { userId: string; name: s
     if (session?.user_id !== userId || session.box !== name)
       return c.text("This box has no such session.", 404);
     return c.text(await openInTerminal(session.id));
+  })
+  .post("/sign", async (c) => {
+    const { userId } = c.var.box;
+    const { on, sign } = getGit(userId);
+    if (!on || sign !== "gpg") return c.text("Signing with GPG is off in Cortex.", 403);
+    return c.text(await signWithGpg(userId, new Uint8Array(await c.req.arrayBuffer())));
   })
   .onError((error, c) => c.text(error.message, 409));
 

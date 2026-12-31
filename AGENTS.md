@@ -53,6 +53,9 @@ When two conflict, the earlier one wins.
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
   Cortex does itself (undoing file changes), or every session goes without. A difference that
   cannot be removed is said where the user chooses.
+- **Keys that act as the user stay in Cortex.** A box asks for each Git signature, over SSH's own agent protocol
+  to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so
+  Cortex does not do it.
 - **One setup per agent.** `cortex` in a box opens a session in its agent's own interface, with exactly what
   the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
   conversation has room for one writer. What was said there comes back through the same reader.
