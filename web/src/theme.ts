@@ -37,7 +37,8 @@ export const theme = createTheme({
     Modal: Modal.extend({ defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.4 } } }),
     // What is chosen looks the same here as in the sidebar.
     Tabs: Tabs.extend({
-      defaultProps: { variant: "pills", keepMounted: false },
+      // The other way of hiding a kept panel stops what runs in it, such as a shell.
+      defaultProps: { variant: "pills", keepMounted: false, keepMountedMode: "display-none" },
       vars: () => ({
         root: { "--tabs-color": "var(--selected)", "--tabs-text-color": "var(--mantine-color-text)" },
       }),

@@ -30,10 +30,7 @@ export function SignInDialog({
       shown: true,
     },
   );
-  const [terminal] = useState({ owner: `sign-in-${Date.now()}`, number: 1 });
   const close = () => {
-    const param = { box, owner: terminal.owner, number: String(terminal.number) };
-    send(api.boxes[":box"].terminals[":owner"][":number"].$delete({ param })).catch(() => {});
     queries.invalidateQueries({ queryKey: ["models", account] });
     onClose();
   };
@@ -46,7 +43,7 @@ export function SignInDialog({
         </Text>
         <div className={classes.signInTerminal}>
           <Loaded query={command}>
-            {({ command }) => <Terminal box={box} {...terminal} first={command} onEnd={close} />}
+            {({ command }) => <Terminal box={box} first={command} onEnd={close} />}
           </Loaded>
         </div>
         {kind === "chatgpt" && (

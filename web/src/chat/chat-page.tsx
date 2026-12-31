@@ -143,7 +143,7 @@ function Chat({ session }: { session: Session }) {
               panes={{
                 Changes: () => <Changes session={session} />,
                 Files: () => <Files box={box} start={folder} />,
-                Terminal: () => <Terminals box={box} owner={id} folder={folder} />,
+                Terminal: () => <Terminals box={box} folder={folder} />,
                 Apps: () => <Apps box={box} />,
               }}
             />

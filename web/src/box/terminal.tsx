@@ -1,97 +1,60 @@
 import "@xterm/xterm/css/xterm.css";
-import { Group, Tabs, Text } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { Button, Group, Tabs, Text } from "@mantine/core";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { IconButton, Loaded } from "../components/ui.tsx";
-import { api, queries, send, useAction } from "../lib/api.ts";
+import { IconButton } from "../components/ui.tsx";
 import classes from "./box.module.css";
 
-/** The terminals of a session, or of the box itself. They run in the box until they are closed. */
-export function Terminals({ box, owner, folder }: { box: string; owner: string; folder?: string }) {
-  const key = ["terminals", box, owner];
-  const list = useQuery({
-    queryKey: key,
-    queryFn: () => send(api.boxes[":box"].terminals[":owner"].$get({ param: { box, owner } })),
-    staleTime: 0,
-  });
-  const [chosen, setChosen] = useState<number>();
-  const [ends, setEnds] = useState(0); // so that a new shell takes the place of the last one
-  const closed = (number: number) => {
-    queries.setQueryData<number[]>(key, (numbers) => numbers?.filter((other) => other !== number));
-    setChosen(undefined);
-    setEnds((ends) => ends + 1);
+/** Terminals for quick commands, as tabs. They end when this leaves the page. */
+export function Terminals({ box, folder }: { box: string; folder?: string }) {
+  const [numbers, setNumbers] = useState([1]);
+  const [open, setOpen] = useState(1);
+  const add = (left: number[]) => {
+    const next = Math.max(open, ...numbers) + 1;
+    setNumbers([...left, next]);
+    setOpen(next);
   };
-  const close = useAction(
-    (number: number) =>
-      send(
-        api.boxes[":box"].terminals[":owner"][":number"].$delete({
-          param: { box, owner, number: String(number) },
-        }),
-      ),
-    { onSuccess: (_, number) => closed(number) },
-  );
+  const close = (number: number) => {
+    const left = numbers.filter((other) => other !== number);
+    if (left.length === 0) return add([]); // there is always one to type in
+    setNumbers(left);
+    if (number === open) setOpen(left.at(-1)!);
+  };
   return (
-    <Loaded query={list}>
-      {(running) => {
-        // There is always one to type in. It starts once it is shown.
-        const open = chosen ?? running[0] ?? 1;
-        const numbers = [...new Set([...running, open])].sort((a, b) => a - b);
-        const show = (number: number) => {
-          queries.setQueryData(key, numbers); // the one being left is running by now
-          setChosen(number);
-        };
-        return (
-          <div className={classes.whole}>
-            <Group gap={4} className={classes.terminalTabs} wrap="nowrap">
-              <Tabs value={String(open)} onChange={(value) => show(Number(value))}>
-                <Tabs.List aria-label="Terminals" style={{ flexWrap: "nowrap" }}>
-                  {numbers.map((number) => (
-                    <Tabs.Tab key={number} value={String(number)} size="xs">
-                      {number}
-                    </Tabs.Tab>
-                  ))}
-                </Tabs.List>
-              </Tabs>
-              <IconButton icon={Plus} label="New terminal" onClick={() => show(Math.max(...numbers) + 1)} />
-              <span style={{ flex: 1 }} />
-              <IconButton
-                icon={X}
-                label={`Close terminal ${open}`}
-                onClick={() => close.mutate(open)}
-                loading={close.isPending}
-              />
-            </Group>
-            <Terminal
-              key={`${open} ${ends}`}
-              box={box}
-              folder={folder}
-              owner={owner}
-              number={open}
-              onEnd={() => closed(open)}
-            />
-          </div>
-        );
-      }}
-    </Loaded>
+    <Tabs
+      value={String(open)}
+      onChange={(value) => setOpen(Number(value))}
+      className={classes.whole}
+      keepMounted
+    >
+      <Group gap={4} className={classes.terminalTabs} wrap="nowrap">
+        <Tabs.List aria-label="Terminals" style={{ flexWrap: "nowrap" }}>
+          {numbers.map((number) => (
+            <Tabs.Tab key={number} value={String(number)} size="xs">
+              {number}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <IconButton icon={Plus} label="New terminal" onClick={() => add(numbers)} />
+        <span style={{ flex: 1 }} />
+        <IconButton icon={X} label={`Close terminal ${open}`} onClick={() => close(open)} />
+      </Group>
+      {numbers.map((number) => (
+        <Tabs.Panel key={number} value={String(number)} className={classes.pane}>
+          <Terminal box={box} folder={folder} onEnd={() => close(number)} />
+        </Tabs.Panel>
+      ))}
+    </Tabs>
   );
 }
 
-/** One of them. It goes on when this closes. first is typed for the user, who still presses Enter. */
-export function Terminal(props: {
-  box: string;
-  owner: string;
-  number: number;
-  folder?: string;
-  first?: string;
-  onEnd: () => void;
-}) {
-  const { box, owner, number, folder, first } = props;
+/** One shell in a box. first is typed for the user, who still presses Enter. */
+export function Terminal(props: { box: string; folder?: string; first?: string; onEnd: () => void }) {
+  const { box, folder, first } = props;
   const end = useRef(props.onEnd);
   end.current = props.onEnd;
-  const typed = useRef(false);
   const place = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string>();
   const [round, setRound] = useState(0);
@@ -109,48 +72,48 @@ export function Terminal(props: {
     fit.fit();
     terminal.focus();
 
-    const size = new URLSearchParams({
-      ...{ owner, number: String(number) },
-      ...{ cols: String(terminal.cols), rows: String(terminal.rows) },
-    });
-    if (folder) size.set("folder", folder);
-    const socket = new WebSocket(`/api/boxes/${box}/terminal?${size}`);
+    const query = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows) });
+    if (folder) query.set("folder", folder);
+    const socket = new WebSocket(`/api/boxes/${box}/terminal?${query}`);
     socket.binaryType = "arraybuffer";
     const tell = (message: object) =>
       socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
+    let typed = false;
     socket.onmessage = ({ data }) => {
       terminal.write(new Uint8Array(data));
-      if (first && !typed.current) {
-        typed.current = true;
-        tell({ keys: first });
-      }
+      if (first && !typed) tell({ keys: first });
+      typed = true;
     };
-    let retry: ReturnType<typeof setTimeout>;
-    socket.onclose = ({ code, reason }) => {
-      if (code === 1000) return end.current();
-      setProblem(reason || "The connection was lost. Trying again.");
-      retry = setTimeout(() => setRound((round) => round + 1), 3000);
-    };
-    socket.onopen = () => setProblem(undefined);
+    socket.onclose = ({ code, reason }) =>
+      code === 1000 ? end.current() : setProblem(reason || "The connection was lost.");
     terminal.onData((keys) => tell({ keys }));
     terminal.onResize(({ cols, rows }) => tell({ cols, rows }));
-    const resizes = new ResizeObserver(() => fit.fit());
+    // Behind another tab it has no size, and its shell keeps the one it had.
+    const resizes = new ResizeObserver(() => place.current?.offsetWidth && fit.fit());
     resizes.observe(place.current!);
     return () => {
-      clearTimeout(retry);
       resizes.disconnect();
       socket.onclose = null;
       socket.close();
       terminal.dispose();
     };
-  }, [box, owner, number, folder, first, round]);
+  }, [box, folder, first, round]);
 
   return (
     <div className={classes.whole}>
       {problem && (
-        <Text size="sm" p="xs" role="status">
-          {problem}
-        </Text>
+        <Group gap="xs" p="xs" role="status">
+          <Text size="sm">{problem}</Text>
+          <Button
+            size="xs"
+            onClick={() => {
+              setProblem(undefined);
+              setRound(round + 1);
+            }}
+          >
+            Start again
+          </Button>
+        </Group>
       )}
       <div ref={place} className={classes.terminal} />
     </div>

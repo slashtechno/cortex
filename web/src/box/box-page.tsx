@@ -31,7 +31,7 @@ export function BoxPage() {
       <Panes
         panes={{
           Files: () => <Files box={name} start="/home/dev" />,
-          Terminal: () => <Terminals box={name} owner="box" />,
+          Terminal: () => <Terminals box={name} />,
           Apps: () => <Apps box={name} />,
         }}
       />
