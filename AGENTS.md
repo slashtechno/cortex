@@ -41,6 +41,12 @@ When two conflict, the earlier one wins.
 - **Plan sign-ins belong to the agent.** The user signs in to Claude Code or fx inside a box.
   Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys are kept by
   Cortex and given to the boxes that use them.
+- **Every engine looks the same in the chat.** An engine turns what its agent reports into
+  Cortex's own events, and the UI never asks which engine it is. What agents do differently,
+  Cortex does itself (undoing file changes), or every session goes without. A difference that
+  cannot be removed is said where the user chooses.
+- **Any pouch server.** Cortex connects through the approval page every pouch server has, and
+  never knows how the user signs in to pouch.
 - **One service per session.** An agent runs as a systemd unit named after its session, and the
   unit is stopped before it is started. Without this, a lost connection leaves two agents
   working on the same files.
