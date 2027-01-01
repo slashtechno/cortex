@@ -1,8 +1,8 @@
 // What surrounds every page: the list of sessions beside it, or a bar of tabs below it on a phone.
-import { Button, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Group, NavLink, Text, Title, UnstyledButton } from "@mantine/core";
 import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink as RouterLink, useLocation, useNavigate } from "react-router";
 import { SessionDot } from "./components/session-dot.tsx";
 import { useSessions } from "./lib/api.ts";
 import classes from "./shell.module.css";
@@ -24,51 +24,81 @@ export function Shell({ children, lost }: { children: ReactNode; lost: boolean }
   return (
     <div className={classes.shell} data-deep={deep || undefined}>
       <nav className={classes.side} aria-label="Main">
-        <Button variant="filled" leftSection={<Plus size={17} />} onClick={() => navigate("/")} mb={8}>
+        <Button
+          justify="flex-start"
+          flex="none"
+          leftSection={<Plus size={17} />}
+          onClick={() => navigate("/")}
+          mb="xs"
+        >
           New session
         </Button>
         {places.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === "/"} className={classes.link}>
-            <Icon size={17} strokeWidth={1.75} />
-            <span className={classes.label}>{label}</span>
-            {to === "/" && needs > 0 && <span className={classes.count}>{needs}</span>}
-          </NavLink>
+          <NavLink
+            key={to}
+            component={RouterLink}
+            to={to}
+            end={to === "/"}
+            label={label}
+            leftSection={<Icon size={17} strokeWidth={1.75} />}
+            rightSection={to === "/" && <Count>{needs}</Count>}
+          />
         ))}
-        {open.length > 0 && <h2 className={classes.heading}>Sessions</h2>}
+        {open.length > 0 && (
+          <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} ml="sm">
+            Sessions
+          </Title>
+        )}
         <div className={classes.sessions}>
           {open.map((session) => (
-            <NavLink key={session.id} to={`/session/${session.id}`} className={classes.link}>
-              <SessionDot session={session} />
-              <span className={classes.label} data-new={!session.seen || undefined}>
-                {session.title}
-              </span>
-            </NavLink>
+            <NavLink
+              key={session.id}
+              component={RouterLink}
+              to={`/session/${session.id}`}
+              label={session.title}
+              fw={session.seen ? undefined : 600}
+              leftSection={<SessionDot session={session} />}
+            />
           ))}
           {sessions.data && sessions.data.length > open.length && (
-            <NavLink to="/settings/archive" className={classes.link}>
-              <Archive size={16} strokeWidth={1.75} />
-              <span className={classes.label}>Archived</span>
-            </NavLink>
+            <NavLink
+              component={RouterLink}
+              to="/settings/archive"
+              label="Archived"
+              leftSection={<Archive size={16} strokeWidth={1.75} />}
+            />
           )}
         </div>
       </nav>
       <main className={classes.main}>
         {lost && (
-          <p className={classes.lost} role="status">
+          <Text className={classes.lost} size="sm" role="status">
             Reconnecting to Cortex
-          </p>
+          </Text>
         )}
         {children}
       </main>
       <nav className={classes.tabs} aria-label="Main">
         {places.map(({ to, label, icon: Icon }) => (
-          <UnstyledButton key={to} component={NavLink} to={to} end={to === "/"} className={classes.tab}>
-            <Icon size={20} strokeWidth={1.75} />
-            {label}
-            {to === "/" && needs > 0 && <span className={classes.count}>{needs}</span>}
+          <UnstyledButton key={to} component={RouterLink} to={to} end={to === "/"} className={classes.tab}>
+            <Group gap={4}>
+              <Icon size={20} strokeWidth={1.75} />
+              {to === "/" && <Count>{needs}</Count>}
+            </Group>
+            <Text size="xs" truncate maw="100%">
+              {label}
+            </Text>
           </UnstyledButton>
         ))}
       </nav>
     </div>
   );
 }
+
+/** How many sessions need the user. */
+const Count = ({ children }: { children: number }) =>
+  children > 0 && (
+    <Badge size="sm" circle color="var(--warn-surface)" c="var(--warn-text)">
+      {children}
+    </Badge>
+  );

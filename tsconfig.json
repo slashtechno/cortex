@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["server", "web", "extension", "test"]
+  "include": ["server", "web", "extension", "scripts", "test"]
 }

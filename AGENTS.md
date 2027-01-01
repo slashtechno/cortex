@@ -13,6 +13,7 @@ Its owner is a hobbyist who wants to read, maintain and re-architect all of it b
 npm install
 npm run dev      Cortex at localhost:5173, restarted and reloaded as you edit
 npm run check    types, mistakes and formatting; npm run format writes the formatting
+npm run screenshots   the pictures in the README, of an invented person. Needs Chrome
 npm test         tests that need a box or a model are skipped unless you name one, see test/
 npm run build    the page, and the extension that Cortex offers for download
 ```
@@ -149,8 +150,10 @@ One word for each thing, in the UI, the code and the docs.
 
 ## Polish through simplicity
 
-- Colours have jobs, and live in `web/src/theme.ts`. Surfaces are layered in small steps, never
-  plain white on white. Soften surfaces, never text.
+- Colours have jobs, and live in `web/src/theme.ts`, taken from Radix's scales. Surfaces are layered in
+  small steps, never plain white. Soften surfaces, never text.
+- Another tab, setting or longer word must fit without touching CSS: let things wrap, shrink or scroll, and
+  never size one for what is in it today. Use Mantine's component and its sizes before writing CSS.
 - One main action in a view gets the accent. A status has an icon and a word, not only a colour.
 - Few controls at once. What most tasks do not need goes behind one button, and shows as a tag
   while it is on.

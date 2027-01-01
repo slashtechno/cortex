@@ -7,6 +7,10 @@ body {
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
+/* The accent is too soft to find the focus by. */
+:root :focus-visible {
+  outline-color: var(--mantine-color-anchor);
+}
 /* Phones zoom in on a field with smaller text. */
 @media (pointer: coarse) {
   input,

@@ -1,20 +1,16 @@
-.whole {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
+.whole,
 .panes {
   display: flex;
   flex-direction: column;
   flex: 1;
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }
-.tabs {
-  flex-wrap: nowrap;
+.bar {
+  flex: none;
+  padding: 6px var(--mantine-spacing-xs);
   overflow-x: auto;
-  padding: 6px 10px;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 .pane {
@@ -23,33 +19,30 @@
   overflow: auto;
 }
 .padded {
-  padding: 14px;
-  max-width: 900px;
-}
-.fileBar {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding: var(--mantine-spacing-md);
+  max-width: 56rem;
 }
 .picture {
   max-width: 100%;
   display: block;
   margin: auto;
 }
-.terminalTabs {
-  padding: 4px 10px;
-  overflow-x: auto;
-}
 .terminal {
   flex: 1;
   min-height: 0;
-  padding: 10px 0 0 12px;
-  background: #131416;
+  padding: var(--mantine-spacing-xs);
   overflow: hidden;
 }
 
-/* So that all of them fit on a phone. */
-@media (max-width: 48em) {
-  .tabs > button {
-    padding-inline: 10px;
-  }
+/* The editor brings its own surfaces. These are the app's. */
+.pane :global(div.cm-editor),
+.pane :global(.cm-editor) :global(.cm-gutters) {
+  background: var(--mantine-color-default);
+}
+.pane :global(.cm-editor) :global(.cm-activeLine),
+.pane :global(.cm-editor) :global(.cm-activeLineGutter) {
+  background: none;
+}
+.pane :global(.cm-editor) :global(.cm-scroller) {
+  font-family: var(--mantine-font-family-monospace);
 }

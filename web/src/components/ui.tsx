@@ -15,20 +15,34 @@ import {
   TextInput,
   Title,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { EllipsisVertical, type LucideIcon, TriangleAlert } from "lucide-react";
+import {
+  Circle,
+  CircleCheck,
+  CircleQuestionMark,
+  EllipsisVertical,
+  type LucideIcon,
+  TriangleAlert,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import classes from "./ui.module.css";
 
 /** A page: a bar with its name and actions, and content in a readable column. */
-export function Page(props: { title: string; actions?: ReactNode; children: ReactNode }) {
+export function Page(props: {
+  title: string;
+  before?: ReactNode;
+  actions?: ReactNode;
+  width?: string;
+  children: ReactNode;
+}) {
   return (
     <div className={classes.page}>
-      <PageBar title={<Title order={1}>{props.title}</Title>} actions={props.actions} />
+      <PageBar before={props.before} title={<Title order={1}>{props.title}</Title>} actions={props.actions} />
       <div className={classes.scroll}>
-        <Stack className={classes.column} gap="xl">
+        <Stack maw={props.width ?? "48rem"} mx="auto" gap="xl">
           {props.children}
         </Stack>
       </div>
@@ -39,7 +53,9 @@ export function Page(props: { title: string; actions?: ReactNode; children: Reac
 export const PageBar = (props: { before?: ReactNode; title: ReactNode; actions?: ReactNode }) => (
   <header className={classes.bar}>
     {props.before}
-    <div className={classes.barTitle}>{props.title}</div>
+    <Box flex={1} miw={0}>
+      {props.title}
+    </Box>
     <Group gap="xs" wrap="nowrap">
       {props.actions}
     </Group>
@@ -54,7 +70,7 @@ export const Section = (props: {
   children: ReactNode;
 }) => (
   <Stack gap="xs" component="section">
-    <Group justify="space-between" mih={34} wrap="nowrap">
+    <Group justify="space-between" wrap="nowrap">
       <div>
         <Title order={2}>{props.title}</Title>
         {props.about && (
@@ -63,7 +79,7 @@ export const Section = (props: {
           </Text>
         )}
       </div>
-      {props.action && <div className={classes.action}>{props.action}</div>}
+      {props.action && <Box flex="none">{props.action}</Box>}
     </Group>
     {props.children}
   </Stack>
@@ -84,10 +100,16 @@ export function Row(props: {
   const words = (
     <>
       {props.icon}
-      <span className={classes.words}>
-        <span className={classes.name}>{props.title}</span>
-        {props.about && <span className={classes.about}>{props.about}</span>}
-      </span>
+      <Box component="span" flex={1} miw={0}>
+        <Text span display="block" fw={500}>
+          {props.title}
+        </Text>
+        {props.about && (
+          <Text span display="block" size="xs" c="dimmed">
+            {props.about}
+          </Text>
+        )}
+      </Box>
     </>
   );
   return (
@@ -97,9 +119,9 @@ export function Row(props: {
           {words}
         </Link>
       ) : props.onClick ? (
-        <button type="button" className={classes.main} onClick={props.onClick}>
+        <UnstyledButton className={classes.main} onClick={props.onClick}>
           {words}
-        </button>
+        </UnstyledButton>
       ) : (
         <div className={classes.main}>{words}</div>
       )}
@@ -161,7 +183,7 @@ export const Copyable = ({ label, value }: { label: string; value: string }) => 
 
 export const Problem = ({ error }: { error: Error | null | undefined | false }) =>
   error ? (
-    <Alert color="red" icon={<TriangleAlert size={18} />} role="alert">
+    <Alert color="red" style={{ overflowWrap: "anywhere" }} icon={<TriangleAlert size={18} />} role="alert">
       {error.message}
     </Alert>
   ) : null;
@@ -189,10 +211,21 @@ export function Loaded<T>(props: { query: UseQueryResult<T>; children: (data: T)
   return error ? <Problem error={error} /> : <Waiting />;
 }
 
-/** The state of a session or box: a word where there is room, always a shape and a colour. */
-export const Dot = ({ kind, label }: { kind: "on" | "off" | "busy" | "new" | "needs"; label: string }) => (
+const states = {
+  on: <Circle size={10} fill="var(--ok)" color="var(--ok)" />,
+  off: <Circle size={10} color="var(--mantine-color-dimmed)" />,
+  busy: <Loader size={15} color="var(--mantine-color-dimmed)" />,
+  new: <CircleCheck size={17} color="var(--ok)" />,
+  needs: <CircleQuestionMark size={17} color="var(--warn)" />,
+  failed: <TriangleAlert size={17} color="var(--bad)" />,
+};
+
+/** The state of a session or box. */
+export const Dot = ({ kind, label }: { kind: keyof typeof states; label: string }) => (
   <Tooltip label={label}>
-    <Box component="span" role="img" aria-label={label} className={classes.dot} data-kind={kind} />
+    <Center component="span" role="img" aria-label={label} w={18} flex="none">
+      {states[kind]}
+    </Center>
   </Tooltip>
 );
 

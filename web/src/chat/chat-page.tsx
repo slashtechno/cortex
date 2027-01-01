@@ -1,4 +1,4 @@
-import { CopyButton, Menu, Title, UnstyledButton } from "@mantine/core";
+import { Anchor, Box, CopyButton, Menu, Text, Title } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
@@ -102,8 +102,9 @@ function Chat({ session }: { session: Session }) {
   return (
     <div className={classes.page}>
       <Header session={session} beside={beside} onToggle={toggle} />
-      <div className={classes.split} data-beside={beside || undefined}>
-        <section className={classes.chat} aria-label="Chat">
+      <div className={classes.split}>
+        {/* With no room for both, the box takes the place of the chat. */}
+        <section className={classes.chat} aria-label="Chat" hidden={beside && narrow}>
           <Loaded query={items}>
             {(items) => (
               <StickToBottom className={classes.log} resize="instant" initial="instant">
@@ -112,9 +113,9 @@ function Chat({ session }: { session: Session }) {
                     <ChatItem key={item.id} item={item} session={session} last={index === all.length - 1} />
                   ))}
                   {Boolean(session.working) && !session.waiting && (
-                    <p className={classes.working} role="status">
-                      {session.terminal === null ? "Working" : "Open in a terminal"}
-                    </p>
+                    <Text size="sm" c="dimmed" role="status">
+                      {session.terminal === null ? "Working…" : "Open in a terminal…"}
+                    </Text>
                   )}
                 </StickToBottom.Content>
                 <ToNewest />
@@ -212,18 +213,18 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
     <>
       <PageBar
         before={
-          <span className={classes.back}>
+          <Box hiddenFrom="sm">
             <IconButton icon={ArrowLeft} label="Back" onClick={() => navigate("/")} />
-          </span>
+          </Box>
         }
         title={
           <>
-            <Title order={1} className={classes.title}>
+            <Title order={1} lineClamp={1}>
               {session.title}
             </Title>
-            <UnstyledButton className={classes.place} onClick={() => navigate(`/boxes/${session.box}`)}>
+            <Anchor component={Link} to={`/boxes/${session.box}`} size="xs" c="dimmed" underline="hover">
               {session.box}
-            </UnstyledButton>
+            </Anchor>
           </>
         }
         actions={

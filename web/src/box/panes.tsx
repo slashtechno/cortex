@@ -27,7 +27,7 @@ export function Panes({ panes }: { panes: Record<string, () => ReactNode> }) {
         )
       }
     >
-      <Tabs.List className={classes.tabs}>
+      <Tabs.List className={classes.bar} style={{ flexWrap: "nowrap" }}>
         {names.map((name) => (
           <Tabs.Tab key={name} value={name}>
             {name}

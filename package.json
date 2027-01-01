@@ -9,6 +9,7 @@
     "build": "vite build web && vite build extension",
     "start": "node server/main.ts",
     "test": "node --import ./test/setup.ts --test",
+    "screenshots": "npm run build && node scripts/screenshots.ts",
     "check": "biome check && tsc --noEmit",
     "format": "biome check --write"
   },
@@ -52,6 +53,7 @@
     "@mantine/modals": "9.9.2",
     "@mantine/notifications": "9.9.2",
     "@pierre/diffs": "1.7.3",
+    "@radix-ui/colors": "3.0.0",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.108.9",
     "@types/chrome": "0.3.10",
@@ -73,6 +75,7 @@
     "dayjs": "1.11.23",
     "dom-accessibility-api": "0.7.1",
     "lucide-react": "1.96.0",
+    "playwright-core": "1.66.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

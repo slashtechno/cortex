@@ -1,5 +1,16 @@
 // One row of a chat. Nothing here knows which agent it came from.
-import { Button, Checkbox, Code, Group, Loader, Modal, Stack, Text, Textarea } from "@mantine/core";
+import {
+  Button,
+  Checkbox,
+  Code,
+  Group,
+  Loader,
+  Modal,
+  Stack,
+  Text,
+  Textarea,
+  UnstyledButton,
+} from "@mantine/core";
 import {
   Bot,
   Check,
@@ -34,7 +45,11 @@ export const ChatItem = memo(({ item, session, last }: { item: Item; session: Se
     case "text":
       return <Markdown>{item.data.text}</Markdown>;
     case "thinking":
-      return <p className={classes.thinking}>{item.data.text.trim().split("\n").pop()}</p>;
+      return (
+        <Text size="sm" c="dimmed" truncate>
+          {item.data.text.trim().split("\n").pop()}
+        </Text>
+      );
     case "step":
       return <StepRow step={item.data} />;
     case "approval":
@@ -49,7 +64,11 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
   const { text, from, sent } = item.data;
   return (
     <div className={classes.message}>
-      {from && <span className={classes.from}>{from}</span>}
+      {from && (
+        <Text size="xs" c="dimmed">
+          {from}
+        </Text>
+      )}
       <div className={classes.bubble} title={fullTime(item.created_at)}>
         {text}
       </div>
@@ -156,22 +175,36 @@ function StepRow({ step }: { step: Step }) {
   const title = verbs[step.kind][step.status === "done" ? 1 : 0] + step.title.split("\n")[0];
   return (
     <div>
-      <button type="button" className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <UnstyledButton className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
         {step.status === "running" ? (
           <Loader size={14} color="gray" />
         ) : (
           <Icon size={15} strokeWidth={1.75} />
         )}
-        <span className={step.kind === "command" ? classes.command : classes.stepTitle}>{title}</span>
-        {step.status === "failed" && <span className={classes.failed}>did not work</span>}
-      </button>
+        <Text inherit truncate ff={step.kind === "command" ? "monospace" : undefined}>
+          {title}
+        </Text>
+        {step.status === "failed" && (
+          <Text inherit flex="none" c="var(--bad)">
+            did not work
+          </Text>
+        )}
+      </UnstyledButton>
       {open && (
-        <div className={classes.details}>
+        <Stack gap="xs" mt={6}>
           {step.diffs && <Diffs diffs={step.diffs} />}
-          {step.input && !step.diffs && <pre>{step.input}</pre>}
-          {step.output && step.kind !== "edit" && <pre>{step.output}</pre>}
+          {step.input && !step.diffs && (
+            <Code block className={classes.long}>
+              {step.input}
+            </Code>
+          )}
+          {step.output && step.kind !== "edit" && (
+            <Code block className={classes.long}>
+              {step.output}
+            </Code>
+          )}
           {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
-        </div>
+        </Stack>
       )}
     </div>
   );
@@ -215,18 +248,21 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
   if (answer !== "waiting") {
     const { icon: Icon, text } = answers[answer];
     return (
-      <p className={classes.answered}>
-        <Icon size={15} strokeWidth={1.75} /> {text}: {title.split("\n")[0]}
-      </p>
+      <Group gap="xs" wrap="nowrap" c="dimmed">
+        <Icon size={15} strokeWidth={1.75} style={{ flex: "none" }} />
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+          {text}: {title.split("\n")[0]}
+        </Text>
+      </Group>
     );
   }
   return (
-    <section className={classes.approval} aria-label="Approval">
+    <Stack component="section" gap="sm" className={classes.approval} aria-label="Approval">
       <Text fw={600}>{questions[kind]}</Text>
       {diffs ? (
         <Diffs diffs={diffs} />
       ) : (
-        <Code block className={classes.what}>
+        <Code block className={classes.long}>
           {title}
           {detail && detail !== title && `\n\n${detail}`}
         </Code>
@@ -255,7 +291,7 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
           Refuse
         </Button>
       </Group>
-    </section>
+    </Stack>
   );
 }
 
@@ -264,9 +300,11 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
   const [signingIn, setSigningIn] = useState(false);
   const carryOn = useAction(() => send(api.sessions[":id"]["carry-on"].$post({ param: { id: session.id } })));
   return (
-    <div className={classes.note} data-error={error || undefined} role={error ? "alert" : undefined}>
+    <Group gap="xs" c={error ? "var(--bad)" : "dimmed"} role={error ? "alert" : undefined}>
       {error && <TriangleAlert size={16} strokeWidth={1.75} />}
-      <span>{text}</span>
+      <Text size="sm" flex="1 1 12rem" style={{ overflowWrap: "anywhere" }}>
+        {text}
+      </Text>
       {signIn && (
         <Button size="xs" onClick={() => setSigningIn(true)}>
           Sign in
@@ -285,6 +323,6 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
           onDone={() => carryOn.mutate()}
         />
       )}
-    </div>
+    </Group>
   );
 }

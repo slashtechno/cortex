@@ -1,10 +1,11 @@
 import "@xterm/xterm/css/xterm.css";
-import { Button, Group, Tabs, Text } from "@mantine/core";
+import { Button, Group, Tabs, Text, useComputedColorScheme } from "@mantine/core";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "../components/ui.tsx";
+import { terminalColours } from "../theme.ts";
 import classes from "./box.module.css";
 
 /** Terminals for quick commands, as tabs. They end when this leaves the page. */
@@ -29,7 +30,7 @@ export function Terminals({ box, folder }: { box: string; folder?: string }) {
       className={classes.whole}
       keepMounted
     >
-      <Group gap={4} className={classes.terminalTabs} wrap="nowrap">
+      <Group gap={4} className={classes.bar} wrap="nowrap">
         <Tabs.List aria-label="Terminals" style={{ flexWrap: "nowrap" }}>
           {numbers.map((number) => (
             <Tabs.Tab key={number} value={String(number)} size="xs">
@@ -56,6 +57,8 @@ export function Terminal(props: { box: string; folder?: string; first?: string; 
   const end = useRef(props.onEnd);
   end.current = props.onEnd;
   const place = useRef<HTMLDivElement>(null);
+  const colours = terminalColours[useComputedColorScheme()];
+  const shown = useRef<Xterm>(null);
   const [problem, setProblem] = useState<string>();
   const [round, setRound] = useState(0);
 
@@ -63,9 +66,10 @@ export function Terminal(props: { box: string; folder?: string; first?: string; 
     const terminal = new Xterm({
       fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace',
       fontSize: 13,
-      theme: { background: "#131416", foreground: "#e6e7ea" },
+      minimumContrastRatio: 4.5, // programs choose colours for a dark screen
       cursorBlink: true,
     });
+    shown.current = terminal;
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(place.current!);
@@ -99,6 +103,11 @@ export function Terminal(props: { box: string; folder?: string; first?: string; 
     };
   }, [box, folder, first, round]);
 
+  // By itself, so that another colour scheme does not end the shell. round makes a new terminal.
+  useEffect(() => {
+    if (shown.current) shown.current.options.theme = colours;
+  }, [colours, round]);
+
   return (
     <div className={classes.whole}>
       {problem && (
@@ -115,7 +124,7 @@ export function Terminal(props: { box: string; folder?: string; first?: string; 
           </Button>
         </Group>
       )}
-      <div ref={place} className={classes.terminal} />
+      <div ref={place} className={classes.terminal} style={{ background: colours.background }} />
     </div>
   );
 }

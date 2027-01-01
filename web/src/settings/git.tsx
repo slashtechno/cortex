@@ -1,10 +1,10 @@
 import {
-  Box,
   Button,
   Code,
   Group,
   Input,
   PasswordInput,
+  Radio,
   Stack,
   Text,
   Textarea,
@@ -86,20 +86,18 @@ function GitForm({ saved }: { saved: Saved }) {
       >
         {buttons("push", saved.key)}
       </KeyField>
-      <Input.Wrapper label="Sign commits" description={signing[sign]}>
-        <Box mt="xs">
-          <Choose
-            label="Sign commits"
-            value={sign}
-            onChange={setSign}
-            choices={{
-              no: "No",
-              ...(saved.key && { push: "With the push key" }),
-              own: saved.key ? "With another key" : "With a key",
-            }}
-          />
-        </Box>
-      </Input.Wrapper>
+      <Radio.Group
+        label="Sign commits"
+        description={signing[sign]}
+        value={sign}
+        onChange={(value) => setSign(value as typeof sign)}
+      >
+        <Stack gap="xs" mt="xs">
+          <Radio value="no" label="No" />
+          {saved.key && <Radio value="push" label="With the push key" />}
+          <Radio value="own" label={saved.key ? "With another key" : "With a key"} />
+        </Stack>
+      </Radio.Group>
       {(sign === "own" || saved.signingKey) && (
         <KeyField
           label="Signing key"

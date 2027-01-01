@@ -5,79 +5,144 @@ import {
   type CSSVariablesResolver,
   createTheme,
   Modal,
+  NavLink,
   Tabs,
   Tooltip,
 } from "@mantine/core";
+// Scales of 12 steps, made for this: 1 to 3 are surfaces, 4 to 8 hover, chosen and borders, 11 and 12 text.
+// https://www.radix-ui.com/colors shows them. Another scale here changes the whole app.
+import {
+  green,
+  greenDark,
+  indigo,
+  indigoDark,
+  orange,
+  orangeDark,
+  red,
+  redDark,
+  sand,
+  sandDark,
+} from "@radix-ui/colors";
+
+const chosen = { bg: "var(--selected)", text: "var(--mantine-color-text)" };
 
 export const theme = createTheme({
-  primaryColor: "blue",
-  primaryShade: { light: 7, dark: 4 },
+  primaryColor: "indigo",
+  primaryShade: { light: 5, dark: 4 }, // the same soft one in both, with dark words on it
   autoContrast: true,
-  fontFamily: '"Inter Variable", system-ui, sans-serif',
-  fontFamilyMonospace: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
-  defaultRadius: "md",
-  headings: { fontWeight: "600", sizes: { h1: { fontSize: "16px" }, h2: { fontSize: "15px" } } },
+  white: sand.sand1,
+  black: sand.sand12,
   colors: {
-    blue: [
-      "#eef3ff",
-      "#dbe5ff",
-      "#b5c9ff",
-      "#8fadff",
-      "#86a8ff",
-      "#5c86f5",
-      "#3f6fe8",
-      "#2459d6",
-      "#1c49b5",
-      "#173c96",
+    indigo: [
+      indigo.indigo2,
+      indigo.indigo3,
+      indigo.indigo4,
+      indigo.indigo5,
+      indigoDark.indigo11,
+      indigo.indigo8,
+      indigo.indigo7, // when pointed at
+      indigo.indigo9,
+      indigo.indigo11,
+      indigo.indigo12,
+    ],
+    // Mantine's components take their greys from these two, light to dark.
+    gray: [
+      sand.sand2,
+      sand.sand4,
+      sand.sand5,
+      sand.sand6,
+      sand.sand7,
+      sand.sand10,
+      sand.sand11,
+      sand.sand11,
+      sandDark.sand6,
+      sand.sand12,
+    ],
+    dark: [
+      sandDark.sand12,
+      sandDark.sand12,
+      sandDark.sand11,
+      sandDark.sand10,
+      sandDark.sand6,
+      sandDark.sand4,
+      sandDark.sand3,
+      sandDark.sand2,
+      sandDark.sand1,
+      sandDark.sand1,
     ],
   },
+  fontFamily: '"Inter Variable", system-ui, sans-serif',
+  fontFamilyMonospace: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
+  fontSizes: { xs: "13px" },
+  defaultRadius: "md",
+  radius: { md: "8px", lg: "12px" },
+  headings: { fontWeight: "600", sizes: { h1: { fontSize: "16px" }, h2: { fontSize: "15px" } } },
   components: {
     Button: Button.extend({ defaultProps: { variant: "default", fw: 500 } }),
     ActionIcon: ActionIcon.extend({ defaultProps: { variant: "subtle", color: "gray", size: "lg" } }),
     Modal: Modal.extend({ defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.4 } } }),
-    // What is chosen looks the same here as in the sidebar.
+    // What is chosen looks the same in the sidebar and in tabs.
+    NavLink: NavLink.extend({
+      defaultProps: { noWrap: true, py: 6 },
+      styles: { root: { borderRadius: "var(--mantine-radius-md)" } },
+      vars: () => ({
+        root: { "--nl-bg": chosen.bg, "--nl-hover": chosen.bg, "--nl-color": chosen.text },
+        children: {},
+      }),
+    }),
     Tabs: Tabs.extend({
       // The other way of hiding a kept panel stops what runs in it, such as a shell.
       defaultProps: { variant: "pills", keepMounted: false, keepMountedMode: "display-none" },
-      styles: { tab: { paddingInline: 12 } },
-      vars: () => ({
-        root: { "--tabs-color": "var(--selected)", "--tabs-text-color": "var(--mantine-color-text)" },
-      }),
+      vars: () => ({ root: { "--tabs-color": chosen.bg, "--tabs-text-color": chosen.text } }),
     }),
     Tooltip: Tooltip.extend({ defaultProps: { openDelay: 400, withArrow: false } }),
   },
 });
 
-const light = {
-  "--mantine-color-body": "#fdfdfc", // where you read
-  "--mantine-color-text": "#21201c",
-  "--mantine-color-dimmed": "#63635e",
-  "--mantine-color-default": "#ffffff", // things on top: cards, fields, menus
-  "--mantine-color-default-hover": "#efeeec",
-  "--mantine-color-default-border": "#dddcd8",
-  "--side": "#f1f0ef", // what surrounds it: the sidebar, headings of boxes
-  "--hover": "#e9e8e6",
-  "--selected": "#e0dfdc",
-  "--ok": "#1a7441",
-  "--bad": "#b8281f",
-  "--warn": "#a04a00", // only for what waits for you
-  "--warn-surface": "#fff5e9",
-};
+/** What Mantine has no name for, or would make too bright or too pale. */
+export const colours: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {
+    "--mantine-color-body": sand.sand3, // the page. Cards, fields and menus are lighter: theme.white
+    "--mantine-color-placeholder": sand.sand11,
+    "--mantine-color-anchor": indigo.indigo11,
+    "--mantine-color-error": red.red11,
+    "--mantine-color-red-text": red.red11,
+    "--side": sand.sand4, // what surrounds the page: the sidebar, and code
+    "--selected": sand.sand5,
+    "--ok": green.green11,
+    "--bad": red.red11,
+    "--warn": orange.orange11, // only for what waits for you
+    "--warn-surface": orange.orange3,
+    "--warn-text": orange.orange12,
+  },
+  dark: {
+    "--mantine-color-placeholder": sandDark.sand11,
+    "--mantine-color-anchor": indigoDark.indigo11,
+    "--mantine-color-error": redDark.red11,
+    "--mantine-color-red-text": redDark.red11,
+    "--side": sandDark.sand1,
+    "--selected": sandDark.sand5,
+    "--ok": greenDark.green11,
+    "--bad": redDark.red11,
+    "--warn": orangeDark.orange11,
+    "--warn-surface": orangeDark.orange3,
+    "--warn-text": orangeDark.orange11,
+  },
+});
 
-const dark: typeof light = {
-  "--mantine-color-body": "#191918",
-  "--mantine-color-text": "#eeeeec",
-  "--mantine-color-dimmed": "#b5b3ad",
-  "--mantine-color-default": "#222221",
-  "--mantine-color-default-hover": "#2a2a28",
-  "--mantine-color-default-border": "#383835",
-  "--side": "#111110",
-  "--hover": "#2a2a28",
-  "--selected": "#34342f",
-  "--ok": "#7fd09c",
-  "--bad": "#ff9d95",
-  "--warn": "#f3b269",
-  "--warn-surface": "#2e2415",
+/** For the terminal, which draws itself. */
+export const terminalColours = {
+  light: {
+    background: sand.sand1,
+    foreground: sand.sand12,
+    cursor: sand.sand12,
+    selectionBackground: sand.sand6,
+  },
+  dark: {
+    background: sandDark.sand1,
+    foreground: sandDark.sand12,
+    cursor: sandDark.sand12,
+    selectionBackground: sandDark.sand6,
+  },
 };
-
-export const colours: CSSVariablesResolver = () => ({ variables: {}, light, dark });

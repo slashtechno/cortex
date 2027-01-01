@@ -1,43 +1,11 @@
 .composer {
-  padding: 8px 10px 8px 12px;
+  padding: var(--mantine-spacing-xs);
   border: 1px solid var(--mantine-color-default-border);
-  border-radius: 12px;
+  border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-default);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+  box-shadow: var(--mantine-shadow-xs);
 }
 .composer:focus-within,
 .composer[data-dragging] {
   border-color: var(--mantine-primary-color-filled);
-}
-.choices {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 2px;
-}
-.choices > * {
-  min-width: 0;
-}
-/* The first, such as the box, is short and says the most. */
-.choices > :first-child:not(:last-child) {
-  flex: none;
-  max-width: 45%;
-}
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 2px 0 9px;
-  border-radius: 8px;
-  background: var(--side);
-  font-size: 13px;
-  max-width: 100%;
-}
-.tag span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  white-space: nowrap;
 }

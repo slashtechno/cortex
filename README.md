@@ -4,14 +4,24 @@ Give work to coding agents from any browser, and come back to it when it is done
 [fx](https://github.com/vercel-labs/fx) or [OpenCode](https://opencode.ai) works in a small Linux machine of yours, made by
 [pouch](https://github.com/slashtechno/pouch). It keeps going with your laptop closed.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-dark.png">
+  <img alt="A session in which the agent asks before it changes a file, with the change shown" src="docs/images/session-light.png">
+</picture>
+
 - **Any model.** A Claude or ChatGPT plan, an API key, Ollama Cloud, OpenCode's free models, or a model on your own machine.
 - **You see what happens.** Every step is in the chat, with the files it changed, its browser
   live, and a terminal. Edit a message to go back, and the files go back too.
 - **It asks first.** Choose in each session whether the agent asks before every change, or only
-  when it is unsure. OpenCode is never unsure: see [Security](docs/security.md).
+  when it is unsure. OpenCode can do the first, or not ask at all: see [Security](docs/security.md).
 - **It reaches what you connect.** Mail, a calendar, Notion and other MCP servers, and your own browser on the
   sites you allow. Your passwords stay in Cortex.
 - **It works while you are away.** A schedule starts a session, or continues one. Your phone tells you about the result.
+
+<table><tr>
+  <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: one session needs you, one has a new result, one is working" src="docs/images/home-light.png"></picture></td>
+  <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/schedules-dark.png"><img alt="Schedules, each with its next time" src="docs/images/schedules-light.png"></picture></td>
+</tr></table>
 
 ## Start
 

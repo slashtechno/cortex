@@ -1,5 +1,5 @@
 // A choice between a few things that are all in sight. For more than five, or longer names, use Picker.
-import { Group, SegmentedControl, Text } from "@mantine/core";
+import { Box, Group, SegmentedControl, Text } from "@mantine/core";
 import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "./ui.tsx";
@@ -32,16 +32,16 @@ export const SettingRow = (props: {
   onRestore?: () => void;
   children: ReactNode;
 }) => (
-  <Group justify="space-between" wrap="nowrap" gap="xs">
-    <div style={{ minWidth: 0 }}>
+  <Group justify="space-between" gap="xs">
+    <Box flex="1 1 8rem">
       <Text size="sm">{props.label}</Text>
       {props.about && (
         <Text size="xs" c="dimmed">
           {props.about}
         </Text>
       )}
-    </div>
-    <Group wrap="nowrap" gap={4} maw="65%" style={{ flexShrink: 0 }}>
+    </Box>
+    <Group wrap="nowrap" gap={4} maw="100%">
       {props.onRestore && <IconButton icon={RotateCcw} label={props.restore} onClick={props.onRestore} />}
       {props.children}
     </Group>

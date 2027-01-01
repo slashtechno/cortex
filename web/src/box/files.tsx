@@ -70,7 +70,13 @@ export function Files({ box, start }: { box: string; start: string }) {
           {["", ...parts].map((part, index) => {
             const path = `/${parts.slice(0, index).join("/")}`;
             return (
-              <Anchor component="button" key={path} size="sm" onClick={() => open("folder", path)}>
+              <Anchor
+                component="button"
+                key={path}
+                size="sm"
+                underline="hover"
+                onClick={() => open("folder", path)}
+              >
                 {part || "/"}
               </Anchor>
             );

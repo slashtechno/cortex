@@ -72,7 +72,7 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
 
   return (
     <div className={classes.whole}>
-      <Group className={classes.fileBar} gap="xs" wrap="nowrap">
+      <Group className={classes.bar} gap="xs" wrap="nowrap">
         <IconButton icon={ArrowLeft} label="Back to the folder" onClick={close} />
         <Text size="sm" fw={500} truncate flex={1} title={path}>
           {name}

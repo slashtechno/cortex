@@ -68,7 +68,7 @@ export function Picker(props: {
           disabled={props.disabled}
           maw="100%"
         >
-          <Text inherit truncate>
+          <Text inherit truncate lh="sm">
             {chosen?.label ?? props.value ?? props.label}
           </Text>
         </Button>

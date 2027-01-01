@@ -7,131 +7,55 @@
 .bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 54px;
-  padding: 0 12px 0 20px;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  min-height: 3.5rem;
   border-bottom: 1px solid var(--mantine-color-default-border);
-}
-.barTitle {
-  flex: 1;
-  min-width: 0;
 }
 .scroll {
   flex: 1;
   overflow: auto;
-  padding: 26px 20px 48px;
-}
-.column {
-  max-width: 760px;
-  margin: auto;
-}
-
-.action {
-  flex: none;
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-md) var(--mantine-spacing-xl);
 }
 
 .rows {
   border: 1px solid var(--mantine-color-default-border);
-  border-radius: 10px;
+  border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-default);
   overflow: hidden;
 }
+/* What is at the end moves below when the two do not fit beside each other. */
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 56px;
 }
 .row + .row {
   border-top: 1px solid var(--mantine-color-default-border);
 }
 .main {
-  flex: 1;
+  flex: 1 1 11rem;
   min-width: 0;
-  align-self: stretch;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 9px 14px;
-  border: 0;
-  background: none;
-  font: inherit;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  overflow-wrap: anywhere;
   color: inherit;
-  text-align: start;
   text-decoration: none;
 }
 a.main:hover,
 button.main:hover {
   background: var(--mantine-color-default-hover);
-  cursor: pointer;
 }
 .main:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
-}
-.words {
-  flex: 1;
-  min-width: 0;
-}
-.name,
-.about {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.name {
-  font-weight: 500;
-  font-size: 15px;
-}
-.about {
-  font-size: 13px;
-  color: var(--mantine-color-dimmed);
 }
 .right {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 10px;
-}
-
-.dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin: 0 4px;
-}
-.dot[data-kind="on"] {
-  background: var(--ok);
-}
-.dot[data-kind="off"] {
-  box-shadow: inset 0 0 0 1.5px var(--mantine-color-dimmed);
-}
-.dot[data-kind="new"] {
-  background: var(--mantine-primary-color-filled);
-}
-.dot[data-kind="needs"] {
-  background: var(--warn);
-  border-radius: 2px;
-}
-.dot[data-kind="busy"] {
-  box-sizing: border-box;
-  width: 13px;
-  height: 13px;
-  margin: 0 2px;
-  border: 2px solid var(--mantine-color-default-border);
-  border-top-color: var(--mantine-primary-color-filled);
-  animation: turn 0.9s linear infinite;
-}
-@keyframes turn {
-  to {
-    rotate: 1turn;
-  }
-}
-
-@media (width < 48em) {
-  .bar {
-    padding: 0 8px 0 14px;
-  }
-  .scroll {
-    padding: 16px 14px 32px;
-  }
+  max-width: 100%;
+  margin-left: auto;
+  padding: 6px var(--mantine-spacing-xs);
 }

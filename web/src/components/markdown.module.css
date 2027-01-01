@@ -17,7 +17,7 @@
 }
 .text pre {
   overflow-x: auto;
-  font-size: 13px;
+  font-size: var(--mantine-font-size-xs);
   background: var(--side);
   border: 1px solid var(--mantine-color-default-border);
 }

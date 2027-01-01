@@ -132,7 +132,9 @@ export function Composer(props: {
             {props.menu}
           </Menu.Dropdown>
         </Menu>
-        <div className={classes.choices}>{props.children}</div>
+        <Group gap={2} flex={1} miw={0}>
+          {props.children}
+        </Group>
         {props.onRestore && (
           <IconButton icon={RotateCcw} label="Back to the default model and mode" onClick={props.onRestore} />
         )}
@@ -147,7 +149,7 @@ export function Composer(props: {
           <Tooltip label="Send">
             <ActionIcon
               variant="filled"
-              color="blue"
+              color="indigo"
               aria-label="Send"
               type="submit"
               disabled={empty}

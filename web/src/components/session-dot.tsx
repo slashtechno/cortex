@@ -9,7 +9,7 @@ export const stateOf = (session: Session) =>
       : session.working
         ? { kind: "busy" as const, label: "Working" }
         : session.failed
-          ? { kind: "needs" as const, label: "Stopped by a problem" }
+          ? { kind: "failed" as const, label: "Stopped by a problem" }
           : session.seen
             ? { kind: "off" as const, label: "Done" }
             : { kind: "new" as const, label: "New result" };
