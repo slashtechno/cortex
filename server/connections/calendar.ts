@@ -30,9 +30,9 @@ export const calendarTools = ({ secret }: CalendarData): Tool[] => [
 /** Fetches the calendar. The link is a secret, so no error repeats it. */
 export async function loadCalendar(link: string): Promise<string> {
   const response = await fetch(link.replace(/^webcal:/i, "https:"), {
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(60_000),
   }).catch(() => {
-    throw new Error("The calendar's server cannot be reached");
+    throw new Error("The calendar's server cannot be reached, or took more than a minute");
   });
   if (!response.ok) throw new Error(`The calendar's server answered ${response.status}`);
   const text = await response.text();

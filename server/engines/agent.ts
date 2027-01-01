@@ -85,8 +85,8 @@ export async function askAgent(account: Account, box: LiveBox) {
     };
   };
   // A program that does not speak the protocol would never answer.
-  const tooLong = sleep(60_000, undefined, { ref: false }).then(() => {
-    throw new Error(`"${account.command}" does not answer as an agent`);
+  const tooLong = sleep(3 * 60_000, undefined, { ref: false }).then(() => {
+    throw new Error(`"${account.command}" did not answer as an agent in 3 minutes`);
   });
   try {
     return await Promise.race([ask(), tooLong]);

@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { keysFor } from "../boxes/git.ts";
 import { signWithGpg } from "../boxes/gpg.ts";
-import { boxForToken, openRunning } from "../boxes/live.ts";
+import { boxForToken, isOpen, openRunning } from "../boxes/live.ts";
 import { openInTerminal } from "./runs.ts";
 import { boxesInUse, findSession, listSessions } from "./store.ts";
 
@@ -37,9 +37,17 @@ export const commandApi = new Hono<{ Variables: { box: { userId: string; name: s
 
 /** Keeps Cortex connected to the boxes that have sessions, so that the command works whenever the box runs. */
 export function startCommand() {
+  const asking = new Set<string>(); // users whose pouch has not answered yet: asking again would make it slower
   const connect = () => {
-    // A failure is tried again soon. Whatever needs the box in the meantime says itself what is wrong.
-    for (const [userId, boxes] of boxesInUse()) openRunning(userId, boxes).catch(() => {});
+    for (const [userId, boxes] of boxesInUse()) {
+      const missing = boxes.filter((box) => !isOpen(userId, box));
+      if (missing.length === 0 || asking.has(userId)) continue;
+      asking.add(userId);
+      // A failure is tried again soon. Whatever needs the box in the meantime says itself what is wrong.
+      openRunning(userId, missing)
+        .catch(() => {})
+        .finally(() => asking.delete(userId));
+    }
   };
   connect();
   setInterval(connect, 20_000);

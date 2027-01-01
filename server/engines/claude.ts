@@ -104,8 +104,8 @@ export async function askClaude(account: Account, box: LiveBox): Promise<string[
       settingSources: [],
     },
   });
-  const tooLong = sleep(60_000, undefined, { ref: false }).then(() => {
-    throw new Error("Claude Code does not answer");
+  const tooLong = sleep(3 * 60_000, undefined, { ref: false }).then(() => {
+    throw new Error("Claude Code did not answer in 3 minutes");
   });
   try {
     const models = await Promise.race([conversation.supportedModels(), tooLong]);

@@ -16,6 +16,9 @@ export type App = {
   url: string;
 };
 
+/** How long pouch and a box may take to answer. A busy computer is slow, and pouch itself waits two minutes for a box. */
+export const patience = 4 * 60_000;
+
 /** A refusal from pouch, in its own words. */
 export class PouchError extends Error {
   status: number;
@@ -37,10 +40,14 @@ async function call<T>(
     method,
     headers,
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(60_000), // stopping a busy box is the slowest of these
+    signal: AbortSignal.timeout(patience),
   });
   const response = await request.catch((error: Error) => {
-    throw new Error(`Cortex cannot reach pouch at ${pouch.url}`, { cause: error });
+    const problem =
+      error.name === "TimeoutError"
+        ? `pouch did not answer in ${patience / 60_000} minutes, at ${pouch.url}`
+        : `Cortex cannot reach pouch at ${pouch.url}`;
+    throw new Error(problem, { cause: error });
   });
   const text = await response.text();
   // A proxy in front of a pouch that restarts answers with these. That is no refusal, and trying again helps.
@@ -114,10 +121,12 @@ async function openSocket(pouch: Pouch, path: string): Promise<WebSocket> {
   const address = `${pouch.url.replace(/^http/, "ws")}/api${path}`;
   const socket = new WebSocket(address, {
     headers: { authorization: `Bearer ${pouch.token}` },
-    handshakeTimeout: 30_000, // everything that wants the box waits for this one
+    handshakeTimeout: patience,
   });
   await once(socket, "open").catch((cause) => {
-    throw new Error(`Cortex cannot connect to pouch at ${pouch.url}`, { cause });
+    throw new Error(`Cortex cannot connect to pouch at ${pouch.url} (${cause.message || cause.code})`, {
+      cause,
+    });
   });
   socket.on("error", () => {}); // "close" follows, which everybody listens to
   return socket;

@@ -24,7 +24,8 @@ export async function withMail<T>(data: MailData, work: (account: MailAccount) =
     auth: { user: data.user, pass: data.secret },
     logger: false,
     disableAutoIdle: true,
-    connectionTimeout: 20_000,
+    connectionTimeout: 60_000,
+    greetingTimeout: 60_000,
   });
   imap.on("error", () => {}); // the command it broke says so too
   try {
@@ -150,7 +151,8 @@ export class MailAccount {
     const transport = nodemailer.createTransport({
       ...{ host, port, secure: port === 465, requireTLS: true },
       auth: { user, pass: secret },
-      connectionTimeout: 20_000,
+      connectionTimeout: 60_000,
+      greetingTimeout: 60_000,
     });
     await transport.sendMail({ envelope: { from: address, to }, raw: content });
     // Gmail keeps what it sends by itself. With others a sent mail would be nowhere to be seen.

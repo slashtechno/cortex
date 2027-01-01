@@ -259,6 +259,7 @@ const exists = (id: string) => findSession(id) !== undefined;
 /** Runs the agent until every message has been answered. After a lost connection it tries again. */
 async function work(sessionId: string, job: Job, cutOff = false) {
   const { signal } = job.stopped;
+  const stopped = new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
   let failures = 0;
   let outage: Item | undefined;
   while (!signal.aborted) {
@@ -267,7 +268,13 @@ async function work(sessionId: string, job: Job, cutOff = false) {
     if (unsent.length === 0 && !cutOff && !inTerminal) return;
     let box: LiveBox | undefined;
     try {
-      box = await boxOf(sessionId);
+      const opening = boxOf(sessionId);
+      box = (await Promise.race([opening, stopped])) ?? undefined;
+      if (!box) {
+        // Stop does not wait for a slow pouch. What still works there from before is stopped once it answers.
+        opening.then((late) => stopAgent(late, sessionId)).catch(() => {});
+        return;
+      }
       if (outage) saveItem({ ...outage, data: { text: "Lost the box for a while. Carried on." } } as Item);
       outage = undefined;
       await (inTerminal ? followTerminal(sessionId, job, box) : runOnce(sessionId, job, box, unsent));

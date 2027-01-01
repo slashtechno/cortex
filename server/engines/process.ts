@@ -49,7 +49,7 @@ export const terminalCommand = (box: LiveBox, sessionId: string, folder: string,
 export function watchTerminal(box: LiveBox, sessionId: string): Agent {
   const active = `systemctl --user --quiet is-active ${unit(sessionId)}`;
   // The user's terminal starts it a moment after it gets the command.
-  const wait = `for i in $(seq 60); do ${active} && break; sleep .25; done; while ${active}; do sleep .5; done`;
+  const wait = `for i in $(seq 240); do ${active} && break; sleep .25; done; while ${active}; do sleep .5; done`;
   return {
     done: box.run(wait).then(
       () => {

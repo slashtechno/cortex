@@ -1,7 +1,7 @@
 // The connection to a box, over SSH. Everything Cortex does in a box goes through it.
 import type { Duplex } from "node:stream";
 import ssh2, { type ClientChannel, type SFTPWrapper } from "ssh2";
-import { type Box, openSsh, type Pouch } from "./pouch.ts";
+import { type Box, openSsh, type Pouch, patience } from "./pouch.ts";
 
 export type OpenBox = Awaited<ReturnType<typeof connect>>;
 
@@ -102,9 +102,11 @@ async function signIn(pouch: Pouch, box: Box, secretKey: string, onClose: () => 
     username: "dev",
     privateKey: secretKey,
     hostVerifier: (key: Buffer) => key.toString("base64") === expected,
-    // A laptop that slept leaves a connection that looks open. Two unanswered checks end it.
+    readyTimeout: patience,
+    // A laptop that slept leaves a connection that looks open. Two minutes without an answer end it. Less would
+    // also end that of a busy box, and its agent would be stopped and started again.
     keepaliveInterval: 15_000,
-    keepaliveCountMax: 2,
+    keepaliveCountMax: 8,
   });
   await ready.promise;
   return client;

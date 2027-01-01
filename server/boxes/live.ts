@@ -69,6 +69,8 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
   }
 }
 
+export const isOpen = (userId: string, name: string) => open.has(`${userId}/${name}`);
+
 /** Connects to those of a user's boxes that are running, without starting any. */
 export async function openRunning(userId: string, names: string[]): Promise<LiveBox[]> {
   const boxes = await listBoxes(currentPouch(userId));

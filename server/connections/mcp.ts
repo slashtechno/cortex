@@ -6,7 +6,7 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
+import { type ContentBlock, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import prettyBytes from "pretty-bytes";
 import type { Tool } from "../tools/tool.ts";
 import { type Connection, getConnection, listConnections, type McpData, saveConnection } from "./store.ts";
@@ -57,7 +57,12 @@ export async function loadTools({ user_id, id }: McpConnection) {
 }
 
 async function callTool({ user_id, id }: McpConnection, name: string, input: Record<string, unknown>) {
-  const result = await withServer(user_id, id, (client) => client.callTool({ name, arguments: input }));
+  const call = (client: Client) =>
+    client.callTool({ name, arguments: input }, undefined, { timeout: 5 * 60_000 }).catch((error) => {
+      if (!(error instanceof McpError && error.code === ErrorCode.RequestTimeout)) throw error;
+      throw new Error("The tool did not answer in 5 minutes. It may still be working on it.");
+    });
+  const result = await withServer(user_id, id, call);
   const text = (result.content as ContentBlock[]).map(asText).join("\n");
   if (result.isError) throw new Error(text || "The tool failed without saying why");
   return text || JSON.stringify(result.structuredContent ?? "Done.");

@@ -55,9 +55,9 @@ async function fetchModels(url: string, headers: Record<string, string>) {
   const response = await fetch(url, {
     headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(60_000),
   }).catch(() => {
-    throw new Error(`Cortex cannot reach ${new URL(url).host}`);
+    throw new Error(`Cortex cannot reach ${new URL(url).host}, or it took more than a minute`);
   });
   if (response.status === 401 || response.status === 403) throw new Error("That key was not accepted");
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
