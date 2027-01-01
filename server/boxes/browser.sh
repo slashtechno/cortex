@@ -4,9 +4,10 @@
 version=0.45.1
 folder=~/.cortex/tools/browser-$version
 if ! command -v chromium > /dev/null; then
-  echo "Installing Chromium, once for this box." >&2
-  sudo apt-get update -qq >&2
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends chromium > /dev/null 2>&1 || exit
+  echo "Installing Chromium, once for this box. This can take minutes." >&2
+  sudo apt-get update -qq
+  # Half an installation blocks every later one. With setsid, a time limit on this command does not cut it off.
+  setsid --wait sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends chromium > /dev/null || exit
 fi
 if [ ! -x $folder/bin/agent-browser ]; then
   rm -rf ~/.cortex/tools/browser-*
