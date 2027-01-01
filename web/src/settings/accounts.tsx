@@ -49,13 +49,7 @@ function AccountRow({ account }: { account: Account }) {
     <>
       <Row
         title={account.name}
-        about={
-          account.kind === "opencode"
-            ? "In Auto it asks nothing in the box. Some free models learn from what you send."
-            : plan
-              ? "Sign in once in each box, when a session there first uses it."
-              : new URL(account.url).host
-        }
+        about={kinds[account.kind].about ?? new URL(account.url).host}
         right={
           <More label={`Options for ${account.name}`}>
             <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setEditing(true)}>

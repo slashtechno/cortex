@@ -69,7 +69,7 @@ of at least 32,000 tokens (`OLLAMA_CONTEXT_LENGTH=32768`).
 ## OpenCode
 
 OpenCode has free models that need no sign-in, and sells access to more. Add it in Settings, Accounts, then choose "Set up" in
-the list of models of each box that should have it. [Its list](https://opencode.ai/docs/zen) says which free models learn from
+the list of models of each box that should have it, and Done. [Its list](https://opencode.ai/docs/zen) says which free models learn from
 what you send: give those a box without private files. A working session takes about 600 MB of memory.
 
 ## Your own browser

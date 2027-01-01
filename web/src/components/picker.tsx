@@ -3,7 +3,7 @@ import { Button, Combobox, Text, useCombobox } from "@mantine/core";
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-export type Choice = { value: string; label: string; group?: string; about?: string };
+export type Choice = { value: string; label: string; group?: string };
 
 export function Picker(props: {
   label: string; // for people who cannot see it, and while nothing is chosen
@@ -88,17 +88,12 @@ export function Picker(props: {
         )}
         <Combobox.Options mah={280} style={{ overflowY: "auto" }}>
           {[...groups].map(([group, choices]) => {
-            const options = choices.map(({ value, label, about }) => (
+            const options = choices.map(({ value, label }) => (
               <Combobox.Option key={value} value={value} active={value === props.value}>
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
                   {label}
                   {value === props.value && <Check size={14} style={{ marginLeft: 6, verticalAlign: -2 }} />}
                 </Text>
-                {about && (
-                  <Text size="xs" c="dimmed">
-                    {about}
-                  </Text>
-                )}
               </Combobox.Option>
             ));
             return group ? (

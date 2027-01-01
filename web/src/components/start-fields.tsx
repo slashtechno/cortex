@@ -5,20 +5,20 @@ import { ModelPicker } from "./model-picker.tsx";
 
 const asks = { strict: "On", auto: "Off" };
 
-/** What new sessions start with: in Settings, and for a box, which follows Settings until it has its own. */
+/** What a session starts with: in Settings, for a box, and for a schedule. Each follows what is above it until changed. */
 export function StartFields(props: {
   own: Defaults;
   onChange: (own: Defaults) => void;
   /** Where plans are asked for their models, as they are signed in there. */
   box: string | null;
-  /** Given for a box: what it follows. */
-  settings?: Defaults;
+  /** What it follows, and what that is called. Settings follows nothing. */
+  above?: { name: string; values: Defaults };
 }) {
-  const { own, onChange, box, settings } = props;
-  const above = startWith(settings ?? {});
-  const now = startWith(settings ?? {}, own);
+  const { own, onChange, box } = props;
+  const above = startWith(props.above?.values ?? {});
+  const now = startWith(props.above?.values ?? {}, own);
   const row = (name: keyof Defaults, inherited: string) => ({
-    about: settings && (own[name] ? `In Settings: ${inherited}` : "From Settings"),
+    about: props.above && `${own[name] ? `${props.above.name}: ${inherited}` : `As in ${props.above.name}`}`,
     restore: `Back to ${inherited}`,
     onRestore: own[name] && (() => onChange({ ...own, [name]: undefined })),
   });

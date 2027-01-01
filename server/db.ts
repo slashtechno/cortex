@@ -13,8 +13,9 @@ export function openDb(folder: string): Db {
   const db = new DatabaseSync(path);
   chmodSync(path, 0o600); // it holds tokens and keys
   // Exclusive, so a second Cortex on the same folder fails instead of running every session twice.
-  db.exec("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-  migrate(db);
+  db.exec("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;");
+  migrate(db); // without foreign keys, or replacing a table would delete every row that belongs to it
+  db.exec("PRAGMA foreign_keys = ON");
   return db;
 }
 
@@ -31,6 +32,8 @@ function migrate(db: Db) {
     if (number <= done) continue;
     transaction(db, () => {
       db.exec(readFileSync(join(migrations, file), "utf8"));
+      if (db.prepare("PRAGMA foreign_key_check").get())
+        throw new Error(`${file} leaves rows that belong to nothing`);
       db.exec(`PRAGMA user_version = ${number}`);
     });
   }

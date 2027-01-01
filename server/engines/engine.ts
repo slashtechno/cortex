@@ -48,7 +48,7 @@ export type ChatEvent =
   | { type: "note"; text: string; error?: boolean };
 
 /** For an agent that only goes on when it is told something. */
-export const carryOn = "You were interrupted. Check what was already done, then carry on.";
+export const interrupted = "You were interrupted. Check what was already done, then carry on.";
 
 export const isForChat = (event: AgentEvent): event is ChatEvent =>
   ["text", "thinking", "step", "note"].includes(event.type);

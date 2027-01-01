@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put here by Cortex. Opens one of your sessions in its agent's own interface.
+# Opens one of your sessions in its agent's own interface.
 # Usage: cortex [session id]     Without an id it shows a list to choose from.
 #        cortex browser --help   A browser for agents.
 set -euo pipefail

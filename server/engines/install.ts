@@ -45,7 +45,7 @@ function fx(version = "0.0.21"): Program {
     path: `${folder}/fx`,
     // Without HOME it leaves the user's shell settings alone.
     install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${folder} bash -s -- v${version}`,
-    env: (folder) => ({ FX_HOME: folder }),
+    env: (folder) => ({ FX_HOME: folder, FX_NO_OPEN_BROWSER: "1" }),
   };
 }
 

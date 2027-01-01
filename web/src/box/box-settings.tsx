@@ -1,7 +1,7 @@
 import { Box, Input, Stack } from "@mantine/core";
 import { useState } from "react";
 import type { Defaults } from "../../../server/sessions/defaults.ts";
-import { Choose, ChooseRow } from "../components/choose.tsx";
+import { ChooseRow } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { StartFields } from "../components/start-fields.tsx";
 import { Loaded } from "../components/ui.tsx";
@@ -49,7 +49,7 @@ export function BoxSettings({ box, onClose }: { box: string; onClose: () => void
 const contact = {
   off: "Agents here and there do not see each other.",
   ask: "Agents read each other's chats, and ask before they write.",
-  allow: "Agents read each other's chats, and write. After a question and an answer they ask.",
+  allow: "Agents read each other's chats, and write to each other.",
 };
 
 const onOff = { off: "Off", on: "On" };
@@ -71,25 +71,20 @@ function Fields(props: {
             own={start}
             onChange={(start) => onChange({ start })}
             box={props.box}
-            settings={props.settings}
-          />
-        </Box>
-      </Input.Wrapper>
-      <Input.Wrapper
-        label="Sessions in other boxes"
-        description={`${contact[others]} The stricter box decides.`}
-      >
-        <Box mt="xs">
-          <Choose
-            label="Sessions in other boxes"
-            choices={{ off: "Off", ask: "Ask", allow: "Allow" }}
-            value={others}
-            onChange={(others) => onChange({ others })}
+            above={{ name: "Settings", values: props.settings }}
           />
         </Box>
       </Input.Wrapper>
       <Input.Wrapper label="What its agents can use">
         <Stack gap="xs" mt="xs">
+          <ChooseRow
+            label="Sessions in other boxes"
+            about={`${contact[others]} The stricter box decides.`}
+            choices={{ off: "Off", ask: "Ask", allow: "Allow" }}
+            usual="off"
+            value={others}
+            onChange={(others) => onChange({ others })}
+          />
           <ChooseRow
             label="Git keys"
             choices={onOff}

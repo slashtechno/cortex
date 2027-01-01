@@ -15,6 +15,8 @@ export type Tool = {
   asks?: (input: never, session: Session) => Question | Promise<Question>;
   /** Used without asking in Auto. The user can change this for the tools of a connection. */
   allowed?: boolean;
+  /** When it does not ask in Auto although it is set to Ask. Shown beside that choice. */
+  exception?: string;
   /** Where that choice of the user's is kept. */
   rule?: { connection: string; tool: string };
   run: (input: never, session: Session) => Promise<string> | string;
@@ -30,6 +32,7 @@ export const tool = <Input extends z.ZodObject>({
   input: Input;
   asks?: (input: z.infer<Input>, session: Session) => Question | Promise<Question>;
   allowed?: boolean;
+  exception?: string;
   run: (input: z.infer<Input>, session: Session) => Promise<string> | string;
 }) =>
   ({

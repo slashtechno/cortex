@@ -30,9 +30,6 @@
   padding: 6px 10px;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
-.plain {
-  color: inherit;
-}
 .picture {
   max-width: 100%;
   display: block;

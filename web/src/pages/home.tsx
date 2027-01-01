@@ -87,7 +87,7 @@ function Found({ words }: { words: string }) {
     <Loaded query={found}>
       {(sessions) =>
         sessions.length > 0 ? (
-          <List title="Found" sessions={sessions} />
+          <List title={sessions.length === 50 ? "Found, the newest 50" : "Found"} sessions={sessions} />
         ) : (
           <Empty>No session has “{settled}” in it.</Empty>
         )

@@ -34,8 +34,8 @@ const noAccount = { error: "That account was removed. Choose another model." };
 /** Only the owner of a session reaches it. To anyone else it does not exist. */
 const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { session: store.Session } }>(
   async (c, next) => {
-    const session = store.listSessions(c.var.user.id).find(({ id }) => id === c.req.param("id"));
-    if (!session) return c.json({ error: "That session no longer exists" }, 404);
+    const session = store.findSession(c.req.param("id") ?? "");
+    if (session?.user_id !== c.var.user.id) return c.json({ error: "That session no longer exists" }, 404);
     c.set("session", session);
     await next();
   },
@@ -146,7 +146,7 @@ export const sessions = new Hono<SignedIn>()
     const first = store.listItems(id).find((item) => item.type === "user" && item.data.snapshot);
     const snapshot = first?.type === "user" && first.data.snapshot;
     if (!snapshot) return c.json({ diff: "" });
-    return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), id, folder, snapshot) });
+    return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), folder, snapshot) });
   })
   /** The chat to keep or send: Markdown, with or without the steps, or everything for finding a problem. */
   .get("/sessions/:id/export", ownSession, (c) => {

@@ -5,7 +5,7 @@ import type { LiveBox } from "../boxes/live.ts";
 import { quote } from "../boxes/shell.ts";
 import type { Deed } from "../sessions/items.ts";
 import { type Call, describeOther, overAcp, textPrompt, toolsFor } from "./acp.ts";
-import { carryOn, type Setup } from "./engine.ts";
+import { interrupted, type Setup } from "./engine.ts";
 import { inAccount, programs } from "./install.ts";
 
 const { path } = programs.opencode;
@@ -21,7 +21,7 @@ export const opencode = overAcp({
       command: [path, "--standalone", "--session", setup.agentId!],
     };
   },
-  carryOn: textPrompt(carryOn),
+  carryOn: textPrompt(interrupted),
   async steer(agent, sessionId, text) {
     const reply = await agent.request("_session/steering", { sessionId, ...textPrompt(text) });
     return (reply as { outcome: string }).outcome === "injected";

@@ -9,7 +9,8 @@ import { Loaded } from "../components/ui.tsx";
 import { api, send } from "../lib/api.ts";
 
 export const usualFolder = `${home}/work`;
-export const shortPath = (path: string) => path.replace(/^\/home\/dev(?=\/|$)/, "~");
+export const shortPath = (path: string) =>
+  `${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 const fullPath = (path: string) => (/^[/~]/.test(path) ? path.replace(/^~/, home) : `${home}/${path}`);
 
 /** Where a session works: its changes are shown and undone there. */

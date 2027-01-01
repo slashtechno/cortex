@@ -1,9 +1,9 @@
-import { Button, CopyButton, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Modal, Stack, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AskText, confirm } from "../components/dialogs.tsx";
-import { IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { Copyable, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, send, useAction, useMe } from "../lib/api.ts";
 
 /** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and sees nothing of theirs. */
@@ -80,24 +80,10 @@ export function PeopleSettings() {
       {link && (
         <Modal opened onClose={() => setLink(undefined)} title="Send them this link">
           <Stack>
-            <TextInput
-              value={link}
-              readOnly
-              aria-label="Link"
-              onFocus={(event) => event.currentTarget.select()}
-            />
+            <Copyable label="Link" value={link} />
             <Text size="sm" c="dimmed">
               It works once, for 7 days, and lets them choose a password.
             </Text>
-            <Group justify="flex-end">
-              <CopyButton value={link}>
-                {({ copied, copy }) => (
-                  <Button variant="filled" onClick={copy}>
-                    {copied ? "Copied" : "Copy"}
-                  </Button>
-                )}
-              </CopyButton>
-            </Group>
           </Stack>
         </Modal>
       )}

@@ -60,8 +60,9 @@ In Auto, a mail to your own address is sent without asking.
 "Auto" is a filter, not a wall. The reviewer is a model and can be wrong. OpenCode has none: in Auto it runs every command and
 changes every file in its box without asking. A tool you turned off is not there in either mode.
 
-A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. In both cases two
-agents can send a question and its answer, and then ask you before they go on. In the first column every message asks.
+A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. Nothing
+stops two agents from writing to each other for long: you see it in their chats, and can stop either. In the first column
+every message asks.
 
 An MCP server says itself which of its tools only read. Cortex believes it, so connect servers you trust.
 

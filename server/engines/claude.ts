@@ -17,8 +17,8 @@ import {
   type Agent,
   type Command,
   ConnectionLost,
-  carryOn,
   type Engine,
+  interrupted,
   isForChat,
   type Run,
   type Setup,
@@ -40,7 +40,7 @@ export const claude: Engine = {
   inTerminal,
   history,
   start(run) {
-    const messages = inbox(run.prompt ?? carryOn);
+    const messages = inbox(run.prompt ?? interrupted);
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
     const steered = new Map<string, number>();
@@ -49,23 +49,18 @@ export const claude: Engine = {
 
     const done = (async () => {
       const read = reader(run.on);
-      try {
-        for await (const message of conversation) {
-          for (const uuid of ("user_message_uuids" in message && message.user_message_uuids) || []) {
-            const id = steered.get(uuid);
-            if (id !== undefined) run.on({ type: "steered", id });
-            steered.delete(uuid);
-          }
-          read(message);
-          if (message.type === "result" && messages.waiting === 0) {
-            working = false;
-            // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
-            Promise.race([naming, sleep(10_000)]).then(messages.close);
-          }
+      for await (const message of conversation) {
+        for (const uuid of ("user_message_uuids" in message && message.user_message_uuids) || []) {
+          const id = steered.get(uuid);
+          if (id !== undefined) run.on({ type: "steered", id });
+          steered.delete(uuid);
         }
-      } catch (error) {
-        if (run.box.closed) throw new ConnectionLost();
-        throw error;
+        read(message);
+        if (message.type === "result" && messages.waiting === 0) {
+          working = false;
+          // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
+          Promise.race([naming, sleep(10_000)]).then(messages.close);
+        }
       }
       if (run.box.closed && working) throw new ConnectionLost();
     })();

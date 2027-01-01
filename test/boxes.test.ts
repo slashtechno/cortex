@@ -54,11 +54,31 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
         cd "my api" && git init -q && echo 1 > in && echo 1 > gone && echo x > .gitignore && git add .`);
       const before = await takeSnapshot(box, id, folder);
       await inFolder(`echo 2 > top; echo 2 > "my api/in"; echo 2 > "my api/new"; rm "my api/gone"`);
-      const changes = await changesSince(box, id, folder, before);
+      const changes = await changesSince(box, folder, before);
       for (const file of ["top", "my api/in", "my api/new", "my api/gone"])
         assert.ok(changes.includes(file), `${file} is not in:\n${changes}`);
-      await restoreSnapshot(box, id, folder, before);
+      await restoreSnapshot(box, folder, before);
       assert.equal(await inFolder(`cat top "my api/in" "my api/gone"; ls "my api"`), "1\n1\n1\ngone\nin\n");
+      await deleteSnapshots(box, id);
+      await box.run(`rm -rf ${folder}`);
+    }),
+
+    t.test("undo leaves alone what Git ignores, even when the agent changed what that is", async () => {
+      const id = `test-${crypto.randomUUID()}`;
+      const folder = `/home/dev/test/${id}`;
+      const inFolder = async (command: string) => (await box.run(`cd ${folder} && ${command}`)).out;
+      await box.run(`mkdir -p ${folder}/node_modules && cd ${folder} && echo secret > .gitignore
+        echo key > secret; echo a > "it's odd"; ln -s secret link; echo run > tool; chmod +x tool`);
+      const before = await takeSnapshot(box, id, folder);
+      await inFolder(
+        `rm .gitignore link "it's odd" && chmod -x tool && mkdir made && touch made/file node_modules/x`,
+      );
+      assert.match(await changesSince(box, folder, before), /^diff --git a\/made\/file b\/made\/file$/m);
+      await restoreSnapshot(box, folder, before);
+      assert.equal(
+        await inFolder(`cat secret link "it's odd"; test -x tool && ls -A . node_modules`),
+        "key\nkey\na\n.:\n.gitignore\nit's odd\nlink\nnode_modules\nsecret\ntool\n\nnode_modules:\nx\n",
+      );
       await deleteSnapshots(box, id);
       await box.run(`rm -rf ${folder}`);
     }),

@@ -117,7 +117,6 @@ export const IconButton = (props: {
   href?: string;
   loading?: boolean;
   disabled?: boolean;
-  filled?: boolean;
 }) => (
   <Tooltip label={props.label}>
     <ActionIcon
@@ -126,7 +125,6 @@ export const IconButton = (props: {
       loading={props.loading}
       disabled={props.disabled}
       {...(props.href && { component: "a", href: props.href })}
-      {...(props.filled && { variant: "filled", color: "blue" })}
     >
       <props.icon size={18} strokeWidth={1.75} />
     </ActionIcon>

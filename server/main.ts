@@ -43,7 +43,11 @@ const server = createServer(getRequestListener(app.fetch));
 server.on("upgrade", (request, socket, head) => {
   const first = request.url?.split("/")[2];
   const answer = first === "browser" ? answerBrowser : first === "sessions" ? answerWatch : answerTerminal;
-  answer(request, socket, head);
+  try {
+    answer(request, socket, head);
+  } catch {
+    socket.destroy(); // a request that makes no sense must not end Cortex
+  }
 });
 server.listen(port, host, () => console.log(`Cortex is at ${address}`));
 

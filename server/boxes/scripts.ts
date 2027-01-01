@@ -13,7 +13,7 @@ const browser = read("./browser.sh");
 export const cleanUp = `
   systemctl --user stop 'cortex-????????.service' 'cortex-????????.scope' 2>/dev/null
   rm -rf ~/.cortex /tmp/cortex-git-*.sock
-  if grep -q 'Put here by Cortex' ~/.local/bin/cortex 2>/dev/null; then rm ~/.local/bin/cortex; fi`;
+  if [ "$(readlink ~/.local/bin/cortex)" = ~/.cortex/cortex ]; then rm ~/.local/bin/cortex; fi`;
 
 /** Puts Cortex's scripts in a box, but not over another program called cortex. */
 export const commandSetup = (port: number, token: string) => `
@@ -21,5 +21,5 @@ export const commandSetup = (port: number, token: string) => `
   echo 'http://127.0.0.1:${port}/command ${token}' > ~/.cortex/address
   printf %s ${quote(gpg)} > ~/.cortex/gpg; chmod 755 ~/.cortex/gpg
   printf %s ${quote(browser)} > ~/.cortex/browser; chmod 755 ~/.cortex/browser
-  f=~/.local/bin/cortex
-  if [ ! -e $f ] || grep -q 'Put here by Cortex' $f; then printf %s ${quote(cortex)} > $f; chmod 755 $f; fi`;
+  printf %s ${quote(cortex)} > ~/.cortex/cortex; chmod 755 ~/.cortex/cortex
+  if [ ! -e ~/.local/bin/cortex ]; then ln -sf ~/.cortex/cortex ~/.local/bin/cortex; fi`;

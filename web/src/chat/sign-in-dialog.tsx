@@ -1,6 +1,7 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { kinds } from "../../../server/accounts/kinds.ts";
 import { Terminal } from "../box/terminal.tsx";
 import { Loaded, Problem } from "../components/ui.tsx";
 import { api, send, useAccounts, useAction } from "../lib/api.ts";
@@ -37,9 +38,15 @@ export function SignInDialog({
     onClose();
   };
   return (
-    <Modal opened onClose={close} title={`Sign in, in ${box}`} size="xl">
+    <Modal
+      opened
+      onClose={close}
+      title={`${kind && kinds[kind].free ? "Set up" : "Sign in"}, in ${box}`}
+      size="xl"
+    >
       <Stack>
         <Text size="sm">
+          {kind && kinds[kind].free && `${kinds[kind].about} For those, press Done. To use your account: `}
           Press Enter in the terminal, open the address it shows, and sign in there.
           {kind === "claude" && " Then paste the code you get back into the terminal."}
         </Text>

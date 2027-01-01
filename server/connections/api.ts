@@ -47,9 +47,9 @@ const change = z.object({
 /** What the page shows. A password or a calendar's link stays here. */
 function shown(connection: store.Connection) {
   const { id, name, kind, rules, data } = connection;
-  const tools = toolsOf(connection).map(({ name, asks, allowed }) => {
+  const tools = toolsOf(connection).map(({ name, asks, allowed, exception }) => {
     const usual: store.Rule = !asks || allowed ? "allow" : "ask";
-    return { name, reads: !asks, usual, rule: rules[name] ?? usual };
+    return { name, exception, reads: !asks, usual, rule: rules[name] ?? usual };
   });
   const mail = kind === "mail" ? { address: data.address, sender: data.sender, folders: data.folders } : null;
   const mcp =

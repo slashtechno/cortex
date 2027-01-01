@@ -6,7 +6,7 @@ import { getAccount } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
 import { claude } from "../engines/claude.ts";
-import { type Agent, ConnectionLost, type Setup } from "../engines/engine.ts";
+import { type Agent, ConnectionLost, interrupted, type Setup } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { opencode } from "../engines/opencode.ts";
@@ -23,6 +23,7 @@ import {
   listItems,
   listSessions,
   moveToEnd,
+  type Session,
   saveItem,
   titleFrom,
   unfinishedSessions,
@@ -140,7 +141,7 @@ export async function editMessage(sessionId: string, itemId: number, text: strin
     throw new Error("Only a message can be edited");
   if (undoFiles) {
     if (!message.data.snapshot) throw new Error("There is no copy of the files from before this message");
-    await restoreSnapshot(await boxOf(sessionId), sessionId, session.folder, message.data.snapshot);
+    await restoreSnapshot(await boxOf(sessionId), session.folder, message.data.snapshot);
   }
   // An agent that marks points in its conversation goes back to the last one. Another starts a new
   // conversation, which is given the kept part of this chat (see promptFor).
@@ -219,20 +220,22 @@ async function work(sessionId: string, job: Job, cutOff = false) {
     const inTerminal = getSession(sessionId).terminal !== null;
     const unsent = unsentIn(sessionId);
     if (unsent.length === 0 && !cutOff && !inTerminal) return;
+    let box: LiveBox | undefined;
     try {
-      const box = await boxOf(sessionId);
+      box = await boxOf(sessionId);
       if (outage) saveItem({ ...outage, data: { text: "Lost the box for a while. Carried on." } } as Item);
       outage = undefined;
       await (inTerminal ? followTerminal(sessionId, job, box) : runOnce(sessionId, job, box, unsent));
       cutOff = false;
       failures = 0;
     } catch (error) {
-      if (!(error instanceof ConnectionLost)) throw error;
+      // Whatever fails while the line to the box is broken, failed because of that.
+      if (!(error instanceof ConnectionLost || box?.closed)) throw error;
       closeApprovals(sessionId);
       cutOff = true;
       outage ??= addItem(sessionId, {
         type: "note",
-        data: { text: `Cannot reach the box. Trying again. (${error.message})` },
+        data: { text: `Cannot reach the box. Trying again. (${(error as Error).message})` },
       });
       const wait = [1, 2, 5, 10, 30][Math.min(failures++, 4)]!;
       await sleep(wait * 1000, undefined, { signal }).catch(() => {});
@@ -296,20 +299,28 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
   const session = getSession(sessionId);
   job.seen = false;
   if (unsent[0] && !unsent[0].data.snapshot) {
-    unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
-    saveItem(unsent[0]);
+    try {
+      unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
+      saveItem(unsent[0]);
+    } catch (error) {
+      if (box.closed) throw error;
+      const text = `File changes from here on cannot be undone. ${(error as Error).message}`;
+      addItem(sessionId, { type: "note", data: { text } });
+    }
   }
   const chat = chatWriter(sessionId);
   let agentId = "";
   job.agent = engine.start({
     ...setup,
     agentPoint: session.agent_point,
-    prompt: promptFor(session.agent_id, unsent),
+    prompt: promptFor(session, unsent),
     ask: (deed) => askUser(sessionId, deed),
     on(event) {
       if (event.type === "started") agentId = event.agentId;
       else if (event.type === "accepted") {
-        updateSession(sessionId, { agent_id: agentId, agent_point: null });
+        // The user can have changed the account meanwhile. Its agent cannot open this one's conversation.
+        if (getSession(sessionId).account_id === setup.account.id)
+          updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
       } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
       else if (event.type === "signIn") {
@@ -344,12 +355,12 @@ function nameSession(sessionId: string, title: string) {
 }
 
 /** The text for the agent, or null when there is nothing new and it should carry on. */
-function promptFor(agentId: string | null, unsent: UserItem[]): string | null {
+function promptFor({ id, agent_id }: Session, unsent: UserItem[]): string | null {
   const first = unsent[0];
-  if (!first) return null;
-  const text = unsent.map(({ data }) => asPrompt(data)).join("\n\n");
-  if (agentId) return text;
-  const earlier = listItems(first.session_id).filter((item) => item.id < first.id);
+  if (!first && agent_id) return null;
+  const text = first ? unsent.map(({ data }) => asPrompt(data)).join("\n\n") : interrupted;
+  if (agent_id) return text;
+  const earlier = listItems(id).filter((item) => !first || item.id < first.id);
   if (earlier.length === 0) return text;
   return `This continues an earlier conversation:\n\n${transcript(earlier)}\n\n---\n\nThe next message:\n\n${text}`;
 }

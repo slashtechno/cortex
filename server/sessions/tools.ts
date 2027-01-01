@@ -8,9 +8,6 @@ import { sendMessage } from "./runs.ts";
 import { findSession, listItems, type Session, searchSessions } from "./store.ts";
 import { transcript } from "./transcript.ts";
 
-/** A question and its answer. Agents that go on after that ask the user, or they might never stop. */
-const freeHops = 2;
-
 /** As much of a long chat as an agent can take in at once. It gets the end, and is told how to get more. */
 const page = 20_000;
 
@@ -36,7 +33,8 @@ export const sessionTools: Tool[] = [
               .filter(Boolean)
               .join(" | "),
           );
-        return lines.join("\n") || "There are none.";
+        const more = lines.length === 30 ? `\n(For older ones: skip ${skip + 30})` : "";
+        return lines.join("\n") + more || "There are none.";
       }
       const text = transcript(listItems(reachable(session, id).id), { steps: false });
       const end = text.length - skip;
@@ -52,23 +50,16 @@ export const sessionTools: Tool[] = [
     input: z.object({ id: z.string(), text: z.string().min(1) }),
     asks({ id, text }, session) {
       const to = reachable(session, id);
-      const free = contact(session.user_id, session.box, to.box) === "allow" && hopsTo(session) <= freeHops;
-      if (free && session.mode === "auto") return;
+      if (session.mode === "auto" && contact(session.user_id, session.box, to.box) === "allow") return;
       return { title: `Send a message to the session ${to.title}, in ${to.box}`, detail: text };
     },
     run({ id, text }, session) {
       const from = `${session.title} (session ${session.id})`;
-      sendMessage(reachable(session, id).id, text, { from, hops: hopsTo(session) });
+      sendMessage(reachable(session, id).id, text, { from });
       return "Sent.";
     },
   }),
 ];
-
-/** How long the row of agents gets with a message from this session. */
-function hopsTo(session: Session) {
-  const last = listItems(session.id).findLast((item) => item.type === "user");
-  return (last?.data.hops ?? 0) + 1;
-}
 
 function reachable(session: Session, id: string) {
   const other = findSession(id);

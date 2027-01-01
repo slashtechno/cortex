@@ -323,10 +323,11 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
         description="A session that asks before every change does so whatever you choose here."
       >
         <Stack gap="xs" mt="xs">
-          {tools.map(({ name, reads, usual }) => (
+          {tools.map(({ name, reads, usual, exception }) => (
             <ChooseRow
               key={name}
               label={name}
+              about={(rules[name] ?? usual) === "ask" ? exception : undefined}
               choices={{ off: "Off", ...(!reads && { ask: "Ask" }), allow: "Allow" }}
               usual={usual}
               value={rules[name] ?? usual}

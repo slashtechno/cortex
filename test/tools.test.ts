@@ -4,6 +4,7 @@ import { addUser } from "../server/auth/users.ts";
 import { saveChoices } from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
 import { listMemories } from "../server/memories/store.ts";
+import { getSchedule, listSchedules } from "../server/schedules/store.ts";
 import { addItem, addSession, listItems, type Session } from "../server/sessions/store.ts";
 import { answerApproval, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
@@ -70,14 +71,15 @@ test("sessions in two boxes know nothing of each other until the user allows it 
   assert.match(await useTool(web, "message_session", { id: diary.id, text: "hi" }), /Waiting for the user/);
 });
 
-test("two agents that may write to each other freely still stop to ask after a question and its answer", async () => {
-  const sessionIn = (title: string) =>
-    addSession({ ...place, user_id: user, title, mode: "auto", box: "pair" });
-  const [one, two] = [sessionIn("One"), sessionIn("Two")];
-  const write = (from: Session, to: Session) => useTool(from, "message_session", { id: to.id, text: "and?" });
-  assert.equal(await write(one, two), "Sent.");
-  assert.equal(await write(two, one), "Sent.");
-  assert.match(await write(one, two), /Waiting for the user/);
+test("an agent that changes when a schedule runs does not take it over from the session it belongs to", async () => {
+  const [owner, other] = [start("auto"), start("auto")];
+  await useTool(owner, "save_schedule", { text: "Look", timing: "0 9 * * *" });
+  await answerApproval(waiting(owner)[0]!, true);
+  const { id } = listSchedules(user).find(({ session_id }) => session_id === owner.id)!;
+  await useTool(other, "save_schedule", { id, text: "Look", timing: "0 10 * * *" });
+  await answerApproval(waiting(other)[0]!, true);
+  const { session_id, timing } = getSchedule(user, id)!;
+  assert.deepEqual({ session_id, timing }, { session_id: owner.id, timing: "0 10 * * *" });
 });
 
 test("a connection that is off for a box is not there for its agents", () => {

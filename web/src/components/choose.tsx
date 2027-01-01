@@ -11,7 +11,6 @@ type Props<Value extends string> = {
   value: Value;
   onChange: (value: Value) => void;
   small?: boolean;
-  disabled?: boolean;
 };
 
 export const Choose = <Value extends string>(props: Props<Value>) => (
@@ -21,7 +20,6 @@ export const Choose = <Value extends string>(props: Props<Value>) => (
     fullWidth={!props.small}
     value={props.value}
     onChange={(value) => props.onChange(value as Value)}
-    disabled={props.disabled}
     data={Object.entries<string | undefined>(props.choices).map(([value, label]) => ({ value, label }))}
   />
 );
@@ -43,7 +41,7 @@ export const SettingRow = (props: {
         </Text>
       )}
     </div>
-    <Group wrap="nowrap" gap={4} miw={0}>
+    <Group wrap="nowrap" gap={4} maw="65%" style={{ flexShrink: 0 }}>
       {props.onRestore && <IconButton icon={RotateCcw} label={props.restore} onClick={props.onRestore} />}
       {props.children}
     </Group>
@@ -51,9 +49,10 @@ export const SettingRow = (props: {
 );
 
 /** The same for a choice between a few things. */
-export const ChooseRow = <Value extends string>(props: Props<Value> & { usual: Value }) => (
+export const ChooseRow = <Value extends string>(props: Props<Value> & { usual: Value; about?: string }) => (
   <SettingRow
     label={props.label}
+    about={props.about}
     restore={`Back to ${props.choices[props.usual]}, the default`}
     onRestore={props.value === props.usual ? undefined : () => props.onChange(props.usual)}
   >

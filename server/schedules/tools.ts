@@ -51,13 +51,19 @@ export const scheduleTools: Tool[] = [
         ),
       new_session: z
         .boolean()
-        .default(false)
-        .describe("Start a new session each time, instead of going on in this one."),
+        .optional()
+        .describe(
+          "True starts a new session each time, false goes on in this one. Without it a new schedule goes on in this one, and an existing one stays where it is.",
+        ),
     }),
     asks: ({ id, text, timing, new_session }, session) => {
       nextTime(timing, zoneOf(session.user_id)); // a mistake goes back to the agent, not to the user
-      if (id) own(session, id);
-      const where = new_session ? "In a new session each time." : "In this session.";
+      const stays = id && own(session, id) && new_session === undefined;
+      const where = stays
+        ? "Where it runs stays the same."
+        : new_session
+          ? "In a new session each time."
+          : "In this session.";
       return {
         title: `${id ? "Change a schedule" : "Create a schedule"}: ${describeTiming(timing)}`,
         detail: `${text}\n\n${where}`,
@@ -65,13 +71,15 @@ export const scheduleTools: Tool[] = [
     },
     run({ id, text, timing, new_session }, session) {
       const { user_id, box, folder, account_id, model, mode } = session;
+      const { session_id, start } =
+        id && new_session === undefined
+          ? own(session, id)
+          : new_session
+            ? { session_id: null, start: { box, folder, account_id, model, mode } }
+            : { session_id: session.id, start: null };
       const saved = saveSchedule(
         user_id,
-        {
-          ...{ text, timing, time_zone: zoneOf(user_id) },
-          session_id: new_session ? null : session.id,
-          start: new_session ? { box, folder, account_id, model, mode } : null,
-        },
+        { text, timing, time_zone: zoneOf(user_id), session_id, start },
         id,
       );
       return `Saved. ${line(saved)}`;

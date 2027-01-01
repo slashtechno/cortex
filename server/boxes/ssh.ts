@@ -23,8 +23,11 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
 
   let adding: Promise<void> | undefined;
   const addLine = async () => {
-    lines.push(await signIn(pouch, name, secretKey, close));
-    adding = undefined;
+    try {
+      lines.push(await signIn(pouch, name, secretKey, close));
+    } finally {
+      adding = undefined;
+    }
   };
   await addLine();
   const client = lines[0]!;

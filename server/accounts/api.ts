@@ -60,8 +60,7 @@ export const accounts = new Hono<SignedIn>()
     const account = store.getAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
-    const open = box ? () => openBox(c.var.user.id, box) : noBox;
-    return c.json(await listModels(account, open, Boolean(c.req.query("setUp"))));
+    return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
   })
   /** What to run in a box's terminal to sign in to a plan there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {
@@ -71,7 +70,7 @@ export const accounts = new Hono<SignedIn>()
     await installed(await openBox(c.var.user.id, c.req.param("box")), engine);
     const folder = `mkdir -p ${accountFolder(account.id)}`;
     return c.json({
-      command: `${folder}; FX_NO_OPEN_BROWSER=1 ${inAccount(account)} ${programs[engine].path} ${signIn}`,
+      command: `${folder}; ${inAccount(account)} ${programs[engine].path} ${signIn}`,
     });
   });
 

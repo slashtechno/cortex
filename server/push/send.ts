@@ -31,8 +31,11 @@ const aMoment = 3000; // an open page marks what it shows as seen within this ti
 export function startPush() {
   const told = new Map<string, string>();
   const timers = new Map<string, NodeJS.Timeout>();
-  const newsOf = ({ seen, waiting, working }: Session) =>
-    seen ? "" : waiting ? "Needs you" : working ? "" : "New result";
+  const newsOf = ({ seen, waiting, working, failed }: Session) => {
+    if (seen) return "";
+    if (waiting) return "Needs you";
+    return working ? "" : failed ? "Stopped by a problem" : "New result";
+  };
 
   const look = (userId: string) => {
     timers.delete(userId);

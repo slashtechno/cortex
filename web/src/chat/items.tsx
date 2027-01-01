@@ -108,7 +108,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
         {item.data.snapshot && (
           <Checkbox
             label="Also undo file changes made since"
-            description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. Files that Git ignores stay.`}
+            description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. What Git ignores stays, and so do folders such as node_modules and dist.`}
             checked={undoFiles}
             onChange={(event) => setUndoFiles(event.currentTarget.checked)}
           />

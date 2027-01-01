@@ -1,13 +1,19 @@
 // Where models can come from. The kind decides which agent runs them.
 
 import { home } from "../boxes/shell.ts";
+
+const oncePerBox = "Sign in once in each box, when a session there first uses it.";
+const freeModels =
+  "Unless a session asks before every change, it asks nothing in the box. Some free models learn from what you send.";
+
 export const kinds = {
-  // signIn is the agent's own command for it, in the box. Without one, the account has a key.
-  claude: { engine: "claude", signIn: "auth login" },
-  chatgpt: { engine: "fx", signIn: "login codex" },
-  opencode: { engine: "opencode", signIn: "auth login --standalone opencode" },
-  anthropic: { engine: "claude", signIn: null },
-  openai: { engine: "fx", signIn: null },
+  // signIn is the agent's own command for it, in the box. Without one, the account has a key. free means that it has
+  // models that work before signing in. about is shown in Settings.
+  claude: { engine: "claude", signIn: "auth login", free: false, about: oncePerBox },
+  chatgpt: { engine: "fx", signIn: "login codex", free: false, about: oncePerBox },
+  opencode: { engine: "opencode", signIn: "auth login --standalone opencode", free: true, about: freeModels },
+  anthropic: { engine: "claude", signIn: null, free: false, about: null },
+  openai: { engine: "fx", signIn: null, free: false, about: null },
 } as const;
 
 export type Kind = keyof typeof kinds;

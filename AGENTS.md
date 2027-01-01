@@ -83,7 +83,7 @@ When two conflict, the earlier one wins.
   in and out of it (`server/boxes/store.ts`), because its sessions share all they have. A session decides how it works: model, mode,
   folder. Settings holds what is shared by all.
   The exception is what a new session starts with, model and mode: the one in Settings, unless the box has its own, unless the user
-  picks another (`startWith` in `server/sessions/defaults.ts`). Each level can go back to the one above. What a box forbids is not
+  picks another, for a session or a schedule (`startWith` in `server/sessions/defaults.ts`). Each level can go back to the one above. What a box forbids is not
   layered: a session that could lift it would make it worthless.
 - **Nothing happens by a rule the user cannot see.** No choice is copied from what was used last, or guessed.
 - **Plan sign-ins belong to the agent.** The user signs in to it inside a box.
@@ -100,7 +100,7 @@ When two conflict, the earlier one wins.
   mode no longer checks what other models do.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
-  Cortex does itself (undoing file changes), or every session goes without. A difference that
+  Cortex does itself (undoing file changes, with a copy of the folder for each message), or every session goes without. A difference that
   cannot be removed is said where the user chooses.
 - **Keys that act as the user stay in Cortex.** A box asks for each Git signature, over SSH's own agent protocol
   to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so

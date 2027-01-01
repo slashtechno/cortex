@@ -4,11 +4,12 @@ import dayjs from "dayjs";
 import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { nextTime } from "../../../server/schedules/timing.ts";
+import type { Defaults } from "../../../server/sessions/defaults.ts";
 import { usualFolder } from "../box/choose-folder.tsx";
 import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
-import { type ModelChoice, ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
+import { StartFields } from "../components/start-fields.tsx";
 import { api, type Schedule, type Session, send, useBoxes, useSessions, useStart } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { fromTiming, type Timing, toTiming } from "./timing-form.ts";
@@ -26,14 +27,14 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   const [timing, setTiming] = useState<Timing>(() => fromTiming(props.schedule?.timing ?? "0 9 * * *"));
   const [target, setTarget] = useState(props.schedule?.session_id ?? props.session?.id ?? newSession);
   const [chosenBox, setBox] = useState(from?.box ?? props.session?.box);
-  const [chosenModel, setModel] = useState<ModelChoice | undefined>(
-    from?.account_id ? { account_id: from.account_id, model: from.model } : undefined,
-  );
-  const [chosenMode, setMode] = useState(from?.mode);
+  const [own, setOwn] = useState<Defaults>({
+    mode: from?.mode,
+    model: from?.account_id ? { account_id: from.account_id, model: from.model } : undefined,
+  });
   const box = chosenBox ?? boxes[0]?.name ?? null;
   const start = useStart(box);
-  const model = chosenModel ?? start?.model ?? null;
-  const mode = chosenMode ?? start?.mode ?? "auto";
+  const model = own.model ?? start?.model;
+  const mode = own.mode ?? start?.mode;
   const time_zone = props.schedule?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const session = sessions.find(({ id }) => id === target);
 
@@ -53,7 +54,7 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
             : {
                 session_id: null,
                 start: {
-                  ...{ box: box!, account_id: model!.account_id, model: model!.model, mode },
+                  ...{ box: box!, account_id: model!.account_id, model: model!.model, mode: mode! },
                   folder: box === from?.box ? from.folder : usualFolder,
                 },
               }),
@@ -94,23 +95,23 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
             onChange={setTarget}
           />
           {!session && (
-            <>
-              <Picker
-                label="Choose a box"
-                icon={BoxIcon}
-                choices={boxes.map(({ name }) => ({ value: name, label: name }))}
-                value={box}
-                onChange={setBox}
-              />
-              <ModelPicker box={box} value={model} onChange={setModel} quiet={false} />
-            </>
+            <Picker
+              label="Choose a box"
+              icon={BoxIcon}
+              choices={boxes.map(({ name }) => ({ value: name, label: name }))}
+              value={box}
+              onChange={setBox}
+            />
           )}
         </Group>
       </Stack>
-      {!session && (
-        <Chip checked={mode === "strict"} onChange={(strict) => setMode(strict ? "strict" : "auto")}>
-          Ask before every change
-        </Chip>
+      {!session && start && (
+        <StartFields
+          own={own}
+          onChange={setOwn}
+          box={box}
+          above={{ name: "the box", values: { mode: start.mode, model: start.model ?? undefined } }}
+        />
       )}
     </FormDialog>
   );
