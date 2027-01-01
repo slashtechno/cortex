@@ -26,13 +26,10 @@ type Letter = z.infer<typeof letter>;
 
 export function mailTools(data: MailData): Tool[] {
   const folders = data.folders ? `Folders: ${data.folders.join(", ")}.` : "Every folder is open.";
-  const elsewhere = data.recipients.length
-    ? ` Elsewhere only mail to ${data.recipients.join(", ")} is shown.`
-    : "";
   return [
     tool({
       name: "search",
-      description: `Searches one folder of ${data.address}, newest first. ${folders}${elsewhere}`,
+      description: `Searches one folder of ${data.address}, newest first. ${folders}`,
       input: z.object({
         folder: z.string().default(data.folders?.[0] ?? "INBOX"),
         text: z.string().optional().describe("Words anywhere in the mail."),
@@ -125,11 +122,12 @@ export function mailTools(data: MailData): Tool[] {
     }),
     tool({
       name: "send",
-      description: `Sends a mail from ${data.address}. To that same address it never needs permission.`,
+      description: `Sends a mail from ${data.address}. To that same address it needs no permission in Auto.`,
       input: letter,
-      asks: (input) => {
+      asks: (input, { mode }) => {
         const everyone = recipientsOf(input); // a mistake goes back to the agent, not to the user
-        if (everyone.every((who) => who.toLowerCase() === data.address.toLowerCase())) return;
+        const own = everyone.every((who) => who.toLowerCase() === data.address.toLowerCase());
+        if (own && mode === "auto") return;
         return { title: `Send a mail to ${everyone.join(", ")}`, detail: describe(input) };
       },
       run: (input, session) =>

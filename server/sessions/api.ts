@@ -4,9 +4,11 @@ import { z } from "zod";
 import { getAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox } from "../boxes/live.ts";
-import { home } from "../boxes/shell.ts";
+import { changed } from "../changes.ts";
+import { getSetting, setSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { answerApproval } from "../tools/approvals.ts";
+import type { Defaults } from "./defaults.ts";
 import * as runs from "./runs.ts";
 import { changesSince, deleteSnapshots } from "./snapshots.ts";
 import * as store from "./store.ts";
@@ -22,7 +24,10 @@ const settings = z.object({
   mode: z.enum(["strict", "auto"]),
 });
 
-const browserFolder = (id: string) => `${home}/.cortex/pictures/cortex-${id}`;
+export const defaults = z.object({
+  model: z.object({ account_id: z.string(), model: z.string() }).optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
+});
 
 const noAccount = { error: "That account was removed. Choose another model." };
 
@@ -64,6 +69,12 @@ export const sessions = new Hono<SignedIn>()
       return c.json({ id: session.id });
     },
   )
+  .get("/defaults", (c) => c.json(getSetting<Defaults>(c.var.user.id, "defaults") ?? {}))
+  .put("/defaults", body(defaults), (c) => {
+    setSetting(c.var.user.id, "defaults", c.req.valid("json"));
+    changed(c.var.user.id, "defaults");
+    return c.json({});
+  })
   .use("/sessions/:id/*", ownSession)
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
@@ -88,12 +99,9 @@ export const sessions = new Hono<SignedIn>()
     const { id, box } = c.var.session;
     await runs.stopSession(id);
     store.deleteSession(id);
-    // The box may be stopped or gone. Then its copies and pictures go when it does.
+    // The box may be stopped or gone. Then its copies go when it does.
     openBox(c.var.user.id, box)
-      .then(async (connection) => {
-        await deleteSnapshots(connection, id);
-        await connection.run(`rm -rf ${browserFolder(id)}`);
-      })
+      .then((connection) => deleteSnapshots(connection, id))
       .catch(() => {});
     return c.json({});
   })
@@ -139,24 +147,6 @@ export const sessions = new Hono<SignedIn>()
     const snapshot = first?.type === "user" && first.data.snapshot;
     if (!snapshot) return c.json({ diff: "" });
     return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), id, folder, snapshot) });
-  })
-  /**
-   * What the agent did in the box's browser. Each step has a picture in the folder: see boxes/browser.sh. While it
-   * works, this also takes one of the page as it is now, so asking again and again shows it live.
-   */
-  .get("/sessions/:id/browser", ownSession, async (c) => {
-    const { id, box: name, working } = c.var.session;
-    const folder = browserFolder(id);
-    const box = await openBox(c.var.user.id, name);
-    const { out } = await box.run(`cat ${folder}/steps 2>/dev/null`);
-    const steps = out
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => line.split("\t"))
-      .map(([time, command = ""]) => ({ time: Number(time), command }));
-    const look = `BROWSER_OF=cortex-${id} bash -lc '~/.local/bin/cortex browser screenshot --filename=${folder}/now.jpg'`;
-    const live = steps.length > 0 && Boolean(working) && (await box.run(look)).code === 0;
-    return c.json({ folder, steps, live });
   })
   /** The chat to keep or send: Markdown, with or without the steps, or everything for finding a problem. */
   .get("/sessions/:id/export", ownSession, (c) => {

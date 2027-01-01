@@ -39,6 +39,7 @@ export const theme = createTheme({
     Tabs: Tabs.extend({
       // The other way of hiding a kept panel stops what runs in it, such as a shell.
       defaultProps: { variant: "pills", keepMounted: false, keepMountedMode: "display-none" },
+      styles: { tab: { paddingInline: 12 } },
       vars: () => ({
         root: { "--tabs-color": "var(--selected)", "--tabs-text-color": "var(--mantine-color-text)" },
       }),

@@ -41,6 +41,16 @@ test("days missed while Cortex was off are made up for once, and the next is in 
   assert.equal(listSessions(user).length, 1);
 });
 
+test("a schedule whose account was removed still starts its session, which says so", async () => {
+  const { id } = saveSchedule(user, { ...everyMorning, start: { ...start, account_id: "removed" } });
+  overslept(id);
+  runDue();
+  await sleep(50);
+  const schedule = getSchedule(user, id)!;
+  assert.equal(schedule.paused, 0);
+  assert.ok(listItems(schedule.last_id!).some(({ type }) => type === "note"));
+});
+
 test("a time is the user's own, also when the clocks change", () => {
   const day = (date: string) =>
     new Date(nextTime("0 9 * * *", "Europe/Berlin", new Date(date))!).toISOString();

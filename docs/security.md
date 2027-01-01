@@ -44,7 +44,7 @@ Each session has one of two modes.
 
 |                                      | Ask before every change        | Auto                                      |
 | ------------------------------------ | ------------------------------ | ----------------------------------------- |
-| Commands, and changes to files       | asks                           | the agent's own reviewer decides          |
+| Commands, and changes to files       | asks                           | the agent's own reviewer decides, below   |
 | Reading files in the box             | does not ask                   | does not ask                              |
 | Mail, calendar and MCP, only reading | does not ask                   | does not ask                              |
 | Mail: marking, and saving a draft    | asks                           | does not ask, unless you chose Ask for it |
@@ -55,9 +55,10 @@ Each session has one of two modes.
 | Your browser: filling in a field     | asks                           | does not ask, unless you chose Ask for it |
 | Saving a memory, setting a schedule  | asks                           | asks                                      |
 
-A mail to your own address is sent without asking in both.
+In Auto, a mail to your own address is sent without asking.
 
-"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. A tool you turned off is not there in either mode.
+"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. OpenCode has none: in Auto it runs every command and
+changes every file in its box without asking. A tool you turned off is not there in either mode.
 
 A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. In both cases two
 agents can send a question and its answer, and then ask you before they go on. In the first column every message asks.

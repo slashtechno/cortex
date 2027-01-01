@@ -55,8 +55,6 @@ export type Mail = {
   from: string;
   to: string;
   cc: string;
-  /** Everybody it was addressed or delivered to, as bare addresses. */
-  recipients: string[];
   date: string;
   subject: string;
   text: string;
@@ -66,16 +64,12 @@ export type Mail = {
 /** Reads a whole mail, or only its headers. */
 export async function parseMail(source: Buffer): Promise<Mail> {
   const mail = await PostalMime.parse(source, { attachmentEncoding: "arraybuffer" });
-  const delivered = mail.headers
-    .filter(({ key }) => key === "delivered-to" || key === "x-original-to")
-    .map(({ value }) => value.replace(/[<>]/g, "").trim());
   return {
     id: mail.messageId ?? "",
     references: (mail.references ?? "").split(/\s+/).filter(Boolean),
     from: people(mail.from && [mail.from]),
     to: people(mail.to),
     cc: people(mail.cc),
-    recipients: [...delivered, ...each(mail.to), ...each(mail.cc)].map((address) => address.toLowerCase()),
     date: mail.date ?? "",
     subject: mail.subject ?? "",
     text: (mail.text?.trim() || convert(mail.html ?? "", { wordwrap: false })).trim(),
@@ -87,7 +81,6 @@ export async function parseMail(source: Buffer): Promise<Mail> {
 }
 
 const flat = (list: Address[] = []) => list.flatMap((one) => one.group ?? [one]);
-const each = (list?: Address[]) => flat(list).flatMap(({ address }) => address || []);
 export const people = (list?: Address[]) =>
   flat(list)
     .map(({ name, address }) => (name ? `${name} <${address}>` : address))

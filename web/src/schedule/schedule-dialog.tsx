@@ -7,34 +7,33 @@ import { nextTime } from "../../../server/schedules/timing.ts";
 import { usualFolder } from "../box/choose-folder.tsx";
 import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
-import { ModelPicker } from "../components/model-picker.tsx";
+import { type ModelChoice, ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
-import { api, type Schedule, type Session, send, useBoxes, useSessions } from "../lib/api.ts";
+import { api, type Schedule, type Session, send, useBoxes, useSessions, useStart } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { fromTiming, type Timing, toTiming } from "./timing-form.ts";
 
 const newSession = "new";
 
 /** Creates or changes a schedule. Given a session, the new one goes on in it. */
-export function ScheduleDialog(props: {
-  schedule?: Schedule;
-  session?: Session;
-  text?: string;
-  onClose: () => void;
-}) {
+export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; onClose: () => void }) {
   const sessions = (useSessions().data ?? []).filter(
     ({ id, archived }) => !archived || id === props.schedule?.session_id,
   );
   const boxes = useBoxes().data ?? [];
-  const from = props.schedule?.start ?? props.session ?? sessions[0]; // the choices of the last session
-  const [text, setText] = useState(props.schedule?.text ?? props.text ?? "");
+  const from = props.schedule?.start;
+  const [text, setText] = useState(props.schedule?.text ?? "");
   const [timing, setTiming] = useState<Timing>(() => fromTiming(props.schedule?.timing ?? "0 9 * * *"));
   const [target, setTarget] = useState(props.schedule?.session_id ?? props.session?.id ?? newSession);
-  const [box, setBox] = useState(from?.box ?? boxes[0]?.name ?? null);
-  const [model, setModel] = useState(
-    from?.account_id ? { account_id: from.account_id, model: from.model } : null,
+  const [chosenBox, setBox] = useState(from?.box ?? props.session?.box);
+  const [chosenModel, setModel] = useState<ModelChoice | undefined>(
+    from?.account_id ? { account_id: from.account_id, model: from.model } : undefined,
   );
-  const [mode, setMode] = useState(from?.mode ?? "auto");
+  const [chosenMode, setMode] = useState(from?.mode);
+  const box = chosenBox ?? boxes[0]?.name ?? null;
+  const start = useStart(box);
+  const model = chosenModel ?? start?.model ?? null;
+  const mode = chosenMode ?? start?.mode ?? "auto";
   const time_zone = props.schedule?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const session = sessions.find(({ id }) => id === target);
 
@@ -43,7 +42,7 @@ export function ScheduleDialog(props: {
       title={props.schedule ? "Edit schedule" : "New schedule"}
       button={props.schedule ? "Save" : "Create"}
       onClose={props.onClose}
-      disabled={!text.trim() || (!session && !(box && model))}
+      disabled={!text.trim() || (!session && !(box && model && start))}
       onSubmit={() => {
         const json = {
           text,
@@ -54,7 +53,7 @@ export function ScheduleDialog(props: {
             : {
                 session_id: null,
                 start: {
-                  ...{ box: box!, ...model!, mode },
+                  ...{ box: box!, account_id: model!.account_id, model: model!.model, mode },
                   folder: box === from?.box ? from.folder : usualFolder,
                 },
               }),

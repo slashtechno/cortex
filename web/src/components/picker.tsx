@@ -20,7 +20,6 @@ export function Picker(props: {
   empty?: ReactNode;
   /** Always at the end of the list, such as a way to add to it. */
   footer?: { label: string; run: () => void };
-  onOpen?: () => void;
   disabled?: boolean;
 }) {
   const { search = true } = props;
@@ -31,7 +30,6 @@ export function Picker(props: {
       setTyped("");
     },
     onDropdownOpen: () => {
-      props.onOpen?.();
       if (search) list.focusSearchInput();
     },
   });

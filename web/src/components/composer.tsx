@@ -1,13 +1,13 @@
 // Where a message is written: on Home for a new session, and in every chat.
 import { ActionIcon, Group, Menu, Textarea, Tooltip } from "@mantine/core";
-import { ArrowUp, Paperclip, Plus, ShieldQuestion, Square } from "lucide-react";
+import { ArrowUp, Paperclip, Plus, RotateCcw, ShieldQuestion, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
 import { putFile } from "../lib/files.ts";
 import classes from "./composer.module.css";
 import { Tag } from "./tag.tsx";
-import { Problem } from "./ui.tsx";
+import { IconButton, Problem } from "./ui.tsx";
 
 export type Mode = "strict" | "auto";
 
@@ -24,6 +24,8 @@ export function Composer(props: {
   children?: ReactNode;
   tags?: ReactNode;
   menu?: ReactNode;
+  /** Puts the model and mode back to the default. Left out when they are. */
+  onRestore?: () => void;
   onStop?: () => void;
   stopping?: boolean;
 }) {
@@ -131,6 +133,9 @@ export function Composer(props: {
           </Menu.Dropdown>
         </Menu>
         <div className={classes.choices}>{props.children}</div>
+        {props.onRestore && (
+          <IconButton icon={RotateCcw} label="Back to the default model and mode" onClick={props.onRestore} />
+        )}
         {props.onStop && (
           <Tooltip label="Stop">
             <ActionIcon variant="default" aria-label="Stop" onClick={props.onStop} loading={props.stopping}>

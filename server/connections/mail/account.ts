@@ -64,9 +64,8 @@ export class MailAccount {
 
   /** The newest mails that match, newest first, and how many match in all. */
   async search(folder: string, wanted: Search, limit: number) {
-    const { data, imap } = this;
-    const open = inFolders(data, folder);
-    if (!open && data.recipients.length === 0) throw outside(folder);
+    const { imap } = this;
+    checkFolder(this.data, folder);
     const { to, since, before, unread, starred, ...words } = wanted;
     const query: SearchObject = {
       all: true,
@@ -77,9 +76,6 @@ export class MailAccount {
       ...(before && { before }),
       ...(unread && { seen: false }),
       ...(starred && { flagged: true }),
-      ...(!open && {
-        or: data.recipients.flatMap((who) => recipientHeaders.map((name) => ({ header: { [name]: who } }))),
-      }),
     };
     return this.in(folder, async () => {
       const found = (await imap.search(query, { uid: true })) || [];
@@ -87,12 +83,11 @@ export class MailAccount {
       if (newest.length === 0) return { mails: [], total: 0 };
       const rows = await imap.fetchAll(
         newest,
-        { envelope: true, flags: true, internalDate: true, headers: recipientHeaders },
+        { envelope: true, flags: true, internalDate: true },
         { uid: true },
       );
       const mails = [];
-      for (const { uid, envelope, flags, internalDate, headers } of rows.sort((a, b) => b.uid - a.uid)) {
-        if (!open && !toAllowed(data, (await parseMail(headers ?? Buffer.alloc(0))).recipients)) continue;
+      for (const { uid, envelope, flags, internalDate } of rows.sort((a, b) => b.uid - a.uid)) {
         mails.push({
           id: `${uid}@${folder}`,
           from: people(envelope?.from as Parameters<typeof people>[0]),
@@ -103,7 +98,7 @@ export class MailAccount {
             .join(", "),
         });
       }
-      return { mails, total: open ? found.length : mails.length };
+      return { mails, total: found.length };
     });
   }
 
@@ -113,15 +108,12 @@ export class MailAccount {
 
   private async open(id: string, part: { source: true } | { headers: true }): Promise<Mail> {
     const { uid, folder } = parseId(id);
+    checkFolder(this.data, folder);
     const found = await this.in(folder, () => this.imap.fetchOne(String(uid), part, { uid: true }));
     const content = found ? (found.source ?? found.headers) : undefined;
-    const mail = content && (await parseMail(content));
-    // The same words whether it is missing or not allowed, so that nobody can find out which.
-    if (!mail || !(inFolders(this.data, folder) || toAllowed(this.data, mail.recipients)))
-      throw new Error(
-        `There is no mail ${id} that you may read. Ids come from search, and change when a mail moves.`,
-      );
-    return mail;
+    if (!content)
+      throw new Error(`There is no mail ${id}. Ids come from search, and change when a mail moves.`);
+    return parseMail(content);
   }
 
   async move(ids: string[], to: string) {
@@ -179,27 +171,17 @@ export class MailAccount {
   }
 }
 
-const recipientHeaders = ["to", "cc", "delivered-to", "x-original-to"];
-
 const same = (a: string, b: string) =>
   a === b || (a.toUpperCase() === "INBOX" && b.toUpperCase() === "INBOX");
 const inFolders = ({ folders }: MailData, folder: string) =>
   !folders || folders.some((one) => same(one, folder));
 
-/** Senders can write any recipient they like, but that only lets in the mail they sent themselves. */
-const toAllowed = (data: MailData, recipients: string[]) =>
-  data.recipients.some((allowed) =>
-    recipients.some((who) => (allowed.startsWith("@") ? who.endsWith(allowed) : who === allowed)),
-  );
-
 export function checkFolder(data: MailData, folder: string) {
-  if (!inFolders(data, folder)) throw outside(folder);
+  if (!inFolders(data, folder))
+    throw new Error(
+      `You may not use the folder ${folder}. The user chooses folders in Cortex, under Settings, Connections.`,
+    );
 }
-
-const outside = (folder: string) =>
-  new Error(
-    `You may not use the folder ${folder}. The user chooses folders in Cortex, under Settings, Connections.`,
-  );
 
 /** Mails are numbered within a folder, so an id says both: 12@INBOX */
 function parseId(id: string) {

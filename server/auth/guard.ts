@@ -1,5 +1,7 @@
+import type { IncomingMessage } from "node:http";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
+import { parse } from "hono/utils/cookie";
 import { type User, userForToken } from "./users.ts";
 
 export const cookieName = "cortex";
@@ -14,6 +16,13 @@ export const signedIn = createMiddleware<SignedIn>(async (c, next) => {
   c.set("user", user);
   await next();
 });
+
+/** The same for a socket, which has no route: whose page opens it, if they are signed in. */
+export function userOfPage({ headers }: IncomingMessage): User | undefined {
+  // A page of another site can open one with the user's cookie, so its address must be ours.
+  const origin = headers.origin && new URL(headers.origin).host;
+  if (origin === headers.host) return userForToken(parse(headers.cookie ?? "")[cookieName] ?? "", "login");
+}
 
 export const adminOnly = createMiddleware<SignedIn>(async (c, next) => {
   if (!c.var.user.admin) return c.json({ error: "Only an admin can do that" }, 403);

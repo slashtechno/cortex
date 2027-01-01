@@ -60,7 +60,8 @@ export const accounts = new Hono<SignedIn>()
     const account = store.getAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
-    return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
+    const open = box ? () => openBox(c.var.user.id, box) : noBox;
+    return c.json(await listModels(account, open, Boolean(c.req.query("setUp"))));
   })
   /** What to run in a box's terminal to sign in to a plan there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {

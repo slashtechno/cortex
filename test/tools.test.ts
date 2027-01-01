@@ -58,7 +58,7 @@ test("sessions in two boxes know nothing of each other until the user allows it 
   const [web, diary] = [sessionIn("web", "Look up trains"), sessionIn("diary", "Private letters")];
   addItem(diary.id, { type: "text", data: { text: "a secret" } });
   const contact = (box: string, others: "off" | "ask" | "allow") =>
-    saveChoices(user, box, { git: true, others, without: [] });
+    saveChoices(user, box, { git: true, others, without: [], start: {} });
 
   contact("web", "allow"); // one side alone opens nothing
   assert.doesNotMatch(await useTool(web, "read_sessions", { search: "secret" }), /Private letters/);
@@ -85,6 +85,6 @@ test("a connection that is off for a box is not there for its agents", () => {
   const id = addConnection(user, { name: "Diary", kind: "calendar", data });
   const has = (box: string) =>
     toolsFor({ ...start("auto"), box }).some(({ name }) => name.startsWith("diary_"));
-  saveChoices(user, "web", { git: true, others: "off", without: [id] });
+  saveChoices(user, "web", { git: true, others: "off", without: [id], start: {} });
   assert.deepEqual([has("web"), has("home")], [false, true]);
 });

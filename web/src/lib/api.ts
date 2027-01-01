@@ -2,6 +2,7 @@ import { notifications } from "@mantine/notifications";
 import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { type ClientResponse, hc, type InferResponseType } from "hono/client";
 import type { Api } from "../../../server/api.ts";
+import { startWith } from "../../../server/sessions/defaults.ts";
 
 export const api = hc<Api>("/api");
 
@@ -49,6 +50,7 @@ export type Account = InferResponseType<typeof api.accounts.$get, 200>[number];
 export type Connection = InferResponseType<typeof api.connections.$get, 200>[number];
 export type Memory = InferResponseType<typeof api.memories.$get, 200>[number];
 export type Schedule = InferResponseType<typeof api.schedules.$get, 200>[number];
+export type Choices = InferResponseType<(typeof api.boxes)[":box"]["choices"]["$get"], 200>;
 export type Box = InferResponseType<typeof api.boxes.$get, 200>[number];
 
 // ---- what several screens show. The key is the name the server uses when it changes. ----
@@ -64,6 +66,24 @@ export const useMemories = () =>
   useQuery({ queryKey: ["memories"], queryFn: () => send(api.memories.$get()) });
 export const useSchedules = () =>
   useQuery({ queryKey: ["schedules"], queryFn: () => send(api.schedules.$get()) });
+export const useDefaults = () =>
+  useQuery({ queryKey: ["defaults"], queryFn: () => send(api.defaults.$get()) });
+export const useChoices = (box: string | null) =>
+  useQuery({
+    queryKey: ["boxes", box, "choices"],
+    queryFn: () => send(api.boxes[":box"].choices.$get({ param: { box: box! } })),
+    enabled: box !== null,
+  });
+
+/** What a new session in a box starts with. Undefined until that is known. */
+export function useStart(box: string | null) {
+  const [settings, own, accounts] = [useDefaults().data, useChoices(box).data, useAccounts().data];
+  if (!settings || !accounts || !own) return;
+  const { model, mode } = startWith(settings, own.start);
+  // With its account removed, none is chosen. Another one in its place could send private work elsewhere.
+  return { mode, model: accounts.some(({ id }) => id === model?.account_id) ? model : null };
+}
+
 export const usePouch = () => useQuery({ queryKey: ["pouch"], queryFn: () => send(api.pouch.$get()) });
 
 export function useBoxes() {

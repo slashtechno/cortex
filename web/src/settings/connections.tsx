@@ -8,7 +8,6 @@ import {
   PasswordInput,
   ScrollArea,
   Stack,
-  TagsInput,
   Text,
   TextInput,
 } from "@mantine/core";
@@ -243,7 +242,6 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
   const [secret, setSecret] = useState("");
   const [sender, setSender] = useState(mail?.sender ?? "");
   const [folders, setFolders] = useState(mail?.folders ?? null);
-  const [recipients, setRecipients] = useState(mail?.recipients ?? []);
   const [rules, setRules] = useState(Object.fromEntries(tools.map(({ name, rule }) => [name, rule])));
   const changedRules = Object.fromEntries(
     tools.flatMap(({ name, usual }) => (rules[name] && rules[name] !== usual ? [[name, rules[name]]] : [])),
@@ -270,7 +268,7 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
             json: {
               name,
               rules: changedRules,
-              ...(mail && { sender, folders, recipients }),
+              ...(mail && { sender, folders }),
               ...(secret && { secret }),
             },
           }),
@@ -310,14 +308,6 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
             )}
           </Stack>
         </Input.Wrapper>
-      )}
-      {mail && folders && (
-        <TagsInput
-          label="And mail to these addresses, in any folder"
-          description="Such as robin@example.com, or @example.com for everyone there."
-          value={recipients}
-          onChange={setRecipients}
-        />
       )}
       {browser && <Pairing browser={browser} />}
       {mcp?.signsIn && (

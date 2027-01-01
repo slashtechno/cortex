@@ -80,6 +80,14 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     );
   }
 
+  /** Reaches a program in the box that listens on a port of its localhost. */
+  const connectTo = (port: number) =>
+    new Promise<Duplex>((resolve, reject) =>
+      client.forwardOut("127.0.0.1", 0, "127.0.0.1", port, (error, stream) =>
+        error ? reject(error) : resolve(stream),
+      ),
+    );
+
   let sftp: Promise<SFTPWrapper> | undefined;
   /** The box's files. */
   function files() {
@@ -94,6 +102,7 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     run,
     listen,
     listenOnSocket,
+    connectTo,
     files,
     close,
     get closed() {

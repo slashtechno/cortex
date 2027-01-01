@@ -1,10 +1,8 @@
 // A terminal in a box, for quick commands from the page. Its shell ends when the page closes it.
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { parse } from "hono/utils/cookie";
 import { WebSocketServer } from "ws";
-import { cookieName } from "../auth/guard.ts";
-import { userForToken } from "../auth/users.ts";
+import { userOfPage } from "../auth/guard.ts";
 import { openBox } from "./live.ts";
 import { home, quote } from "./shell.ts";
 
@@ -14,10 +12,8 @@ const sockets = new WebSocketServer({ noServer: true });
 export function answerTerminal(request: IncomingMessage, socket: Duplex, head: Buffer) {
   const url = new URL(request.url ?? "", "http://cortex");
   const box = /^\/api\/boxes\/([a-z0-9-]+)\/terminal$/.exec(url.pathname)?.[1];
-  const user = userForToken(parse(request.headers.cookie ?? "")[cookieName] ?? "", "login");
-  // A page of another site can open a socket here with the user's cookie, so its address must be ours.
-  const origin = request.headers.origin && new URL(request.headers.origin).host;
-  if (!box || !user || origin !== request.headers.host) return socket.destroy();
+  const user = userOfPage(request);
+  if (!box || !user) return socket.destroy();
 
   sockets.handleUpgrade(request, socket, head, async (page) => {
     try {

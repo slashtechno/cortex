@@ -5,6 +5,7 @@ import { useMe } from "../lib/api.ts";
 import { AccountSettings } from "./accounts.tsx";
 import { ArchiveSettings } from "./archive.tsx";
 import { ConnectionSettings } from "./connections.tsx";
+import { DefaultSettings } from "./defaults.tsx";
 import { GitSettings } from "./git.tsx";
 import { MemorySettings } from "./memory.tsx";
 import { PeopleSettings } from "./people.tsx";
@@ -13,6 +14,7 @@ import { ProfileSettings } from "./profile.tsx";
 
 const sections = [
   { id: "accounts", name: "Accounts", show: AccountSettings },
+  { id: "defaults", name: "Defaults", show: DefaultSettings },
   { id: "connections", name: "Connections", show: ConnectionSettings },
   { id: "memory", name: "Memory", show: MemorySettings },
   { id: "pouch", name: "Pouch", show: PouchSettings },

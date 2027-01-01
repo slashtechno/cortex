@@ -1,10 +1,10 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Cpu } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { kinds } from "../../../server/accounts/kinds.ts";
 import { SignInDialog } from "../chat/sign-in-dialog.tsx";
-import { api, send, useAccounts } from "../lib/api.ts";
+import { api, send, useAccounts, useAction } from "../lib/api.ts";
 import { Picker } from "./picker.tsx";
 
 export type ModelChoice = { account_id: string; model: string };
@@ -43,20 +43,45 @@ export function ModelPicker(props: {
   const failed = accounts.filter((_, index) => lists[index]?.isError);
   // A plan only says which models it has once it is signed in, and that is done in each box.
   const signIns = failed
-    .filter(({ kind }) => props.box && kinds[kind].signIn)
+    .filter(({ kind }) => props.box && kinds[kind].signIn && kind !== "opencode")
     .map(({ id, name }) => ({ value: `sign-in ${id}`, label: `Sign in, in ${props.box}`, group: name }));
+  // OpenCode works without signing in, but has to be in the box before it says what it has.
+  const openCode = accounts.flatMap(({ id, name, kind }, index) => {
+    if (kind !== "opencode" || !props.box || lists[index]?.isPending) return [];
+    return lists[index]?.isError
+      ? { value: `set-up ${id}`, label: `Set up, in ${props.box}`, group: name }
+      : { value: `sign-in ${id}`, label: `Sign in for more, in ${props.box}`, group: name };
+  });
+  const queries = useQueryClient();
+  const setUp = useAction(
+    (id: string) =>
+      send(
+        api.accounts[":id"].models.$get({
+          param: { id },
+          query: { box: props.box!, setUp: "yes" },
+        } as never),
+      ),
+    { onSuccess: (models, id) => queries.setQueryData(["models", id, props.box], models) },
+  );
 
   return (
     <>
       <Picker
         quiet={props.quiet ?? true}
         icon={Cpu}
-        label="Choose a model"
-        choices={[...(missing ? [{ value: current!, label: value.model }] : []), ...known, ...signIns]}
-        value={current}
+        label={setUp.isPending ? "Setting up" : "Choose a model"}
+        disabled={setUp.isPending}
+        choices={[
+          ...(missing ? [{ value: current!, label: value.model }] : []),
+          ...known,
+          ...signIns,
+          ...openCode,
+        ]}
+        value={setUp.isPending ? null : current}
         onChange={(choice) => {
           const space = choice.indexOf(" ");
           if (choice.startsWith("sign-in ")) setSigningIn(choice.slice(space + 1));
+          else if (choice.startsWith("set-up ")) setUp.mutate(choice.slice(space + 1));
           else props.onChange({ account_id: choice.slice(0, space), model: choice.slice(space + 1) });
         }}
         empty={

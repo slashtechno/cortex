@@ -7,6 +7,7 @@ import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import { body } from "../http.ts";
+import { defaults } from "../sessions/api.ts";
 import { leaveBox, stopSessionsIn } from "../sessions/runs.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
@@ -123,6 +124,7 @@ export const boxes = new Hono<SignedIn>()
         git: z.boolean(),
         others: z.enum(["off", "ask", "allow"]),
         without: z.array(z.string()),
+        start: defaults,
       }),
     ),
     (c) => {

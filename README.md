@@ -1,13 +1,14 @@
 # Cortex
 
-Give work to coding agents from any browser, and come back to it when it is done. Claude Code or
-[fx](https://github.com/vercel-labs/fx) works in a small Linux machine of yours, made by
+Give work to coding agents from any browser, and come back to it when it is done. Claude Code,
+[fx](https://github.com/vercel-labs/fx) or [OpenCode](https://opencode.ai) works in a small Linux machine of yours, made by
 [pouch](https://github.com/slashtechno/pouch). It keeps going with your laptop closed.
 
-- **Any model.** A Claude or ChatGPT plan, an API key, Ollama Cloud, or a model on your own machine.
-- **You see what happens.** Every step is in the chat, with the files it changed, pictures of the pages it
-  tried, and a terminal. Edit a message to go back, and the files go back too.
-- **It asks first.** Choose in each session whether the agent asks before every change, or only when it is unsure.
+- **Any model.** A Claude or ChatGPT plan, an API key, Ollama Cloud, OpenCode's free models, or a model on your own machine.
+- **You see what happens.** Every step is in the chat, with the files it changed, its browser
+  live, and a terminal. Edit a message to go back, and the files go back too.
+- **It asks first.** Choose in each session whether the agent asks before every change, or only
+  when it is unsure. OpenCode is never unsure: see [Security](docs/security.md).
 - **It reaches what you connect.** Mail, a calendar, Notion and other MCP servers, and your own browser on the
   sites you allow. Your passwords stay in Cortex.
 - **It works while you are away.** A schedule starts a session, or continues one. Your phone tells you about the result.

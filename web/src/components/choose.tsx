@@ -1,6 +1,7 @@
 // A choice between a few things that are all in sight. For more than five, or longer names, use Picker.
 import { Group, SegmentedControl, Text } from "@mantine/core";
 import { RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
 import { IconButton } from "./ui.tsx";
 
 type Props<Value extends string> = {
@@ -25,21 +26,37 @@ export const Choose = <Value extends string>(props: Props<Value>) => (
   />
 );
 
-/** One of a list of choices. When it is not as usual, a button puts it back. */
-export const ChooseRow = <Value extends string>(props: Props<Value> & { usual: Value }) => (
+/** One setting of a list, with a button that puts it back. Leave out onRestore when it is as usual. */
+export const SettingRow = (props: {
+  label: string;
+  about?: string;
+  restore: string;
+  onRestore?: () => void;
+  children: ReactNode;
+}) => (
   <Group justify="space-between" wrap="nowrap" gap="xs">
-    <Text size="sm" truncate>
-      {props.label}
-    </Text>
-    <Group wrap="nowrap" gap={4}>
-      {props.value !== props.usual && (
-        <IconButton
-          icon={RotateCcw}
-          label={`Back to ${props.choices[props.usual]}, the default`}
-          onClick={() => props.onChange(props.usual)}
-        />
+    <div style={{ minWidth: 0 }}>
+      <Text size="sm">{props.label}</Text>
+      {props.about && (
+        <Text size="xs" c="dimmed">
+          {props.about}
+        </Text>
       )}
-      <Choose {...props} small />
+    </div>
+    <Group wrap="nowrap" gap={4} miw={0}>
+      {props.onRestore && <IconButton icon={RotateCcw} label={props.restore} onClick={props.onRestore} />}
+      {props.children}
     </Group>
   </Group>
+);
+
+/** The same for a choice between a few things. */
+export const ChooseRow = <Value extends string>(props: Props<Value> & { usual: Value }) => (
+  <SettingRow
+    label={props.label}
+    restore={`Back to ${props.choices[props.usual]}, the default`}
+    onRestore={props.value === props.usual ? undefined : () => props.onChange(props.usual)}
+  >
+    <Choose {...props} small />
+  </SettingRow>
 );

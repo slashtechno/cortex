@@ -15,8 +15,8 @@ A program you start ends when you finish replying. One that should keep running,
 its own service: systemd-run --user --unit=<name> --working-directory="$PWD" <command>
 
 For web pages that need a browser, such as to try one you made: cortex browser open <address>, then
-cortex browser snapshot, click e1, fill e2 <text>, screenshot --filename=<file>, or --help. It is signed in
-nowhere, and the user sees a picture of each step.
+cortex browser snapshot, click @e1, fill @e2 <text>, screenshot <file>, or --help. It is signed in
+nowhere, and the user can watch it.
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
 and the result comes later as a message. Do not call it again.${git}

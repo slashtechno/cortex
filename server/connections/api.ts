@@ -41,15 +41,6 @@ const change = z.object({
   secret: secret.optional(),
   sender: z.string().trim().optional(),
   folders: z.array(z.string()).nullable().optional(),
-  recipients: z
-    .array(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .regex(/^[^\s@]*@[^\s@]+$/, "Use addresses such as robin@example.com, or @example.com"),
-    )
-    .optional(),
   rules: z.record(z.string(), z.enum(["off", "ask", "allow"])),
 });
 
@@ -60,10 +51,7 @@ function shown(connection: store.Connection) {
     const usual: store.Rule = !asks || allowed ? "allow" : "ask";
     return { name, reads: !asks, usual, rule: rules[name] ?? usual };
   });
-  const mail =
-    kind === "mail"
-      ? { address: data.address, sender: data.sender, folders: data.folders, recipients: data.recipients }
-      : null;
+  const mail = kind === "mail" ? { address: data.address, sender: data.sender, folders: data.folders } : null;
   const mcp =
     kind === "mcp"
       ? {
@@ -130,7 +118,7 @@ export const connections = new Hono<SignedIn>()
       added = {
         name,
         kind,
-        data: { ...mail, user: mail.user || mail.address, folders: ["INBOX"], recipients: [] },
+        data: { ...mail, user: mail.user || mail.address, folders: ["INBOX"] },
       };
     }
     await check(added);

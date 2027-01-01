@@ -14,8 +14,6 @@ export type MailData = {
   smtp: string;
   /** The folders agents may use, or null for all of them. */
   folders: string[] | null;
-  /** Mail to these is allowed in every folder. "@example.com" is everyone there. */
-  recipients: string[];
 };
 export type CalendarData = { secret: string };
 /** secret is in the link the user gives the extension. */

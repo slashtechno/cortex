@@ -8,28 +8,18 @@ import { compose, parseMail } from "../server/connections/mail/message.ts";
 
 const data = { address: "robin@example.com", sender: "", user: "", secret: "", imap: "", smtp: "" };
 
-test("mail outside the chosen folders stays unseen, unless it is to a chosen address", async () => {
-  const mails: Record<string, string> = {
-    "1": "To: robin@example.com\r\nSubject: private\r\n\r\n",
-    "2": "To: Shop <orders@example.net>\r\nSubject: order\r\n\r\n",
-    "3": "To: orders@example.net.example.org\r\nSubject: not the same\r\n\r\n",
-  };
+test("mail outside the chosen folders can be neither read nor moved", async () => {
   const moved: number[] = [];
   const imap = {
     getMailboxLock: async () => ({ release() {} }),
-    fetchOne: async (uid: string) => ({
-      headers: Buffer.from(mails[uid]!),
-      source: Buffer.from(mails[uid]!),
-    }),
+    fetchOne: async () => ({ source: Buffer.from("Subject: lunch\r\n\r\n") }),
     messageMove: async (uids: number[]) => moved.push(...uids),
   } as unknown as ImapFlow;
-  const account = new MailAccount({ ...data, folders: ["Inbox"], recipients: ["@example.net"] }, imap);
-  assert.equal((await account.read("1@INBOX")).subject, "private");
-  assert.equal((await account.read("2@Other")).subject, "order");
-  await assert.rejects(account.read("1@Other"), /no mail/);
-  await assert.rejects(account.read("3@Other"), /no mail/);
+  const account = new MailAccount({ ...data, folders: ["Inbox"] }, imap);
+  assert.equal((await account.read("1@INBOX")).subject, "lunch");
+  await assert.rejects(account.read("1@Other"), /may not use/);
   await assert.rejects(account.move(["1@INBOX"], "Other"), /may not use/);
-  await assert.rejects(account.move(["2@Other", "1@Other"], "INBOX"), /no mail/); // not even the first
+  await assert.rejects(account.move(["1@INBOX", "1@Other"], "INBOX"), /may not use/); // not even the first
   assert.deepEqual(moved, []);
 });
 

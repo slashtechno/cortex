@@ -25,7 +25,7 @@ import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
-import { api, type Session, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
+import { api, type Session, send, useAction, useSchedules, useSessions, useStart } from "../lib/api.ts";
 import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Browser } from "./browser.tsx";
@@ -63,6 +63,11 @@ function Chat({ session }: { session: Session }) {
     queryFn: () => loadItems(id),
   });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
+  const start = useStart(box);
+  const asDefault =
+    session.mode === start?.mode &&
+    session.model === start.model?.model &&
+    session.account_id === start.model.account_id;
   const change = useAction(
     (json: Partial<Pick<Session, "model" | "mode">> & { account_id?: string }) =>
       send(api.sessions[":id"].$patch({ param, json })),
@@ -137,6 +142,11 @@ function Chat({ session }: { session: Session }) {
               }
               onStop={session.working ? () => stop.mutate() : undefined}
               stopping={stop.isPending}
+              onRestore={
+                start?.model && !asDefault
+                  ? () => change.mutate({ mode: start.mode, ...start.model })
+                  : undefined
+              }
             >
               <ModelPicker
                 box={box}

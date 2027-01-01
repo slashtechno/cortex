@@ -1,7 +1,7 @@
 import { Button, Menu, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, Globe, RefreshCw } from "lucide-react";
-import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { ExternalLink, Globe } from "lucide-react";
+import { Empty, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, send, useAction, useBoxes } from "../lib/api.ts";
 import classes from "./box.module.css";
 
@@ -21,18 +21,7 @@ export function Apps({ box }: { box: string }) {
 
   return (
     <div className={classes.padded}>
-      <Section
-        title="Running now"
-        about="Programs in the box that answer on a port."
-        action={
-          <IconButton
-            icon={RefreshCw}
-            label="Look again"
-            onClick={() => ports.refetch()}
-            loading={ports.isFetching}
-          />
-        }
-      >
+      <Section title="Running now" about="Programs in the box that answer on a port.">
         <Loaded query={ports}>
           {(running) => {
             // An address stays when its app has stopped, and it must stay possible to take it away.

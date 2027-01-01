@@ -7,10 +7,10 @@ import classes from "./box.module.css";
 const kept = ["Terminal", "Files"];
 
 /** Tabs whose choice is in the address, so going back and reloading keep it. */
-export function Panes({ panes, first }: { panes: Record<string, () => ReactNode>; first?: string }) {
+export function Panes({ panes }: { panes: Record<string, () => ReactNode> }) {
   const [search, setSearch] = useSearchParams();
   const names = Object.keys(panes);
-  const open = names.find((name) => name.toLowerCase() === search.get("show")) ?? first ?? names[0]!;
+  const open = names.find((name) => name.toLowerCase() === search.get("show")) ?? names[0]!;
   const [opened] = useState(() => new Set<string>());
   opened.add(open);
   return (

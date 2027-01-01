@@ -1,6 +1,7 @@
 // What the user chose for a box: what Cortex lets in and out of it. How a session works is the session's own.
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
+import type { Defaults } from "../sessions/defaults.ts";
 
 export type Choices = {
   /** Whether git there can use the user's keys. */
@@ -9,10 +10,12 @@ export type Choices = {
   others: "off" | "ask" | "allow";
   /** Connections its agents cannot use, by id. */
   without: string[];
+  /** What new sessions there start with, where that differs from Settings. */
+  start: Defaults;
 };
 
 /** A box nothing was chosen for has no row. */
-const usual: Choices = { git: true, others: "off", without: [] };
+const usual: Choices = { git: true, others: "off", without: [], start: {} };
 
 export function choicesOf(userId: string, box: string): Choices {
   const row = db.prepare("SELECT choices FROM boxes WHERE user_id = ? AND name = ?").get(userId, box);

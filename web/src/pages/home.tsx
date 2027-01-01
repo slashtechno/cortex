@@ -7,12 +7,21 @@ import { useNavigate } from "react-router";
 import { ChooseFolder, shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { NewBox } from "../box/new-box.tsx";
 import { Composer, type Mode } from "../components/composer.tsx";
-import { ModelPicker } from "../components/model-picker.tsx";
+import { type ModelChoice, ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
 import { SessionRow } from "../components/session-row.tsx";
 import { Tag } from "../components/tag.tsx";
 import { Empty, Loaded, Page, Rows, Section, TextLink } from "../components/ui.tsx";
-import { api, type Session, send, useAccounts, useBoxes, usePouch, useSessions } from "../lib/api.ts";
+import {
+  api,
+  type Session,
+  send,
+  useAccounts,
+  useBoxes,
+  usePouch,
+  useSessions,
+  useStart,
+} from "../lib/api.ts";
 
 export function HomePage() {
   const sessions = useSessions();
@@ -46,7 +55,7 @@ export function HomePage() {
           );
           return (
             <>
-              <Start sessions={all} />
+              <Start />
               {all.length > 0 && (
                 <TextInput
                   mt="lg"
@@ -98,27 +107,28 @@ const List = ({ title, sessions }: { title: string; sessions: Session[] }) =>
     </Section>
   );
 
-/** Starts a session, with the choices of the last one in the same box. */
-function Start({ sessions }: { sessions: Session[] }) {
+/** Starts a session, with the defaults of its box until something else is chosen. */
+function Start() {
   const navigate = useNavigate();
   const pouch = usePouch();
   const boxes = useBoxes();
   const accounts = useAccounts();
   const [chosenBox, setBox] = useState<string>();
-  const [chosenModel, setModel] = useState<{ account_id: string; model: string }>();
+  const [chosenModel, setModel] = useState<ModelChoice>();
   const [chosenMode, setMode] = useState<Mode>();
-  const [chosenFolder, setFolder] = useState<string>();
+  const [folder, setFolder] = useState(usualFolder);
   const [choosingFolder, setChoosingFolder] = useState(false);
   const [making, setMaking] = useState<string>();
 
   const names = boxes.data?.map(({ name }) => name) ?? [];
-  const box = chosenBox ?? sessions.find((session) => names.includes(session.box))?.box ?? names[0] ?? null;
-  const here = sessions.find((session) => session.box === box);
-  const last = here ?? sessions[0];
-  const mode = chosenMode ?? last?.mode ?? "auto";
-  const folder = chosenFolder ?? here?.folder ?? usualFolder;
-  const kept = last?.account_id && accounts.data?.some(({ id }) => id === last.account_id);
-  const model = chosenModel ?? (kept ? { account_id: last.account_id!, model: last.model } : null);
+  const box = chosenBox ?? names[0] ?? null;
+  const start = useStart(box);
+  const mode = chosenMode ?? start?.mode ?? "auto";
+  const model = chosenModel ?? start?.model ?? null;
+  const restore = () => {
+    setModel(undefined);
+    setMode(undefined);
+  };
 
   if (pouch.data?.url === null)
     return (
@@ -140,6 +150,7 @@ function Start({ sessions }: { sessions: Session[] }) {
         placeholder="What should be done?"
         box={box}
         mode={mode}
+        onRestore={chosenModel || chosenMode ? restore : undefined}
         onMode={setMode}
         tags={
           folder !== usualFolder && (
@@ -159,6 +170,7 @@ function Start({ sessions }: { sessions: Session[] }) {
         }
         onSend={async (text, key) => {
           if (!box) throw new Error("Choose a box");
+          if (!start) throw new Error("The defaults of this box are still loading. Try again.");
           if (!model) throw new Error("Choose a model");
           const { id } = await send(api.sessions.$post({ json: { text, key, box, folder, mode, ...model } }));
           navigate(`/session/${id}`);
@@ -172,9 +184,8 @@ function Start({ sessions }: { sessions: Session[] }) {
           value={box}
           onChange={(name) => {
             setBox(name);
-            setFolder(undefined);
-            setModel(undefined);
-            setMode(undefined);
+            setFolder(usualFolder);
+            restore();
           }}
           onCreate={{ label: (typed) => `New box called “${typed}”`, run: setMaking }}
           footer={{ label: "New box", run: () => setMaking("") }}

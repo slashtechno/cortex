@@ -245,7 +245,7 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
             onClick={() => reply.mutate({ allowed: true, always: true })}
             loading={reply.isPending && reply.variables.always}
           >
-            Always allow
+            Always allow, in every box
           </Button>
         )}
         <Button

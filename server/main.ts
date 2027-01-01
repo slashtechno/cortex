@@ -7,6 +7,7 @@ import { api } from "./api.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
 import { startBackups } from "./backup.ts";
 import { answerTerminal } from "./boxes/terminal.ts";
+import { answerWatch } from "./boxes/watch.ts";
 import { answerBrowser } from "./connections/browser.ts";
 import { startPush } from "./push/send.ts";
 import { startSchedules } from "./schedules/run.ts";
@@ -39,9 +40,11 @@ const app = new Hono()
   .get("/*", serveStatic({ path: "web/dist/index.html" })); // the page itself decides what to show
 
 const server = createServer(getRequestListener(app.fetch));
-server.on("upgrade", (request, socket, head) =>
-  (request.url?.startsWith("/api/browser/") ? answerBrowser : answerTerminal)(request, socket, head),
-);
+server.on("upgrade", (request, socket, head) => {
+  const first = request.url?.split("/")[2];
+  const answer = first === "browser" ? answerBrowser : first === "sessions" ? answerWatch : answerTerminal;
+  answer(request, socket, head);
+});
 server.listen(port, host, () => console.log(`Cortex is at ${address}`));
 
 answerBoxes();

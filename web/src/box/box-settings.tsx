@@ -1,17 +1,24 @@
 import { Box, Input, Stack } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { Defaults } from "../../../server/sessions/defaults.ts";
 import { Choose, ChooseRow } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
+import { StartFields } from "../components/start-fields.tsx";
 import { Loaded } from "../components/ui.tsx";
-import { api, type Connection, send, useConnections } from "../lib/api.ts";
+import {
+  api,
+  type Choices,
+  type Connection,
+  send,
+  useChoices,
+  useConnections,
+  useDefaults,
+} from "../lib/api.ts";
 
-const load = (box: string) => send(api.boxes[":box"].choices.$get({ param: { box } }));
-type Choices = Awaited<ReturnType<typeof load>>;
-
-/** What Cortex lets in and out of a box. */
+/** What new sessions in a box start with, and what Cortex lets in and out of it. */
 export function BoxSettings({ box, onClose }: { box: string; onClose: () => void }) {
-  const saved = useQuery({ queryKey: ["boxes", box, "choices"], queryFn: () => load(box), staleTime: 0 });
+  const saved = useChoices(box);
+  const defaults = useDefaults();
   const connections = useConnections();
   const [changed, setChanged] = useState<Partial<Choices>>({});
   return (
@@ -27,6 +34,8 @@ export function BoxSettings({ box, onClose }: { box: string; onClose: () => void
       <Loaded query={saved}>
         {(saved) => (
           <Fields
+            box={box}
+            settings={defaults.data ?? {}}
             choices={{ ...saved, ...changed }}
             connections={connections.data ?? []}
             onChange={(change) => setChanged((before) => ({ ...before, ...change }))}
@@ -40,20 +49,32 @@ export function BoxSettings({ box, onClose }: { box: string; onClose: () => void
 const contact = {
   off: "Agents here and there do not see each other.",
   ask: "Agents read each other's chats, and ask before they write.",
-  allow: "Agents read each other's chats, and write freely in Auto.",
+  allow: "Agents read each other's chats, and write. After a question and an answer they ask.",
 };
 
 const onOff = { off: "Off", on: "On" };
 
 function Fields(props: {
+  box: string;
+  settings: Defaults;
   choices: Choices;
   connections: Connection[];
   onChange: (change: Partial<Choices>) => void;
 }) {
   const { choices, connections, onChange } = props;
-  const { git, others, without } = choices;
+  const { git, others, without, start } = choices;
   return (
     <>
+      <Input.Wrapper label="New sessions start with">
+        <Box mt="xs">
+          <StartFields
+            own={start}
+            onChange={(start) => onChange({ start })}
+            box={props.box}
+            settings={props.settings}
+          />
+        </Box>
+      </Input.Wrapper>
       <Input.Wrapper
         label="Sessions in other boxes"
         description={`${contact[others]} The stricter box decides.`}
