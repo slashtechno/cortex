@@ -181,6 +181,7 @@ function OwnSignIn({ children }: { children: ReactNode }) {
 export function InvitePage() {
   const { token = "" } = useParams();
   const navigate = useNavigate();
+  const server = useLoginServer().data?.loginServer;
   const [chosenName, setName] = useState<string>();
   const [password, setPassword] = useState("");
   const invite = useQuery({
@@ -213,6 +214,7 @@ export function InvitePage() {
               <TextInput
                 label="Name"
                 value={name}
+                readOnly={Boolean(server)}
                 onChange={(event) => setName(event.currentTarget.value)}
                 autoComplete="username"
                 description="You sign in with this."

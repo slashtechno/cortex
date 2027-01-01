@@ -121,6 +121,8 @@ export const ways = new Hono()
     const user = users.userForToken(c.req.param("token"), "invite");
     if (!user) return c.json({ error: "This link was used or is too old. Ask for a new one." }, 404);
     const { name, password } = c.req.valid("json");
+    // The login server's username decides who somebody is here, so nobody picks their own.
+    if (usesOidc && name !== user.name) return c.json({ error: "Only an admin can change your name" }, 403);
     const other = users.userByName(name);
     if (other && other.id !== user.id) return c.json({ error: "Somebody already has that name" }, 409);
     users.setName(user.id, name);
