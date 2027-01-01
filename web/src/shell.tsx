@@ -14,6 +14,7 @@ const places: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/schedules", label: "Schedules", icon: CalendarClock },
   { to: "/boxes", label: "Boxes", icon: Boxes },
   { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/archive", label: "Archive", icon: Archive },
 ];
 
 export function Shell({ children, lost }: { children: ReactNode; lost: boolean }) {
@@ -115,14 +116,6 @@ function Side({ needs }: { needs: number }) {
             ))}
           </section>
         ))}
-        {sessions.data && sessions.data.length > open.length && (
-          <NavLink
-            component={RouterLink}
-            to="/archive"
-            label="Archive"
-            leftSection={<Archive size={16} strokeWidth={1.75} />}
-          />
-        )}
       </div>
     </nav>
   );
