@@ -14,6 +14,7 @@ import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 import { quote } from "./shell.ts";
+import { choicesOf, forgetChoices, saveChoices } from "./store.ts";
 
 const boxName = z
   .string()
@@ -58,7 +59,6 @@ export const boxes = new Hono<SignedIn>()
         sign: z.enum(["no", "push", "own"]),
         name: z.string().trim(),
         email: z.union([z.literal(""), z.email("Enter an email address")]),
-        without: z.array(z.string()),
       }),
     ),
     (c) => {
@@ -102,16 +102,34 @@ export const boxes = new Hono<SignedIn>()
   // ---- boxes ----
   .get("/boxes", async (c) => c.json(await pouch.listBoxes(currentPouch(c.var.user.id))))
   .post("/boxes", body(z.object({ name: boxName })), async (c) => {
-    await pouch.createBox(currentPouch(c.var.user.id), c.req.valid("json").name);
+    const { name } = c.req.valid("json");
+    await pouch.createBox(currentPouch(c.var.user.id), name);
+    forgetChoices(c.var.user.id, name); // of one that was deleted in pouch itself
     changed(c.var.user.id, "boxes");
     return c.json({});
   })
   .delete("/boxes/:box", async (c) => {
     await stopSessionsIn(c.var.user.id, c.req.param("box"));
     await pouch.deleteBox(currentPouch(c.var.user.id), c.req.param("box"));
+    forgetChoices(c.var.user.id, c.req.param("box"));
     changed(c.var.user.id, "boxes");
     return c.json({});
   })
+  .get("/boxes/:box/choices", (c) => c.json(choicesOf(c.var.user.id, c.req.param("box"))))
+  .put(
+    "/boxes/:box/choices",
+    body(
+      z.object({
+        git: z.boolean(),
+        others: z.enum(["off", "ask", "allow"]),
+        without: z.array(z.string()),
+      }),
+    ),
+    (c) => {
+      saveChoices(c.var.user.id, c.req.param("box"), c.req.valid("json"));
+      return c.json({});
+    },
+  )
   .post("/boxes/:box/:action{start|stop|restart}", async (c) => {
     const action = c.req.param("action") as "start" | "stop" | "restart";
     if (action === "stop") await stopSessionsIn(c.var.user.id, c.req.param("box"));

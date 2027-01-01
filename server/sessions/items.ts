@@ -14,6 +14,8 @@ export type UserMessage = {
   text: string;
   /** Who sent it, when that is not the user: a schedule or another session. */
   from?: string;
+  /** How many agents in a row wrote to each other, with this one the last. Missing when the user began it. */
+  hops?: number;
   /** False until the agent has it. An unsent message is sent again after a restart. */
   sent: boolean;
   /** The folder as it was just before, for "undo file changes". */

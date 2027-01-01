@@ -46,7 +46,7 @@ export function HomePage() {
           );
           return (
             <>
-              <Start last={all[0]} />
+              <Start sessions={all} />
               {all.length > 0 && (
                 <TextInput
                   mt="lg"
@@ -98,22 +98,25 @@ const List = ({ title, sessions }: { title: string; sessions: Session[] }) =>
     </Section>
   );
 
-/** Starts a session, with the choices of the last one. */
-function Start({ last }: { last: Session | undefined }) {
+/** Starts a session, with the choices of the last one in the same box. */
+function Start({ sessions }: { sessions: Session[] }) {
   const navigate = useNavigate();
   const pouch = usePouch();
   const boxes = useBoxes();
   const accounts = useAccounts();
   const [chosenBox, setBox] = useState<string>();
   const [chosenModel, setModel] = useState<{ account_id: string; model: string }>();
-  const [mode, setMode] = useState<Mode>(last?.mode ?? "auto");
+  const [chosenMode, setMode] = useState<Mode>();
   const [chosenFolder, setFolder] = useState<string>();
   const [choosingFolder, setChoosingFolder] = useState(false);
   const [making, setMaking] = useState<string>();
 
   const names = boxes.data?.map(({ name }) => name) ?? [];
-  const box = chosenBox ?? (last && names.includes(last.box) ? last.box : (names[0] ?? null));
-  const folder = chosenFolder ?? (last?.box === box ? last?.folder : undefined) ?? usualFolder;
+  const box = chosenBox ?? sessions.find((session) => names.includes(session.box))?.box ?? names[0] ?? null;
+  const here = sessions.find((session) => session.box === box);
+  const last = here ?? sessions[0];
+  const mode = chosenMode ?? last?.mode ?? "auto";
+  const folder = chosenFolder ?? here?.folder ?? usualFolder;
   const kept = last?.account_id && accounts.data?.some(({ id }) => id === last.account_id);
   const model = chosenModel ?? (kept ? { account_id: last.account_id!, model: last.model } : null);
 
@@ -170,6 +173,8 @@ function Start({ last }: { last: Session | undefined }) {
           onChange={(name) => {
             setBox(name);
             setFolder(undefined);
+            setModel(undefined);
+            setMode(undefined);
           }}
           onCreate={{ label: (typed) => `New box called “${typed}”`, run: setMaking }}
           footer={{ label: "New box", run: () => setMaking("") }}

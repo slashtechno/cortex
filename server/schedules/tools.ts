@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { contact } from "../boxes/store.ts";
+import { findSession, type Session } from "../sessions/store.ts";
 import { clock, zoneOf } from "../time.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { deleteSchedule, getSchedule, listSchedules, type Schedule, saveSchedule } from "./store.ts";
@@ -10,9 +12,16 @@ const inZone = (time: number | null, timeZone: string) =>
 const line = ({ id, text, timing, next_at, paused, time_zone, session_id }: Schedule) =>
   `${id}: ${isOnce(timing) ? "once" : timing}, ${paused ? "paused" : `next ${inZone(next_at, time_zone)}`}, ${session_id ? `in session ${session_id}` : "a new session each time"}: ${text}`;
 
-function own(userId: string, id: string) {
-  const schedule = getSchedule(userId, id);
-  if (!schedule) throw new Error(`There is no schedule ${id}. See list_schedules.`);
+/** Schedules hold what the user asked for elsewhere, so an agent sees those of boxes its own has contact with. */
+function inReach({ user_id, box }: Session, { session_id, start }: Schedule) {
+  const other = start?.box ?? (session_id && findSession(session_id)?.box);
+  return Boolean(other) && contact(user_id, box, other as string) !== "off";
+}
+
+function own(session: Session, id: string) {
+  const schedule = getSchedule(session.user_id, id);
+  if (!schedule || !inReach(session, schedule))
+    throw new Error(`There is no schedule ${id}. See list_schedules.`);
   return schedule;
 }
 
@@ -21,8 +30,10 @@ export const scheduleTools: Tool[] = [
     name: "list_schedules",
     description: "Lists the user's schedules, and says what time it is for them.",
     input: z.object({}),
-    run(_input, { user_id }) {
-      const list = listSchedules(user_id).map(line).join("\n") || "There are none.";
+    run(_input, session) {
+      const { user_id } = session;
+      const mine = listSchedules(user_id).filter((schedule) => inReach(session, schedule));
+      const list = mine.map(line).join("\n") || "There are none.";
       return `It is ${inZone(Date.now(), zoneOf(user_id))}.\n${list}`;
     },
   }),
@@ -43,9 +54,9 @@ export const scheduleTools: Tool[] = [
         .default(false)
         .describe("Start a new session each time, instead of going on in this one."),
     }),
-    asks: ({ id, text, timing, new_session }, { user_id }) => {
-      nextTime(timing, zoneOf(user_id)); // a mistake goes back to the agent, not to the user
-      if (id) own(user_id, id);
+    asks: ({ id, text, timing, new_session }, session) => {
+      nextTime(timing, zoneOf(session.user_id)); // a mistake goes back to the agent, not to the user
+      if (id) own(session, id);
       const where = new_session ? "In a new session each time." : "In this session.";
       return {
         title: `${id ? "Change a schedule" : "Create a schedule"}: ${describeTiming(timing)}`,
@@ -70,12 +81,12 @@ export const scheduleTools: Tool[] = [
     name: "delete_schedule",
     description: "Deletes a schedule.",
     input: z.object({ id: z.string() }),
-    asks: ({ id }, { user_id }) => {
-      const { text, timing } = own(user_id, id);
+    asks: ({ id }, session) => {
+      const { text, timing } = own(session, id);
       return { title: `Delete a schedule: ${describeTiming(timing)}`, detail: text };
     },
-    run({ id }, { user_id }) {
-      deleteSchedule(own(user_id, id));
+    run({ id }, session) {
+      deleteSchedule(own(session, id));
       return "Deleted.";
     },
   }),

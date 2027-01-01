@@ -8,12 +8,12 @@ import { getSetting, setSetting } from "../db.ts";
 import { parseSsh, pushKey, signingKey } from "./keys.ts";
 import { home } from "./shell.ts";
 import type { OpenBox } from "./ssh.ts";
+import { choicesOf } from "./store.ts";
 
-/** sign says what signs every commit, if anything: the push key, or one of its own. without lists boxes that get no key. */
-export type Git = { sign: "no" | "push" | "own"; name: string; email: string; without: string[] };
+/** sign says what signs every commit, if anything: the push key, or one of its own. */
+export type Git = { sign: "no" | "push" | "own"; name: string; email: string };
 
-const saved = (userId: string): Git =>
-  getSetting<Git>(userId, "git") ?? { sign: "no", name: "", email: "", without: [] };
+const saved = (userId: string): Git => getSetting<Git>(userId, "git") ?? { sign: "no", name: "", email: "" };
 
 export function getGit(userId: string) {
   const git = saved(userId);
@@ -25,8 +25,8 @@ export const changeGit = (userId: string, change: Partial<Git>) =>
 
 /** The keys a box may use now: one to push with, and one that signs every commit. */
 export function keysFor(userId: string, box: string) {
-  const { sign, without } = getGit(userId);
-  if (without.includes(box)) return { push: null, signer: null };
+  const { sign } = getGit(userId);
+  if (!choicesOf(userId, box).git) return { push: null, signer: null };
   const push = pushKey(userId);
   return { push, signer: { no: null, push, own: signingKey(userId) }[sign] };
 }

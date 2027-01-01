@@ -58,6 +58,14 @@ CREATE TABLE connections (
     created_at INTEGER NOT NULL
 ) STRICT;
 
+-- What the user chose for a box. The boxes themselves are pouch's.
+CREATE TABLE boxes (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name    TEXT NOT NULL,
+    choices TEXT NOT NULL, -- JSON: see boxes/store.ts
+    PRIMARY KEY (user_id, name)
+) STRICT;
+
 -- What the user wants agents to know, in every box.
 CREATE TABLE memories (
     id      TEXT PRIMARY KEY,

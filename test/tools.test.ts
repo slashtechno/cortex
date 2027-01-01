@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addUser } from "../server/auth/users.ts";
+import { saveChoices } from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
 import { listMemories } from "../server/memories/store.ts";
 import { addItem, addSession, listItems, type Session } from "../server/sessions/store.ts";
@@ -49,4 +50,41 @@ test("an agent sees its own user's sessions only", async () => {
   await assert.rejects(useTool(session, "read_sessions", { id: other.id }), /no session/);
   await assert.rejects(useTool(session, "message_session", { id: other.id, text: "hi" }), /no session/);
   assert.ok(toolsFor(other).every(({ name }) => !name.startsWith("notes_")));
+});
+
+test("sessions in two boxes know nothing of each other until the user allows it in both", async () => {
+  const sessionIn = (box: string, title: string) =>
+    addSession({ ...place, user_id: user, title, mode: "auto", box });
+  const [web, diary] = [sessionIn("web", "Look up trains"), sessionIn("diary", "Private letters")];
+  addItem(diary.id, { type: "text", data: { text: "a secret" } });
+  const contact = (box: string, others: "off" | "ask" | "allow") =>
+    saveChoices(user, box, { git: true, others, without: [] });
+
+  contact("web", "allow"); // one side alone opens nothing
+  assert.doesNotMatch(await useTool(web, "read_sessions", { search: "secret" }), /Private letters/);
+  await assert.rejects(useTool(web, "read_sessions", { id: diary.id }), /no session/);
+  await assert.rejects(useTool(web, "message_session", { id: diary.id, text: "hi" }), /no session/);
+
+  contact("diary", "ask");
+  assert.match(await useTool(web, "read_sessions", { id: diary.id }), /a secret/);
+  assert.match(await useTool(web, "message_session", { id: diary.id, text: "hi" }), /Waiting for the user/);
+});
+
+test("two agents that may write to each other freely still stop to ask after a question and its answer", async () => {
+  const sessionIn = (title: string) =>
+    addSession({ ...place, user_id: user, title, mode: "auto", box: "pair" });
+  const [one, two] = [sessionIn("One"), sessionIn("Two")];
+  const write = (from: Session, to: Session) => useTool(from, "message_session", { id: to.id, text: "and?" });
+  assert.equal(await write(one, two), "Sent.");
+  assert.equal(await write(two, one), "Sent.");
+  assert.match(await write(one, two), /Waiting for the user/);
+});
+
+test("a connection that is off for a box is not there for its agents", () => {
+  const data = { secret: "x" };
+  const id = addConnection(user, { name: "Diary", kind: "calendar", data });
+  const has = (box: string) =>
+    toolsFor({ ...start("auto"), box }).some(({ name }) => name.startsWith("diary_"));
+  saveChoices(user, "web", { git: true, others: "off", without: [id] });
+  assert.deepEqual([has("web"), has("home")], [false, true]);
 });

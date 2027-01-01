@@ -39,7 +39,7 @@ const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { sessi
 export const sessions = new Hono<SignedIn>()
   .use(signedIn)
   .get("/sessions", (c) => c.json(store.listSessions(c.var.user.id)))
-  .get("/search", (c) => c.json(store.searchSessions(c.var.user.id, c.req.query("words") ?? "", 50, 0)))
+  .get("/search", (c) => c.json(store.searchSessions(c.var.user.id, c.req.query("words") ?? "").slice(0, 50)))
   .post(
     "/sessions",
     body(

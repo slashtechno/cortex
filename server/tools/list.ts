@@ -6,9 +6,9 @@ import { sessionTools } from "../sessions/tools.ts";
 import type { Tool } from "./tool.ts";
 
 /** Everything a session's agent can use of Cortex. */
-export const toolsFor = ({ user_id }: Session): Tool[] => [
+export const toolsFor = ({ user_id, box }: Session): Tool[] => [
   ...scheduleTools,
   ...memoryTools,
   ...sessionTools,
-  ...connectionTools(user_id),
+  ...connectionTools(user_id, box),
 ];

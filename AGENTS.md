@@ -75,9 +75,9 @@ When two conflict, the earlier one wins.
 
 - **No hidden limits.** A limit that can stop work says so in the chat, by name, with a way to
   change it there. There is no page of limits.
-- **A setting lives on what it changes:** the session, the box or the schedule. Settings holds
-  only what is shared by all of them. There are no default settings: a new session starts with
-  the last choices.
+- **A setting lives on what it changes,** and in one place, so nothing overrides anything. A box decides what Cortex lets
+  in and out of it (`server/boxes/store.ts`), because its sessions share all they have. A session decides how it works: model, mode,
+  folder. Settings holds what is shared by all. There are no default settings: a new session starts like the last in its box.
 - **Plan sign-ins belong to the agent.** The user signs in to Claude Code or fx inside a box.
   Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys stay in
   Cortex: an agent reaches its model through Cortex, which adds the key, so no key enters a box.
@@ -99,7 +99,9 @@ When two conflict, the earlier one wins.
 - **One setup per agent.** `cortex` in a box opens a session in its agent's own interface, with exactly what
   the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
   conversation has room for one writer. What was said there comes back through the same reader.
-- **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and keeps a picture of each step. The
+- **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and keeps a picture of each step. It is Playwright's
+  command line: agent-browser is faster, but much larger and changes more often. To change it: that
+  file, the two lines about it in `sessions/instructions.ts`, and the live picture in `sessions/api.ts`. The
   user's own is reached through the extension. Chrome enforces which sites it may touch, and only a click by the user
   adds one, so neither an agent nor Cortex itself can. It has no right to take pictures or to debug pages, which would reach every site.
 - **Any pouch server.** Cortex connects through the approval page every pouch server has, and

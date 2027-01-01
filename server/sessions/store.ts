@@ -40,15 +40,15 @@ export const listSessions = (userId: string) =>
   db.prepare(`${select} WHERE user_id = ? ORDER BY updated_at DESC`).all(userId) as Session[];
 
 /** Finds words in the title or in what was said, newest first. */
-export const searchSessions = (userId: string, words: string, limit: number, skip: number) =>
+export const searchSessions = (userId: string, words: string) =>
   db
     .prepare(
       `${select} WHERE user_id = :userId AND (instr(lower(title), lower(:words)) OR EXISTS (
          SELECT 1 FROM items WHERE session_id = sessions.id AND type IN ('user', 'text')
          AND instr(lower(data ->> 'text'), lower(:words))))
-       ORDER BY updated_at DESC LIMIT :limit OFFSET :skip`,
+       ORDER BY updated_at DESC`,
     )
-    .all({ userId, words, limit, skip }) as Session[];
+    .all({ userId, words }) as Session[];
 
 export const unfinishedSessions = () => db.prepare(`${select} WHERE working = 1`).all() as Session[];
 

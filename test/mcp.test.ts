@@ -87,7 +87,7 @@ test("a sign-in on a server's own page lasts, and many agents at once renew it o
   await assert.rejects(finishSignIn(user, "made-up", "agreed"), /not started here/);
   await finishSignIn(user, page.searchParams.get("state")!, "agreed");
 
-  const [find, write] = connectionTools(user);
+  const [find, write] = connectionTools(user, "box");
   assert.equal(find!.name, "notes_find");
   assert.ok(!find!.asks && write!.asks);
 

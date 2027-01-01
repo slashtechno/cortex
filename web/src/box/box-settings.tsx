@@ -1,0 +1,97 @@
+import { Box, Input, Stack } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Choose, ChooseRow } from "../components/choose.tsx";
+import { FormDialog } from "../components/dialogs.tsx";
+import { Loaded } from "../components/ui.tsx";
+import { api, type Connection, send, useConnections } from "../lib/api.ts";
+
+const load = (box: string) => send(api.boxes[":box"].choices.$get({ param: { box } }));
+type Choices = Awaited<ReturnType<typeof load>>;
+
+/** What Cortex lets in and out of a box. */
+export function BoxSettings({ box, onClose }: { box: string; onClose: () => void }) {
+  const saved = useQuery({ queryKey: ["boxes", box, "choices"], queryFn: () => load(box), staleTime: 0 });
+  const connections = useConnections();
+  const [changed, setChanged] = useState<Partial<Choices>>({});
+  return (
+    <FormDialog
+      title={`Settings of ${box}`}
+      button="Save"
+      onClose={onClose}
+      disabled={!saved.data}
+      onSubmit={() =>
+        send(api.boxes[":box"].choices.$put({ param: { box }, json: { ...saved.data!, ...changed } }))
+      }
+    >
+      <Loaded query={saved}>
+        {(saved) => (
+          <Fields
+            choices={{ ...saved, ...changed }}
+            connections={connections.data ?? []}
+            onChange={(change) => setChanged((before) => ({ ...before, ...change }))}
+          />
+        )}
+      </Loaded>
+    </FormDialog>
+  );
+}
+
+const contact = {
+  off: "Agents here and there do not see each other.",
+  ask: "Agents read each other's chats, and ask before they write.",
+  allow: "Agents read each other's chats, and write freely in Auto.",
+};
+
+const onOff = { off: "Off", on: "On" };
+
+function Fields(props: {
+  choices: Choices;
+  connections: Connection[];
+  onChange: (change: Partial<Choices>) => void;
+}) {
+  const { choices, connections, onChange } = props;
+  const { git, others, without } = choices;
+  return (
+    <>
+      <Input.Wrapper
+        label="Sessions in other boxes"
+        description={`${contact[others]} The stricter box decides.`}
+      >
+        <Box mt="xs">
+          <Choose
+            label="Sessions in other boxes"
+            choices={{ off: "Off", ask: "Ask", allow: "Allow" }}
+            value={others}
+            onChange={(others) => onChange({ others })}
+          />
+        </Box>
+      </Input.Wrapper>
+      <Input.Wrapper label="What its agents can use">
+        <Stack gap="xs" mt="xs">
+          <ChooseRow
+            label="Git keys"
+            choices={onOff}
+            usual="on"
+            value={git ? "on" : "off"}
+            onChange={(value) => onChange({ git: value === "on" })}
+          />
+          {connections.map(({ id, name }) => (
+            <ChooseRow
+              key={id}
+              label={name}
+              choices={onOff}
+              usual="on"
+              value={without.includes(id) ? "off" : "on"}
+              onChange={(value) =>
+                onChange({
+                  without: value === "on" ? without.filter((other) => other !== id) : [...without, id],
+                })
+              }
+            />
+          ))}
+        </Stack>
+      </Input.Wrapper>
+    </>
+  );
+}

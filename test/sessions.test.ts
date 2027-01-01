@@ -102,7 +102,7 @@ for (const [agent, kind, where] of [
 
     test("signs a commit with a key that is not in the box", async () => {
       createPushKey(user);
-      changeGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com", without: [] });
+      changeGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com" });
       const session = start("strict");
       sendMessage(
         session.id,

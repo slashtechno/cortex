@@ -1,5 +1,6 @@
 // The tools of everything a user connected, named after the connection: "Work mail" gives work_mail_search.
 import slugify from "slugify";
+import { choicesOf } from "../boxes/store.ts";
 import type { Tool } from "../tools/tool.ts";
 import { browserTools } from "./browser.ts";
 import { calendarTools } from "./calendar.ts";
@@ -21,8 +22,10 @@ export const prefixOf = (name: string) => slugify(name, { lower: true, strict: t
 const fullName = (prefix: string, name: string) =>
   (name.startsWith(prefix) ? name : `${prefix}_${name}`).replace(/[^\w-]/g, "_").slice(0, 48);
 
-export function connectionTools(userId: string): Tool[] {
-  return listConnections(userId).flatMap((connection) =>
+export function connectionTools(userId: string, box: string): Tool[] {
+  const { without } = choicesOf(userId, box);
+  const connections = listConnections(userId).filter(({ id }) => !without.includes(id));
+  return connections.flatMap((connection) =>
     toolsOf(connection)
       .filter(({ name }) => connection.rules[name] !== "off")
       .map((tool) => ({

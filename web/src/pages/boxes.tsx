@@ -1,7 +1,8 @@
 import { Button, Menu } from "@mantine/core";
-import { Eraser, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { Eraser, Play, Plus, RotateCw, Settings, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { BoxSettings } from "../box/box-settings.tsx";
 import { NewBox } from "../box/new-box.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Dot, Empty, Loaded, More, Page, Row, Rows, TextLink } from "../components/ui.tsx";
@@ -64,6 +65,7 @@ export function BoxesPage() {
 }
 
 export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }) {
+  const [open, setOpen] = useState(false);
   const act = useAction((action: "start" | "stop" | "restart") =>
     send(api.boxes[":box"][":action{start|stop|restart}"].$post({ param: { box: box.name, action } })),
   );
@@ -82,49 +84,55 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
         );
   const clean = useAction(() => send(api.boxes[":box"].clean.$post({ param: { box: box.name } })));
   return (
-    <More label={`Options for ${box.name}`} loading={act.isPending || remove.isPending || clean.isPending}>
-      {box.status === "running" ? (
-        <>
-          <Menu.Item leftSection={<RotateCw size={16} />} onClick={() => act.mutate("restart")}>
-            Restart
-          </Menu.Item>
-          <Menu.Item leftSection={<Square size={16} />} onClick={stop}>
-            Stop
-          </Menu.Item>
-          <Menu.Item
-            leftSection={<Eraser size={16} />}
-            onClick={() =>
-              confirm(
-                `Remove Cortex from ${box.name}?`,
-                "Its sessions stop and go to the archive. The agents, their sign-ins and the copies for undoing changes are deleted from the box. Your own files stay.",
-                "Remove",
-                () => clean.mutate(),
-              )
-            }
-          >
-            Remove Cortex from it
-          </Menu.Item>
-        </>
-      ) : (
-        <Menu.Item leftSection={<Play size={16} />} onClick={() => act.mutate("start")}>
-          Start
+    <>
+      <More label={`Options for ${box.name}`} loading={act.isPending || remove.isPending || clean.isPending}>
+        <Menu.Item leftSection={<Settings size={16} />} onClick={() => setOpen(true)}>
+          Settings
         </Menu.Item>
-      )}
-      <Menu.Divider />
-      <Menu.Item
-        color="red"
-        leftSection={<Trash2 size={16} />}
-        onClick={() =>
-          confirm(
-            `Delete ${box.name}?`,
-            "All its files are deleted for good. Chats of its sessions stay, but cannot go on.",
-            "Delete box",
-            () => remove.mutate(),
-          )
-        }
-      >
-        Delete
-      </Menu.Item>
-    </More>
+        {box.status === "running" ? (
+          <>
+            <Menu.Item leftSection={<RotateCw size={16} />} onClick={() => act.mutate("restart")}>
+              Restart
+            </Menu.Item>
+            <Menu.Item leftSection={<Square size={16} />} onClick={stop}>
+              Stop
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<Eraser size={16} />}
+              onClick={() =>
+                confirm(
+                  `Remove Cortex from ${box.name}?`,
+                  "Its sessions stop and go to the archive. The agents, their sign-ins and the copies for undoing changes are deleted from the box. Your own files stay.",
+                  "Remove",
+                  () => clean.mutate(),
+                )
+              }
+            >
+              Remove Cortex from it
+            </Menu.Item>
+          </>
+        ) : (
+          <Menu.Item leftSection={<Play size={16} />} onClick={() => act.mutate("start")}>
+            Start
+          </Menu.Item>
+        )}
+        <Menu.Divider />
+        <Menu.Item
+          color="red"
+          leftSection={<Trash2 size={16} />}
+          onClick={() =>
+            confirm(
+              `Delete ${box.name}?`,
+              "All its files are deleted for good. Chats of its sessions stay, but cannot go on.",
+              "Delete box",
+              () => remove.mutate(),
+            )
+          }
+        >
+          Delete
+        </Menu.Item>
+      </More>
+      {open && <BoxSettings box={box.name} onClose={() => setOpen(false)} />}
+    </>
   );
 }

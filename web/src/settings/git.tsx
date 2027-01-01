@@ -6,7 +6,6 @@ import {
   Input,
   PasswordInput,
   Stack,
-  Switch,
   Text,
   Textarea,
   TextInput,
@@ -15,8 +14,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
-import { Copyable, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
-import { api, send, useAction, useBoxes } from "../lib/api.ts";
+import { Copyable, Loaded, Problem, Section } from "../components/ui.tsx";
+import { api, send, useAction } from "../lib/api.ts";
 
 const load = () => send(api.git.$get());
 
@@ -42,8 +41,7 @@ function GitForm({ saved }: { saved: Saved }) {
   const [email, setEmail] = useState(saved.email);
   const [adding, setAdding] = useState<Use>();
   const reload = () => queries.invalidateQueries({ queryKey: ["git"] });
-  const { without } = saved;
-  const save = useAction(() => send(api.git.$put({ json: { sign, name, email, without } })), {
+  const save = useAction(() => send(api.git.$put({ json: { sign, name, email } })), {
     onSuccess: reload,
     shown: true,
   });
@@ -124,7 +122,6 @@ function GitForm({ saved }: { saved: Saved }) {
           Save
         </Button>
       </Group>
-      {(saved.key || saved.signingKey) && <BoxesWithKeys saved={saved} onSaved={reload} />}
       {adding && (
         <NewKey
           use={adding}
@@ -137,44 +134,6 @@ function GitForm({ saved }: { saved: Saved }) {
         />
       )}
     </Stack>
-  );
-}
-
-function BoxesWithKeys({ saved, onSaved }: { saved: Saved; onSaved: () => unknown }) {
-  const boxes = useBoxes();
-  const { sign, name, email, without } = saved;
-  const save = useAction(
-    (without: string[]) => send(api.git.$put({ json: { sign, name, email, without } })),
-    { onSuccess: onSaved },
-  );
-  if (!boxes.data?.length) return null;
-  return (
-    <Input.Wrapper label="Boxes that can use the keys" description="New boxes can.">
-      <Box mt="xs">
-        <Rows>
-          {boxes.data.map((box) => (
-            <Row
-              key={box.name}
-              title={box.name}
-              right={
-                <Switch
-                  aria-label={box.name}
-                  checked={!without.includes(box.name)}
-                  disabled={save.isPending}
-                  onChange={(event) =>
-                    save.mutate(
-                      event.currentTarget.checked
-                        ? without.filter((other) => other !== box.name)
-                        : [...without, box.name],
-                    )
-                  }
-                />
-              }
-            />
-          ))}
-        </Rows>
-      </Box>
-    </Input.Wrapper>
   );
 }
 

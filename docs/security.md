@@ -9,8 +9,20 @@ An agent works in a box. It can do everything in that box, and use the internet.
 your other boxes' files. [Pouch's own page](https://github.com/slashtechno/pouch/blob/main/docs/security.md) says how well a
 box keeps it in.
 
-All sessions in one box share one Linux user, so they can read each other's files and programs. For work that should stay apart,
-use two boxes.
+All sessions in one box share one Linux user, so they can read each other's files and programs, and one can steer another. For
+work that should stay apart, use two boxes.
+
+## What goes in and out of a box
+
+Each box has its own settings, in the menu beside its name:
+
+- **Sessions in other boxes.** Off, unless you change it: agents do not see that other boxes have sessions. With Ask, they read those
+  chats freely and ask before they write to one. With Allow, a session in Auto writes without asking too. The stricter
+  of the two boxes decides.
+- **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off.
+
+These keep apart what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
+can still leave something there for each other. A box that reads web pages is the one to give least.
 
 Cortex is trusted. It can connect to every box you can, and holds your keys. So is anybody who can read its data folder.
 
@@ -19,7 +31,7 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 - **API keys.** An agent asks its model through Cortex, which adds the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
 - **Git keys.** The box asks Cortex for each signature. While an agent works, it can push and sign as you wherever
-  that key is accepted. Turn it off for a box in the box's own settings.
+  that key is accepted. Turn that off in the settings of a box.
 
 A Claude or ChatGPT plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does.
@@ -30,22 +42,25 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 Each session has one of two modes.
 
-|                                                     | Ask before every change        | Auto                                      |
-| --------------------------------------------------- | ------------------------------ | ----------------------------------------- |
-| Commands, and changes to files                      | asks                           | the agent's own reviewer decides          |
-| Reading files in the box                            | does not ask                   | does not ask                              |
-| Mail, calendar and MCP, only reading                | does not ask                   | does not ask                              |
-| Mail: marking, and saving a draft                   | asks                           | does not ask, unless you chose Ask for it |
-| Mail: sending and moving                            | asks                           | asks, unless you chose Allow for it       |
-| MCP, changing something                             | asks                           | asks, unless you chose Allow for it       |
-| Your browser: reading and links                     | reading does not ask, links do | does not ask                              |
-| Your browser: other clicks                          | asks                           | asks, unless you chose Allow for it       |
-| Your browser: filling in a field                    | asks                           | does not ask, unless you chose Ask for it |
-| Memories, schedules, and messages to other sessions | asks                           | asks                                      |
+|                                      | Ask before every change        | Auto                                      |
+| ------------------------------------ | ------------------------------ | ----------------------------------------- |
+| Commands, and changes to files       | asks                           | the agent's own reviewer decides          |
+| Reading files in the box             | does not ask                   | does not ask                              |
+| Mail, calendar and MCP, only reading | does not ask                   | does not ask                              |
+| Mail: marking, and saving a draft    | asks                           | does not ask, unless you chose Ask for it |
+| Mail: sending and moving             | asks                           | asks, unless you chose Allow for it       |
+| MCP, changing something              | asks                           | asks, unless you chose Allow for it       |
+| Your browser: reading and links      | reading does not ask, links do | does not ask                              |
+| Your browser: other clicks           | asks                           | asks, unless you chose Allow for it       |
+| Your browser: filling in a field     | asks                           | does not ask, unless you chose Ask for it |
+| Saving a memory, setting a schedule  | asks                           | asks                                      |
 
 A mail to your own address is sent without asking in both.
 
 "Auto" is a filter, not a wall. The reviewer is a model and can be wrong. A tool you turned off is not there in either mode.
+
+A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. In both cases two
+agents can send a question and its answer, and then ask you before they go on. In the first column every message asks.
 
 An MCP server says itself which of its tools only read. Cortex believes it, so connect servers you trust.
 
