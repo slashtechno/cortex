@@ -14,8 +14,8 @@ docker compose logs cortex
 The log has a link in it. Open it, and choose a name and a password. Cortex asks for your pouch server's address and
 shows a code, which you approve on pouch's own page. It works however you sign in to pouch.
 
-Boxes from before pouch raised SSH's limit run 10 commands at once. Then "Channel open failure" appears. To fix one, run
-this in it, and then restart it:
+Boxes made by an older pouch allow only 10 commands at a time. If you see "Channel open failure", run this in the box, and
+then restart it:
 
 ```sh
 echo MaxSessions 1000 | sudo tee -a /etc/ssh/sshd_config.d/pouch.conf
@@ -95,7 +95,8 @@ The files agents work on are in the boxes. `pouch backup` saves those.
 
 ## Locked out
 
-An admin creates a new link for anybody in Settings, People. If you are the only one, this prints a link for you:
+An admin can give anybody else a new link with "Reset password" in Settings, People. If you are the only admin, this prints a
+link for you:
 
 ```sh
 docker compose stop cortex

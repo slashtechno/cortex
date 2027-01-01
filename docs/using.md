@@ -9,8 +9,9 @@ You can close the page. Home shows which sessions need you and which have a new 
 
 An account is where models come from: a plan, an API key, or a server of your own. Add one in Settings, Accounts.
 
-With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, press Enter in
-the terminal that opens, and follow the link it shows. An API key stays in Cortex and works in every box.
+With a Claude or ChatGPT plan you sign in once in each box. For ChatGPT, choose "Set up" in the list of
+models. For Claude, choose a model and send a message, then press "Set up" in the chat. Press Enter in the terminal that opens, and
+follow the link it shows. An API key stays in Cortex and works in every box.
 
 For Ollama on the machine that runs Cortex, choose Ollama, and change the address to
 `http://host.docker.internal:11434/v1` if Cortex runs in Docker. On Linux, Ollama has to listen on more than `localhost`: set
@@ -22,7 +23,7 @@ text. What new sessions start with is in Settings, Defaults.
 
 ## Another agent
 
-Claude models run in Claude Code, and all others in fx. To use a different agent, it has to speak the
+Claude plans and Anthropic API keys use Claude Code. All other plans, keys and servers use fx. To use a different agent, it has to speak the
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP). That is a common language between agents and the programs that
 show them, so one program can work with many agents. The site has [a list of agents](https://agentclientprotocol.com/get-started/agents).
 
@@ -35,12 +36,12 @@ fill in the fields:
 
 Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and
 goes on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
-[its list](https://opencode.ai/docs/zen) says which of them learn from what you send: give those a new box without private files, and turn
-off memories, Git keys and your connections in its settings. A working
+[its list](https://opencode.ai/docs/zen) says which of them may be trained on what you send. Use those in a new box without private files, and turn
+off memories, Git keys and your connections in the settings of that box. A working
 OpenCode takes about 600 MB of memory.
 
 The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in it. So
-`fx acp` is fx with your own setup in that box, and not the one Cortex installs. What you set up on your laptop is not in the
+if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on your laptop is not in the
 box until you copy it there. Your connections in Cortex reach every agent, unless its box has them off, and their passwords stay out of the box.
 
 If an agent does not tell Cortex which models it has, the list has one entry for it, "its own choice".
@@ -50,10 +51,10 @@ Some things are different from Claude Code and fx:
 - The agent decides when to ask before commands and file changes, and OpenCode normally never does. If it has modes of its own,
   you can choose one beside the model. Mail, your browser and everything else Cortex does still follows
   "Ask before every change outside the box".
-- What you write while it works is added if the agent can do that, and is sent when it is done if not.
+- If the agent can take a message while it works, it gets yours right away. If not, Cortex sends it when the agent is done.
 - `cortex` in a terminal cannot open its sessions. Start the agent itself there.
 
-Cortex says so if it cannot use an agent: it has to be able to resume a conversation, and use MCP servers over HTTP. Only
+An agent has to be able to resume a conversation, and to use MCP servers over HTTP. Cortex tells you if it cannot. Only
 OpenCode is tested. Codex (`codex-acp`, from the npm package `@agentclientprotocol/codex-acp`) and Google Antigravity
 (`agy acp`) speak ACP too, but have not been tried with Cortex.
 
@@ -63,7 +64,7 @@ Agents push over SSH with a key that stays in Cortex. It works with GitHub, GitL
 
 1. In Settings, Git, choose "Add a key" under "Push key". Let Cortex create one, or paste your own private key: ed25519 or RSA.
 2. Copy the public part it shows, and add it to your account on the Git server as an SSH key.
-3. Use an SSH address for the repository. One you cloned over HTTPS changes with:
+3. Use an SSH address for the repository. If you cloned it over HTTPS, change the address with:
 
    ```sh
    git remote set-url origin git@gitea.example.com:robin/site.git
@@ -81,10 +82,10 @@ gpg --armor --export-secret-subkeys '<subkey id>!'
 gpg --armor --export-secret-keys <key id>           # the whole key, if you have no such subkey
 ```
 
-Name and Email go on the commits. Use an email your Git server knows, or it will not show them as verified.
+Name and Email go on the commits once you have added a key. Use an email your Git server knows, or it will not show them as verified.
 
 This works for agents and for terminals you open in Cortex, in every box. To keep your keys from one box, turn off "Git keys" in
-that box's settings. A shell you open with `pouch ssh` does not get them.
+that box's settings. A shell you open with `pouch ssh` is not set up to use them.
 
 ## Mail, calendars and other services
 
@@ -96,8 +97,8 @@ Add them in Settings, Connections.
 - **Notion, Linear, Todoist, GitHub and Exa** are in the list. For the rest choose "Other MCP server" and enter its address.
   The server's own sign-in page opens if it has one.
 
-Open a connection to set each of its tools to Off, Ask or Allow. When an agent asks for one in a chat, "Always allow, in every
-box" does the same. A session that asks before every change asks anyway.
+Open a connection to set each of its tools to Off, Ask or Allow. Tools that only read have no Ask. "Always allow, in
+every box", under a question in a chat, sets that tool to Allow. A session that asks before every change asks anyway.
 
 An agent does not stop while it waits for such an answer. Cortex does the thing once you allow it, even days later, and tells the
 session.
@@ -105,7 +106,8 @@ session.
 ## Your own browser
 
 An agent has a browser in its box, signed in nowhere. To let it use a site as you, add "Your own browser" in Settings,
-Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or the like, on a computer that is on.
+Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or a similar browser on a
+computer, and works while that browser is open.
 
 When an agent needs a site, the Cortex button in your browser shows a number. Click it and choose "Until the browser closes"
 or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
@@ -120,10 +122,10 @@ under the + button of a chat, or by asking an agent. It goes on in one session, 
 at the time, the message is sent once when it is back. If the last one is not finished, or waits for you, the next one waits too.
 
 A memory is something agents should know in every box, such as how you like your invoices. Write it in Settings, Memory. With
-"In every session" on, agents have the whole text. Claude Code sees a change at its next reply, and other agents in their next session. Otherwise they see the title, and read it when they need it. What is
-only about one project belongs in an `AGENTS.md` in its folder.
+"In every session" on, agents get the whole text. With it off, they see the title and read the rest when they need it. Claude
+Code sees a change at its next reply, and other agents in their next session. What is only about one project belongs in an `AGENTS.md` in its folder.
 
-A box whose agents or model should not know your memories can have them off, in its settings, like Git keys and connections.
+To keep your memories from the agents in a box, turn them off in its settings, like Git keys and connections.
 
 Agents can suggest schedules and memories. Nothing is saved until you allow it.
 
@@ -142,7 +144,7 @@ The button at the top right of a chat shows what changed, the box's browser, its
 
 Terminals there end when you leave the page. To work in the agent's own screen, run `cortex` in any terminal of the box, also
 one from `pouch ssh`, and choose a session. "Copy terminal command" in the session's menu gives the command for that one. It
-works once the session has a first message and the agent is not busy. When you leave, what was said appears in the chat.
+works once the session has a first message and the agent is not busy. When you quit the agent there, what was said appears in the chat.
 What you send from the web meanwhile waits until then.
 
 A web app that runs in the box is listed under Apps. "Give it an address" lets you open it from elsewhere. Only you

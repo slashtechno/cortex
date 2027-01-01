@@ -62,9 +62,13 @@ function AccountRow({ account }: { account: Account }) {
               onClick={() =>
                 confirm(
                   `Remove ${account.name}?`,
-                  inBox
-                    ? "Sessions and schedules that use it need another model. Its sign-ins are deleted in boxes that run. To end all of them, sign out on the provider's site."
-                    : "Its key is deleted. Sessions and schedules that use it need another model.",
+                  `Sessions and schedules that use it need another model. ${
+                    account.kind === "agent"
+                      ? "The agent and its sign-in stay in your boxes."
+                      : inBox
+                        ? "Its sign-ins are deleted in the boxes that are running now. To end all of them, sign out on the provider's site."
+                        : "Its key is deleted."
+                  }`,
                   "Remove",
                   () => remove.mutate(),
                 )
@@ -96,7 +100,7 @@ const agentFields = [
   {
     field: "sign_in",
     label: "Sign in",
-    description: "Runs after that, if it needs it.",
+    description: "Runs after the install. Leave it empty if the agent needs no sign-in.",
     placeholder: "agent login",
   },
 ] as const;
@@ -158,7 +162,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
       {own && (
         <TextInput
           label="Address"
-          description="It has to work like OpenAI's. From Docker, this computer is host.docker.internal."
+          description="The server has to work like OpenAI's. If Cortex runs in Docker, the computer it runs on is host.docker.internal."
           placeholder="http://localhost:8080/v1"
           value={url}
           onChange={(event) => setUrl(event.currentTarget.value)}
@@ -177,7 +181,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
         <PasswordInput
           label={own ? "API key, if it needs one" : "API key"}
           description={
-            account?.hasKey ? "Empty keeps the present one." : "Stays in Cortex. Boxes never get it."
+            account?.hasKey ? "Leave empty to keep the current one." : "Stays in Cortex. Boxes never get it."
           }
           autoComplete="off"
           value={key}

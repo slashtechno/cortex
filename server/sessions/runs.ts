@@ -364,7 +364,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
       saveItem(unsent[0]);
     } catch (error) {
       if (box.closed) throw error;
-      const text = `File changes from here on cannot be undone. ${(error as Error).message}`;
+      const text = `The files could not be copied before this message, so they cannot be put back to this point. ${(error as Error).message}`;
       addItem(sessionId, { type: "note", data: { text } });
     }
   }

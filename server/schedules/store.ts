@@ -46,7 +46,7 @@ export const dueSchedules = (now: number) =>
 /** Creates a schedule, or replaces what one does when given its id. */
 export function saveSchedule(userId: string, input: NewSchedule, id: string = randomUUID().slice(0, 8)) {
   const next = nextTime(input.timing, input.time_zone);
-  if (next === null) throw new Error("There is no such time any more");
+  if (next === null) throw new Error("That time has passed, or never comes");
   db.prepare(
     `INSERT INTO schedules (id, user_id, text, timing, time_zone, session_id, start, next_at, created_at)
      VALUES (@id, @userId, @text, @timing, @time_zone, @session_id, @start, @next, @now)
@@ -61,7 +61,7 @@ export function saveSchedule(userId: string, input: NewSchedule, id: string = ra
 export function pauseSchedule(schedule: Schedule, paused: boolean) {
   // Times that went by while it was paused were not wanted.
   const next = nextTime(schedule.timing, schedule.time_zone);
-  if (!paused && next === null) throw new Error("There is no such time any more. Choose another.");
+  if (!paused && next === null) throw new Error("That time has passed, or never comes. Choose another.");
   db.prepare("UPDATE schedules SET paused = ?, next_at = ? WHERE id = ?").run(
     Number(paused),
     next,

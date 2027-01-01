@@ -82,8 +82,9 @@ export function PeopleSettings() {
           <Stack>
             <Copyable label="Link" value={link} />
             <Text size="sm" c="dimmed">
-              It works once, for 7 days, and lets them choose a password. Whoever opens it can use their
-              account. An authenticator app, passkeys and browsers from before no longer work.
+              It works once, within 7 days, and lets them choose a password. Whoever opens it can use their
+              account. Using it turns off their authenticator app, deletes their passkeys and signs out their
+              other browsers.
             </Text>
           </Stack>
         </Modal>

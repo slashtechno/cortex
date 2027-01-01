@@ -220,7 +220,11 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
 function Pairing({ browser }: { browser: NonNullable<Connection["browser"]> }) {
   const link = `${location.origin}/api/browser/${browser.secret}`;
   if (browser.connected)
-    return <Text size="sm">Connected. Agents can use the sites you allow in its Cortex button.</Text>;
+    return (
+      <Text size="sm">
+        Connected. Agents can use the sites you allow with the Cortex button in that browser.
+      </Text>
+    );
   return (
     <Stack gap="xs">
       <Text size="sm">For Chrome, Edge, Brave and others like them, on a computer:</Text>

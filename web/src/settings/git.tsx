@@ -101,7 +101,7 @@ function GitForm({ saved }: { saved: Saved }) {
       {(sign === "own" || saved.signingKey) && (
         <KeyField
           label="Signing key"
-          about="An SSH or GPG key. Add its public part to your Git server as a signing key."
+          about="An SSH or GPG key. Add its public part to your Git server too. For GPG, get that with gpg --armor --export <key id>."
           value={saved.signingKey}
         >
           {buttons("sign", saved.signingKey)}
@@ -109,7 +109,7 @@ function GitForm({ saved }: { saved: Saved }) {
       )}
       <TextInput
         label="Name"
-        description="On the commits. Empty uses what is set in the box."
+        description="On the commits, once you have added a key. Empty uses what is set in the box."
         value={name}
         onChange={(event) => setName(event.currentTarget.value)}
       />
@@ -174,7 +174,7 @@ function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSav
       {replaces && (
         <>
           <Text size="sm">
-            The present key is deleted from Cortex. Download it first if you want to keep it.
+            The current key is deleted from Cortex. Download it first if you want to keep it.
             {use === "push" && " Pushing fails until the new one is on your Git servers."}
           </Text>
           <div>

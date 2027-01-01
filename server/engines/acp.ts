@@ -98,7 +98,7 @@ export function overAcp(program: AcpProgram): Engine {
           const ask: Ask = (toolCall, onlyAlways) => {
             const { deed, diffs } = allOf(toolCall);
             const input = onlyAlways
-              ? `${deed.input ?? ""}\n\nThis agent does not ask again about the same once you allow it.`.trim()
+              ? `${deed.input ?? ""}\n\nOnce you allow this, the agent does not ask about it again.`.trim()
               : deed.input;
             return run.ask({ ...deed, input, ...(diffs && { diffs }) });
           };
@@ -150,7 +150,7 @@ export function overAcp(program: AcpProgram): Engine {
 }
 
 const stoppedEarly: Partial<Record<PromptResponse["stopReason"], string>> = {
-  max_tokens: "The agent stopped: the model reached its longest reply.",
+  max_tokens: "The agent stopped: its reply reached the model's length limit.",
   max_turn_requests: "The agent stopped: it reached its own limit of steps.",
   refusal: "The model declined to go on.",
 };

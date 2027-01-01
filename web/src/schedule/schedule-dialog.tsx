@@ -193,7 +193,7 @@ function NextTime({ timing, timeZone }: { timing: Timing; timeZone: string }) {
     const next = nextTime(toTiming(timing), timeZone);
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const note = timeZone === here ? "" : `. The time above is for ${timeZone}, this one for ${here}.`;
-    text = next ? `Next: ${fullTime(next)}${note}` : "There is no such time any more.";
+    text = next ? `Next: ${fullTime(next)}${note}` : "That time has passed, or never comes.";
   } catch (error) {
     text = (error as Error).message;
   }

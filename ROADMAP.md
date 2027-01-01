@@ -3,7 +3,7 @@
 What may come next. Small: at most ten entries, each saying what you would get. What is done is removed.
 
 - **The extension in Chrome's store**, so that it installs with one click and updates itself.
-- **A limit on agents writing to each other**, for who pays per use. Nothing stops two that keep answering each other.
+- **A limit on agents writing to each other**, for people who pay per use. Nothing stops two agents that keep answering each other.
 - **Agents on your own computer**, through a small program there that connects to Cortex. Chat only, without the box's panels, and only in folders you list on that computer.
 
 ## Watching

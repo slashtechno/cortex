@@ -124,7 +124,7 @@ export function mailTools(data: MailData): Tool[] {
       name: "send",
       description: `Sends a mail from ${data.address}. To that same address it needs no permission in Auto.`,
       input: letter,
-      exception: "Not for a mail to your own address",
+      exception: "Does not ask for mail to your own address",
       asks: (input, { mode }) => {
         const everyone = recipientsOf(input); // a mistake goes back to the agent, not to the user
         const own = everyone.every((who) => who.toLowerCase() === data.address.toLowerCase());

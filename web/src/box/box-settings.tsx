@@ -39,9 +39,9 @@ export function BoxSettings({ box, onClose }: { box: string; onClose: () => void
 }
 
 const contact = {
-  off: "Agents here and there do not see each other.",
-  ask: "Agents read each other's chats, and ask before they write.",
-  allow: "Agents read each other's chats, and write to each other.",
+  off: "Agents here and in other boxes cannot see each other's sessions.",
+  ask: "Agents read each other's chats, and ask you before they send a message.",
+  allow: "Agents read each other's chats, and send each other messages.",
 };
 
 const onOff = { off: "Off", on: "On" };

@@ -140,7 +140,7 @@ export function browserTools(connection: Connection): Tool[] {
       description:
         "Clicks something on a page, or presses Enter if it is a text field. Then reads the page again.",
       input: z.object({ tab, ref }),
-      exception: "Not for links",
+      exception: "Does not ask for links",
       asks: async (input, { id, mode }) => {
         const { what, page, link } = await about(id, input);
         if (link && mode === "auto") return undefined; // following a link is reading on

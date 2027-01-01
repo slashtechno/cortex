@@ -89,7 +89,7 @@ function GoneBoxMenu({ name }: { name: string }) {
     <>
       <More label={`Options for ${name}`}>
         <MoveItem onClick={() => setMoving(true)} />
-        <DeleteBox name={name} />
+        <DeleteBox gone name={name} />
       </More>
       {moving && <MoveSessions box={name} onClose={() => setMoving(false)} />}
     </>
@@ -127,14 +127,20 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
             <Menu.Item
               leftSection={<RotateCw size={16} />}
               onClick={() =>
-                unlessWorking("restart", "Restart", `This interrupts, and then carries on: ${titles}.`)
+                unlessWorking(
+                  "restart",
+                  "Restart",
+                  `These sessions are interrupted, and then carry on: ${titles}.`,
+                )
               }
             >
               Restart
             </Menu.Item>
             <Menu.Item
               leftSection={<Square size={16} />}
-              onClick={() => unlessWorking("stop", "Stop", `The agent stops too, in: ${titles}.`)}
+              onClick={() =>
+                unlessWorking("stop", "Stop", `The agents in these sessions stop too: ${titles}.`)
+              }
             >
               Stop
             </Menu.Item>
@@ -166,7 +172,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
   );
 }
 
-function DeleteBox({ name, onDeleted }: { name: string; onDeleted?: () => void }) {
+function DeleteBox({ name, gone, onDeleted }: { name: string; gone?: boolean; onDeleted?: () => void }) {
   const remove = useAction(() => send(api.boxes[":box"].$delete({ param: { box: name } })), {
     onSuccess: onDeleted,
   });
@@ -183,7 +189,7 @@ function DeleteBox({ name, onDeleted }: { name: string; onDeleted?: () => void }
       onClick={() =>
         confirm(
           `Delete ${name}?`,
-          `Its files and settings are deleted for good, with ${counts}. That includes archived sessions.`,
+          `${gone ? "What Cortex keeps of it is" : "Its files and settings are"} deleted for good, with ${counts}. That includes archived sessions.`,
           "Delete box",
           () => remove.mutate(),
         )

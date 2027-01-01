@@ -1,7 +1,8 @@
 # Cortex
 
 Give work to coding agents from any browser, and come back when it is done. They work in small Linux machines of
-yours, called boxes, which [pouch](https://github.com/slashtechno/pouch) makes. They keep going with your laptop closed.
+yours, called boxes, which [pouch](https://github.com/slashtechno/pouch) makes. On a server, they keep
+going with your laptop closed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-dark.png">
@@ -21,9 +22,9 @@ You can also let agents use things of yours. Each is off until you add it, and y
 - **[Your own browser](docs/using.md#your-own-browser)**, signed in as you, only on the sites you allow
 - **[Your mail and calendar](docs/using.md#mail-calendars-and-other-services)**, to read, sort and answer mail and to see what is planned
 - **Notion and other services**, through MCP
-- **[Your Git server](docs/using.md#pushing-and-signing-with-git)**, to push and sign commits
+- **[Your Git keys](docs/using.md#pushing-and-signing-with-git)**, to push and to sign commits
 
-Passwords and Git keys stay in Cortex, out of the boxes.
+Cortex keeps the passwords and keys for these, and never puts them in a box.
 
 <table><tr>
   <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: one session needs you, one has a new result, one is working" src="docs/images/home-light.png"></picture></td>

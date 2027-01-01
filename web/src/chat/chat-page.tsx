@@ -87,7 +87,7 @@ function Chat({ session }: { session: Session }) {
     (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
     {
       onSuccess: () =>
-        session.working && notifications.show({ message: "The agent does this from its next reply on." }),
+        session.working && notifications.show({ message: "This applies from the agent's next reply." }),
     },
   );
 
@@ -141,7 +141,7 @@ function Chat({ session }: { session: Session }) {
               draft={id}
               placeholder={
                 session.terminal !== null
-                  ? "Send something for when the terminal is closed"
+                  ? "Write a message to send after the terminal closes"
                   : session.working
                     ? "Add something while it works"
                     : "Reply"

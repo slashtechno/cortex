@@ -27,7 +27,7 @@ Each box has its own settings, in the menu beside its name:
 For a model you do not trust, use a new box with all of these off. Its provider still sees what you write there, the files the agent
 reads, and your time zone.
 
-These keep apart what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
+These settings only cover what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
 can still leave something there for each other. A box that reads web pages is the one to give least.
 
 Cortex is trusted. It can connect to every box you can, and holds your keys. So is anybody who can read its data folder.
@@ -36,8 +36,9 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 
 - **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
-- **Git keys.** The box asks Cortex for each signature. While Cortex is connected to the box, which is whenever it runs and has
-  sessions, any program in it can push and sign as you wherever that key is accepted, also when no agent works. Turn that off in the settings of a box.
+- **Git keys.** The box asks Cortex for each signature. Cortex stays connected to a box while the box runs
+  and has sessions that are not archived. During that time any program in the box can push and sign as you wherever the key is
+  accepted, even when no agent is working. You can turn that off in the settings of the box.
 
 A Claude or ChatGPT plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
@@ -52,7 +53,7 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 |                                      | On                             | Off: Auto                                 |
 | ------------------------------------ | ------------------------------ | ----------------------------------------- |
 | Commands, and changes to files       | asks                           | the agent's own reviewer decides, below   |
-| Reading files in the box             | does not ask                   | does not ask                              |
+| Reading files in the box             | Claude Code asks outside the session's folder | does not ask               |
 | Mail, calendar and MCP, only reading | does not ask                   | does not ask                              |
 | Mail: marking, and saving a draft    | asks                           | does not ask, unless you chose Ask for it |
 | Mail: sending and moving             | asks                           | asks, unless you chose Allow for it       |
@@ -70,7 +71,8 @@ Another agent decides by itself when to ask about commands and files, so the fir
 asks nothing in its box unless you set it up to. The switch is called "Ask before every change outside the box" there, and
 decides about the rest of the table, which Cortex does itself.
 
-A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. Nothing
+A message to a session in the same box is sent without asking in Auto. For a session in another box, the
+stricter of the two boxes' settings decides. Nothing
 stops two agents from writing to each other for long: you see it in their chats, and can stop either. In the first column
 every message asks.
 
@@ -87,7 +89,7 @@ a site but cannot allow one. It never opens Cortex itself, and it does not fill 
 On a site you allowed, an agent can read everything you can and open any address, without asking. A page can name its buttons
 as it likes, so read the address in the question too.
 
-In Auto, an agent follows a link only by opening its address. A button that is built as a link counts as another click.
+In Auto, clicking a plain link only opens its address, without asking. A link that works as a button is treated like any other click.
 
 The browser in the box is another one, signed in nowhere.
 
@@ -101,7 +103,7 @@ An admin adds, resets and removes people. A reset link goes to the admin first, 
 Anybody with an account can have Cortex reach addresses on its own network, because a model server, a calendar or an MCP server
 can be there. Give accounts to people you would let on that network.
 
-Everything else in the database is readable to who has the file, keys and passwords included, and so are its backups. What you delete stays in those for up to a week.
+Everything else in the database can be read by anybody who has the file, keys and passwords included, and so can its backups. What you delete stays in those for up to a week.
 Encrypt the disk if that worries you.
 
 Cortex does not provide HTTPS. Without it, others on the network can read what you send, your password included.

@@ -51,8 +51,8 @@ export function SignInDialog({
       <Stack>
         {nothing && (
           <Text size="sm">
-            This account does not say what installs it. Install it here yourself, or change the account in
-            Settings.
+            This account has no install command. Install the agent here yourself, or add the command in
+            Settings, Accounts.
           </Text>
         )}
         <Text size="sm" hidden={nothing}>
@@ -71,7 +71,7 @@ export function SignInDialog({
           <Group align="flex-end" gap="xs">
             <TextInput
               flex={1}
-              label="After signing in, a page does not open. Paste its address here:"
+              label="After you sign in, your browser goes to a page that does not load. Paste the address of that page here:"
               placeholder="http://localhost:1455/…"
               value={address}
               onChange={(event) => setAddress(event.currentTarget.value)}

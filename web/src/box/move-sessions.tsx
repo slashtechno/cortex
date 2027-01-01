@@ -35,7 +35,7 @@ export function MoveSessions(props: { box: string; session?: string; onClose: ()
       </div>
       <Text size="sm" c="dimmed">
         {session
-          ? "The chat and its schedules move, and files do not. What its agent can use is then up to the settings of the other box. If it is working, it stops."
+          ? "The chat and its schedules move, but files do not. The settings of the other box then decide what the agent can use. If the agent is working, it stops."
           : "All sessions and schedules move, archived ones too. Files and settings do not, so check the settings of the other box first. Agents that are working stop."}
       </Text>
     </FormDialog>

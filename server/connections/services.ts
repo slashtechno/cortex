@@ -33,7 +33,11 @@ export const services: Service[] = [
     help: "Create an app password in Fastmail's settings, under Privacy & Security.",
     servers: { imap: "imap.fastmail.com", smtp: "smtp.fastmail.com" },
   },
-  { name: "Other mail", kind: "mail", help: "The servers are in your provider's help, under IMAP." },
+  {
+    name: "Other mail",
+    kind: "mail",
+    help: "Create one in your provider's settings, or use your password if it has none. Its help lists the servers, under IMAP.",
+  },
   {
     name: "Calendar link",
     kind: "calendar",

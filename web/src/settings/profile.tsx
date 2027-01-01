@@ -152,7 +152,7 @@ export function ProfileSettings() {
 function Notifications() {
   const { state, change } = usePush();
   const about = !canNotify
-    ? "This browser has none. On an iPhone, add Cortex to the home screen first."
+    ? "Not available here. They need HTTPS, and on an iPhone Cortex has to be on the home screen."
     : (change.error?.message ?? "When a session needs you or has a new result.");
   return (
     <Row
