@@ -1,4 +1,4 @@
-import { Button, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
+import { Box, Button, Input, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +6,7 @@ import { type AgentCommands, kinds, services } from "../../../server/accounts/ki
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Empty, Loaded, More, Row, Rows, Section } from "../components/ui.tsx";
-import { type Account, api, send, useAccounts, useAction } from "../lib/api.ts";
+import { type Account, api, modelsOf, send, useAccounts, useAction } from "../lib/api.ts";
 
 const ownServer = "Your own server";
 
@@ -106,6 +106,31 @@ const agentFields = [
   },
 ] as const;
 
+/** Another model than the session's own, such as a stronger one for a small model. */
+function Reviewer(props: { account: Account; value: string; onChange: (model: string) => void }) {
+  const { data, error } = useQuery(modelsOf(props.account.id, null));
+  const choices = (data?.models ?? []).map((model) => ({ value: model, label: model }));
+  // The one in use stays in the list when the account cannot be asked right now.
+  if (props.value && !data?.models.includes(props.value))
+    choices.unshift({ value: props.value, label: props.value });
+  return (
+    <Input.Wrapper
+      label="Model that checks commands"
+      description={'Used when "Ask before every change" is off.'}
+      error={error?.message}
+    >
+      <Box my={6}>
+        <Picker
+          label="Model that checks commands"
+          choices={[{ value: "", label: "The session's own" }, ...choices]}
+          value={props.value}
+          onChange={props.onChange}
+        />
+      </Box>
+    </Input.Wrapper>
+  );
+}
+
 /** Adds an account, or changes one. */
 function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
   const [service, setService] = useState<(typeof services)[number]>();
@@ -117,6 +142,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
     command: account?.command ?? "",
     sign_in: account?.sign_in ?? "",
   });
+  const [reviewer, setReviewer] = useState(account?.reviewer ?? "");
   const computer =
     useQuery({ queryKey: ["computer"], queryFn: () => send(api.computer.$get()) }).data?.host ?? "localhost";
   const kind = account?.kind ?? service?.kind;
@@ -141,7 +167,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
       onSubmit={() => {
         const json = { name: name.trim(), url, key, ...commands };
         return account
-          ? send(api.accounts[":id"].$put({ param: { id: account.id }, json }))
+          ? send(api.accounts[":id"].$put({ param: { id: account.id }, json: { ...json, reviewer } }))
           : send(api.accounts.$post({ json: { ...json, kind: kind! } }));
       }}
     >
@@ -199,6 +225,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           onChange={(event) => setName(event.currentTarget.value)}
         />
       )}
+      {account?.kind === "openai" && <Reviewer account={account} value={reviewer} onChange={setReviewer} />}
       {agent && !account && (
         <Text size="sm" c="dimmed">
           It works with its own settings in each box, and decides when to ask about commands and files.

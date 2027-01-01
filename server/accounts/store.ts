@@ -13,6 +13,8 @@ export type Account = {
   created_at: number;
   /** What it last said that it offers, as JSON. */
   offer: string | null;
+  /** The model that checks commands in Auto. Empty for the session's own. */
+  reviewer: string;
 } & AgentCommands;
 
 export const listAccounts = (userId: string) =>
@@ -35,10 +37,10 @@ export function addAccount(userId: string, account: NewAccount) {
   return findAccount(userId, id)!;
 }
 
-export function changeAccount({ id, user_id, name, url, key, install, command, sign_in }: Account) {
+export function changeAccount({ id, user_id, name, url, key, install, command, sign_in, reviewer }: Account) {
   db.prepare(
-    "UPDATE accounts SET name = ?, url = ?, key = ?, install = ?, command = ?, sign_in = ? WHERE id = ?",
-  ).run(name, url.replace(/\/+$/, ""), key, install, command, sign_in, id);
+    "UPDATE accounts SET name = ?, url = ?, key = ?, install = ?, command = ?, sign_in = ?, reviewer = ? WHERE id = ?",
+  ).run(name, url.replace(/\/+$/, ""), key, install, command, sign_in, reviewer, id);
   changed(user_id, "accounts");
 }
 

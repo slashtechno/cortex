@@ -40,20 +40,24 @@ export const accounts = new Hono<SignedIn>()
     if (input.kind === "agent" && !input.command) return c.json({ error: "Enter what starts it" }, 400);
     if (!kinds[input.kind].inBox) {
       if (!input.url) return c.json({ error: "Enter an address" }, 400);
-      await listModels({ ...input, id: "", user_id: "", created_at: 0, offer: null }, noBox); // fails if the key or address is wrong
+      await listModels({ ...input, id: "", user_id: "", created_at: 0, offer: null, reviewer: "" }, noBox); // fails if the key or address is wrong
     }
     const { id } = store.addAccount(c.var.user.id, input);
     return c.json({ id });
   })
-  .put("/accounts/:id", body(newAccount.omit({ kind: true })), async (c) => {
-    const { url, key, ...rest } = c.req.valid("json");
-    const account = store.findAccount(c.var.user.id, c.req.param("id"));
-    if (!account) return c.json({ error: "That account was removed" }, 404);
-    const changed = { ...account, ...rest, url: url || account.url, key: key || account.key };
-    if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
-    store.changeAccount(changed);
-    return c.json({});
-  })
+  .put(
+    "/accounts/:id",
+    body(newAccount.omit({ kind: true }).extend({ reviewer: z.string().default("") })),
+    async (c) => {
+      const { url, key, ...rest } = c.req.valid("json");
+      const account = store.findAccount(c.var.user.id, c.req.param("id"));
+      if (!account) return c.json({ error: "That account was removed" }, 404);
+      const changed = { ...account, ...rest, url: url || account.url, key: key || account.key };
+      if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
+      store.changeAccount(changed);
+      return c.json({});
+    },
+  )
   .delete("/accounts/:id", (c) => {
     const id = c.req.param("id");
     const { user } = c.var;

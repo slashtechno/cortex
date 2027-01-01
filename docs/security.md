@@ -65,7 +65,7 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 In Auto, a mail to your own address is sent without asking.
 
-"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. A tool you turned off is not there in either mode.
+"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. For fx with an API key or your own server it is the session's own model, unless you choose another in the account. A tool you turned off is not there in either mode.
 
 Another agent decides by itself when to ask about commands and files, so the first two rows are not true for it. OpenCode
 asks nothing in its box unless you set it up to. The switch is called "Ask before every change outside the box" there, and
