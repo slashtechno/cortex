@@ -71,7 +71,7 @@ function Fields(props: {
         <Stack gap="xs" mt="xs">
           <ChooseRow
             label="Sessions in other boxes"
-            about={`${contact[others]} The stricter box decides.`}
+            about={`${contact[others]} Both boxes have to allow it.`}
             choices={{ off: "Off", ask: "Ask", allow: "Allow" }}
             usual="off"
             value={others}

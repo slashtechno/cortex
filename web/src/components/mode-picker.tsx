@@ -17,7 +17,10 @@ export function ModePicker(props: {
   const kind = useAccounts().data?.find(({ id }) => id === props.account)?.kind;
   const notes =
     kind === "agent"
-      ? { auto: "The agent decides when to ask", ask: "Also asks before every change outside the box" }
+      ? {
+          auto: "The agent decides when to ask in its box",
+          ask: "Also asks before every change outside the box",
+        }
       : { auto: "A model checks each command, and asks you when in doubt", ask: "Asks before every change" };
   return (
     <Picker

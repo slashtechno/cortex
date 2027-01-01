@@ -6,10 +6,10 @@ const oncePerBox = "Sign in once in each box, when a session there first uses it
 
 export const kinds = {
   // inBox means that the agent is signed in to in each box. Otherwise the account has a key or an address.
-  claude: { engine: "claude", inBox: true, about: oncePerBox },
-  chatgpt: { engine: "fx", inBox: true, about: oncePerBox },
-  anthropic: { engine: "claude", inBox: false, about: null },
-  openai: { engine: "fx", inBox: false, about: null },
+  claude: { engine: "claude", inBox: true, about: `Runs in Claude Code. ${oncePerBox}` },
+  chatgpt: { engine: "fx", inBox: true, about: `Runs in fx. ${oncePerBox}` },
+  anthropic: { engine: "claude", inBox: false, about: "Runs in Claude Code." },
+  openai: { engine: "fx", inBox: false, about: "Runs in fx." },
   agent: { engine: "agent", inBox: true, about: "It decides when to ask about commands and files." },
 } as const;
 

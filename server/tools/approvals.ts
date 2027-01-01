@@ -1,4 +1,4 @@
-// The one place where a tool of Cortex is allowed or not. It is the same for every agent and every tool.
+// Runs a tool of Cortex or asks the user first, the same way for every agent. A tool itself says what it asks about.
 import { listConnections, saveConnection } from "../connections/store.ts";
 import type { Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";

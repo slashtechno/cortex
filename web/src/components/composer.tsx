@@ -20,7 +20,7 @@ export function Composer(props: {
   children?: ReactNode;
   tags?: ReactNode;
   menu?: ReactNode;
-  /** Puts the model and mode back to the default. Left out when they are. */
+  /** Puts the model and approvals back to the default. Left out when they are. */
   onRestore?: () => void;
   onStop?: () => void;
   stopping?: boolean;
@@ -126,7 +126,7 @@ export function Composer(props: {
           {props.children}
         </Group>
         {props.onRestore && (
-          <IconButton icon={RotateCcw} label="Back to the default model and mode" onClick={props.onRestore} />
+          <IconButton icon={RotateCcw} label="Back to the defaults" onClick={props.onRestore} />
         )}
         {props.onStop && (
           <Tooltip label="Stop">

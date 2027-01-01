@@ -45,12 +45,12 @@ function AccountRow({ account }: { account: Account }) {
   const [editing, setEditing] = useState(false);
   const param = { id: account.id };
   const remove = useAction(() => send(api.accounts[":id"].$delete({ param })));
-  const { inBox } = kinds[account.kind];
+  const { inBox, about } = kinds[account.kind];
   return (
     <>
       <Row
         title={account.name}
-        about={kinds[account.kind].about ?? new URL(account.url).host}
+        about={inBox ? about : `${about} ${new URL(account.url).host}`}
         onClick={() => setEditing(true)}
         right={
           <More label={`Options for ${account.name}`}>
@@ -227,10 +227,9 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           It works with its own settings in each box, and decides when to ask about commands and files.
         </Text>
       )}
-      {inBox && !agent && !account && (
+      {kind && !agent && !account && (
         <Text size="sm" c="dimmed">
-          You sign in once in each box, the first time a session there uses it. Programs in that box can read
-          the sign-in.
+          {kinds[kind].about} {inBox && "Programs in that box can read the sign-in."}
         </Text>
       )}
     </FormDialog>

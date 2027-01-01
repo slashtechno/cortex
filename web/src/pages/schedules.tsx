@@ -57,9 +57,14 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
     onSuccess: ({ session }) => navigate(`/session/${session}`),
   });
   const remove = useAction(() => send(api.schedules[":id"].$delete({ param })));
+  // A minute, because Cortex looks for what is due every few seconds.
+  const late = schedule.next_at && schedule.next_at < Date.now() - 60_000;
   const about = [
     describeTiming(schedule.timing),
-    schedule.paused ? "paused" : schedule.next_at && `next ${fullTime(schedule.next_at)}`,
+    schedule.paused
+      ? "paused"
+      : schedule.next_at &&
+        (late ? "waits for its last session to finish" : `next ${fullTime(schedule.next_at)}`),
     session ? `in “${session.title}”` : "a new session each time",
   ];
   return (

@@ -98,8 +98,13 @@ export const sessions = new Hono<SignedIn>()
       return c.json({ error: "It is open in a terminal. Leave it there first." }, 409);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
-    if (moved) store.forgetConversation(c.var.session.id, input);
-    else store.updateSession(c.var.session.id, input);
+    if (moved) {
+      store.forgetConversation(c.var.session.id, input);
+      if (c.var.session.agent_id) {
+        const text = "The account changed. Its agent starts with the chat so far as text.";
+        store.addItem(c.var.session.id, { type: "note", data: { text } });
+      }
+    } else store.updateSession(c.var.session.id, input);
     return c.json({});
   })
   .post("/sessions/:id/seen", ownSession, (c) => {
