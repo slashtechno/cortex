@@ -111,7 +111,7 @@ for (const [agent, kind, where] of [
       sendMessage(other.id, text);
       await until(() => getSession(own.id).title !== titleFrom(text));
       await Promise.all([idle(own), idle(other)]);
-      assert.ok(getSession(own.id).title.length > 3);
+      assert.match(getSession(own.id).title, /\w/);
       assert.equal(getSession(other.id).title, "Mine");
     });
 

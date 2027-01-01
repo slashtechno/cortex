@@ -28,7 +28,9 @@ export function useLiveUpdates() {
 
     function connect() {
       source?.close();
-      source = new EventSource(`/api/events?zone=${Intl.DateTimeFormat().resolvedOptions().timeZone}`);
+      source = new EventSource(
+        `/api/events?zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
+      );
       // The first load is also covered: something may have changed between it and this.
       source.onopen = () => {
         setLost(false);

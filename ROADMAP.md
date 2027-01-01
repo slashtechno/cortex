@@ -5,6 +5,7 @@ What may come next. Small: at most ten entries, each saying what you would get. 
 - **The extension in Chrome's store**, so that it installs with one click and updates itself.
 - **A limit on agents writing to each other**, for people who pay per use. Nothing stops two agents that keep answering each other.
 - **Agents on your own computer**, through a small program there that connects to Cortex. Chat only, without the box's panels, and only in folders you list on that computer.
+- **Commands checked by a model of another account**, such as a local model checked by one from your OpenAI key. Today fx can only use a model of the same account.
 
 ## Watching
 

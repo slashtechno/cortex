@@ -100,7 +100,8 @@ export const sessions = new Hono<SignedIn>()
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
     if (moved) {
       store.forgetConversation(c.var.session.id, input);
-      if (c.var.session.agent_id) {
+      // Not after an error, which has to stay last: "Try again" is there.
+      if (c.var.session.agent_id && !c.var.session.failed) {
         const text = "The account changed. Its agent starts with the chat so far as text.";
         store.addItem(c.var.session.id, { type: "note", data: { text } });
       }

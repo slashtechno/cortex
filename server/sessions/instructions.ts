@@ -1,7 +1,6 @@
 import { keysFor } from "../boxes/git.ts";
 import { choicesOf } from "../boxes/store.ts";
 import { describeMemories } from "../memories/tools.ts";
-import { zoneOf } from "../time.ts";
 import type { Session } from "./store.ts";
 
 /** What an agent is told besides its own instructions. Each tool explains itself. */
@@ -13,7 +12,7 @@ export function instructionsFor(session: Session): string {
   return `
 You are working in a Linux machine of the user's called ${session.box}, through an app called Cortex.
 They read your replies there, often later and on a phone, so end with what you did or what you need.
-Their time zone is ${zoneOf(session.user_id)}, and the clock here is set to it.
+The clock here shows their local time. What you keep running with box keep is on UTC.
 
 A program you start ends when you finish replying. Keep one running, such as a web app, with: box keep <name> <command>
 It then runs in the folder you are in, also after the machine restarts. box ls, box logs <name>, box restart <name>, and

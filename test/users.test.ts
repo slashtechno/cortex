@@ -4,7 +4,7 @@ import { before, test } from "node:test";
 import { addAccount } from "../server/accounts/store.ts";
 import { api } from "../server/api.ts";
 import { addUser, issueToken, setPassword } from "../server/auth/users.ts";
-import { addItem, addSession } from "../server/sessions/store.ts";
+import { addItem, addSession, getSession, updateSession } from "../server/sessions/store.ts";
 
 /** Accepts an invitation and returns a way to make requests as that person. */
 async function join(name: string, admin = false) {
@@ -105,4 +105,20 @@ test("many guesses at once get no further than one after the other", async () =>
   const answers = await Promise.all([...wrong, guess("the right password")]);
   assert.equal(answers.filter(({ status }) => status === 403).length, 5);
   assert.equal(answers.at(-1)!.status, 429);
+});
+
+test("after an error, another account can be chosen and the session still be tried again", async () => {
+  const [old, other] = ["Old", "Other"].map((name) =>
+    addAccount(robin.user.id, { name, kind: "openai", url: "http://localhost:1", key: "k" }),
+  );
+  const session = addSession({
+    ...{ user_id: robin.user.id, title: "", box: "b", folder: "/f", model: "m", mode: "auto" },
+    account_id: old!.id,
+  });
+  updateSession(session.id, { agent_id: "conversation" });
+  addItem(session.id, { type: "note", data: { text: "Usage limit reached", error: true } });
+  const answer = await robin.ask(`/sessions/${session.id}`, "PATCH", { account_id: other!.id, model: "m" });
+  assert.equal(answer.status, 200);
+  const { failed, account_id } = getSession(session.id);
+  assert.deepEqual({ failed, account_id }, { failed: 1, account_id: other!.id });
 });

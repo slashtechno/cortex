@@ -407,8 +407,9 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
 function nameSession(sessionId: string, title: string) {
   if (!exists(sessionId)) return;
   const first = listItems(sessionId).find((item) => item.type === "user") as UserItem | undefined;
-  if (first && getSession(sessionId).title === titleFrom(first.data.text))
-    updateSession(sessionId, { title: title.replaceAll("`", "") });
+  const name = title.replaceAll("`", "").trim(); // some models answer with nothing else
+  if (name && first && getSession(sessionId).title === titleFrom(first.data.text))
+    updateSession(sessionId, { title: name });
 }
 
 /** The text for the agent, or null when there is nothing new and it should carry on. */

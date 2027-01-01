@@ -48,7 +48,8 @@ export function SchedulesPage() {
 
 function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => void }) {
   const navigate = useNavigate();
-  const session = useSessions().data?.find(({ id }) => id === schedule.session_id);
+  const sessions = useSessions().data ?? [];
+  const session = sessions.find(({ id }) => id === schedule.session_id);
   const param = { id: schedule.id };
   const pause = useAction((paused: boolean) =>
     send(api.schedules[":id"].pause.$post({ param, json: { paused } })),
@@ -57,14 +58,18 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
     onSuccess: ({ session }) => navigate(`/session/${session}`),
   });
   const remove = useAction(() => send(api.schedules[":id"].$delete({ param })));
-  // A minute, because Cortex looks for what is due every few seconds.
-  const late = schedule.next_at && schedule.next_at < Date.now() - 60_000;
+  // As in server/schedules/run.ts: it does not start again while its last session is unfinished.
+  const last = sessions.find(({ id }) => id === schedule.last_id);
+  const due = schedule.next_at && schedule.next_at < Date.now();
+  const next =
+    due && last?.waiting
+      ? "waits for your answer in its last session"
+      : due && last?.working
+        ? "waits for its last session to finish"
+        : schedule.next_at && `next ${fullTime(schedule.next_at)}`;
   const about = [
     describeTiming(schedule.timing),
-    schedule.paused
-      ? "paused"
-      : schedule.next_at &&
-        (late ? "waits for its last session to finish" : `next ${fullTime(schedule.next_at)}`),
+    schedule.paused ? "paused" : next,
     session ? `in “${session.title}”` : "a new session each time",
   ];
   return (

@@ -51,7 +51,8 @@ async function setupFor({ account, box, mode, model, token }: Setup) {
         base_url: `http://127.0.0.1:${box.port}/models`,
         auth: { type: "bearer", env: "CORTEX_TOKEN" },
         title_model: model,
-        reviewer_model: account.reviewer || model,
+        // Left out, it is the session's own. This file is shared with the account's other sessions.
+        ...(account.reviewer && { reviewer_model: account.reviewer }),
       },
     },
   });
