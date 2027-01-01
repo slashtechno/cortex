@@ -4,7 +4,8 @@ name: cortex
 
 services:
   cortex:
-    build: .
+    image: ghcr.io/slashtechno/cortex:main
+    build: . # only with --build, for your own changes
     init: true
     restart: unless-stopped
     environment:

@@ -7,7 +7,7 @@ server, where the agents work. What to do once it runs is in [Using Cortex](usin
 
 ```sh
 git clone https://github.com/slashtechno/cortex && cd cortex
-docker compose up -d --build
+docker compose up -d
 docker compose logs cortex
 ```
 
@@ -29,7 +29,7 @@ To try it out. Both run in Docker, and the first start takes some minutes.
 
 ```sh
 echo COMPOSE_FILE=compose.yaml:compose.pouch.yaml > .env
-docker compose up -d --build
+docker compose up -d
 docker compose logs pouch cortex
 ```
 
@@ -72,10 +72,13 @@ Without Docker, install Node 26 or newer and run `npm ci`, `npm run build` and `
 ## Updating and backups
 
 ```sh
-git pull && docker compose up -d --build
+git pull && docker compose pull && docker compose up -d
 ```
 
 Work that was going on continues by itself.
+
+The image follows the newest code. To stay on one version, put `sha-` and the full id of a commit in place of `main` in
+`compose.yaml`. To run your own changes instead, use `docker compose up -d --build`.
 
 Cortex copies its database once a day and keeps a week of copies. Put one somewhere safe now and then:
 

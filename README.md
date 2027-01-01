@@ -37,7 +37,7 @@ You need Docker and a pouch server.
 
 ```sh
 git clone https://github.com/slashtechno/cortex && cd cortex
-docker compose up -d --build
+docker compose up -d
 docker compose logs cortex    # has a link in it: open it and choose a password
 ```
 
