@@ -50,18 +50,18 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 "Ask before every change" is on or off for each session. Off is called Auto here. This is how both work with Claude Code and fx:
 
-|                                      | On                             | Off: Auto                                 |
-| ------------------------------------ | ------------------------------ | ----------------------------------------- |
-| Commands, and changes to files       | asks                           | the agent's own reviewer decides, below   |
-| Reading files in the box             | Claude Code asks outside the session's folder | does not ask               |
-| Mail, calendar and MCP, only reading | does not ask                   | does not ask                              |
-| Mail: marking, and saving a draft    | asks                           | does not ask, unless you chose Ask for it |
-| Mail: sending and moving             | asks                           | asks, unless you chose Allow for it       |
-| MCP, changing something              | asks                           | asks, unless you chose Allow for it       |
-| Your browser: reading and links      | reading does not ask, links do | does not ask                              |
-| Your browser: other clicks           | asks                           | asks, unless you chose Allow for it       |
-| Your browser: filling in a field     | asks                           | does not ask, unless you chose Ask for it |
-| Saving a memory, setting a schedule  | asks                           | asks                                      |
+|                                      | On                                            | Off: Auto                                 |
+| ------------------------------------ | --------------------------------------------- | ----------------------------------------- |
+| Commands, and changes to files       | asks                                          | the agent's own reviewer decides, below   |
+| Reading files in the box             | Claude Code asks outside the session's folder | does not ask                              |
+| Mail, calendar and MCP, only reading | does not ask                                  | does not ask                              |
+| Mail: marking, and saving a draft    | asks                                          | does not ask, unless you chose Ask for it |
+| Mail: sending and moving             | asks                                          | asks, unless you chose Allow for it       |
+| MCP, changing something              | asks                                          | asks, unless you chose Allow for it       |
+| Your browser: reading and links      | reading does not ask, links do                | does not ask                              |
+| Your browser: other clicks           | asks                                          | asks, unless you chose Allow for it       |
+| Your browser: filling in a field     | asks                                          | does not ask, unless you chose Ask for it |
+| Saving a memory, setting a schedule  | asks                                          | asks                                      |
 
 In Auto, a mail to your own address is sent without asking.
 
