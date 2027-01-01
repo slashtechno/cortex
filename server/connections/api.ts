@@ -26,6 +26,8 @@ const newConnection = z.discriminatedUnion("kind", [
     name,
     url: z.url("Enter the whole address, starting with https"),
     secret: z.string().trim().default(""),
+    client_id: z.string().trim().default(""),
+    client_secret: z.string().trim().default(""),
     redirect: z.url(),
   }),
   z.object({
@@ -101,11 +103,12 @@ export const connections = new Hono<SignedIn>()
     const { name, ...given } = c.req.valid("json");
     checkName(c.var.user.id, name);
     if (given.kind === "mcp") {
-      const { kind, url, secret, redirect } = given;
+      const { kind, url, secret, client_id, client_secret, redirect } = given;
+      const client = client_id ? { client_id, client_secret: client_secret || undefined } : undefined;
       const id = store.addConnection(c.var.user.id, {
         name,
         kind,
-        data: { url, secret, oauth: {}, tools: [] },
+        data: { url, secret, client, oauth: {}, tools: [] },
       });
       try {
         return c.json({ id, signIn: (await openMcp(c.var.user.id, id, redirect)) ?? null });
@@ -149,10 +152,10 @@ export const connections = new Hono<SignedIn>()
   })
   /** Where a server sends the user back to after they agreed there. */
   .get("/connections/signed-in", async (c) => {
-    const { state = "", code = "", error_description, error } = c.req.query();
+    const { state = "", code = "", iss, error_description, error } = c.req.query();
     try {
       if (!code) throw new Error(error_description ?? error ?? "The sign-in was not finished");
-      return c.redirect(`/settings/connections?open=${await finishSignIn(c.var.user.id, state, code)}`);
+      return c.redirect(`/settings/connections?open=${await finishSignIn(c.var.user.id, state, code, iss)}`);
     } catch (error) {
       return c.redirect(`/settings/connections?problem=${encodeURIComponent((error as Error).message)}`);
     }

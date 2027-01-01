@@ -100,7 +100,9 @@ Add them in Settings, Connections.
   create one. Agents see only the inbox until you choose more under "Folders agents may use".
 - **A calendar** is a private link ending in `.ics`. Agents can read it, not change it.
 - **Notion, Linear, Todoist, GitHub and Exa** are in the list. For the rest choose "Other MCP server" and enter its address.
-  The server's own sign-in page opens if it has one.
+  The server's own sign-in page opens if it has one. If Cortex cannot register itself there, create an app at the
+  service and enter its client ID.
+- **Web search** is part of Claude Code, and of an Ollama Cloud account. With another account in fx, add Exa.
 
 Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, in every box", under a question in a chat,
 sets that tool to Allow. A session in Ask asks anyway.

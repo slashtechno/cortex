@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Button,
   Checkbox,
   Code,
@@ -21,7 +22,7 @@ import { type Kind, services } from "../../../server/connections/services.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { IconButton, Loaded, LoadedRows, Problem, Row, Section } from "../components/ui.tsx";
+import { Copyable, IconButton, Loaded, LoadedRows, Problem, Row, Section } from "../components/ui.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
 const icons = { mail: Mail, calendar: Calendar, browser: Globe, mcp: Plug };
@@ -128,7 +129,10 @@ function AddConnection({
     url: "",
     imap: "",
     smtp: "",
+    client_id: "",
+    client_secret: "",
   });
+  const [ownClient, setOwnClient] = useState(false);
   const field = (name: keyof typeof typed) => ({
     value: typed[name],
     onChange: (event: { currentTarget: { value: string } }) => {
@@ -171,6 +175,8 @@ function AddConnection({
               url: chosen.url ?? "",
               secret: "", // typed for the other service, which this one must not get
               user: "",
+              client_id: "",
+              client_secret: "",
               imap: "",
               smtp: "",
               ...chosen.servers,
@@ -195,10 +201,27 @@ function AddConnection({
           {...field("secret")}
         />
       )}
-      {isMcp && !service.token && (
+      {isMcp && !service.help && (
         <Text size="sm" c="dimmed">
           If it needs a sign-in, its own page opens next.
         </Text>
+      )}
+      {isMcp && !service.url && !ownClient && (
+        <Anchor component="button" type="button" size="sm" ta="left" onClick={() => setOwnClient(true)}>
+          It needs a client ID
+        </Anchor>
+      )}
+      {isMcp && !service.url && ownClient && (
+        <>
+          <Text size="sm">Create an app at the service, and give it this address to send you back to:</Text>
+          <Copyable label="Address" value={redirect} />
+          <TextInput label="Client ID" autoComplete="off" {...field("client_id")} />
+          <PasswordInput
+            label="Client secret, if it has one"
+            autoComplete="off"
+            {...field("client_secret")}
+          />
+        </>
       )}
       {isMail && !service.servers && (
         <>

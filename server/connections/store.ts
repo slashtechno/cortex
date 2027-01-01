@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
+import type {
+  OAuthDiscoveryState,
+  StoredOAuthClientInformation,
+  StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
 
@@ -22,11 +26,15 @@ export type McpData = {
   url: string;
   /** A token the user pasted. Without one, oauth holds what signing in on the server's own page gave. */
   secret: string;
+  /** An app the user created there, for a server where Cortex cannot register itself. */
+  client?: { client_id: string; client_secret?: string };
   oauth: {
     redirect?: string;
-    client?: OAuthClientInformationMixed;
-    tokens?: OAuthTokens;
+    client?: StoredOAuthClientInformation;
+    tokens?: StoredOAuthTokens;
     ends?: number;
+    /** Where the server said to sign in. */
+    found?: OAuthDiscoveryState;
     state?: string;
     verifier?: string;
   };

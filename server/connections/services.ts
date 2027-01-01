@@ -58,7 +58,7 @@ export const services: Service[] = [
     name: "Exa web search",
     kind: "mcp",
     url: "https://mcp.exa.ai/mcp",
-    help: "",
+    help: "Optional. With a free key from dashboard.exa.ai/api-keys you get a limit of your own.",
   },
   { name: "Other MCP server", kind: "mcp", help: "Leave empty to sign in on the server's own page." },
 ];

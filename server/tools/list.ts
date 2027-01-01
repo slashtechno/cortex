@@ -4,14 +4,16 @@ import { memoryTools } from "../memories/tools.ts";
 import { scheduleTools } from "../schedules/tools.ts";
 import type { Session } from "../sessions/store.ts";
 import { sessionTools } from "../sessions/tools.ts";
+import { searchTools } from "./search.ts";
 import type { Tool } from "./tool.ts";
 import { withdrawRequest } from "./withdraw.ts";
 
 /** Everything a session's agent can use of Cortex. */
-export const toolsFor = ({ user_id, box }: Session): Tool[] => [
+export const toolsFor = (session: Session): Tool[] => [
   ...scheduleTools,
-  ...(choicesOf(user_id, box).memories ? memoryTools : []),
+  ...(choicesOf(session.user_id, session.box).memories ? memoryTools : []),
   ...sessionTools,
   withdrawRequest,
-  ...connectionTools(user_id, box),
+  ...searchTools(session),
+  ...connectionTools(session.user_id, session.box),
 ];
