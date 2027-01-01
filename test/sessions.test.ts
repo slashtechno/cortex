@@ -174,12 +174,13 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
-    test("goes on in the agent's own interface, and comes back with what was said there", own, async () => {
+    test("goes on in the agent's own interface, and comes back with what was said there", own, async (t) => {
       const session = start("auto");
       sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
       await idle(session);
       const connection = await openBox(user, box);
       const tmux = (command: string) => connection.run(`tmux -L ${session.id} ${command}`);
+      t.after(() => tmux("kill-server"));
       const screen = async () => (await tmux("capture-pane -p")).out;
       const shows = async (text: RegExp) => {
         for (let tries = 0; tries < 100; tries++) {

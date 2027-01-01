@@ -16,7 +16,7 @@ import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 import { quote } from "./shell.ts";
-import { choicesOf, forgetChoices, saveChoices } from "./store.ts";
+import { choicesOf, saveChoices } from "./store.ts";
 
 const boxName = z
   .string()
@@ -106,7 +106,6 @@ export const boxes = new Hono<SignedIn>()
   .post("/boxes", body(z.object({ name: boxName })), async (c) => {
     const { name } = c.req.valid("json");
     await pouch.createBox(currentPouch(c.var.user.id), name);
-    forgetChoices(c.var.user.id, name); // of one that was deleted in pouch itself
     forgetConversations(c.var.user.id, name);
     changed(c.var.user.id, "boxes");
     return c.json({});
@@ -114,7 +113,6 @@ export const boxes = new Hono<SignedIn>()
   .delete("/boxes/:box", async (c) => {
     await stopSessionsIn(c.var.user.id, c.req.param("box"));
     await pouch.deleteBox(currentPouch(c.var.user.id), c.req.param("box"));
-    forgetChoices(c.var.user.id, c.req.param("box"));
     changed(c.var.user.id, "boxes");
     return c.json({});
   })
@@ -124,6 +122,7 @@ export const boxes = new Hono<SignedIn>()
     body(
       z.object({
         git: z.boolean(),
+        memories: z.boolean(),
         others: z.enum(["off", "ask", "allow"]),
         without: z.array(z.string()),
         start: defaults,

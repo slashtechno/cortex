@@ -6,7 +6,8 @@ import { type Agent, type Command, ConnectionLost } from "./engine.ts";
 
 /**
  * Each session's agent is a systemd unit named after it: a service when Cortex talks to it, or a scope,
- * which is the same around a program on the user's own terminal. It ends with everything the agent started.
+ * which is the same around a program on the user's own terminal. It ends with everything the agent started,
+ * also what left the agent's process group. That is why it is not Pitchfork, which also has no standard input.
  */
 const service = (sessionId: string) => `cortex-${sessionId}.service`;
 const scope = (sessionId: string) => `cortex-${sessionId}.scope`;

@@ -12,7 +12,7 @@ export function MemorySettings() {
   return (
     <Section
       title="Memory"
-      about="What agents know in every box. They can suggest more, and you decide."
+      about="What agents know in every box, unless it is off there. They can suggest more, and you decide."
       action={
         <Button leftSection={<Plus size={16} />} onClick={() => setOpen("new")}>
           Create

@@ -56,7 +56,7 @@ test("a private key of the user's own works with its passphrase, and a mistake s
 test("a box that is switched off gets no key, and neither does any box once the key is removed", () => {
   createPushKey("git");
   changeGit("git", { sign: "push", name: "", email: "" });
-  saveChoices("git", "untrusted", { git: false, others: "off", without: [], start: {} });
+  saveChoices("git", "untrusted", { git: false, memories: true, others: "off", without: [], start: {} });
   assert.ok(gitEnv("git", "box", "/s").SSH_AUTH_SOCK);
   assert.deepEqual(gitEnv("git", "untrusted", "/s"), {});
   removeKey("git", "push");

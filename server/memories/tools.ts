@@ -51,7 +51,7 @@ export const memoryTools: Tool[] = [
     asks({ id, title, text, always }, { user_id }) {
       if (id) getMemory(user_id, id); // a mistake goes back to the agent, not to the user
       return {
-        title: `${id ? "Change" : "Keep"} a memory: ${title}`,
+        title: `${id ? "Change" : "Create"} a memory: ${title}`,
         detail: `${text}\n\n${always ? "In every session." : "Read when needed."}`,
       };
     },

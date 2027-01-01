@@ -19,7 +19,13 @@ Each box has its own settings, in the menu beside its name:
 - **Sessions in other boxes.** Off, unless you change it: agents do not see that other boxes have sessions. With Ask, they read those
   chats freely and ask before they write to one. With Allow, a session in Auto writes without asking too. The stricter
   of the two boxes decides.
-- **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off.
+- **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off. A connection you add
+  later, or remove and add again, is on in every box until you turn it off there.
+- **Memories** can be off too. Agents there are then told none of them, and cannot read or suggest any. A session that began
+  before still has what it was told and what its tools read, and a new model you choose in it gets that too.
+
+For a model you do not trust, use a new box with all of these off. Its provider still sees what you write there, the files the agent
+reads, and your time zone.
 
 These keep apart what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
 can still leave something there for each other. A box that reads web pages is the one to give least.

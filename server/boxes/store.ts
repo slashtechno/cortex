@@ -6,6 +6,8 @@ import type { Defaults } from "../sessions/defaults.ts";
 export type Choices = {
   /** Whether git there can use the user's keys. */
   git: boolean;
+  /** Whether its agents are told the user's memories, and can suggest more. */
+  memories: boolean;
   /** Contact with sessions in other boxes. To ask is about sending a message: reading is then allowed. */
   others: "off" | "ask" | "allow";
   /** Connections its agents cannot use, by id. */
@@ -14,8 +16,8 @@ export type Choices = {
   start: Defaults;
 };
 
-/** A box nothing was chosen for has no row. */
-const usual: Choices = { git: true, others: "off", without: [], start: {} };
+/** A box nothing was chosen for has no row. One that is deleted keeps its row: made again, it must not open up. */
+const usual: Choices = { git: true, memories: true, others: "off", without: [], start: {} };
 
 export function choicesOf(userId: string, box: string): Choices {
   const row = db.prepare("SELECT choices FROM boxes WHERE user_id = ? AND name = ?").get(userId, box);
@@ -29,10 +31,6 @@ export function saveChoices(userId: string, box: string, choices: Choices) {
   ).run(userId, box, JSON.stringify(choices));
   changed(userId, "boxes");
 }
-
-/** For a box that is gone, so that a new one of the same name starts as usual. */
-export const forgetChoices = (userId: string, box: string) =>
-  db.prepare("DELETE FROM boxes WHERE user_id = ? AND name = ?").run(userId, box);
 
 /** What sessions in two boxes may do with each other. The stricter decides. Within a box they share everything anyway. */
 export function contact(userId: string, from: string, to: string): Choices["others"] {

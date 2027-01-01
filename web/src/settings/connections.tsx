@@ -204,7 +204,14 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
           <TextInput label="User name, if it is not the address" {...field("user")} />
         </>
       )}
-      {service && <TextInput label="Name" description="What you and agents call it." {...field("name")} />}
+      {service && (
+        <>
+          <TextInput label="Name" description="What you and agents call it." {...field("name")} />
+          <Text size="sm" c="dimmed">
+            Agents in every box can use it. Turn it off for a box in the settings of that box.
+          </Text>
+        </>
+      )}
     </FormDialog>
   );
 }

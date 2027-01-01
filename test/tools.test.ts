@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { addUser } from "../server/auth/users.ts";
 import { saveChoices } from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
-import { listMemories } from "../server/memories/store.ts";
+import { listMemories, saveMemory } from "../server/memories/store.ts";
 import { findSchedule, listSchedules } from "../server/schedules/store.ts";
+import { instructionsFor } from "../server/sessions/instructions.ts";
 import { addItem, addSession, listItems, type Session } from "../server/sessions/store.ts";
 import { answerApproval, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
@@ -59,7 +60,7 @@ test("sessions in two boxes know nothing of each other until the user allows it 
   const [web, diary] = [sessionIn("web", "Look up trains"), sessionIn("diary", "Private letters")];
   addItem(diary.id, { type: "text", data: { text: "a secret" } });
   const contact = (box: string, others: "off" | "ask" | "allow") =>
-    saveChoices(user, box, { git: true, others, without: [], start: {} });
+    saveChoices(user, box, { git: true, memories: true, others, without: [], start: {} });
 
   contact("web", "allow"); // one side alone opens nothing
   assert.doesNotMatch(await useTool(web, "read_sessions", { search: "secret" }), /Private letters/);
@@ -87,6 +88,16 @@ test("a connection that is off for a box is not there for its agents", () => {
   const id = addConnection(user, { name: "Diary", kind: "calendar", data });
   const has = (box: string) =>
     toolsFor({ ...start("auto"), box }).some(({ name }) => name.startsWith("diary_"));
-  saveChoices(user, "web", { git: true, others: "off", without: [id], start: {} });
+  saveChoices(user, "web", { git: true, memories: true, others: "off", without: [id], start: {} });
   assert.deepEqual([has("web"), has("home")], [false, true]);
+});
+
+test("a box without memories neither tells its agents any nor lets them read one", async () => {
+  const id = saveMemory(user, { title: "Invoices", text: "Pay within ten days.", always: true });
+  saveMemory(user, { title: "Trip to the coast", text: "In May.", always: false });
+  saveChoices(user, "free", { git: true, memories: false, others: "off", without: [], start: {} });
+  const session = { ...start("auto"), box: "free" };
+  assert.doesNotMatch(instructionsFor(session), /Invoices|ten days|coast/);
+  await assert.rejects(useTool(session, "read_memory", { id }), /no tool/);
+  assert.match(instructionsFor({ ...session, box: "home" }), /ten days/);
 });

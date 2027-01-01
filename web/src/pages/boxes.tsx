@@ -134,7 +134,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
           onClick={() =>
             confirm(
               `Delete ${box.name}?`,
-              `All its files are deleted for good. Chats of its sessions stay, but cannot go on.${schedules}`,
+              `All its files are deleted for good. Its chats and settings stay, and a new box with this name gets them.${schedules}`,
               "Delete box",
               () => remove.mutate(),
             )

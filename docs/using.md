@@ -35,12 +35,13 @@ fill in the fields:
 
 Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and
 goes on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
-[its list](https://opencode.ai/docs/zen) says which of them learn from what you send: give those a box without private files. A working
+[its list](https://opencode.ai/docs/zen) says which of them learn from what you send: give those a new box without private files, and turn
+off memories, Git keys and your connections in its settings. A working
 OpenCode takes about 600 MB of memory.
 
 The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in it. So
 `fx acp` is fx with your own setup in that box, and not the one Cortex installs. What you set up on your laptop is not in the
-box until you copy it there. Your connections in Cortex reach every agent, and their passwords stay out of the box.
+box until you copy it there. Your connections in Cortex reach every agent, unless its box has them off, and their passwords stay out of the box.
 
 If an agent does not tell Cortex which models it has, the list has one entry for it, "its own choice".
 
@@ -122,6 +123,8 @@ A memory is something agents should know in every box, such as how you like your
 "In every session" on, agents have the whole text. Claude Code sees a change at its next reply, and other agents in their next session. Otherwise they see the title, and read it when they need it. What is
 only about one project belongs in an `AGENTS.md` in its folder.
 
+A box whose agents or model should not know your memories can have them off, in its settings, like Git keys and connections.
+
 Agents can suggest schedules and memories. Nothing is saved until you allow it.
 
 ## Changing your mind
@@ -148,7 +151,9 @@ and the admins of the pouch server can, until you turn on "Anyone with the addre
 ## A box's settings
 
 They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its agents can use your
-Git keys and each connection, and whether they can read and write to sessions in other boxes.
+Git keys, memories and each connection, and whether they can read and write to sessions in other boxes.
+
+A deleted box leaves its chats and these settings behind, and a new box with the same name gets them.
 
 "Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, and deletes what Cortex installed, with
 its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up under "Another agent", with its own

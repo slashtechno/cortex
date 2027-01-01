@@ -5,15 +5,7 @@ import { ChooseRow } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { StartFields } from "../components/start-fields.tsx";
 import { Loaded } from "../components/ui.tsx";
-import {
-  api,
-  type Choices,
-  type Connection,
-  send,
-  useChoices,
-  useConnections,
-  useDefaults,
-} from "../lib/api.ts";
+import { api, type Choices, send, useChoices, useConnections, useDefaults } from "../lib/api.ts";
 
 /** What new sessions in a box start with, and what Cortex lets in and out of it. */
 export function BoxSettings({ box, onClose }: { box: string; onClose: () => void }) {
@@ -37,7 +29,7 @@ export function BoxSettings({ box, onClose }: { box: string; onClose: () => void
             box={box}
             settings={defaults.data ?? {}}
             choices={{ ...saved, ...changed }}
-            connections={connections.data ?? []}
+            connections={connections}
             onChange={(change) => setChanged((before) => ({ ...before, ...change }))}
           />
         )}
@@ -58,11 +50,11 @@ function Fields(props: {
   box: string;
   settings: Defaults;
   choices: Choices;
-  connections: Connection[];
+  connections: ReturnType<typeof useConnections>;
   onChange: (change: Partial<Choices>) => void;
 }) {
   const { choices, connections, onChange } = props;
-  const { git, others, without, start } = choices;
+  const { git, memories, others, without, start } = choices;
   return (
     <>
       <Input.Wrapper label="New sessions start with">
@@ -92,20 +84,31 @@ function Fields(props: {
             value={git ? "on" : "off"}
             onChange={(value) => onChange({ git: value === "on" })}
           />
-          {connections.map(({ id, name }) => (
-            <ChooseRow
-              key={id}
-              label={name}
-              choices={onOff}
-              usual="on"
-              value={without.includes(id) ? "off" : "on"}
-              onChange={(value) =>
-                onChange({
-                  without: value === "on" ? without.filter((other) => other !== id) : [...without, id],
-                })
-              }
-            />
-          ))}
+          <ChooseRow
+            label="Memories"
+            choices={onOff}
+            usual="on"
+            value={memories ? "on" : "off"}
+            onChange={(value) => onChange({ memories: value === "on" })}
+          />
+          <Loaded query={connections}>
+            {(list) =>
+              list.map(({ id, name }) => (
+                <ChooseRow
+                  key={id}
+                  label={name}
+                  choices={onOff}
+                  usual="on"
+                  value={without.includes(id) ? "off" : "on"}
+                  onChange={(value) =>
+                    onChange({
+                      without: value === "on" ? without.filter((other) => other !== id) : [...without, id],
+                    })
+                  }
+                />
+              ))
+            }
+          </Loaded>
         </Stack>
       </Input.Wrapper>
     </>
