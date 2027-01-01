@@ -45,7 +45,7 @@ export const extension = new Hono().get("/browser/:token", (c) => {
       if (!alive) return page.terminate();
       alive = false;
       page.ping();
-      page.send("{}");
+      showQuestions(id); // also when a question was answered, or its session archived
     }, 20_000);
     onJson<Answer>(page, ({ id: answered, allowed, result, error }) => {
       if (allowed) return allowSite(id, connection.name, allowed);
@@ -70,12 +70,12 @@ function allowSite(connection: string, name: string, host: string) {
     if (item.data.site?.host !== host) continue;
     saveItem({ ...item, data: { ...item.data, answer: "allowed" } });
     sendMessage(item.session_id, `${host} is now allowed in ${name}.`, { from: "Cortex" });
+    showQuestions(connection);
   }
-  showQuestions(connection);
 }
 
 /** Has the extension show the sites that sessions wait for. The chats are the only list of them. */
-export function showQuestions(connection: string) {
+function showQuestions(connection: string) {
   const asked = new Set(waitingSites(connection).map(({ data }) => data.site!.host));
   browsers.get(connection)?.socket.send(JSON.stringify({ asked: [...asked] }));
 }
@@ -98,12 +98,14 @@ async function ask<T = string>(connection: Connection, session: string, action: 
     const host = /^NOT ALLOWED (.+)/.exec((error as Error).message)?.[1];
     if (!host) throw error;
     const site = { connection: connection.id, host };
-    const waits = waitingSites(connection.id).filter((item) => item.session_id === session);
-    if (!waits.some(({ data }) => data.site?.host === host))
-      askForTool(session, { title: `Use ${host} in ${connection.name}`, detail: "", site });
+    const asked = waitingSites(connection.id).find(
+      (item) => item.session_id === session && item.data.site?.host === host,
+    );
+    const request =
+      asked?.id ?? askForTool(session, { title: `Use ${host} in ${connection.name}`, detail: "", site });
     showQuestions(connection.id);
     throw new Error(
-      `The user has not allowed ${host} in this browser yet, and has been asked. You get a message once they answer, so end your reply, unless the rest of your work does not need it.`,
+      `The user has not allowed ${host} in this browser yet, and has been asked. Do what does not depend on it, then end your reply. You get a message once they answer, and can then use this tool again. If you no longer need it, use withdraw_request with ${request}.`,
     );
   } finally {
     clearTimeout(timer);

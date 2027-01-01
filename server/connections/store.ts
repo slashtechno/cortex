@@ -16,7 +16,7 @@ export type MailData = {
   folders: string[] | null;
 };
 export type CalendarData = { secret: string };
-/** secret is in the link the user gives the extension. */
+/** secret is in the link that the extension connects to. */
 export type BrowserData = { secret: string };
 export type McpData = {
   url: string;

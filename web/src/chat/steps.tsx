@@ -1,8 +1,12 @@
 import { Loader, Stack, Text } from "@mantine/core";
 import { ListChecks } from "lucide-react";
+import { useState } from "react";
 import type { Item } from "../../../server/sessions/items.ts";
 import type { Session } from "../lib/api.ts";
 import { ChatItem, Row } from "./items.tsx";
+
+/** A question that the user has not answered. */
+export const waits = (item: Item) => item.type === "approval" && item.data.answer === "waiting";
 
 const isWork = ({ type }: Item) => type === "step" || type === "thinking";
 
@@ -18,11 +22,21 @@ export function grouped(items: Item[]): (Item | Item[])[] {
   return groups;
 }
 
+/** Where the agent is now: the last of them, or what led to the questions that wait at the end. */
+export const currentOf = (groups: (Item | Item[])[]) =>
+  groups.findLastIndex((group) => Array.isArray(group) || !waits(group));
+
 /** Steps and thoughts in a row: all of them while the agent is at it, and then one line that opens. */
 export function Steps({ items, session, live }: { items: Item[]; session: Session; live: boolean }) {
+  const [reading, setReading] = useState(false); // or what the user opened would close when the agent goes on
   const rows = items.map((item) => <ChatItem key={item.id} item={item} session={session} last={false} />);
   const steps = items.flatMap((item) => (item.type === "step" ? [item.data] : []));
-  if (live || steps.length < 2) return rows;
+  if (live || reading || steps.length < 2)
+    return (
+      <Stack gap="md" onClick={() => setReading(true)}>
+        {rows}
+      </Stack>
+    );
   const failed = steps.filter(({ status }) => status === "failed").length;
   const running = steps.some(({ status }) => status === "running"); // the agent can write while a step goes on
   return (

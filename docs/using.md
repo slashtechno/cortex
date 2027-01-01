@@ -10,7 +10,8 @@ You can close the page. Home shows which sessions need you and which have a new 
 An account is where models come from: a plan, an API key, or a server of your own. Add one in Settings, Accounts.
 
 With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
-the page of the box, where you can also sign out. An API key stays in Cortex and works in every box.
+the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows.
+An API key stays in Cortex and works in every box.
 
 Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To open a session of
 Cortex, run `cortex`.
@@ -105,7 +106,7 @@ Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, 
 sets that tool to Allow. A session in Ask asks anyway.
 
 An agent does not stop while it waits for such an answer. Cortex does the thing once you allow it, even days later, and
-tells the session.
+tells the session. If it is out of date before you answer, the agent can withdraw the question.
 
 ## Your own browser
 

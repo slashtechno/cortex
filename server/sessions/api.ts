@@ -49,7 +49,7 @@ const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { sessi
   },
 );
 
-/** Deletes the copies for undoing in the box. It is not worth starting a box that is stopped: they go when it does. */
+/** Deletes the copies for undoing in the box. It is not worth starting a box that is stopped: they stay until the box is deleted. */
 function deleteCopies({ id, user_id, box }: store.Session) {
   openRunning(user_id, [box])
     .then((boxes) => Promise.all(boxes.map((box) => deleteSnapshots(box, id))))
@@ -187,7 +187,7 @@ export const sessions = new Hono<SignedIn>()
     const items = store.listItems(session.id);
     const file = (name: string, type: string) => ({
       "content-type": type,
-      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name.toWellFormed())}`,
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
     });
     if (c.req.query("format") === "json")
       return c.body(

@@ -143,6 +143,7 @@ function setupFor(setup: Setup) {
     type: "http",
     url: `http://127.0.0.1:${box.port}/mcp`,
     headers: { authorization: `Bearer ${token}` },
+    timeout: 6 * 60_000, // or it gives up after one minute, and Cortex gives an MCP server five
   };
   const flags = {
     model,
@@ -247,10 +248,9 @@ function inBox(run: Pick<Run, "box" | "sessionId" | "folder">, env: Record<strin
     },
   });
   const flags = args.slice(args.findIndex((arg) => arg.startsWith("--")));
-  const start = () =>
-    startAgent(run.box, run.sessionId, run.folder, { env, command: [programs.claude.path, ...flags] });
+  const command = [programs.claude.path, ...flags];
   shareSkills(run.box, env)
-    .then(start)
+    .then(() => startAgent(run.box, run.sessionId, run.folder, { env, command }))
     .then(
       (channel) => {
         child.stdin.pipe(channel);

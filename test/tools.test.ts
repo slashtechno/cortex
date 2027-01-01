@@ -56,6 +56,17 @@ test("a tool the user allowed runs unasked in Auto, but never in Ask, and one th
   assert.match(JSON.stringify(listItems(ask.id)), /no tool notes_write/);
 });
 
+test("an agent can take back what it asked for, and the user can then no longer allow it", async () => {
+  const [session, other] = [start("auto"), start("auto")];
+  await useTool(session, "save_schedule", { text: "Look", timing: "0 9 * * *" });
+  const [question] = waiting(session);
+  await assert.rejects(useTool(other, "withdraw_request", { request: question!.id }), /no request/);
+  await useTool(session, "withdraw_request", { request: question!.id });
+  assert.equal(waiting(session).length, 0);
+  await assert.rejects(answerApproval(listItems(session.id)[0]!, true), /already answered/);
+  await assert.rejects(useTool(session, "withdraw_request", { request: question!.id }), /already withdrawn/);
+});
+
 test("a memory waits for the user also in Auto, and is then told to every session", async () => {
   const session = start("auto");
   const memory = { title: "Language", text: "Write British English.", always: true };

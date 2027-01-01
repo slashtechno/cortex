@@ -36,7 +36,7 @@ import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
 import { ExportDialog } from "./export-dialog.tsx";
 import { ChatItem } from "./items.tsx";
-import { grouped, Steps } from "./steps.tsx";
+import { currentOf, grouped, Steps, waits } from "./steps.tsx";
 
 export function ChatPage() {
   const { id = "" } = useParams();
@@ -114,17 +114,7 @@ function Chat({ session }: { session: Session }) {
             {(items) => (
               <StickToBottom contextRef={log} className={classes.log} resize="instant" initial="instant">
                 <StickToBottom.Content className={classes.rows}>
-                  {grouped(visible(items)).map((group, index, all) => {
-                    const after = all.slice(index + 1);
-                    if (!Array.isArray(group))
-                      return (
-                        <ChatItem key={group.id} item={group} session={session} last={after.length === 0} />
-                      );
-                    // What led to a question stays in sight until it is answered.
-                    const live =
-                      Boolean(session.working) && after.every((next) => !Array.isArray(next) && waits(next));
-                    return <Steps key={group[0]!.id} items={group} session={session} live={live} />;
-                  })}
+                  <Rows items={visible(items)} session={session} />
                   {Boolean(session.working) && !session.waiting && (
                     <Text size="sm" c="dimmed" role="status">
                       {session.terminal === null ? "Working…" : "Open in a terminal…"}
@@ -203,7 +193,22 @@ function Chat({ session }: { session: Session }) {
   );
 }
 
-const waits = (item: Item) => item.type === "approval" && item.data.answer === "waiting";
+function Rows({ items, session }: { items: Item[]; session: Session }) {
+  const groups = grouped(items);
+  const current = currentOf(groups);
+  return groups.map((group, index) =>
+    Array.isArray(group) ? (
+      <Steps
+        key={group[0]!.id}
+        items={group}
+        session={session}
+        live={Boolean(session.working) && index === current}
+      />
+    ) : (
+      <ChatItem key={group.id} item={group} session={session} last={index === groups.length - 1} />
+    ),
+  );
+}
 
 /** What waits for an answer comes last, because an agent can go on while it does. Some thoughts come without text. */
 const visible = (items: Item[]) => {

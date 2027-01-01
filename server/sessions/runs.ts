@@ -445,10 +445,11 @@ function askUser(sessionId: string, { input = "", ...deed }: Deed) {
   return new Promise<boolean>((resolve) => waiting.set(item.id, resolve));
 }
 
-/** Asks for something the agent does not wait for; see tools/approvals.ts. */
+/** Asks for something the agent does not wait for; see tools/approvals.ts. Gives back its number. */
 export function askForTool(sessionId: string, approval: Omit<ApprovalItem["data"], "answer">) {
-  addItem(sessionId, { type: "approval", data: { ...approval, answer: "waiting" } });
+  const { id } = addItem(sessionId, { type: "approval", data: { ...approval, answer: "waiting" } });
   updateSession(sessionId, { seen: 0 });
+  return id;
 }
 
 /** Ends the approvals whose agent is no longer there to do what it asked about. */

@@ -60,7 +60,6 @@
     "@tanstack/react-query": "5.108.9",
     "@types/chrome": "0.3.10",
     "@types/html-to-text": "9.0.4",
-    "@types/markdown-it": "14.2.0",
     "@types/mime-types": "3.0.1",
     "@types/node": "26.6.12",
     "@types/nodemailer": "8.0.2",

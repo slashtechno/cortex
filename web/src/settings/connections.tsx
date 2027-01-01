@@ -239,8 +239,8 @@ function Pairing({ connection }: { connection: Connection }) {
   if (connection.browser?.connected)
     return (
       <Text size="sm">
-        Connected. Now ask an agent for something on a site where you are signed in. The Cortex button in that
-        browser then asks you whether agents can use the site.
+        Connected. Now ask an agent for something on a site where you are signed in. If the chat asks for the
+        site, allow it with the Cortex button in that browser.
       </Text>
     );
   const download = `/api/connections/${connection.id}/extension?${new URLSearchParams({ cortex: location.origin })}`;

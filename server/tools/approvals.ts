@@ -1,6 +1,5 @@
 // Runs a tool of Cortex or asks the user first, the same way for every agent. A tool itself says what it asks about.
 import { isDeepStrictEqual } from "node:util";
-import { showQuestions } from "../connections/browser.ts";
 import { listConnections, saveConnection } from "../connections/store.ts";
 import type { Approval, Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
@@ -20,11 +19,11 @@ export async function useTool(session: Session, name: string, given: unknown): P
   const auto = session.mode === "auto";
   const question = await tool.asks?.(input as never, session);
   if (!question || (auto && tool.allowed)) return tool.run(input as never, session);
-  askForTool(session.id, {
+  const id = askForTool(session.id, {
     ...question,
     action: { tool: tool.name, input, rule: tool.rule },
   });
-  return "Waiting for the user, who has been asked. Nothing has happened yet. The result comes as a message, so finish what you can and end your reply.";
+  return `Waiting for the user, who has been asked. Nothing has happened yet: Cortex does it once they allow it, and the result comes as a message. Do what does not depend on it, then end your reply. If it is out of date before they answer, use withdraw_request with ${id}.`;
 }
 
 /**
@@ -40,7 +39,6 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   if (!action && !site) throw new Error("The agent is no longer waiting for this");
   // Written down first: a second tap or a restart must not do it twice.
   saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
-  if (site) showQuestions(site.connection);
   if (allowed && always && action?.rule) {
     const { connection: id, tool } = action.rule;
     const connection = listConnections(getSession(item.session_id).user_id).find((one) => one.id === id);

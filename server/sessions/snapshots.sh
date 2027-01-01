@@ -9,7 +9,8 @@ if [ "$action" != take ] && [ ! -d "$store/$name" ]; then
 fi
 
 # Makes the second folder like the first, without what Git ignores and what a program can make again.
-# It deletes last, so that a .gitignore that was put back counts.
+# It deletes last, so that a .gitignore that was put back counts. Without .git, commits stay as they are.
+# --link-dest shares the files that did not change with an earlier copy.
 mirror() {
   rsync --archive --delete-after --modify-window=-1 --filter=':- .gitignore' \
     --exclude={.git,.cortex,node_modules,.venv,venv,__pycache__,target,.next,dist} "$@"

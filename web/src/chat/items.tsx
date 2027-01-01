@@ -115,7 +115,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
       {item.data.snapshot && (
         <Checkbox
           label="Also undo file changes made since"
-          description={`Puts ${shortPath(session.folder)} back as it was, also what you or another session changed, and deletes files created since. What a .gitignore lists stays as it is, and so do folders such as node_modules and dist.`}
+          description={`Puts ${shortPath(session.folder)} back as it was, also what you or another session changed, and deletes files created since. What a .gitignore lists stays as it is, and so do folders such as node_modules and dist. Git commits stay.`}
           checked={undoFiles}
           onChange={setUndoFiles}
         />
@@ -246,6 +246,7 @@ const answers = {
   allowed: { icon: Check, text: "You allowed" },
   refused: { icon: X, text: "You refused" },
   gone: { icon: X, text: "Not answered" },
+  withdrawn: { icon: X, text: "Withdrawn by the agent" },
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {

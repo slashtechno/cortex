@@ -1,4 +1,4 @@
-// What a chat is made of. Both agents are turned into these, and the web app shows nothing else.
+// What a chat is made of. What every agent does is turned into these, and the web app shows nothing else.
 
 export type Item = { id: number; session_id: string; created_at: number } & ItemContent;
 
@@ -44,8 +44,8 @@ export type Approval = {
   /** Not set for a tool of Cortex. */
   kind?: Step["kind"];
   diffs?: Step["diffs"];
-  /** "gone" when the agent stopped before the user answered. */
-  answer: "waiting" | "allowed" | "refused" | "gone";
+  /** "gone" when the agent stopped before the user answered, "withdrawn" when it took the question back. */
+  answer: "waiting" | "allowed" | "refused" | "gone" | "withdrawn";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
   action?: {
     tool: string;
