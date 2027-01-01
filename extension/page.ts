@@ -1,5 +1,6 @@
 // Reads a page and acts on it, from inside. It runs apart from the page's own scripts, which cannot see it.
 import { computeAccessibleName, getRole } from "dom-accessibility-api";
+import { mark } from "./marks.ts";
 
 type Actions = Record<string, (input: never) => unknown>;
 declare global {
@@ -94,6 +95,7 @@ function linkOf(element: HTMLElement) {
 
 window.cortex ??= {
   read({ from = 0 }: { from?: number }) {
+    mark();
     const text = readPage();
     const rest = text.length - from - letters;
     const more = rest > 0 ? `\n\n${rest} more letters. Read on with from: ${from + letters}.` : "";
@@ -115,6 +117,7 @@ window.cortex ??= {
       return;
     }
     element.scrollIntoView({ block: "center" });
+    mark(element);
     element.focus();
     if (isText(element)) {
       const options = { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true };
@@ -133,6 +136,7 @@ window.cortex ??= {
     if (element instanceof HTMLInputElement && element.type === "password")
       throw new Error("Only the user types passwords. Ask them to do it in this tab.");
     element.focus();
+    mark(element);
     if (element instanceof HTMLSelectElement) {
       const option = [...element.options].find((option) => option.text.trim() === text.trim());
       if (!option)

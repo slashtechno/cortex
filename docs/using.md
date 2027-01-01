@@ -112,7 +112,8 @@ Then ask an agent for something on a site. If you have not allowed the site yet,
 that browser, with the Cortex button, which shows a number while a site waits. The button is behind the puzzle piece until you
 pin it.
 
-What agents open goes into a tab group called Cortex. Once that group or the browser is closed, they can no longer
+What agents open goes into a tab group called Cortex. They can close tabs in it, and no others. The edge
+of a page glows while an agent reads or uses it. Once that group or the browser is closed, they can no longer
 use the sites you allowed, except those where you clicked "Always". The Cortex button also lists the sites agents can use, and
 removes them. Agents do not fill in passwords: sign in yourself.
 

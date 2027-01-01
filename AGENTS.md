@@ -71,8 +71,9 @@ When two conflict, the earlier one wins.
 - **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and is
   agent-browser, which sends out live pictures by itself. To change it: that file, `boxes/watch.ts`, which passes the
   pictures on, and the two lines about it in `sessions/instructions.ts`. The
-  user's own is reached through the extension. Chrome enforces which sites it may touch, and only a click by the user
-  adds one, so neither an agent nor Cortex itself can. It has no right to take pictures or to debug pages, which would reach every site.
+  user's own is reached through the extension. Chrome lets it into every site, so it checks its own list
+  (`extension/sites.ts`), and inside the page again that the tab is still on that site, in the same step as what it does there. Only a click by the user in the extension adds a
+  site, so neither an agent nor Cortex itself can. It never tells Cortex about a tab on another site.
 - **Any pouch server.** Cortex connects through the approval page every pouch server has, and
   never knows how the user signs in to pouch.
 - **One unit per session.** An agent runs as a systemd unit named after its session. An old one is

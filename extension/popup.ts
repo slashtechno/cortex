@@ -1,4 +1,4 @@
-import { allow, allowedSites, disallow, keep, load } from "./sites.ts";
+import { allow, allowAlways, allowedSites, disallow, loadAsked, loadSites } from "./sites.ts";
 
 const main = document.querySelector("main")!;
 
@@ -21,11 +21,10 @@ async function showProblem({ message }: Error) {
 }
 
 async function show() {
-  const saved = await load();
-  const { temporary = [] } = saved;
+  const { temporary } = await loadSites();
   const sites = await allowedSites();
-  const asked = (saved.asked ?? []).filter((site) => !sites.includes(site));
-  const ask = (site: string) => [text(site), button("Allow", () => allow(site, saved))];
+  const asked = (await loadAsked()).filter((site) => !sites.includes(site));
+  const ask = (site: string) => [text(site), button("Allow", () => allow(site))];
   main.replaceChildren(
     ...(asked.length > 0
       ? [
@@ -47,8 +46,8 @@ async function show() {
         "div",
         {},
         text(site),
-        ...(temporary.includes(site) ? [button("Always", () => keep(site))] : []),
-        button("Remove", () => keep(site).then(() => disallow(site))),
+        ...(temporary.includes(site) ? [button("Always", () => allowAlways(site))] : []),
+        button("Remove", () => disallow(site)),
       ),
     ),
   );

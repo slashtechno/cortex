@@ -86,8 +86,9 @@ run its own. Look at that folder before you start an agent in somebody else's pr
 
 ## Your own browser
 
-An agent there acts as you. The extension can only touch sites you allowed in it, and Chrome itself enforces that. Cortex
-can ask for a site but cannot allow one. The extension never opens Cortex itself, and does not fill in passwords.
+An agent there acts as you. Chrome lets the extension into every site, so that you are not asked twice. The extension itself
+keeps agents to the sites you allowed in it, so a mistake in it could open others. An allowed site
+counts on every port. A link or redirect there can still load another site in that tab, which agents then cannot read. Cortex can ask for a site but cannot allow one. The extension never opens Cortex itself, and does not fill in passwords.
 
 The file you download holds the key to that connection, so delete it once it is installed. If somebody else got it, remove the
 connection and add it again.

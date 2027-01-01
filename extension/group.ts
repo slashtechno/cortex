@@ -11,9 +11,20 @@ export const addToGroup = (tab: number) =>
     await chrome.tabGroups.update(groupId, { title, color: "blue" });
   });
 
-chrome.tabGroups.onRemoved.addListener(async (group) => {
-  if (group.title !== title) return;
-  await new Promise((resolve) => setTimeout(resolve, 1000)); // one that moves to another window is gone for a moment
+/** Closes a tab that is in the group. Those outside it are the user's own. */
+export async function closeInGroup(tab: number) {
+  const { groupId } = await chrome.tabs.get(tab).catch(() => ({ groupId: -1 }));
   const groups = await chrome.tabGroups.query({ title });
-  if (groups.length === 0) await endTemporary();
+  if (!groups.some(({ id }) => id === groupId)) throw new Error("That tab is not in the Cortex group");
+  await chrome.tabs.remove(tab);
+}
+
+chrome.tabGroups.onRemoved.addListener((group) => {
+  if (group.title !== title) return;
+  // Holds the lock while it waits, so that no agent starts a new group before the sites of this one are gone.
+  navigator.locks.request("group", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1000)); // one that moves to another window is gone for a moment
+    const groups = await chrome.tabGroups.query({ title });
+    if (groups.length === 0) await endTemporary();
+  });
 });

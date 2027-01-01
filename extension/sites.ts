@@ -1,12 +1,5 @@
-// Which sites agents may use. Chrome keeps the list and enforces it: without its permission for a site, this
-// extension cannot see or touch a page there, whatever Cortex asks for.
-
-export type Saved = {
-  /** Sites that sessions wait for, as Cortex last said. */
-  asked?: string[];
-  /** Sites allowed until the tab group or the browser closes. */
-  temporary?: string[];
-};
+// Which sites agents may use. Chrome lets this extension into every site, so background.ts checks this list before it
+// does anything. Only the popup adds to it: Cortex can ask for a site, but not allow one.
 
 /** Where Cortex is, with the token that says which browser this is. Cortex put it in the download. */
 export async function findLink(): Promise<string> {
@@ -14,36 +7,50 @@ export async function findLink(): Promise<string> {
   return (await file.json()).link;
 }
 
-export const load = () => chrome.storage.local.get() as Promise<Saved>;
-export const save = (changes: Saved) => chrome.storage.local.set(changes);
+const { local, session } = chrome.storage;
+local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }); // not for what runs inside a page
 
-/** Must fit within one entry of optional_host_permissions in the manifest, or Chrome refuses it. */
-const pattern = (site: string) => `*://${site}/*`;
+type Sites = {
+  /** Until the user removes them. */
+  always: string[];
+  /** Until the tab group or the browser closes. Chrome itself forgets these with the browser. */
+  temporary: string[];
+};
 
-export const isAllowed = (site: string) => chrome.permissions.contains({ origins: [pattern(site)] });
-export const disallow = (site: string) => chrome.permissions.remove({ origins: [pattern(site)] });
-
-export async function allowedSites(): Promise<string[]> {
-  const { origins = [] } = await chrome.permissions.getAll();
-  return origins.map(siteIn);
+export async function loadSites(): Promise<Sites> {
+  const { always = [] } = await local.get<Partial<Sites>>();
+  const { temporary = [] } = await session.get<Partial<Sites>>();
+  return { always, temporary };
 }
 
-export const siteIn = (pattern: string) => pattern.replace(/^.*:\/\//, "").replace(/\/.*$/, "");
-
-/** Has Chrome ask the user. This needs a click, and may close the popup, so all else is done before or in background.ts. */
-export function allow(site: string, { temporary = [] }: Saved) {
-  save({ temporary: [...temporary, site] });
-  return chrome.permissions.request({ origins: [pattern(site)] });
+export async function allowedSites() {
+  const { always, temporary } = await loadSites();
+  return [...always, ...temporary].sort();
 }
 
-/** Keeps a site until the user removes it. */
-export async function keep(site: string) {
-  const { temporary = [] } = await load();
-  await save({ temporary: temporary.filter((other) => other !== site) });
-}
+export const isAllowed = async (site: string) => (await allowedSites()).includes(site);
 
-export async function endTemporary() {
-  const { temporary = [] } = await load();
-  await Promise.all(temporary.map(disallow));
-  await save({ temporary: [] });
-}
+/** One change at a time, or the second would undo the first. */
+const change = (how: (sites: Sites) => Partial<Sites>) =>
+  navigator.locks.request("sites", async () => {
+    const before = await loadSites();
+    const { always, temporary } = { ...before, ...how(before) };
+    await local.set({ always });
+    await session.set({ temporary });
+  });
+
+const without = (sites: string[], site: string) => sites.filter((other) => other !== site);
+
+export const allow = (site: string) => change(({ temporary }) => ({ temporary: [...temporary, site] }));
+
+export const allowAlways = (site: string) =>
+  change(({ always, temporary }) => ({ always: [...always, site], temporary: without(temporary, site) }));
+
+export const disallow = (site: string) =>
+  change(({ always, temporary }) => ({ always: without(always, site), temporary: without(temporary, site) }));
+
+export const endTemporary = () => change(() => ({ temporary: [] }));
+
+/** Sites that sessions wait for, as Cortex last said. */
+export const saveAsked = (asked: string[]) => session.set({ asked });
+export const loadAsked = async () => (await session.get<{ asked?: string[] }>()).asked ?? [];

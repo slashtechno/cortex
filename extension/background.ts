@@ -1,6 +1,6 @@
 // Keeps a line open to Cortex and does what it asks, on sites the user allowed.
-import { addToGroup } from "./group.ts";
-import { allowedSites, endTemporary, findLink, isAllowed, load, save } from "./sites.ts";
+import { addToGroup, closeInGroup } from "./group.ts";
+import { allowedSites, findLink, isAllowed, loadAsked, saveAsked } from "./sites.ts";
 
 type Request = {
   id: number;
@@ -22,7 +22,7 @@ async function connect() {
   opened.onopen = tellAllowed; // some may have been allowed while Cortex was away
   opened.onmessage = async ({ data }) => {
     const request: Request = JSON.parse(data);
-    if (request.asked) return save({ asked: request.asked });
+    if (request.asked) return saveAsked(request.asked);
     if (!request.id) return;
     const answer = await act(request).then(
       (result) => ({ result }),
@@ -40,11 +40,12 @@ async function tellAllowed() {
 
 async function act({ action, input }: Request): Promise<unknown> {
   if (action === "tabs") {
-    // Chrome gives the address of a tab only where the site is allowed.
     const { host } = new URL(await link);
-    const tabs = (await chrome.tabs.query({})).filter(
-      ({ url }) => /^https?:/.test(url ?? "") && new URL(url!).host !== host,
-    );
+    const sites = await allowedSites();
+    const tabs = (await chrome.tabs.query({})).filter(({ url }) => {
+      const at = url ? new URL(url) : undefined;
+      return at && sites.includes(at.hostname) && at.host !== host;
+    });
     return tabs.map(({ id, title, url }) => ({ tab: id, title, url }));
   }
   if (action === "open") {
@@ -52,6 +53,10 @@ async function act({ action, input }: Request): Promise<unknown> {
     const { id } = await chrome.tabs.create({ url: input.url, active: false });
     await addToGroup(id!);
     return { tab: id, page: await inPage(id!, "read", input) };
+  }
+  if (action === "close") {
+    await closeInGroup(input.tab);
+    return "Closed";
   }
   if (action !== "click") return inPage(input.tab, action, input);
   await inPage(input.tab, action, input);
@@ -74,23 +79,24 @@ async function inPage(tab: number, action: string, input: object) {
   const { url } = await chrome.tabs.get(tab).catch(() => {
     throw new Error("That tab was closed");
   });
-  if (!url) throw new Error("The page in that tab is on a site the user has not allowed");
-  await mustBeAllowed(url);
+  const { host, hostname } = new URL(url || "about:blank");
+  // Does not say which site: it may be a tab of the user's own.
+  if (!(await isAllowed(hostname)))
+    throw new Error("The page in that tab is on a site the user has not allowed");
+  await mustBeAllowed(url!);
   const target = { tabId: tab };
-  const [page] = await chrome.scripting.executeScript({
-    target,
-    func: () => ({
-      isCortex: document.querySelector("meta[name=application-name][content=Cortex]") !== null,
-      ready: Boolean(window.cortex),
-    }),
-  });
-  if (page?.result?.isCortex) throw new Error("Agents cannot use Cortex itself"); // it can have more than one address
+  const [page] = await chrome.scripting.executeScript({ target, func: () => Boolean(window.cortex) });
   // Once for each page, because it keeps the names it gave out.
-  if (!page?.result?.ready) await chrome.scripting.executeScript({ target, files: ["page.js"] });
+  if (!page?.result) await chrome.scripting.executeScript({ target, files: ["page.js"] });
   const [answer] = await chrome.scripting.executeScript({
     target,
-    args: [action, input],
-    func: (action: string, input: object) => {
+    args: [host, action, input],
+    func: (host: string, action: string, input: object) => {
+      // Checked here, in one step with the rest: the tab may have gone to another page since.
+      if (location.host !== host) return { error: "The page has changed. Read it again." };
+      if (document.querySelector("meta[name=application-name][content=Cortex]"))
+        // it can have more than one address
+        return { error: "Agents cannot use Cortex itself" };
       try {
         return { result: window.cortex[action]!(input as never) };
       } catch (error) {
@@ -113,19 +119,13 @@ async function loaded(tab: number) {
 }
 
 async function showAsked() {
-  const { asked = [] } = await load();
+  const asked = await loadAsked();
   await chrome.action.setBadgeText({ text: asked.length > 0 ? String(asked.length) : "" });
 }
 
-chrome.permissions.onAdded.addListener(async () => {
-  await connect();
-  await tellAllowed();
-});
-
-chrome.runtime.onStartup.addListener(endTemporary);
-
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.asked) showAsked();
+  if (changes.temporary) connect().then(tellAllowed);
 });
 
 // Also wakes this program after Chrome ended it, or after the computer slept.

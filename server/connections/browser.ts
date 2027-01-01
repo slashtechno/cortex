@@ -150,6 +150,13 @@ export function browserTools(connection: Connection): Tool[] {
       run: async (input, { id }) => page(await ask(connection, id, "read", input)),
     }),
     tool({
+      name: "close",
+      description:
+        "Closes a tab that open gave you. Close those you are done with, but leave what the user should see. With the last one, sites allowed for now have to be allowed again.",
+      input: z.object({ tab }),
+      run: (input, { id }) => ask(connection, id, "close", input),
+    }),
+    tool({
       name: "click",
       description:
         "Clicks something on a page, or presses Enter if it is a text field. Then reads the page again.",
