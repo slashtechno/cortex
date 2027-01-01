@@ -33,7 +33,6 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => (
 
 const enter = () => queries.resetQueries();
 
-/** With a login server, that is the only way in. */
 export function SignInPage() {
   const server = useLoginServer();
   if (!server.data)
@@ -42,7 +41,9 @@ export function SignInPage() {
         <Loaded query={server}>{() => null}</Loaded>
       </Card>
     );
-  return server.data.loginServer ? <ThroughServer name={server.data.loginServer} /> : <OwnSignIn />;
+  const { loginServer, only } = server.data;
+  const through = loginServer && <ThroughServer name={loginServer} />;
+  return only ? <Card title="Cortex">{through}</Card> : <OwnSignIn>{through}</OwnSignIn>;
 }
 
 /** The page the user wanted, for when they are back from the login server. */
@@ -57,7 +58,7 @@ function ThroughServer({ name }: { name: string }) {
     shown: true,
   });
   return (
-    <Card title="Cortex">
+    <>
       <Button variant="filled" onClick={() => start.mutate()} loading={start.isPending}>
         Sign in
       </Button>
@@ -65,7 +66,7 @@ function ThroughServer({ name }: { name: string }) {
         Through {name}
       </Text>
       <Problem error={start.error} />
-    </Card>
+    </>
   );
 }
 
@@ -90,7 +91,7 @@ export function ReturnPage() {
   );
 }
 
-function OwnSignIn() {
+function OwnSignIn({ children }: { children: ReactNode }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [needsCode, setNeedsCode] = useState(false);
@@ -134,6 +135,8 @@ function OwnSignIn() {
 
   return (
     <Card title="Cortex">
+      {children}
+      {children && <Divider label="or" />}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -157,7 +160,7 @@ function OwnSignIn() {
             required
             withAsterisk={false}
           />
-          <Button type="submit" variant="filled" loading={signIn.isPending}>
+          <Button type="submit" variant={children ? "default" : "filled"} loading={signIn.isPending}>
             Sign in
           </Button>
         </Stack>

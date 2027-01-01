@@ -68,7 +68,7 @@ CORTEX_OIDC_CLIENT_SECRET=...
 CORTEX_ADMIN=your-username-there
 ```
 
-It is then the only way in: passwords, codes and passkeys in Cortex are off. You are the admin. Add the others in Settings, People,
+It is then the only way in: passwords, codes and passkeys in Cortex are off. `CORTEX_OIDC_ONLY=false` keeps them on beside it. You are the admin. Add the others in Settings, People,
 by their usernames, which have to match exactly. To rename somebody, do it in Cortex and at the login server.
 
 The username is how Cortex knows who it is. So this is not for a login server where people can change their own username: whoever

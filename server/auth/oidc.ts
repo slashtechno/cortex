@@ -1,5 +1,5 @@
 // Signing in through a login server the user already runs, with OpenID Connect: Tinyauth, Pocket ID, Authentik and the like.
-// The settings below turn it on, and it is then the only way in. The page asks for the login server's address, goes there,
+// The settings below turn it on, and it is then the only way in unless CORTEX_OIDC_ONLY is false. The page asks for the login server's address, goes there,
 // and comes back to /oidc/callback with a code, which is traded here for the person's username.
 // Who gets in is still decided here: that username has to be the name of somebody in Settings, People.
 import {
@@ -35,6 +35,9 @@ if (
   !(protocol === "http:" && ["localhost", "127.0.0.1"].includes(hostname!))
 )
   throw new Error(`CORTEX_OIDC_ISSUER has to be a full address that starts with https://, and is ${issuer}`);
+
+/** Whether passwords, passkeys and invitations are off. */
+export const onlyOidc = usesOidc && process.env.CORTEX_OIDC_ONLY !== "false";
 
 /** What the sign-in page calls the login server. */
 export const loginServer = usesOidc ? new URL(issuer).host : null;

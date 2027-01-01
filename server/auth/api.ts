@@ -21,7 +21,7 @@ import {
   signedIn,
   tooManyTries,
 } from "./guard.ts";
-import { finishOidc, loginServer, startOidc, usesOidc } from "./oidc.ts";
+import { finishOidc, loginServer, onlyOidc, startOidc, usesOidc } from "./oidc.ts";
 import * as passkeys from "./passkeys.ts";
 import * as users from "./users.ts";
 
@@ -56,9 +56,9 @@ const totpFor = (user: users.User, secret: string) =>
 const codeIsRight = (user: users.User, secret: string, code: string) =>
   totpFor(user, secret).validate({ token: code.replaceAll(" ", ""), window: 1 }) !== null;
 
-/** For the ways in that Cortex has itself. With a login server they are closed, or they would be a way around it. */
+/** For the ways in that Cortex has itself. They would be a way around the login server when that is to be the only one. */
 const own = createMiddleware(async (c, next) => {
-  if (usesOidc) return c.json({ error: `Sign in through ${loginServer}` }, 403);
+  if (onlyOidc) return c.json({ error: `Sign in through ${loginServer}` }, 403);
   await next();
 });
 
@@ -69,7 +69,7 @@ export const ways = new Hono()
   .use("/passkey/*", small, own)
   .use("/invite/*", small, own)
   .use("/oidc/*", small)
-  .get("/login-server", (c) => c.json({ loginServer }))
+  .get("/login-server", (c) => c.json({ loginServer, only: onlyOidc }))
   .post("/oidc/start", async (c) => {
     if (!usesOidc) return c.json({ error: "No login server is set up" }, 404);
     const { url, kept } = await startOidc(originOf(c));
@@ -206,7 +206,7 @@ export const account = new Hono<SignedIn>()
     const input = c.req.valid("json");
     if (users.userByName(input.name)) return c.json({ error: "Somebody already has that name" }, 409);
     const { id } = users.addUser(input.name);
-    return c.json({ invite: usesOidc ? null : users.issueToken(id, "invite") });
+    return c.json({ invite: onlyOidc ? null : users.issueToken(id, "invite") });
   })
   .patch("/users/:id", adminOnly, body(z.object({ name })), (c) => {
     const { name } = c.req.valid("json");

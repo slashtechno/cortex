@@ -15,6 +15,7 @@ services:
       CORTEX_OIDC_ISSUER: ${CORTEX_OIDC_ISSUER:-}
       CORTEX_OIDC_CLIENT_ID: ${CORTEX_OIDC_CLIENT_ID:-}
       CORTEX_OIDC_CLIENT_SECRET: ${CORTEX_OIDC_CLIENT_SECRET:-}
+      CORTEX_OIDC_ONLY: ${CORTEX_OIDC_ONLY:-}
     ports: ["${CORTEX_BIND:-127.0.0.1}:8792:8792"]
     # A model server on this machine is at host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]

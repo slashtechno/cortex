@@ -21,7 +21,7 @@ import { when } from "../lib/time.ts";
 
 export function ProfileSettings() {
   const me = useMe().data!;
-  const server = useLoginServer().data?.loginServer;
+  const { loginServer: server, only } = useLoginServer().data ?? {};
   const queries = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [dialog, setDialog] = useState<"password" | "passkey" | "totp" | "no-totp">();
@@ -41,7 +41,7 @@ export function ProfileSettings() {
     <Stack gap="xl">
       <Section title={me.name} action={<Button onClick={() => signOut.mutate()}>Sign out</Button>}>
         <Rows>
-          {server ? (
+          {only ? (
             <Row title="Sign-in" about={`Your password and codes are kept by ${server}.`} />
           ) : (
             <>
@@ -76,7 +76,7 @@ export function ProfileSettings() {
           />
         </Rows>
       </Section>
-      {!server && (
+      {!only && (
         <Section
           title="Passkeys"
           about="Sign in with your fingerprint, face or security key. No password or code is needed then."

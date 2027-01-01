@@ -14,7 +14,7 @@ export function PeopleSettings() {
   const [adding, setAdding] = useState(false);
   const [link, setLink] = useState<string>();
   const [renaming, setRenaming] = useState<{ id: string; name: string }>();
-  const server = useLoginServer().data?.loginServer;
+  const { loginServer: server, only } = useLoginServer().data ?? {};
   const people = useQuery({ queryKey: ["users"], queryFn: () => send(api.users.$get()) });
   const reload = () => queries.invalidateQueries({ queryKey: ["users"] });
   const show = (invite: string) => setLink(`${location.origin}/invite/${invite}`);
@@ -50,7 +50,7 @@ export function PeopleSettings() {
                     {id !== me?.id && server && (
                       <Button onClick={() => signOut.mutate(id)}>Sign out everywhere</Button>
                     )}
-                    {id !== me?.id && !server && (
+                    {id !== me?.id && !only && (
                       <Button onClick={() => invite.mutate(id)}>
                         {joined ? "Reset password" : "New link"}
                       </Button>
@@ -85,7 +85,7 @@ export function PeopleSettings() {
         <AskText
           title="Add a person"
           label={server ? `Username at ${server}` : "Name"}
-          button={server ? "Add" : "Create invitation"}
+          button={only ? "Add" : "Create invitation"}
           onClose={() => setAdding(false)}
           onSubmit={async (name) => {
             const { invite } = await send(api.users.$post({ json: { name } }));
