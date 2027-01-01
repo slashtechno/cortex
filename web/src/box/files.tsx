@@ -1,4 +1,5 @@
 import { Anchor, Breadcrumbs, Button, Group, Menu, Text } from "@mantine/core";
+import { useFileDialog } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Download,
@@ -13,7 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import prettyBytes from "pretty-bytes";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { Empty, IconButton, Loaded, More, Row, Rows, Waiting } from "../components/ui.tsx";
@@ -28,7 +29,6 @@ const FileView = lazy(() => import("./file-view.tsx"));
 export function Files({ box, start }: { box: string; start: string }) {
   const [search, setSearch] = useSearchParams();
   const queries = useQueryClient();
-  const uploads = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState<"file" | "folder" | { rename: string }>();
   const [showHidden, setShowHidden] = useState(false);
   const folder = search.get("folder") ?? start;
@@ -54,6 +54,21 @@ export function Files({ box, start }: { box: string; start: string }) {
     (files: File[]) => Promise.all(files.map((added) => putFile(box, `${folder}/${added.name}`, added))),
     { onSuccess: reload },
   );
+
+  const uploads = useFileDialog({
+    resetOnOpen: true, // so that the same file can be chosen again
+    onChange(chosen) {
+      const files = [...(chosen ?? [])];
+      const there = files.filter((file) => listing.data?.entries.some(({ name }) => name === file.name));
+      if (there.length === 0) return files.length > 0 && upload.mutate(files);
+      confirm(
+        "Replace what is there?",
+        `Already in this folder: ${there.map(({ name }) => name).join(", ")}.`,
+        "Replace",
+        () => upload.mutate(files),
+      );
+    },
+  });
 
   if (file)
     return (
@@ -90,33 +105,7 @@ export function Files({ box, start }: { box: string; start: string }) {
           />
           <IconButton icon={FilePlus} label="New file" onClick={() => setAsking("file")} />
           <IconButton icon={FolderPlus} label="New folder" onClick={() => setAsking("folder")} />
-          <IconButton
-            icon={Upload}
-            label="Upload files"
-            onClick={() => uploads.current?.click()}
-            loading={upload.isPending}
-          />
-          <input
-            ref={uploads}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              const files = [...(event.currentTarget.files ?? [])];
-              const there = files.filter((file) =>
-                listing.data?.entries.some(({ name }) => name === file.name),
-              );
-              if (there.length === 0) upload.mutate(files);
-              else
-                confirm(
-                  "Replace what is there?",
-                  `Already in this folder: ${there.map(({ name }) => name).join(", ")}.`,
-                  "Replace",
-                  () => upload.mutate(files),
-                );
-              event.currentTarget.value = "";
-            }}
-          />
+          <IconButton icon={Upload} label="Upload files" onClick={uploads.open} loading={upload.isPending} />
         </Group>
       </Group>
       <Loaded query={listing}>

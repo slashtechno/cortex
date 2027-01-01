@@ -1,4 +1,5 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { type ReactNode, useState } from "react";
 import { useAction } from "../lib/api.ts";
@@ -69,7 +70,7 @@ export function AskText(props: {
   onSubmit: (text: string) => Promise<unknown>;
   onClose: () => void;
 }) {
-  const [text, setText] = useState(props.initial ?? "");
+  const [text, setText] = useInputState(props.initial ?? "");
   return (
     <FormDialog
       title={props.title}
@@ -78,12 +79,7 @@ export function AskText(props: {
       disabled={!text.trim()}
       onSubmit={() => props.onSubmit(text.trim())}
     >
-      <TextInput
-        label={props.label}
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        data-autofocus
-      />
+      <TextInput label={props.label} value={text} onChange={setText} data-autofocus />
     </FormDialog>
   );
 }

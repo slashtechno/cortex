@@ -3,7 +3,6 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { Secret, TOTP } from "otpauth";
-import QRCode from "qrcode";
 import { z } from "zod";
 import { leavePouch } from "../boxes/live.ts";
 import { disconnect } from "../connections/browser.ts";
@@ -189,9 +188,9 @@ export const account = new Hono<SignedIn>()
     passkeys.deletePasskey(c.var.user.id, c.req.param("id"));
     return c.json({});
   })
-  .post("/totp/start", async (c) => {
+  .post("/totp/start", (c) => {
     const secret = new Secret().base32;
-    return c.json({ secret, picture: await QRCode.toDataURL(totpFor(c.var.user, secret).toString()) });
+    return c.json({ secret, address: totpFor(c.var.user, secret).toString() });
   })
   .post("/totp/finish", body(z.object({ secret: z.string(), code: z.string() })), (c) => {
     const { secret, code } = c.req.valid("json");

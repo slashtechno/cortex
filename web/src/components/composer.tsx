@@ -2,6 +2,7 @@
 import { ActionIcon, Group, Menu, Textarea, Tooltip } from "@mantine/core";
 import { ArrowUp, Paperclip, Plus, RotateCcw, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { useDropzone } from "react-dropzone";
 import { newKey, useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
 import { putFile } from "../lib/files.ts";
@@ -27,14 +28,12 @@ export function Composer(props: {
 }) {
   const [text, setText] = useDraft(props.draft);
   const [files, setFiles] = useState<File[]>([]);
-  const [dragging, setDragging] = useState(false);
   const attempt = useRef({ text: "", key: "" });
-  const picker = useRef<HTMLInputElement>(null);
   const empty = !text.trim() && files.length === 0;
 
   const submit = useAction(
     async () => {
-      const paths = await Promise.all(files.map((file) => upload(props.box, file)));
+      const paths = await Promise.all(files.map((file, index) => upload(props.box, file, index)));
       const attached = paths.length > 0 ? `\n\nAttached files:\n${paths.join("\n")}` : "";
       if (attempt.current.text !== text || !attempt.current.key) attempt.current = { text, key: newKey() };
       await props.onSend((text.trim() + attached).trim(), attempt.current.key);
@@ -52,26 +51,23 @@ export function Composer(props: {
   );
   const sendNow = () => !empty && !submit.isPending && submit.mutate();
   const attach = (added: Iterable<File>) => setFiles((before) => [...before, ...added]);
+  const attaching = useDropzone({
+    onDrop: attach,
+    noPaste: true, // it drops text that comes with a picture
+    noClick: true, // only the button opens the list of files
+    noKeyboard: true,
+  });
 
   return (
     <form
+      {...attaching.getRootProps({ role: "form" })}
       className={classes.composer}
       onSubmit={(event) => {
         event.preventDefault();
         sendNow();
       }}
       aria-label="Message"
-      data-dragging={dragging || undefined}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setDragging(false);
-        attach(event.dataTransfer.files);
-      }}
+      data-dragging={attaching.isDragActive || undefined}
     >
       <Textarea
         variant="unstyled"
@@ -85,7 +81,7 @@ export function Composer(props: {
           setText(event.currentTarget.value);
           if (submit.isError) submit.reset();
         }}
-        onPaste={(event) => event.clipboardData.files.length > 0 && attach(event.clipboardData.files)}
+        onPaste={(event) => attach(event.clipboardData.files)}
         onKeyDown={(event) => {
           // On a phone, Enter is the only way to start a new line.
           const phone = matchMedia("(pointer: coarse)").matches;
@@ -116,7 +112,7 @@ export function Composer(props: {
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            <Menu.Item leftSection={<Paperclip size={16} />} onClick={() => picker.current?.click()}>
+            <Menu.Item leftSection={<Paperclip size={16} />} onClick={attaching.open}>
               Attach files
             </Menu.Item>
             {props.menu}
@@ -150,23 +146,14 @@ export function Composer(props: {
           </Tooltip>
         )}
       </Group>
-      <input
-        ref={picker}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          attach([...(event.currentTarget.files ?? [])]);
-          event.currentTarget.value = "";
-        }}
-      />
+      <input {...attaching.getInputProps()} />
     </form>
   );
 }
 
 /** Puts a file in the box, where the agent can open it like any other. */
-async function upload(box: string | null, file: File): Promise<string> {
+async function upload(box: string | null, file: File, index: number): Promise<string> {
   if (!box) throw new Error("Choose a box first");
-  const path = `~/uploads/${Date.now().toString(36)}/${file.name}`;
+  const path = `~/uploads/${Date.now().toString(36)}-${index}/${file.name}`; // two can have the same name
   return (await putFile(box, path, file)).path;
 }

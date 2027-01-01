@@ -1,5 +1,5 @@
 import { Box, Menu, Stack, TextInput } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedValue, useInputState } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Box as BoxIcon, Folder, Search } from "lucide-react";
 import { useState } from "react";
@@ -27,7 +27,7 @@ import {
 
 export function HomePage() {
   const sessions = useSessions();
-  const [words, setWords] = useState("");
+  const [words, setWords] = useInputState("");
   return (
     <Page title="Home">
       <Loaded query={sessions}>
@@ -65,7 +65,7 @@ export function HomePage() {
                   placeholder="Search sessions"
                   leftSection={<Search size={16} />}
                   value={words}
-                  onChange={(event) => setWords(event.currentTarget.value)}
+                  onChange={setWords}
                 />
               )}
               {words.trim() ? <Found words={words.trim()} /> : lists}

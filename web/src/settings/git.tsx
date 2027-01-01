@@ -10,6 +10,7 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Choose } from "../components/choose.tsx";
@@ -37,8 +38,8 @@ type Use = "push" | "sign";
 function GitForm({ saved }: { saved: Saved }) {
   const queries = useQueryClient();
   const [sign, setSign] = useState(saved.sign);
-  const [name, setName] = useState(saved.name);
-  const [email, setEmail] = useState(saved.email);
+  const [name, setName] = useInputState(saved.name);
+  const [email, setEmail] = useInputState(saved.email);
   const [adding, setAdding] = useState<Use>();
   const reload = () => queries.invalidateQueries({ queryKey: ["git"] });
   const save = useAction(() => send(api.git.$put({ json: { sign, name, email } })), {
@@ -111,9 +112,9 @@ function GitForm({ saved }: { saved: Saved }) {
         label="Name"
         description="On the commits, once you have added a key. Empty uses what is set in the box."
         value={name}
-        onChange={(event) => setName(event.currentTarget.value)}
+        onChange={setName}
       />
-      <TextInput label="Email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+      <TextInput label="Email" value={email} onChange={setEmail} />
       <Problem error={save.error ?? remove.error} />
       <Group>
         <Button variant="filled" onClick={() => save.mutate()} loading={save.isPending} disabled={!changed}>
@@ -157,8 +158,8 @@ const DownloadKey = ({ use }: { use: Use }) => (
 function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSaved: () => unknown }) {
   const { use, replaces } = props;
   const [own, setOwn] = useState(use === "sign");
-  const [secret, setSecret] = useState("");
-  const [passphrase, setPassphrase] = useState("");
+  const [secret, setSecret] = useInputState("");
+  const [passphrase, setPassphrase] = useInputState("");
   return (
     <FormDialog
       title={`${replaces ? "Replace the" : "Add a"} ${names[use]}`}
@@ -204,14 +205,14 @@ function NewKey(props: { use: Use; replaces: boolean; onClose: () => void; onSav
             minRows={4}
             maxRows={8}
             value={secret}
-            onChange={(event) => setSecret(event.currentTarget.value)}
+            onChange={setSecret}
           />
           {use === "sign" && <GpgHelp />}
           <PasswordInput
             label="Passphrase, if it has one"
             autoComplete="off"
             value={passphrase}
-            onChange={(event) => setPassphrase(event.currentTarget.value)}
+            onChange={setPassphrase}
           />
         </>
       )}

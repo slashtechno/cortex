@@ -1,4 +1,5 @@
 import { Anchor, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -34,12 +35,13 @@ export function PouchSettings() {
 function Connect({ suggested, onDone }: { suggested: string; onDone: () => void }) {
   const queries = useQueryClient();
   const navigate = useNavigate();
-  const [url, setUrl] = useState(suggested);
+  const [url, setUrl] = useInputState(suggested);
   const start = useAction(() => send(api.pouch.start.$post({ json: { url } })), { shown: true });
   const { data: login } = start;
   const [problem, setProblem] = useState<Error>();
 
   useEffect(() => {
+    setProblem(undefined); // of an earlier try
     if (!login) return;
     let stopped = false;
     (async () => {
@@ -104,7 +106,7 @@ function Connect({ suggested, onDone }: { suggested: string; onDone: () => void 
           label="Address of the pouch server"
           placeholder="https://pouch.example.com"
           value={url}
-          onChange={(event) => setUrl(event.currentTarget.value)}
+          onChange={setUrl}
         />
         <Problem error={start.error} />
         <Group>

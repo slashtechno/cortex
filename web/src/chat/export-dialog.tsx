@@ -1,4 +1,5 @@
 import { Checkbox, Radio, Stack } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useState } from "react";
 import { FormDialog } from "../components/dialogs.tsx";
 import type { Session } from "../lib/api.ts";
@@ -7,7 +8,7 @@ import { printChat } from "./print.tsx";
 /** Takes a chat out of Cortex: to read, to send to somebody, or to find out what went wrong. */
 export function ExportDialog({ session, onClose }: { session: Session; onClose: () => void }) {
   const [format, setFormat] = useState("pdf");
-  const [steps, setSteps] = useState(false);
+  const [steps, setSteps] = useInputState(false);
   return (
     <FormDialog
       title="Export"
@@ -30,11 +31,7 @@ export function ExportDialog({ session, onClose }: { session: Session; onClose: 
         </Stack>
       </Radio.Group>
       {format !== "json" && (
-        <Checkbox
-          label="Include commands and other steps"
-          checked={steps}
-          onChange={(event) => setSteps(event.currentTarget.checked)}
-        />
+        <Checkbox label="Include commands and other steps" checked={steps} onChange={setSteps} />
       )}
     </FormDialog>
   );

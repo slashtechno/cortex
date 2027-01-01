@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar, Download, Globe, Mail, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -249,9 +250,9 @@ function Pairing({ browser }: { browser: NonNullable<Connection["browser"]> }) {
 function EditConnection({ connection, onClose }: { connection: Connection; onClose: () => void }) {
   const { id, mail, mcp, browser, tools } = connection;
   const param = { id };
-  const [name, setName] = useState(connection.name);
-  const [secret, setSecret] = useState("");
-  const [sender, setSender] = useState(mail?.sender ?? "");
+  const [name, setName] = useInputState(connection.name);
+  const [secret, setSecret] = useInputState("");
+  const [sender, setSender] = useInputState(mail?.sender ?? "");
   const [folders, setFolders] = useState(mail?.folders ?? null);
   const [rules, setRules] = useState(Object.fromEntries(tools.map(({ name, rule }) => [name, rule])));
   const changedRules = Object.fromEntries(
@@ -286,14 +287,8 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
         )
       }
     >
-      <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
-      {mail && (
-        <TextInput
-          label="Your name, as others see it"
-          value={sender}
-          onChange={(event) => setSender(event.currentTarget.value)}
-        />
-      )}
+      <TextInput label="Name" value={name} onChange={setName} />
+      {mail && <TextInput label="Your name, as others see it" value={sender} onChange={setSender} />}
       {mail && (
         <Input.Wrapper label="Folders agents may use">
           <Stack gap="xs" mt="xs">
@@ -355,7 +350,7 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           placeholder="Unchanged"
           autoComplete="off"
           value={secret}
-          onChange={(event) => setSecret(event.currentTarget.value)}
+          onChange={setSecret}
         />
       )}
     </FormDialog>

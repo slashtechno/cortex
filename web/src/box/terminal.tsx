@@ -1,6 +1,7 @@
 import "@xterm/xterm/css/xterm.css";
 import { Button, Group, Tabs, Text, useComputedColorScheme } from "@mantine/core";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -72,6 +73,7 @@ export function Terminal(props: { box: string; folder?: string; first?: string; 
     shown.current = terminal;
     const fit = new FitAddon();
     terminal.loadAddon(fit);
+    terminal.loadAddon(new WebLinksAddon());
     terminal.open(place.current!);
     fit.fit();
     terminal.focus();

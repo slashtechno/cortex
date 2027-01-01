@@ -10,6 +10,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { type PublicKeyCredentialRequestOptionsJSON, startAuthentication } from "@simplewebauthn/browser";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -92,8 +93,8 @@ export function ReturnPage() {
 }
 
 function OwnSignIn({ children }: { children: ReactNode }) {
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
+  const [name, setName] = useInputState("");
+  const [password, setPassword] = useInputState("");
   const [needsCode, setNeedsCode] = useState(false);
 
   const signIn = useAction((code: string) => send(api.login.$post({ json: { name, password, code } })), {
@@ -148,7 +149,7 @@ function OwnSignIn({ children }: { children: ReactNode }) {
             label="Name"
             autoComplete="username"
             value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            onChange={setName}
             required
             withAsterisk={false}
           />
@@ -156,7 +157,7 @@ function OwnSignIn({ children }: { children: ReactNode }) {
             label="Password"
             autoComplete="current-password"
             value={password}
-            onChange={(event) => setPassword(event.currentTarget.value)}
+            onChange={setPassword}
             required
             withAsterisk={false}
           />
@@ -182,8 +183,8 @@ export function InvitePage() {
   const { token = "" } = useParams();
   const navigate = useNavigate();
   const server = useLoginServer().data?.loginServer;
-  const [chosenName, setName] = useState<string>();
-  const [password, setPassword] = useState("");
+  const [chosenName, setName] = useInputState<string | undefined>(undefined);
+  const [password, setPassword] = useInputState("");
   const invite = useQuery({
     queryKey: ["invite", token],
     queryFn: () => send(api.invite[":token"].$get({ param: { token } })),
@@ -215,7 +216,7 @@ export function InvitePage() {
                 label="Name"
                 value={name}
                 readOnly={Boolean(server)}
-                onChange={(event) => setName(event.currentTarget.value)}
+                onChange={setName}
                 autoComplete="username"
                 description="You sign in with this."
               />
@@ -224,7 +225,7 @@ export function InvitePage() {
                 description="At least 10 characters."
                 autoComplete="new-password"
                 value={password}
-                onChange={(event) => setPassword(event.currentTarget.value)}
+                onChange={setPassword}
                 data-autofocus
               />
               <Problem error={accept.error} />

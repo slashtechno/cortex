@@ -1,5 +1,6 @@
 import { Chip, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DateInput, TimePicker } from "@mantine/dates";
+import { useInputState } from "@mantine/hooks";
 import dayjs from "dayjs";
 import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
@@ -33,7 +34,7 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   );
   const boxes = useBoxes().data ?? [];
   const from = props.schedule?.start;
-  const [text, setText] = useState(props.schedule?.text ?? "");
+  const [text, setText] = useInputState(props.schedule?.text ?? "");
   const [timing, setTiming] = useState<Timing>(() => fromTiming(props.schedule?.timing ?? "0 9 * * *"));
   const [target, setTarget] = useState(props.schedule?.session_id ?? props.session?.id ?? newSession);
   const [chosenBox, setBox] = useState(from?.box ?? props.session?.box);
@@ -75,7 +76,7 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
         minRows={2}
         maxRows={10}
         value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
+        onChange={setText}
         data-autofocus
       />
       <TimingFields timing={timing} onChange={setTiming} />

@@ -25,7 +25,7 @@ export function useLiveUpdates() {
   const [lost, setLost] = useState(false);
   useEffect(() => {
     let source: EventSource;
-    let silence: ReturnType<typeof setTimeout>;
+    let next: ReturnType<typeof setTimeout>;
 
     function connect() {
       source?.close();
@@ -35,7 +35,11 @@ export function useLiveUpdates() {
         setLost(false);
         queries.invalidateQueries();
       };
-      source.onerror = () => setLost(true);
+      source.onerror = () => {
+        setLost(true);
+        // The browser tries again by itself, unless something in between answered for a Cortex that restarts.
+        if (source.readyState === EventSource.CLOSED) connectIn(3000);
+      };
       source.addEventListener("alive", listen);
       source.onmessage = (message) => {
         listen();
@@ -51,14 +55,16 @@ export function useLiveUpdates() {
     }
 
     // The server says something every 15 seconds. A phone that slept can hold a connection that is dead.
-    function listen() {
-      clearTimeout(silence);
-      silence = setTimeout(connect, 35_000);
+    const listen = () => connectIn(35_000);
+
+    function connectIn(time: number) {
+      clearTimeout(next);
+      next = setTimeout(connect, time);
     }
 
     connect();
     return () => {
-      clearTimeout(silence);
+      clearTimeout(next);
       source.close();
     };
   }, [queries]);

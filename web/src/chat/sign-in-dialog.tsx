@@ -1,6 +1,6 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { Terminal } from "../box/terminal.tsx";
 import { Loaded, Problem } from "../components/ui.tsx";
 import { api, send, useAccounts, useAction } from "../lib/api.ts";
@@ -22,7 +22,7 @@ export function SignInDialog({
   const used = useAccounts().data?.find(({ id }) => id === account);
   const { kind, name = "" } = used ?? {};
   const nothing = kind === "agent" && !used?.install && !used?.sign_in;
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useInputState("");
   const command = useQuery({
     queryKey: ["sign-in", account, box],
     queryFn: () => send(api.accounts[":id"]["sign-in"][":box"].$get({ param: { id: account, box } })),
@@ -74,7 +74,7 @@ export function SignInDialog({
               label="After you sign in, your browser goes to a page that does not load. Paste the address of that page here:"
               placeholder="http://localhost:1455/…"
               value={address}
-              onChange={(event) => setAddress(event.currentTarget.value)}
+              onChange={setAddress}
             />
             <Button onClick={() => pass.mutate()} loading={pass.isPending} disabled={!address}>
               Continue

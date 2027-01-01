@@ -1,4 +1,5 @@
 import { Button, Switch, Textarea, TextInput } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
@@ -54,9 +55,9 @@ export function MemorySettings() {
 }
 
 function EditMemory({ memory, onClose }: { memory?: Memory; onClose: () => void }) {
-  const [title, setTitle] = useState(memory?.title ?? "");
-  const [text, setText] = useState(memory?.text ?? "");
-  const [always, setAlways] = useState(Boolean(memory?.always));
+  const [title, setTitle] = useInputState(memory?.title ?? "");
+  const [text, setText] = useInputState(memory?.text ?? "");
+  const [always, setAlways] = useInputState(Boolean(memory?.always));
   const json = { title, text, always };
   return (
     <FormDialog
@@ -75,22 +76,15 @@ function EditMemory({ memory, onClose }: { memory?: Memory; onClose: () => void 
         description="Says when it matters."
         placeholder="How to write my invoices"
         value={title}
-        onChange={(event) => setTitle(event.currentTarget.value)}
+        onChange={setTitle}
         data-autofocus
       />
-      <Textarea
-        label="Text"
-        autosize
-        minRows={5}
-        maxRows={16}
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-      />
+      <Textarea label="Text" autosize minRows={5} maxRows={16} value={text} onChange={setText} />
       <Switch
         label="In every session"
         description="For a line or two. Otherwise agents see the title, and read it when needed."
         checked={always}
-        onChange={(event) => setAlways(event.currentTarget.checked)}
+        onChange={setAlways}
       />
     </FormDialog>
   );

@@ -1,16 +1,18 @@
 import {
   Button,
   Group,
-  Image,
   PasswordInput,
+  QRCode,
   Stack,
   Switch,
   Text,
   TextInput,
   useMantineColorScheme,
 } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { type PublicKeyCredentialCreationOptionsJSON, startRegistration } from "@simplewebauthn/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Bowser from "bowser";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { zoneNamed, zones } from "../../../server/zones.ts";
@@ -212,8 +214,8 @@ function Notifications() {
 }
 
 function ChangePassword({ onClose }: { onClose: () => void }) {
-  const [current, setCurrent] = useState("");
-  const [password, setPassword] = useState("");
+  const [current, setCurrent] = useInputState("");
+  const [password, setPassword] = useInputState("");
   return (
     <FormDialog
       title="Change password"
@@ -225,21 +227,21 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
         label="Current password"
         autoComplete="current-password"
         value={current}
-        onChange={(event) => setCurrent(event.currentTarget.value)}
+        onChange={setCurrent}
       />
       <PasswordInput
         label="New password"
         description="At least 10 characters. Other browsers are signed out."
         autoComplete="new-password"
         value={password}
-        onChange={(event) => setPassword(event.currentTarget.value)}
+        onChange={setPassword}
       />
     </FormDialog>
   );
 }
 
 function SetUpTotp({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [code, setCode] = useState("");
+  const [code, setCode] = useInputState("");
   const start = useQuery({
     queryKey: ["totp"],
     queryFn: () => send(api.totp.start.$post()),
@@ -257,17 +259,17 @@ function SetUpTotp({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       }}
     >
       <Loaded query={start}>
-        {({ picture, secret }) => (
+        {({ address, secret }) => (
           <>
             <Text size="sm">Scan this with the app, or enter the key below it.</Text>
-            <Image src={picture} alt="QR code" w={180} mx="auto" radius="md" />
+            <QRCode value={address} size={180} mx="auto" role="img" aria-label="QR code" />
             <TextInput value={secret} readOnly aria-label="Key" />
             <TextInput
               label="Code from the app"
               inputMode="numeric"
               autoComplete="one-time-code"
               value={code}
-              onChange={(event) => setCode(event.currentTarget.value)}
+              onChange={setCode}
             />
           </>
         )}
@@ -277,7 +279,7 @@ function SetUpTotp({ onClose, onDone }: { onClose: () => void; onDone: () => voi
 }
 
 function RemoveTotp({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useInputState("");
   return (
     <FormDialog
       title="Turn off the authenticator app"
@@ -292,7 +294,7 @@ function RemoveTotp({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         label="Password"
         autoComplete="current-password"
         value={password}
-        onChange={(event) => setPassword(event.currentTarget.value)}
+        onChange={setPassword}
       />
     </FormDialog>
   );
@@ -300,14 +302,6 @@ function RemoveTotp({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 
 /** "Firefox on Android" is enough to tell devices apart. */
 function browserName(agent: string) {
-  const browser = [
-    ["Edg/", "Edge"],
-    ["Firefox/", "Firefox"],
-    ["Chrome/", "Chrome"],
-    ["Safari/", "Safari"],
-  ].find(([mark]) => agent.includes(mark!))?.[1];
-  const system = ["iPhone", "iPad", "Android", "Windows", "Mac", "Linux"].find((name) =>
-    agent.includes(name),
-  );
-  return [browser ?? "Browser", system].filter(Boolean).join(" on ");
+  const { browser, os } = Bowser.parse(agent || "unknown");
+  return [browser.name || "Browser", os.name].filter(Boolean).join(" on ");
 }

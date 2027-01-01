@@ -1,5 +1,6 @@
 // One row of a chat. Nothing here knows which agent it came from.
 import { Button, Checkbox, Code, Group, Loader, Stack, Text, Textarea, UnstyledButton } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import {
   Bot,
   Check,
@@ -88,8 +89,8 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
 
 /** Changes a message and goes on from there. What came after it leaves the chat. */
 function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Session; onClose: () => void }) {
-  const [text, setText] = useState(item.data.text);
-  const [undoFiles, setUndoFiles] = useState(false);
+  const [text, setText] = useInputState(item.data.text);
+  const [undoFiles, setUndoFiles] = useInputState(false);
   // Another text is another edit. The same one sent again is done once.
   const json = useMemo(() => ({ item: item.id, text, undoFiles, key: newKey() }), [item.id, text, undoFiles]);
   return (
@@ -107,7 +108,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
         maxRows={16}
         aria-label="Message"
         value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
+        onChange={setText}
         data-autofocus
       />
       <Text size="sm" c="dimmed">
@@ -118,7 +119,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
           label="Also undo file changes made since"
           description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. What Git ignores stays, and so do folders such as node_modules and dist.`}
           checked={undoFiles}
-          onChange={(event) => setUndoFiles(event.currentTarget.checked)}
+          onChange={setUndoFiles}
         />
       )}
     </FormDialog>

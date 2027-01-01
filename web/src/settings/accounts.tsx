@@ -1,4 +1,5 @@
 import { Box, Button, Input, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
+import { useInputState } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -130,9 +131,9 @@ function Reviewer(props: { account: Account; value: string; onChange: (model: st
 /** Adds an account, or changes one. */
 function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
   const [service, setService] = useState<(typeof services)[number]>();
-  const [name, setName] = useState(account?.name ?? "");
-  const [url, setUrl] = useState(account?.url ?? "");
-  const [key, setKey] = useState("");
+  const [name, setName] = useInputState(account?.name ?? "");
+  const [url, setUrl] = useInputState(account?.url ?? "");
+  const [key, setKey] = useInputState("");
   const [commands, setCommands] = useState<AgentCommands>({
     install: account?.install ?? "",
     command: account?.command ?? "",
@@ -190,7 +191,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           description={`The server has to work like OpenAI's. The computer that Cortex runs on is ${computer}.`}
           placeholder={`http://${computer}:8080/v1`}
           value={url}
-          onChange={(event) => setUrl(event.currentTarget.value)}
+          onChange={setUrl}
         />
       )}
       {agent &&
@@ -210,7 +211,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           }
           autoComplete="off"
           value={key}
-          onChange={(event) => setKey(event.currentTarget.value)}
+          onChange={setKey}
         />
       )}
       {kind && (
@@ -218,7 +219,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           label="Name"
           description="Tells several of one kind apart."
           value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={setName}
         />
       )}
       {account?.kind === "openai" && <Reviewer account={account} value={reviewer} onChange={setReviewer} />}
