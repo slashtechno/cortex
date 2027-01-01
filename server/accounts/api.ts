@@ -5,6 +5,7 @@ import { openBox, openRunning } from "../boxes/live.ts";
 import { knownBoxes } from "../boxes/store.ts";
 import { installed, signInCommand, signOut } from "../engines/install.ts";
 import { body } from "../http.ts";
+import { boxesInUse } from "../sessions/store.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import { listModels } from "./models.ts";
 import * as store from "./store.ts";
@@ -71,11 +72,12 @@ export const accounts = new Hono<SignedIn>()
     const box = c.req.query("box");
     if (box || !kinds[account.kind].inBox)
       return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
-    for (const running of await openRunning(c.var.user.id)) {
+    // Only where sessions are: connecting to a box puts the cortex command in it.
+    for (const running of await openRunning(c.var.user.id, boxesInUse().get(c.var.user.id) ?? [])) {
       const offer = await listModels(account, async () => running).catch(() => undefined);
       if (offer) return c.json(offer);
     }
-    throw new Error("No running box has this account set up");
+    throw new Error("No running box with sessions has this account set up");
   })
   /** What to run in a box's terminal to get an account ready there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {

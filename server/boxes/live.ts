@@ -65,11 +65,9 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
 }
 
 /** Connects to those of a user's boxes that are running, without starting any. */
-export async function openRunning(userId: string, names?: string[]): Promise<LiveBox[]> {
+export async function openRunning(userId: string, names: string[]): Promise<LiveBox[]> {
   const boxes = await listBoxes(currentPouch(userId));
-  const running = boxes.filter(
-    ({ name, status }) => status === "running" && (!names || names.includes(name)),
-  );
+  const running = boxes.filter(({ name, status }) => status === "running" && names.includes(name));
   const opened = await Promise.allSettled(running.map(({ name }) => openBox(userId, name)));
   return opened.filter((result) => result.status === "fulfilled").map(({ value }) => value);
 }
