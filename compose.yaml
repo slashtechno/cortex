@@ -13,7 +13,7 @@ services:
     ports: ["${CORTEX_BIND:-127.0.0.1}:8792:8792"]
     # A model server on this machine is at host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]
-    volumes: [data:/data]
+    volumes: [cortex:/data]
 
 volumes:
-  data:
+  cortex: # not "data", which the first Cortex used, with another kind of database
