@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { WebSocket } from "ws";
 import { addUser } from "../server/auth/users.ts";
-import { answerBrowser } from "../server/connections/browser.ts";
+import { extension as route } from "../server/connections/browser.ts";
 import { addConnection } from "../server/connections/store.ts";
 import { addSession, listItems } from "../server/sessions/store.ts";
+import { listen } from "../server/sockets.ts";
 import { useTool } from "../server/tools/approvals.ts";
 
 test("a site waits for the user's own browser, and only the session that asked hears of it", async () => {
-  const server = createServer().on("upgrade", answerBrowser).listen(0, "127.0.0.1");
+  const server = listen(route, 0, "127.0.0.1");
   await once(server, "listening");
-  const address = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/api/browser/`;
+  const address = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/browser/`;
   const user_id = addUser("robin").id;
   addConnection(user_id, { name: "My browser", kind: "browser", data: { secret: "right" } });
   const start = () =>

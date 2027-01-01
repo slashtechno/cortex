@@ -16,6 +16,7 @@ import { checkTarget, currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 import { quote } from "./shell.ts";
 import { choicesOf, forgetBox, knownBoxes, moveSessions, recognize, saveChoices, setAside } from "./store.ts";
+import { openTerminal } from "./terminal.ts";
 
 const boxName = z
   .string()
@@ -23,6 +24,7 @@ const boxName = z
 
 export const boxes = new Hono<SignedIn>()
   .use(signedIn)
+  .get("/boxes/:box/terminal", openTerminal)
 
   // ---- the pouch server ----
   .get("/pouch", async (c) => {

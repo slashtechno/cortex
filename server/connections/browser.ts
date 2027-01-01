@@ -1,17 +1,16 @@
 // The user's own browser, through the extension in extension/. The extension connects to Cortex, never the other
 // way round, and it keeps the list of sites agents may use: Cortex can ask for one but cannot allow it.
 import { readdirSync, readFileSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
 import { join, relative } from "node:path";
-import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { zipSync } from "fflate";
+import { Hono } from "hono";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import { changed } from "../changes.ts";
 import { sendMessage } from "../sessions/runs.ts";
 import { findSession } from "../sessions/store.ts";
-import { accept, onJson } from "../sockets.ts";
+import { onJson, openSocket } from "../sockets.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { type Connection, findBrowser } from "./store.ts";
 
@@ -29,12 +28,12 @@ const asked = new Map<string, Set<string>>();
 
 let lastId = 0;
 
-/** Handles /api/browser/<token>, which the user pasted into the extension. */
-export function answerBrowser(request: IncomingMessage, socket: Duplex, head: Buffer) {
-  const connection = findBrowser(request.url!.split("/").at(-1)!);
-  if (!connection) return socket.destroy();
+/** Where the extension connects, with the token that the user pasted into it. */
+export const extension = new Hono().get("/browser/:token", (c) => {
+  const connection = findBrowser(c.req.param("token"));
+  if (!connection) return c.json({ error: "That browser was removed" }, 404);
   const { id, user_id } = connection;
-  accept(request, socket, head, (page) => {
+  return openSocket(c, (page) => {
     browsers.get(id)?.socket.close();
     const browser: Browser = { socket: page, waiting: new Map() };
     browsers.set(id, browser);
@@ -65,7 +64,7 @@ export function answerBrowser(request: IncomingMessage, socket: Duplex, head: Bu
       changed(user_id, "connections");
     });
   });
-}
+});
 
 function tellAllowed(connection: string, name: string, site: string) {
   const key = `${connection} ${site}`;

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { findAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { checkTarget, openBox, openRunning } from "../boxes/live.ts";
+import { watchBrowser } from "../boxes/watch.ts";
 import { changed } from "../changes.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { body } from "../http.ts";
@@ -89,6 +90,7 @@ export const sessions = new Hono<SignedIn>()
     return c.json({});
   })
   .use("/sessions/:id/*", ownSession)
+  .get("/sessions/:id/browser", ownSession, (c) => watchBrowser(c, c.var.session))
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
     const input = c.req.valid("json");

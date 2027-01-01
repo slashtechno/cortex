@@ -10,6 +10,7 @@ import { userForToken } from "./auth/users.ts";
 import { boxes } from "./boxes/api.ts";
 import { type Change, changes } from "./changes.ts";
 import { connections } from "./connections/api.ts";
+import { extension } from "./connections/browser.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { memories } from "./memories/api.ts";
 import { push } from "./push/api.ts";
@@ -42,6 +43,7 @@ const events = new Hono<SignedIn>().use(signedIn).get("/events", (c) =>
 export const api = new Hono()
   .use(csrf())
   .route("/", ways)
+  .route("/", extension) // before those below, which are only for who is signed in
   .route("/", account)
   .route("/", boxes)
   .route("/", accounts)

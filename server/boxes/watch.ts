@@ -1,20 +1,15 @@
 // Shows a page of Cortex the box's browser while an agent uses it. agent-browser, which runs it, sends out a picture
 // whenever something changes: https://agent-browser.dev/streaming. Cortex passes those on and keeps none.
-import type { IncomingMessage } from "node:http";
-import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { Context } from "hono";
 import { WebSocket } from "ws";
-import { userOfPage } from "../auth/guard.ts";
-import { findSession } from "../sessions/store.ts";
-import { acceptPage, onJson } from "../sockets.ts";
+import type { Session } from "../sessions/store.ts";
+import { onJson, openPageSocket } from "../sockets.ts";
 import { type LiveBox, openBox } from "./live.ts";
 
-/** Handles /api/sessions/<id>/browser. The page gets pictures, and {address} when the browser goes elsewhere. */
-export function answerWatch(request: IncomingMessage, socket: Duplex, head: Buffer) {
-  const session = findSession(/^\/api\/sessions\/(\w+)\/browser\b/.exec(request.url ?? "")?.[1] ?? "");
-  if (!session || userOfPage(request)?.id !== session.user_id) return socket.destroy();
-
-  acceptPage(request, socket, head, async (page) => {
+/** The page gets pictures, and {address} when the browser goes elsewhere. */
+export const watchBrowser = (c: Context, session: Session) =>
+  openPageSocket(c, async (page) => {
     try {
       const box = await openBox(session.user_id, session.box);
       while (page.readyState === page.OPEN) {
@@ -25,7 +20,6 @@ export function answerWatch(request: IncomingMessage, socket: Duplex, head: Buff
       page.close(1011); // the line to the box broke: the page tries again
     }
   });
-}
 
 async function passOn(box: LiveBox, sessionId: string, page: WebSocket) {
   const { out: port } = await box.run(
