@@ -22,6 +22,7 @@ import {
   ConversationGone,
   type Engine,
   isForChat,
+  NotSignedIn,
   type Run,
   type Setup,
   type Turn,
@@ -137,8 +138,10 @@ export function overAcp(program: AcpProgram): Engine {
           if (run.box.closed) throw new ConnectionLost();
           // The line broke after the agent had finished, so there is nothing left to carry on with.
           if (asked && run.prompt === null && error instanceof RequestError && error.code === invalid) return;
-          if (error instanceof RequestError && error.code === notSignedIn) run.on({ type: "signIn" });
-          else throw inWords(error);
+          const problem = inWords(error);
+          if (error instanceof RequestError && error.code === notSignedIn)
+            throw new NotSignedIn(problem.message);
+          throw problem;
         } finally {
           connection?.close();
         }
@@ -156,9 +159,9 @@ const stoppedEarly: Partial<Record<PromptResponse["stopReason"], string>> = {
 };
 
 /** Some agents say only "Internal error", and what went wrong in the details. */
-export function inWords(error: unknown) {
+export function inWords(error: unknown): Error {
   const details = error instanceof RequestError && (error.data as { details?: unknown } | undefined)?.details;
-  return typeof details === "string" ? new Error(details) : error;
+  return typeof details === "string" ? new Error(details) : (error as Error);
 }
 
 async function history(program: AcpProgram, setup: Setup): Promise<Turn[]> {

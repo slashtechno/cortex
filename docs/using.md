@@ -11,6 +11,11 @@ An account is where models come from: a plan, an API key, or a server of your ow
 
 With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
 the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows. An API key stays in Cortex and works in every box.
+Settings has no box to ask, so it shows the models that a plan or agent had when a box was last asked.
+
+Claude Code and fx in Cortex are separate from your own in the same box. If you run `claude` there yourself, it has its own version,
+sign-in, settings and chats, in `~/.claude`. Cortex keeps its own in `~/.cortex` and uses nothing from `~/.claude`, such as your skills. Both
+read what is in the project: `CLAUDE.md` and `.claude`. To open a session of Cortex in a terminal, run `cortex`.
 
 For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on more than `localhost`: set
 `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long instructions, so give the model a context

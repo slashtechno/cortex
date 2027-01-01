@@ -65,13 +65,13 @@ export const useSessions = () =>
   useQuery({ queryKey: ["sessions"], queryFn: () => send(api.sessions.$get()) });
 export const useAccounts = () =>
   useQuery({ queryKey: ["accounts"], queryFn: () => send(api.accounts.$get()) });
-/** What an account offers, asked in a box if it is signed in to there. Fails while it is not. */
+/** What an account offers, asked in a box if it is signed in to there. Without a box, what it said last. */
 export const modelsOf = (id: string, box: string | null) =>
   queryOptions({
     queryKey: ["models", id, box],
     queryFn: () =>
       send(api.accounts[":id"].models.$get({ param: { id }, query: box ? { box } : {} } as never)),
-    staleTime: 10 * 60_000,
+    staleTime: box ? 10 * 60_000 : 0,
     retry: false,
   });
 /** What "Ask before …" covers. An agent that the user added decides by itself what it asks about in the box. */

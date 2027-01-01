@@ -281,12 +281,12 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
       <Text size="sm" flex="1 1 12rem" style={{ overflowWrap: "anywhere" }}>
         {text}
       </Text>
-      {signIn && last && (
+      {signIn && last && !session.working && (
         <Button size="xs" variant="filled" onClick={() => setSigningIn(true)}>
           Set up
         </Button>
       )}
-      {error && !signIn && last && !session.working && (
+      {error && last && !session.working && (
         <Button size="xs" onClick={() => carryOn.mutate()} loading={carryOn.isPending}>
           Try again
         </Button>

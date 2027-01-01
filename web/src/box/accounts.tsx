@@ -46,7 +46,7 @@ function BoxAccount({
   const queries = useQueryClient();
   const [settingUp, setSettingUp] = useState(false);
   // Only an account that is ready says which models it has.
-  const models = useQuery(modelsOf(id, box));
+  const models = useQuery({ ...modelsOf(id, box), staleTime: 0 });
   const signOut = useAction(
     () => send(api.accounts[":id"]["sign-out"][":box"].$post({ param: { id, box } })),
     { onSuccess: () => queries.resetQueries({ queryKey: ["models", id] }) },
@@ -55,7 +55,15 @@ function BoxAccount({
     <>
       <Row
         title={name}
-        about={models.isFetching ? "Looking…" : models.isSuccess ? "Ready" : models.error?.message}
+        about={
+          models.isFetching
+            ? "Looking…"
+            : models.isSuccess
+              ? kind === "agent"
+                ? "Ready"
+                : "Signed in"
+              : models.error?.message
+        }
         right={
           <Group gap="xs">
             {models.isSuccess && kind !== "agent" && (

@@ -1,8 +1,8 @@
 import type { LiveBox } from "../boxes/live.ts";
 import { askAgent } from "../engines/agent.ts";
 import { askClaude } from "../engines/claude.ts";
-import { inAccount, programs } from "../engines/install.ts";
-import type { Kind } from "./kinds.ts";
+import { inAccount, installed, programs } from "../engines/install.ts";
+import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
 /** What an account lets the user choose. modes are an agent's own, which only an agent the user added has. */
@@ -14,6 +14,13 @@ export type Offer = {
 
 /** What an account offers. What is signed in to in a box is asked there. */
 export async function listModels(account: Account, box: () => Promise<LiveBox>): Promise<Offer> {
+  const { engine, inBox } = kinds[account.kind];
+  if (inBox && engine !== "agent") {
+    const there = await box();
+    const { code } = await there.run(`test -d ${accountFolder(account.id)}`);
+    if (code !== 0) throw new Error("Not set up in this box yet");
+    await installed(there, engine); // an update of Cortex can have brought another version
+  }
   if (account.kind === "agent") return askAgent(account, await box());
   return { models: await modelsOf(account, account.kind, box), modes: [], usualMode: null };
 }
@@ -23,10 +30,10 @@ async function modelsOf(account: Account, kind: Exclude<Kind, "agent">, box: () 
     case "claude":
       return askClaude(account, await box());
     case "chatgpt": {
-      const { code, out } = await (await box()).run(
+      const { code, out, err } = await (await box()).run(
         `${inAccount(account, "fx")} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
       );
-      if (code !== 0) throw new Error("Not signed in in this box yet");
+      if (code !== 0) throw new Error((err || out).trim());
       return JSON.parse(out).ids;
     }
     case "anthropic":

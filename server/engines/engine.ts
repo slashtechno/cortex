@@ -60,8 +60,7 @@ export type AgentEvent =
   | { type: "started"; agentId: string }
   | { type: "accepted" } // the agent has the prompt
   | { type: "steered"; id: number } // it has this message, which came while it worked
-  | { type: "title"; title: string } // what the agent calls the conversation
-  | { type: "signIn" }; // the account is not signed in in this box
+  | { type: "title"; title: string }; // what the agent calls the conversation
 
 export type Agent = {
   /** Adds a message while the agent works. It may come too late, so only "steered" says that it arrived. */
@@ -73,6 +72,9 @@ export type Agent = {
 
 /** The agent does not have the conversation any more, for example because the box was made anew. */
 export class ConversationGone extends Error {}
+
+/** The account does not work in this box until the user has signed in or installed the agent. Says what the agent said. */
+export class NotSignedIn extends Error {}
 
 /** The line to the box broke. What the agent was doing can be carried on. */
 export class ConnectionLost extends Error {}

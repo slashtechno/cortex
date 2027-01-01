@@ -2,7 +2,9 @@
 // way round, and it keeps the list of sites agents may use: Cortex can ask for one but cannot allow it.
 import { readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
+import { join, relative } from "node:path";
 import type { Duplex } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { zipSync } from "fflate";
 import type { WebSocket } from "ws";
 import { z } from "zod";
@@ -162,7 +164,7 @@ export function browserTools(connection: Connection): Tool[] {
   ];
 }
 
-const built = new URL("../../extension/dist/", import.meta.url);
+const built = fileURLToPath(new URL("../../extension/dist/", import.meta.url));
 
 /** The extension as a file to download. Chrome's own store would have to approve each version. */
 export function extensionZip() {
@@ -170,8 +172,8 @@ export function extensionZip() {
   return zipSync(
     Object.fromEntries(
       files.map(({ parentPath, name }) => {
-        const path = `${parentPath.replace(/\/$/, "")}/${name}`;
-        return [path.slice(built.pathname.length), readFileSync(path)]; // not in a folder, or Chrome refuses the zip
+        const path = join(parentPath, name);
+        return [relative(built, path), readFileSync(path)]; // not in a folder, or Chrome refuses the zip
       }),
     ),
   );

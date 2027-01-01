@@ -44,21 +44,23 @@ export function Shell({ children, lost }: { children: ReactNode; lost: boolean }
             rightSection={to === "/" && <Count>{needs}</Count>}
           />
         ))}
-        {open.length > 0 && (
-          <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} ml="sm">
-            Sessions
-          </Title>
-        )}
         <div className={classes.sessions}>
-          {open.map((session) => (
-            <NavLink
-              key={session.id}
-              component={RouterLink}
-              to={`/session/${session.id}`}
-              label={session.title}
-              fw={session.seen ? undefined : 600}
-              leftSection={<SessionDot session={session} />}
-            />
+          {Object.entries(Object.groupBy(open, ({ box }) => `in ${box}`)).map(([place, sessions]) => (
+            <section key={place}>
+              <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} mx="sm" lineClamp={1}>
+                {sessions![0]!.box}
+              </Title>
+              {sessions!.map((session) => (
+                <NavLink
+                  key={session.id}
+                  component={RouterLink}
+                  to={`/session/${session.id}`}
+                  label={session.title}
+                  fw={session.seen ? undefined : 600}
+                  leftSection={<SessionDot session={session} />}
+                />
+              ))}
+            </section>
           ))}
           {sessions.data && sessions.data.length > open.length && (
             <NavLink

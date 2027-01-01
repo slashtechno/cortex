@@ -1,4 +1,4 @@
-# Built once, on the processor at hand, for every kind: no dependency has compiled code. So the second part runs nothing.
+# Built once, on the processor at hand, for every kind: nothing it needs is compiled (ssh2 can do without). So the second part runs nothing.
 FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./

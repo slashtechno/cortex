@@ -5,9 +5,8 @@ import { openBox, openRunning } from "../boxes/live.ts";
 import { knownBoxes } from "../boxes/store.ts";
 import { installed, signInCommand, signOut } from "../engines/install.ts";
 import { body } from "../http.ts";
-import { boxesInUse } from "../sessions/store.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
-import { listModels } from "./models.ts";
+import { listModels, type Offer } from "./models.ts";
 import * as store from "./store.ts";
 
 const newAccount = z.object({
@@ -30,7 +29,7 @@ export const accounts = new Hono<SignedIn>()
     c.json(
       store
         .listAccounts(c.var.user.id)
-        .map(({ key, user_id, ...account }) => ({ ...account, hasKey: Boolean(key) })),
+        .map(({ key, user_id, offer, ...account }) => ({ ...account, hasKey: Boolean(key) })),
     ),
   )
   /** What the computer that Cortex runs on is called from here, for a model server on it. */
@@ -41,7 +40,7 @@ export const accounts = new Hono<SignedIn>()
     if (input.kind === "agent" && !input.command) return c.json({ error: "Enter what starts it" }, 400);
     if (!kinds[input.kind].inBox) {
       if (!input.url) return c.json({ error: "Enter an address" }, 400);
-      await listModels({ ...input, id: "", user_id: "", created_at: 0 }, noBox); // fails if the key or address is wrong
+      await listModels({ ...input, id: "", user_id: "", created_at: 0, offer: null }, noBox); // fails if the key or address is wrong
     }
     const { id } = store.addAccount(c.var.user.id, input);
     return c.json({ id });
@@ -70,14 +69,14 @@ export const accounts = new Hono<SignedIn>()
     const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
-    if (box || !kinds[account.kind].inBox)
-      return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
-    // Only where sessions are: connecting to a box puts the cortex command in it.
-    for (const running of await openRunning(c.var.user.id, boxesInUse().get(c.var.user.id) ?? [])) {
-      const offer = await listModels(account, async () => running).catch(() => undefined);
-      if (offer) return c.json(offer);
+    if (!kinds[account.kind].inBox) return c.json(await listModels(account, noBox));
+    if (box) {
+      const offer = await listModels(account, () => openBox(c.var.user.id, box));
+      store.saveOffer(account.id, offer);
+      return c.json(offer);
     }
-    throw new Error("No running box with sessions has this account set up");
+    if (!account.offer) return c.json({ error: "Set it up in a box to see its models" }, 404);
+    return c.json(JSON.parse(account.offer) as Offer);
   })
   /** What to run in a box's terminal to get an account ready there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {

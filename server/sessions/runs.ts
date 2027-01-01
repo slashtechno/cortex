@@ -15,13 +15,14 @@ import {
   ConversationGone,
   type Engine,
   interrupted,
+  NotSignedIn,
   type Setup,
 } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
-import type { Deed, Item } from "./items.ts";
+import type { Deed, Item, Note } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -60,8 +61,6 @@ type Job = {
   agent?: Agent;
   /** The account it works with, which the user can have changed for the next reply. */
   accountId?: string;
-  /** Going on makes no sense before the user has signed in. */
-  blocked?: boolean;
   /** The user was there for the last of it, in a terminal. */
   seen: boolean;
   finished: Promise<void>;
@@ -231,6 +230,15 @@ export async function stopSessionsOf(userId: string, box?: string) {
 
 // ---- the work itself ----
 
+/** Ends the work with a note that says more than an error can. */
+class Problem extends Error {
+  readonly note: Note;
+  constructor(note: Note) {
+    super(note.text);
+    this.note = note;
+  }
+}
+
 function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
   const job: Job = {
     token: randomUUID(),
@@ -244,7 +252,8 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
     .catch((error: Error) => {
       console.error(`Session ${sessionId}:`, error);
       if (!exists(sessionId)) return;
-      addItem(sessionId, { type: "note", data: { text: error.message, error: true } });
+      const note = error instanceof Problem ? error.note : { text: error.message };
+      addItem(sessionId, { type: "note", data: { ...note, error: true } });
     })
     .finally(() => {
       jobs.delete(sessionId);
@@ -261,7 +270,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
   const { signal } = job.stopped;
   let failures = 0;
   let outage: Item | undefined;
-  while (!signal.aborted && !job.blocked) {
+  while (!signal.aborted) {
     const inTerminal = getSession(sessionId).terminal !== null;
     const unsent = unsentIn(sessionId);
     if (unsent.length === 0 && !cutOff && !inTerminal) return;
@@ -384,15 +393,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
           updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
       } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
-      else if (event.type === "signIn") {
-        job.blocked = true;
-        const { id, name, kind } = setup.account;
-        const { inBox } = kinds[kind];
-        const text = inBox
-          ? `Set up ${name} in this box, and it goes on by itself.`
-          : `${name} did not accept the API key.`;
-        addItem(sessionId, { type: "note", data: { text, error: true, ...(inBox && { signIn: id }) } });
-      } else if (event.type === "title") nameSession(sessionId, event.title);
+      else if (event.type === "title") nameSession(sessionId, event.title);
       else chat.write(event);
     },
   });
@@ -400,8 +401,12 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     if (job.stopped.signal.aborted) job.agent.stop();
     await job.agent.done;
   } catch (error) {
-    // The end of an agent we stopped is no problem, and the chat already says so when it was not signed in.
-    if (!job.stopped.signal.aborted && !job.blocked) throw error;
+    if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
+    if (!(error instanceof NotSignedIn)) throw error;
+    const { id, name, kind } = setup.account;
+    const { inBox } = kinds[kind];
+    const text = inBox ? `Set up ${name} in this box to go on.` : `${name} did not accept the API key.`;
+    throw new Problem({ text: `${text} It says: ${error.message}`, ...(inBox && { signIn: id }) });
   } finally {
     job.agent = undefined;
     chat.finish();

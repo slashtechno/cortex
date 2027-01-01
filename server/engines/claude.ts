@@ -19,15 +19,17 @@ import {
   type Agent,
   type Command,
   ConnectionLost,
+  ConversationGone,
   type Engine,
   interrupted,
   isForChat,
+  NotSignedIn,
   type Run,
   type Setup,
   type Turn,
 } from "./engine.ts";
 import { inAccount, programs } from "./install.ts";
-import { startAgent } from "./process.ts";
+import { startAgent, stopAgent } from "./process.ts";
 
 /**
  * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
@@ -82,8 +84,9 @@ export const claude: Engine = {
 
 /** Claude Code's own names for the models of a plan. */
 export async function askClaude(account: Account, box: LiveBox): Promise<string[]> {
-  const { code } = await box.run(`${inAccount(account, "claude")} ${programs.claude.path} auth status`);
-  if (code !== 0) throw new Error("Not signed in in this box yet");
+  const { code, err } = await box.run(`${inAccount(account, "claude")} ${programs.claude.path} auth status`);
+  if (code === 1) throw new Error("Not signed in in this box yet"); // as its documentation says
+  if (code !== 0) throw new Error(err.trim() || "Claude Code does not start");
   const folder = accountFolder(account.id);
   const place = { box, folder, sessionId: randomUUID().slice(0, 8) };
   const nothing = new PassThrough({ objectMode: true });
@@ -95,14 +98,15 @@ export async function askClaude(account: Account, box: LiveBox): Promise<string[
       settingSources: [],
     },
   });
-  const tooLong = sleep(30_000, undefined, { ref: false }).then(() => {
+  const tooLong = sleep(60_000, undefined, { ref: false }).then(() => {
     throw new Error("Claude Code does not answer");
   });
   try {
     const models = await Promise.race([conversation.supportedModels(), tooLong]);
-    return models.map(({ value }) => value).filter((name) => name !== "default"); // it does not say which that is
+    return models.map(({ value }) => value).filter((name) => name !== "default"); // the same as one of the others
   } finally {
     conversation.close();
+    stopAgent(box, place.sessionId).catch(() => {}); // it can hang
   }
 }
 
@@ -275,6 +279,7 @@ function reader(on: Run["on"]) {
   let messageId = "";
   let key = "";
   let text = "";
+  let refused: string | undefined;
 
   return (message: SDKMessage) => {
     // What subagents do shows as the result of their own step.
@@ -305,10 +310,8 @@ function reader(on: Run["on"]) {
     }
 
     if (message.type === "assistant") {
-      if (message.error === "authentication_failed") {
-        on({ type: "signIn" });
-        return;
-      }
+      refused = message.error === "authentication_failed" ? plainText(message.message.content) : undefined;
+      if (refused !== undefined) return;
       for (const block of message.message.content) {
         if (block.type === "text" && block.text)
           on({ type: "text", key: key || message.uuid, text: block.text, point: message.uuid });
@@ -334,8 +337,11 @@ function reader(on: Run["on"]) {
       }
     }
 
-    if (message.type === "result" && message.subtype !== "success")
-      on({ type: "note", text: message.errors.join("\n") || "Claude Code stopped early.", error: true });
+    if (message.type !== "result") return;
+    if (refused !== undefined) throw new NotSignedIn(refused);
+    if (message.subtype === "success") return;
+    if (message.startup_failure_reason === "resume_target_not_found") throw new ConversationGone();
+    on({ type: "note", text: message.errors.join("\n") || "Claude Code stopped early.", error: true });
   };
 }
 

@@ -11,6 +11,8 @@ export type Account = {
   url: string;
   key: string;
   created_at: number;
+  /** What it last said that it offers, as JSON. */
+  offer: string | null;
 } & AgentCommands;
 
 export const listAccounts = (userId: string) =>
@@ -39,6 +41,9 @@ export function changeAccount({ id, user_id, name, url, key, install, command, s
   ).run(name, url.replace(/\/+$/, ""), key, install, command, sign_in, id);
   changed(user_id, "accounts");
 }
+
+export const saveOffer = (id: string, offer: unknown) =>
+  db.prepare("UPDATE accounts SET offer = ? WHERE id = ?").run(JSON.stringify(offer), id);
 
 export function deleteAccount(userId: string, id: string) {
   db.prepare("DELETE FROM accounts WHERE id = ? AND user_id = ?").run(id, userId);

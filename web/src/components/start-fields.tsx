@@ -10,7 +10,7 @@ const asks = { strict: "On", auto: "Off" };
 export function StartFields(props: {
   own: Defaults;
   onChange: (own: Defaults) => void;
-  /** Where plans are asked for their models, as they are signed in there. */
+  /** Where plans are asked for their models, as they are signed in there. Without one, what they said last. */
   box: string | null;
   /** What it follows, and what that is called. Settings follows nothing. */
   above?: { name: string; values: Defaults };

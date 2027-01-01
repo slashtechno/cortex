@@ -18,6 +18,7 @@ import {
   textPrompt,
 } from "./acp.ts";
 import { type Command, type Engine, interrupted } from "./engine.ts";
+import { stopAgent } from "./process.ts";
 
 const acp = overAcp({
   command: ({ account, box }) => commandOf(account, box),
@@ -93,6 +94,7 @@ export async function askAgent(account: Account, box: LiveBox) {
     throw inWords(error);
   } finally {
     connection.close();
+    stopAgent(box, place.sessionId).catch(() => {}); // it can hang
   }
 }
 
