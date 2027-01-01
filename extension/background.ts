@@ -1,5 +1,5 @@
 // Keeps a line open to Cortex and does what it asks, on sites the user allowed.
-import { addToGroup, closeInGroup } from "./group.ts";
+import { addToGroup, closeInGroup, watchGroup } from "./group.ts";
 import { allowedSites, findLink, isAllowed, loadAsked, saveAsked } from "./sites.ts";
 
 type Request = {
@@ -129,6 +129,7 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 // Also wakes this program after Chrome ended it, or after the computer slept.
+watchGroup();
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 showAsked();

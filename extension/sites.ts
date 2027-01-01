@@ -41,10 +41,14 @@ const change = (how: (sites: Sites) => Partial<Sites>) =>
 
 const without = (sites: string[], site: string) => sites.filter((other) => other !== site);
 
-export const allow = (site: string) => change(({ temporary }) => ({ temporary: [...temporary, site] }));
+export const allow = (site: string) =>
+  change(({ temporary }) => ({ temporary: [...without(temporary, site), site] }));
 
 export const allowAlways = (site: string) =>
-  change(({ always, temporary }) => ({ always: [...always, site], temporary: without(temporary, site) }));
+  change(({ always, temporary }) => ({
+    always: [...without(always, site), site],
+    temporary: without(temporary, site),
+  }));
 
 export const disallow = (site: string) =>
   change(({ always, temporary }) => ({ always: without(always, site), temporary: without(temporary, site) }));

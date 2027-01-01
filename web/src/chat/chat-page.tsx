@@ -123,11 +123,13 @@ function Chat({ session }: { session: Session }) {
                   <Rows items={visible(items)} session={session} />
                   {Boolean(session.working) && !session.waiting && (
                     <Text size="sm" c="dimmed" role="status">
-                      {session.terminal !== null
-                        ? "Open in a terminal…"
-                        : session.working === 2
-                          ? "Running in the background…"
-                          : "Working…"}
+                      {stop.isPending
+                        ? "Stopping…"
+                        : session.terminal !== null
+                          ? "Open in a terminal…"
+                          : session.working === 2
+                            ? "Running in the background…"
+                            : "Working…"}
                     </Text>
                   )}
                 </StickToBottom.Content>

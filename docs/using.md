@@ -110,9 +110,10 @@ computer, and works while that browser is open.
 
 Then ask an agent for something on a site. If you have not allowed the site yet, a question appears in the chat. Allow it in
 that browser, with the Cortex button, which shows a number while a site waits. The button is behind the puzzle piece until you
-pin it.
+pin it. You can also allow the site you are on before anyone asks: click the button there, then "Allow" or "Always".
 
-What agents open goes into a tab group called Cortex. They can close tabs in it, and no others. The edge
+What agents open goes into a tab group called Cortex. If you click "Allow" for the site you are on, that tab goes there too.
+Agents can close any tab in the group, and no others. The edge
 of a page glows while an agent reads or uses it. Once that group or the browser is closed, they can no longer
 use the sites you allowed, except those where you clicked "Always". The Cortex button also lists the sites agents can use, and
 removes them. Agents do not fill in passwords: sign in yourself.
