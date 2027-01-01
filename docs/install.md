@@ -14,6 +14,13 @@ docker compose logs cortex
 The log has a link in it. Open it, and choose a name and a password. Cortex asks for your pouch server's address and
 shows a code, which you approve on pouch's own page. It works however you sign in to pouch.
 
+Boxes from before pouch raised SSH's limit run 10 commands at once. Then "Channel open failure" appears. To fix one, run
+this in it, and then restart it:
+
+```sh
+echo MaxSessions 1000 | sudo tee -a /etc/ssh/sshd_config.d/pouch.conf
+```
+
 Cortex only answers on the machine it runs on until you choose a way to reach it, below.
 
 ## Everything on one computer

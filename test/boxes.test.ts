@@ -37,7 +37,7 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
       });
     }),
 
-    t.test("runs more programs at once than one SSH connection carries", async () => {
+    t.test("runs more programs at once than SSH allows before pouch raises its limit", async () => {
       const running = Array.from({ length: 25 }, (_, index) => box.run(`sleep 1; echo ${index}`));
       const answers = await Promise.all(running);
       assert.deepEqual(

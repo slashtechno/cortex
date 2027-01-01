@@ -12,46 +12,18 @@ export function newSshKey() {
 
 /** Connects to a box. onClose runs once, however the connection ends. */
 export async function connect(pouch: Pouch, name: string, secretKey: string, onClose: () => void) {
-  const lines: ssh2.Client[] = [];
   let closed = false;
-  const close = () => {
-    if (closed) return;
+  const client = await signIn(pouch, name, secretKey, () => {
     closed = true;
-    for (const line of lines) line.end();
     onClose();
-  };
-
-  let adding: Promise<void> | undefined;
-  const addLine = async () => {
-    try {
-      lines.push(await signIn(pouch, name, secretKey, close));
-    } finally {
-      adding = undefined;
-    }
-  };
-  await addLine();
-  const client = lines[0]!;
+  });
 
   /** Starts a program and hands back its input and output. With a screen, it has one to draw on. */
-  async function start(command: string, screen?: { cols: number; rows: number }): Promise<ClientChannel> {
+  function start(command: string, screen?: { cols: number; rows: number }): Promise<ClientChannel> {
     const options = screen ? { pty: { term: "xterm-256color", ...screen } } : {};
-    // The box's SSH server runs 10 programs on one connection and refuses more. Those go on the next.
-    for (let index = 0; ; index++) {
-      if (!lines[index]) {
-        adding ??= addLine();
-        await adding;
-      }
-      try {
-        return await new Promise<ClientChannel>((resolve, reject) =>
-          lines[index]!.exec(command, options, (error, channel) =>
-            error ? reject(error) : resolve(channel),
-          ),
-        );
-      } catch (error) {
-        const refused = (error as { reason?: number }).reason !== undefined;
-        if (!refused || index === 50) throw error; // a server that refuses everything is not full
-      }
-    }
+    return new Promise((resolve, reject) =>
+      client.exec(command, options, (error, channel) => (error ? reject(error) : resolve(channel))),
+    );
   }
 
   /** Runs a command to its end. */
@@ -107,7 +79,7 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
     listenOnSocket,
     connectTo,
     files,
-    close,
+    close: () => void client.end(),
     get closed() {
       return closed;
     },
