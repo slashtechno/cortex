@@ -67,11 +67,11 @@
 }
 /* Shown when the message is pointed at. Without a mouse, always. */
 @media (hover: hover) {
-  .under {
+  .edit {
     opacity: 0;
   }
-  .message:hover .under,
-  .message:focus-within .under {
+  .message:hover .edit,
+  .message:focus-within .edit {
     opacity: 1;
   }
 }

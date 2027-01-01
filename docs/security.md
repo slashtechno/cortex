@@ -30,8 +30,8 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 
 - **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
-- **Git keys.** The box asks Cortex for each signature. While an agent works, it can push and sign as you wherever
-  that key is accepted. Turn that off in the settings of a box.
+- **Git keys.** The box asks Cortex for each signature. While Cortex is connected to the box, which is whenever it runs and has
+  sessions, any program in it can push and sign as you wherever that key is accepted, also when no agent works. Turn that off in the settings of a box.
 
 A Claude or ChatGPT plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
@@ -41,9 +41,9 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 ## What asks first
 
-Each session has one of two modes. This is how they work with Claude Code and fx:
+"Ask before every change" is on or off for each session. Off is called Auto here. This is how both work with Claude Code and fx:
 
-|                                      | Ask before every change        | Auto                                      |
+|                                      | On                             | Off: Auto                                 |
 | ------------------------------------ | ------------------------------ | ----------------------------------------- |
 | Commands, and changes to files       | asks                           | the agent's own reviewer decides, below   |
 | Reading files in the box             | does not ask                   | does not ask                              |
@@ -81,12 +81,19 @@ a site but cannot allow one. It never opens Cortex itself, and it does not fill 
 On a site you allowed, an agent can read everything you can and open any address, without asking. A page can name its buttons
 as it likes, so read the address in the question too.
 
+In Auto, an agent follows a link only by opening its address. A button that is built as a link counts as another click.
+
 The browser in the box is another one, signed in nowhere.
 
 ## Signing in
 
 Passwords are stored only as hashes, and sign-ins too. After several wrong tries a name has to wait. Passkeys and codes from an
-authenticator app are in Settings, Profile. Each person sees only their own things, and an admin can only add, reset and remove people.
+authenticator app are in Settings, Profile. Each person sees only their own things.
+
+An admin adds, resets and removes people. A reset link goes to the admin first, who could use it to get into that account.
+
+Anybody with an account can have Cortex reach addresses on its own network, because a model server, a calendar or an MCP server
+can be there. Give accounts to people you would let on that network.
 
 Everything else in the database is readable to who has the file, keys and passwords included, and so are its backups.
 Encrypt the disk if that worries you.

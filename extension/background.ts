@@ -64,6 +64,11 @@ async function inPage(tab: number, action: string, input: object) {
   const target = { tabId: tab };
   // Once for each page, because it keeps the names it gave out.
   const [there] = await chrome.scripting.executeScript({ target, func: () => Boolean(window.cortex) });
+  const [own] = await chrome.scripting.executeScript({
+    target,
+    func: () => document.querySelector("meta[name=application-name]")?.getAttribute("content") === "Cortex",
+  });
+  if (own?.result) throw new Error("Agents cannot use Cortex itself"); // it can have more than one address
   if (!there?.result) await chrome.scripting.executeScript({ target, files: ["page.js"] });
   const [answer] = await chrome.scripting.executeScript({
     target,

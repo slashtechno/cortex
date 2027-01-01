@@ -19,6 +19,7 @@ import {
   type Agent,
   type Command,
   ConnectionLost,
+  ConversationGone,
   type Engine,
   isForChat,
   type Run,
@@ -90,12 +91,16 @@ export function overAcp(program: AcpProgram): Engine {
       const repeats: (() => void)[] = []; // one for each message added, in the order the agent takes them
 
       const done = (async () => {
-        const read = reader(program, run.on);
+        const { read, allOf } = reader(program, run.on);
         let connection: Connection | undefined;
+        let asked = false;
         try {
-          const ask = (toolCall: ToolCallUpdate) => {
-            const diffs = diffsIn(toolCall.content);
-            return run.ask({ ...program.describe(callFrom(toolCall)), ...(diffs && { diffs }) });
+          const ask: Ask = (toolCall, onlyAlways) => {
+            const { deed, diffs } = allOf(toolCall);
+            const input = onlyAlways
+              ? `${deed.input ?? ""}\n\nThis agent does not ask again about the same once you allow it.`.trim()
+              : deed.input;
+            return run.ask({ ...deed, input, ...(diffs && { diffs }) });
           };
           const named = Promise.withResolvers<void>();
           connection = await connect(run, await program.command(run), ask, (update) => {
@@ -116,20 +121,24 @@ export function overAcp(program: AcpProgram): Engine {
               () => {}, // it was too late, so the message is sent next
             );
           };
+          asked = true;
           const prompt = run.prompt === null ? program.carryOn : textPrompt(run.prompt);
           const { stopReason } = (await agent.request(methods.agent.session.prompt, {
             sessionId,
             ...prompt,
           })) as PromptResponse;
+          steer = () => {}; // too late from here on
           run.on({ type: "accepted" });
+          const early = stoppedEarly[stopReason];
+          if (early) run.on({ type: "note", text: early, error: true });
           // Some agents name a new conversation a moment after their first reply.
           if (!run.agentId && stopReason === "end_turn") await Promise.race([named.promise, sleep(3000)]);
         } catch (error) {
           if (run.box.closed) throw new ConnectionLost();
           // The line broke after the agent had finished, so there is nothing left to carry on with.
-          if (run.prompt === null && error instanceof RequestError && error.code === invalid) return;
+          if (asked && run.prompt === null && error instanceof RequestError && error.code === invalid) return;
           if (error instanceof RequestError && error.code === notSignedIn) run.on({ type: "signIn" });
-          else throw error;
+          else throw inWords(error);
         } finally {
           connection?.close();
         }
@@ -140,10 +149,22 @@ export function overAcp(program: AcpProgram): Engine {
   };
 }
 
+const stoppedEarly: Partial<Record<PromptResponse["stopReason"], string>> = {
+  max_tokens: "The agent stopped: the model reached its longest reply.",
+  max_turn_requests: "The agent stopped: it reached its own limit of steps.",
+  refusal: "The model declined to go on.",
+};
+
+/** Some agents say only "Internal error", and what went wrong in the details. */
+export function inWords(error: unknown) {
+  const details = error instanceof RequestError && (error.data as { details?: unknown } | undefined)?.details;
+  return typeof details === "string" ? new Error(details) : error;
+}
+
 async function history(program: AcpProgram, setup: Setup): Promise<Turn[]> {
   const turns: Turn[] = [];
   let messageId: string | null | undefined;
-  const read = reader(program, (event) => isForChat(event) && turns.at(-1)?.events.push(event));
+  const { read } = reader(program, (event) => isForChat(event) && turns.at(-1)?.events.push(event));
   const nobody = async () => false;
   const connection = await connect(setup, await program.command(setup), nobody, (update) => {
     if (update.sessionUpdate !== "user_message_chunk") return read(update);
@@ -173,11 +194,14 @@ export const hello = (agent: Client) =>
 
 type Connection = Awaited<ReturnType<typeof connect>>;
 
-/** Starts an agent and talks to it. ask answers when it wants to be allowed something. */
+/** Answers an agent that wants to be allowed something. onlyAlways when it cannot be allowed just once. */
+type Ask = (toolCall: ToolCallUpdate, onlyAlways: boolean) => Promise<boolean>;
+
+/** Starts an agent and talks to it. */
 export async function connect(
   place: Pick<Setup, "box" | "sessionId" | "folder">,
   command: Command,
-  ask: (toolCall: ToolCallUpdate) => Promise<boolean>,
+  ask: Ask,
   read: (update: SessionUpdate) => void,
 ) {
   const channel = await startAgent(place.box, place.sessionId, place.folder, command);
@@ -189,8 +213,11 @@ export async function connect(
   const connection = client({ name: "Cortex" })
     .onRequest(methods.client.session.requestPermission, async ({ params }) => {
       const { toolCall, options } = params;
-      const allowed = await ask(toolCall);
-      const option = options.find(({ kind }) => kind === (allowed ? "allow_once" : "reject_once"));
+      const offered = (answer: "allow" | "reject") =>
+        options.find(({ kind }) => kind === `${answer}_once`) ??
+        options.find(({ kind }) => kind === `${answer}_always`);
+      const allowed = await ask(toolCall, offered("allow")?.kind === "allow_always");
+      const option = offered(allowed ? "allow" : "reject");
       return {
         outcome: option ? { outcome: "selected", optionId: option.optionId } : { outcome: "cancelled" },
       };
@@ -204,10 +231,12 @@ export async function connect(
 async function openConversation(program: AcpProgram, run: Run, agent: Client): Promise<string> {
   const options = { cwd: run.folder, mcpServers: toolsFor(run) };
   if (run.agentId) {
-    const { configOptions } = await agent.request(methods.agent.session.resume, {
-      sessionId: run.agentId,
-      ...options,
-    });
+    const { configOptions } = await agent
+      .request(methods.agent.session.resume, { sessionId: run.agentId, ...options })
+      .catch((error) => {
+        if (error instanceof RequestError && error.code !== notSignedIn) throw new ConversationGone();
+        throw error;
+      });
     await program.opened?.(agent, run.agentId, configOptions ?? [], run);
     return run.agentId;
   }
@@ -233,7 +262,27 @@ function reader(program: AcpProgram, on: Run["on"]) {
     on({ type, key, text });
   }
 
-  return (update: SessionUpdate) => {
+  /** What an update says about how the call went. */
+  function put({ content, status }: Pick<ToolCallUpdate, "content" | "status">, step: Step) {
+    const diffs = diffsIn(content);
+    if (diffs) step.diffs = diffs;
+    const output = content
+      ?.map((part) => (part.type === "content" && part.content.type === "text" ? part.content.text : ""))
+      .join("\n");
+    if (output) step.output = program.output?.(output, step.kind) ?? output;
+    if (status === "completed") step.status = "done";
+    if (status === "failed") step.status = "failed";
+    on({ type: "step", step });
+  }
+
+  /** An agent can ask about a call by its id alone, after it told about the call itself. */
+  function allOf(toolCall: ToolCallUpdate) {
+    const known = steps.get(toolCall.toolCallId);
+    const call = { ...known?.call, ...given(toolCall) } as RawCall;
+    return { deed: program.describe(callFrom(call)), diffs: diffsIn(toolCall.content) ?? known?.step.diffs };
+  }
+
+  const read = (update: SessionUpdate) => {
     // Only a reaction shows that the agent has the message. If the line breaks before, it is sent again.
     if (!accepted && /^(agent_|tool_call$)/.test(update.sessionUpdate)) {
       accepted = true;
@@ -258,7 +307,7 @@ function reader(program: AcpProgram, on: Run["on"]) {
           ...program.describe(callFrom(call)),
         };
         steps.set(step.key, { call, step });
-        on({ type: "step", step });
+        put(update, step);
         break;
       }
       case "tool_call_update": {
@@ -266,21 +315,19 @@ function reader(program: AcpProgram, on: Run["on"]) {
         if (!known) break; // what a subagent does shows as the result of its own step
         const { call, step } = known;
         // Some agents tell of a call before they know all of its input.
-        if (update.rawInput) Object.assign(step, program.describe(callFrom(Object.assign(call, update))));
-        const diffs = diffsIn(update.content);
-        if (diffs) step.diffs = diffs;
-        const output = update.content
-          ?.map((part) => (part.type === "content" && part.content.type === "text" ? part.content.text : ""))
-          .join("\n");
-        if (output) step.output = program.output?.(output, step.kind) ?? output;
-        if (update.status === "completed") step.status = "done";
-        if (update.status === "failed") step.status = "failed";
-        on({ type: "step", step });
+        if (update.rawInput)
+          Object.assign(step, program.describe(callFrom(Object.assign(call, given(update)))));
+        put(update, step);
         break;
       }
     }
   };
+  return { read, allOf };
 }
+
+/** An update without what it leaves out, which would hide what is known already. */
+const given = (update: object) =>
+  Object.fromEntries(Object.entries(update).filter(([, value]) => value != null));
 
 type RawCall = {
   name?: string | null;

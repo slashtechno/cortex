@@ -9,7 +9,8 @@ export type Defaults = {
   mode?: "strict" | "auto";
 };
 
-export const startWith = (settings: Defaults, box: Defaults = {}) => ({
-  model: box.model ?? settings.model ?? null,
-  mode: box.mode ?? settings.mode ?? ("auto" as const),
+/** What holds when each level can change what the ones before it say. */
+export const startWith = (...levels: Defaults[]) => ({
+  model: levels.findLast(({ model }) => model)?.model ?? null,
+  mode: levels.findLast(({ mode }) => mode)?.mode ?? ("auto" as const),
 });

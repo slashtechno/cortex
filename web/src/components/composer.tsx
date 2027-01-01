@@ -2,7 +2,7 @@
 import { ActionIcon, Group, Menu, Textarea, Tooltip } from "@mantine/core";
 import { ArrowUp, Paperclip, Plus, RotateCcw, ShieldQuestion, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { useAction } from "../lib/api.ts";
+import { newKey, useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
 import { putFile } from "../lib/files.ts";
 import classes from "./composer.module.css";
@@ -42,15 +42,16 @@ export function Composer(props: {
     async () => {
       const paths = await Promise.all(files.map((file) => upload(props.box, file)));
       const attached = paths.length > 0 ? `\n\nAttached files:\n${paths.join("\n")}` : "";
-      if (attempt.current.text !== text || !attempt.current.key)
-        attempt.current = { text, key: `${Date.now()}-${Math.random()}` };
+      if (attempt.current.text !== text || !attempt.current.key) attempt.current = { text, key: newKey() };
       await props.onSend((text.trim() + attached).trim(), attempt.current.key);
+      return { text, files };
     },
     {
-      onSuccess() {
+      // What was typed or attached while it was sent stays.
+      onSuccess({ text, files }) {
         attempt.current.key = "";
-        setText("");
-        setFiles([]);
+        setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now));
+        setFiles((now) => now.filter((file) => !files.includes(file)));
       },
       shown: true,
     },
@@ -86,7 +87,10 @@ export function Composer(props: {
         aria-label={props.placeholder}
         placeholder={props.placeholder}
         value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
+        onChange={(event) => {
+          setText(event.currentTarget.value);
+          if (submit.isError) submit.reset();
+        }}
         onPaste={(event) => event.clipboardData.files.length > 0 && attach(event.clipboardData.files)}
         onKeyDown={(event) => {
           // On a phone, Enter is the only way to start a new line.
@@ -101,15 +105,17 @@ export function Composer(props: {
           {files.map((file) => (
             <Tag
               key={`${file.name}${file.lastModified}`}
+              icon={<Paperclip size={14} />}
+              name={file.name}
               onRemove={() => setFiles(files.filter((other) => other !== file))}
-            >
-              <Paperclip size={14} /> {file.name}
-            </Tag>
+            />
           ))}
           {props.mode === "strict" && (
-            <Tag onRemove={() => props.onMode("auto")}>
-              <ShieldQuestion size={14} /> Asks before {props.asksAbout}
-            </Tag>
+            <Tag
+              icon={<ShieldQuestion size={14} />}
+              name={`Asks before ${props.asksAbout}`}
+              onRemove={() => props.onMode("auto")}
+            />
           )}
           {props.tags}
         </Group>

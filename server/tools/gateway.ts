@@ -3,9 +3,10 @@
 // A request comes over the box's own connection and must carry the token of a working session.
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { proxy } from "hono/proxy";
 import { keyHeaders } from "../accounts/models.ts";
-import { getAccount } from "../accounts/store.ts";
+import { findAccount } from "../accounts/store.ts";
 import { boxServer } from "../boxes/live.ts";
 import { commandApi } from "../sessions/command.ts";
 import { sessionForToken } from "../sessions/runs.ts";
@@ -14,6 +15,7 @@ import { answerMcp } from "./mcp.ts";
 
 const gateway = new Hono<{ Variables: { session: Session } }>();
 
+gateway.use("/command/*", bodyLimit({ maxSize: 1_000_000 }));
 gateway.route("/command", commandApi);
 
 gateway.use(async (c, next) => {
@@ -32,12 +34,13 @@ const modelPaths = ["/chat/completions", "/v1/messages", "/v1/messages/count_tok
 /** Passes a request on to the account's own address with its key, which the box never sees. */
 gateway.post("/models/*", (c) => {
   const { user_id, account_id } = c.get("session");
-  const account = getAccount(user_id, account_id);
+  const account = findAccount(user_id, account_id);
   const path = c.req.path.slice("/models".length);
   if (!account || !modelPaths.includes(path)) return c.json({ error: "Not allowed" }, 403);
   const { search } = new URL(c.req.url);
   return proxy(`${account.url}${path}${search}`, {
     ...c.req,
+    redirect: "manual", // or an address could lead Cortex to another one
     headers: { ...c.req.header(), host: undefined, authorization: undefined, ...keyHeaders(account) },
   });
 });

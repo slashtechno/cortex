@@ -221,12 +221,11 @@ for (const [agent, kind, where] of [
       sendMessage(session.id, "Create wrong.txt containing: wrong. My favourite colour is green.");
       await idle(session);
       const second = listItems(session.id).filter((item) => item.type === "user")[1]!;
-      await editMessage(
-        session.id,
-        second.id,
-        "Without using tools: what is my favourite number, and what is my favourite colour? Say unknown if I never told you.",
-        true,
-      );
+      await editMessage(session.id, second.id, {
+        text: "Without using tools: what is my favourite number, and what is my favourite colour? Say unknown if I never told you.",
+        key: "edited",
+        undoFiles: true,
+      });
       await idle(session);
       assert.equal(await inFolder(session, "ls"), "");
       const answer = lastText(listItems(session.id));

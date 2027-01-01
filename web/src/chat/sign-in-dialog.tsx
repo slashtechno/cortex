@@ -19,7 +19,9 @@ export function SignInDialog({
   onDone?: () => void;
 }) {
   const queries = useQueryClient();
-  const { kind, name = "" } = useAccounts().data?.find(({ id }) => id === account) ?? {};
+  const used = useAccounts().data?.find(({ id }) => id === account);
+  const { kind, name = "" } = used ?? {};
+  const nothing = kind === "agent" && !used?.install && !used?.sign_in;
   const [address, setAddress] = useState("");
   const command = useQuery({
     queryKey: ["sign-in", account, box],
@@ -37,9 +39,23 @@ export function SignInDialog({
     onClose();
   };
   return (
-    <Modal opened onClose={close} title={`Set up ${name}, in ${box}`} size="xl">
+    <Modal
+      opened
+      onClose={close}
+      title={`Set up ${name}, in ${box}`}
+      size="xl"
+      // Closing ends what runs in the terminal, and Escape is a key that programs there use.
+      closeOnClickOutside={false}
+      closeOnEscape={false}
+    >
       <Stack>
-        <Text size="sm">
+        {nothing && (
+          <Text size="sm">
+            This account does not say what installs it. Install it here yourself, or change the account in
+            Settings.
+          </Text>
+        )}
+        <Text size="sm" hidden={nothing}>
           {kind === "agent" &&
             "This installs it, then signs in. If you need no sign-in, press Done once it is installed. "}
           Press Enter in the terminal,{" "}

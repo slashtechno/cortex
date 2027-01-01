@@ -5,7 +5,7 @@ import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { nextTime } from "../../../server/schedules/timing.ts";
 import type { Defaults } from "../../../server/sessions/defaults.ts";
-import { usualFolder } from "../box/choose-folder.tsx";
+import { shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
@@ -27,16 +27,11 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   const [timing, setTiming] = useState<Timing>(() => fromTiming(props.schedule?.timing ?? "0 9 * * *"));
   const [target, setTarget] = useState(props.schedule?.session_id ?? props.session?.id ?? newSession);
   const [chosenBox, setBox] = useState(from?.box ?? props.session?.box);
-  const [own, setOwn] = useState<Defaults>({
-    mode: from?.mode,
-    model: from?.account_id
-      ? { account_id: from.account_id, model: from.model, agent_mode: from.agent_mode }
-      : undefined,
-  });
+  const [own, setOwn] = useState<Defaults>({ mode: from?.mode, model: from?.model });
   const box = chosenBox ?? boxes[0]?.name ?? null;
   const start = useStart(box);
   const model = own.model ?? start?.model;
-  const mode = own.mode ?? start?.mode;
+  const folder = box === from?.box ? from.folder : usualFolder;
   const time_zone = props.schedule?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const session = sessions.find(({ id }) => id === target);
 
@@ -55,12 +50,7 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
             ? { session_id: session.id, start: null }
             : {
                 session_id: null,
-                start: {
-                  box: box!,
-                  ...model!,
-                  mode: mode!,
-                  folder: box === from?.box ? from.folder : usualFolder,
-                },
+                start: { box: box!, folder, ...own },
               }),
         };
         return props.schedule
@@ -108,6 +98,11 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
             />
           )}
         </Group>
+        {!session && folder !== usualFolder && (
+          <Text size="xs" c="dimmed">
+            In {shortPath(folder)}
+          </Text>
+        )}
       </Stack>
       {!session && start && (
         <StartFields
@@ -196,7 +191,9 @@ function NextTime({ timing, timeZone }: { timing: Timing; timeZone: string }) {
   let text: string;
   try {
     const next = nextTime(toTiming(timing), timeZone);
-    text = next ? `Next: ${fullTime(next)}` : "That time has passed.";
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const note = timeZone === here ? "" : `. The time above is for ${timeZone}, this one for ${here}.`;
+    text = next ? `Next: ${fullTime(next)}${note}` : "There is no such time any more.";
   } catch (error) {
     text = (error as Error).message;
   }

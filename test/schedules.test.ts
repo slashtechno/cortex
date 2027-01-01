@@ -4,12 +4,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { addUser } from "../server/auth/users.ts";
 import { db } from "../server/db.ts";
 import { runDue } from "../server/schedules/run.ts";
-import { getSchedule, saveSchedule } from "../server/schedules/store.ts";
+import { findSchedule, saveSchedule } from "../server/schedules/store.ts";
 import { nextTime } from "../server/schedules/timing.ts";
 import { addItem, listItems, listSessions } from "../server/sessions/store.ts";
 
 const user = addUser("robin").id;
-const start = { box: "box", folder: "/home/dev/work", account_id: null, model: "m", mode: "auto" as const };
+const start = { box: "box", folder: "/home/dev/work" };
 const everyMorning = {
   text: "Look",
   timing: "0 9 * * *",
@@ -27,7 +27,7 @@ test("days missed while Cortex was off are made up for once, and the next is in 
   runDue();
   await sleep(50); // the session cannot reach a box here, and ends
   assert.equal(listSessions(user).length, 1);
-  const schedule = getSchedule(user, id)!;
+  const schedule = findSchedule(user, id)!;
   assert.ok(schedule.next_at! > Date.now());
 
   // The last session waits for an answer, so the next message waits too.
@@ -42,11 +42,14 @@ test("days missed while Cortex was off are made up for once, and the next is in 
 });
 
 test("a schedule whose account was removed still starts its session, which says so", async () => {
-  const { id } = saveSchedule(user, { ...everyMorning, start: { ...start, account_id: "removed" } });
+  const { id } = saveSchedule(user, {
+    ...everyMorning,
+    start: { ...start, model: { account_id: "removed", model: "m" } },
+  });
   overslept(id);
   runDue();
   await sleep(50);
-  const schedule = getSchedule(user, id)!;
+  const schedule = findSchedule(user, id)!;
   assert.equal(schedule.paused, 0);
   assert.ok(listItems(schedule.last_id!).some(({ type }) => type === "note"));
 });

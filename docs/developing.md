@@ -95,7 +95,7 @@ which returns what the user reads before allowing it. Without `asks` it is never
 For one of a box, add it to `Choices` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
 `web/src/box/box-settings.tsx`.
 
-**A change to the database.** Add a file to `server/migrations` with the next number, such as `007_labels.sql` after `006`. It runs once, when
+**A change to the database.** Add a file to `server/migrations` with the next number, such as `002_labels.sql` after `001`. It runs once, when
 Cortex starts. Do not change a file that somebody may have run already. A table with things of a user needs
 `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call `changed(userId, "labels")`: every open
 page then loads what it keeps under the key `["labels"]` again.

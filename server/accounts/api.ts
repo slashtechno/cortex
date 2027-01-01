@@ -12,7 +12,10 @@ import * as store from "./store.ts";
 const newAccount = z.object({
   name: z.string().trim().min(1, "Give it a name").max(60),
   kind: z.enum(Object.keys(kinds) as [Kind, ...Kind[]]),
-  url: z.union([z.literal(""), z.url("Enter a full address, starting with http")]).default(""),
+  url: z
+    .union([z.literal(""), z.url("Enter a full address, starting with http")])
+    .refine((url) => !/[?#]/.test(url), "Enter the address without ? or #")
+    .default(""),
   key: z.string().trim().default(""),
   install: z.string().trim().default(""),
   command: z.string().trim().default(""),
@@ -42,7 +45,7 @@ export const accounts = new Hono<SignedIn>()
   })
   .put("/accounts/:id", body(newAccount.omit({ kind: true })), async (c) => {
     const { url, key, ...rest } = c.req.valid("json");
-    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const changed = { ...account, ...rest, url: url || account.url, key: key || account.key };
     if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
@@ -52,7 +55,7 @@ export const accounts = new Hono<SignedIn>()
   .delete("/accounts/:id", (c) => {
     const id = c.req.param("id");
     const { user } = c.var;
-    if (!store.getAccount(user.id, id)) return c.json({});
+    if (!store.findAccount(user.id, id)) return c.json({});
     store.deleteAccount(user.id, id);
     // Its sign-in and the agent's own files, in every box that runs.
     openRunning(user.id, boxesInUse().get(user.id) ?? [])
@@ -61,14 +64,14 @@ export const accounts = new Hono<SignedIn>()
     return c.json({});
   })
   .get("/accounts/:id/models", async (c) => {
-    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
     return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
   })
   /** What to run in a box's terminal to get an account ready there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {
-    const account = store.getAccount(c.var.user.id, c.req.param("id"));
+    const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const { engine } = kinds[account.kind];
     if (engine !== "agent") await installed(await openBox(c.var.user.id, c.req.param("box")), engine);

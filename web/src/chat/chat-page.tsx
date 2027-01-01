@@ -1,4 +1,4 @@
-import { Anchor, Box, CopyButton, Menu, Text, Title } from "@mantine/core";
+import { Anchor, Box, Button, CopyButton, Menu, Text, Title } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
@@ -13,9 +13,9 @@ import {
   SquareTerminal,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import { StickToBottom, type StickToBottomContext, useStickToBottomContext } from "use-stick-to-bottom";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
@@ -67,6 +67,7 @@ function Chat({ session }: { session: Session }) {
   const [search, setSearch] = useSearchParams();
   const narrow = useMediaQuery("(max-width: 1000px)");
   const beside = search.has("show");
+  const log = useRef<StickToBottomContext>(null);
   const [scheduling, setScheduling] = useState(false);
   const items = useQuery({
     queryKey: ["items", id],
@@ -118,7 +119,7 @@ function Chat({ session }: { session: Session }) {
         <section className={classes.chat} aria-label="Chat" hidden={beside && narrow}>
           <Loaded query={items}>
             {(items) => (
-              <StickToBottom className={classes.log} resize="instant" initial="instant">
+              <StickToBottom contextRef={log} className={classes.log} resize="instant" initial="instant">
                 <StickToBottom.Content className={classes.rows}>
                   {visible(items).map((item, index, all) => (
                     <ChatItem key={item.id} item={item} session={session} last={index === all.length - 1} />
@@ -129,7 +130,7 @@ function Chat({ session }: { session: Session }) {
                     </Text>
                   )}
                 </StickToBottom.Content>
-                <ToNewest />
+                <ToNewest waiting={Boolean(session.waiting)} />
               </StickToBottom>
             )}
           </Loaded>
@@ -147,7 +148,10 @@ function Chat({ session }: { session: Session }) {
               mode={session.mode}
               onMode={(mode) => change.mutate({ mode })}
               asksAbout={asksAbout}
-              onSend={(text, key) => send(api.sessions[":id"].messages.$post({ param, json: { text, key } }))}
+              onSend={async (text, key) => {
+                await send(api.sessions[":id"].messages.$post({ param, json: { text, key } }));
+                log.current?.scrollToBottom();
+              }}
               menu={
                 <Menu.Item leftSection={<CalendarClock size={16} />} onClick={() => setScheduling(true)}>
                   Run on a schedule
@@ -207,12 +211,23 @@ const visible = (items: Item[]) => {
   return [...shown.filter((item) => !waits(item)), ...shown.filter(waits)];
 };
 
-function ToNewest() {
+function ToNewest({ waiting }: { waiting: boolean }) {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
   if (isAtBottom) return null;
   return (
     <div className={classes.toNewest}>
-      <IconButton icon={ArrowDown} label="Go to the newest" onClick={() => scrollToBottom()} />
+      {waiting ? (
+        <Button
+          variant="subtle"
+          color="gray"
+          leftSection={<ArrowDown size={16} />}
+          onClick={() => scrollToBottom()}
+        >
+          Needs you
+        </Button>
+      ) : (
+        <IconButton icon={ArrowDown} label="Go to the newest" onClick={() => scrollToBottom()} />
+      )}
     </div>
   );
 }
@@ -273,7 +288,7 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
                 )}
               </CopyButton>
               <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
-                {session.archived ? "Move out of the archive" : "Archive"}
+                {session.archived ? "Restore" : "Archive"}
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item

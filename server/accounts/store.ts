@@ -17,7 +17,7 @@ export const listAccounts = (userId: string) =>
   db.prepare("SELECT * FROM accounts WHERE user_id = ? ORDER BY created_at").all(userId) as Account[];
 
 /** Only finds what belongs to the user, so nobody can work with the plan or key of somebody else. */
-export const getAccount = (userId: string, id: string | null) =>
+export const findAccount = (userId: string, id: string | null) =>
   db.prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").get(id, userId) as Account | undefined;
 
 export type NewAccount = Pick<Account, "name" | "kind" | "url" | "key"> & Partial<AgentCommands>;
@@ -30,7 +30,7 @@ export function addAccount(userId: string, account: NewAccount) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, userId, name, kind, url.replace(/\/+$/, ""), key, install, command, sign_in, Date.now());
   changed(userId, "accounts");
-  return getAccount(userId, id)!;
+  return findAccount(userId, id)!;
 }
 
 export function changeAccount({ id, user_id, name, url, key, install, command, sign_in }: Account) {

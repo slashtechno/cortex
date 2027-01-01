@@ -6,9 +6,17 @@ import { methods, RequestError, type SessionConfigOption } from "@agentclientpro
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import { quote } from "../boxes/shell.ts";
 import type { Deed } from "../sessions/items.ts";
-import { type Call, connect, describeOther, hello, notSignedIn, overAcp, textPrompt } from "./acp.ts";
+import {
+  type Call,
+  connect,
+  describeOther,
+  hello,
+  inWords,
+  notSignedIn,
+  overAcp,
+  textPrompt,
+} from "./acp.ts";
 import { type Command, type Engine, interrupted } from "./engine.ts";
 
 const acp = overAcp({
@@ -68,7 +76,12 @@ export async function askAgent(account: Account, box: LiveBox) {
     const offered = (category: string) =>
       valuesOf(configOptions?.find((option) => option.category === category));
     const models = offered("model").map(({ value }) => value);
-    return { models: models.length > 0 ? models : [ownChoice], modes: offered("mode") };
+    const mode = configOptions?.find((option) => option.category === "mode");
+    return {
+      models: models.length > 0 ? models : [ownChoice],
+      modes: offered("mode"),
+      usualMode: mode?.type === "select" ? mode.currentValue : null,
+    };
   };
   // A program that does not speak the protocol would never answer.
   const tooLong = sleep(60_000, undefined, { ref: false }).then(() => {
@@ -76,6 +89,8 @@ export async function askAgent(account: Account, box: LiveBox) {
   });
   try {
     return await Promise.race([ask(), tooLong]);
+  } catch (error) {
+    throw inWords(error);
   } finally {
     connection.close();
   }
@@ -83,8 +98,9 @@ export async function askAgent(account: Account, box: LiveBox) {
 
 async function commandOf({ name, command }: Account, box: LiveBox): Promise<Command> {
   const program = command.split(/\s+/).find((word) => !word.includes("=")) ?? "";
+  // Not quoted, so that ~ and $HOME work as they do in the command itself.
   // Pouch has stand-ins that install an agent when they are first started. Only the user should start that.
-  const found = `found=$(command -v ${quote(program)}) && [ "$(basename "$(readlink -f "$found")")" != install-on-first-use ]`;
+  const found = `found=$(command -v ${program}) && [ "$(basename "$(readlink -f "$found")")" != install-on-first-use ]`;
   if ((await box.run(found)).code !== 0)
     throw new RequestError(notSignedIn, `${name} is not in this box yet`);
   return { env: {}, command: ["sh", "-c", command] };

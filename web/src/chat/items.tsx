@@ -1,16 +1,5 @@
 // One row of a chat. Nothing here knows which agent it came from.
-import {
-  Button,
-  Checkbox,
-  Code,
-  Group,
-  Loader,
-  Modal,
-  Stack,
-  Text,
-  Textarea,
-  UnstyledButton,
-} from "@mantine/core";
+import { Button, Checkbox, Code, Group, Loader, Stack, Text, Textarea, UnstyledButton } from "@mantine/core";
 import {
   Bot,
   Check,
@@ -24,12 +13,13 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { lazy, memo, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
 import type { Item, Step } from "../../../server/sessions/items.ts";
 import { shortPath } from "../box/choose-folder.tsx";
+import { FormDialog } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
 import { Problem } from "../components/ui.tsx";
-import { api, type Session, send, useAction } from "../lib/api.ts";
+import { api, newKey, type Session, send, useAction } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import classes from "./chat.module.css";
 import { SignInDialog } from "./sign-in-dialog.tsx";
@@ -72,14 +62,15 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
       <div className={classes.bubble} title={fullTime(item.created_at)}>
         {text}
       </div>
-      <Group gap={4} justify="flex-end" className={classes.under}>
+      <Group gap={4} justify="flex-end">
         {!sent && (
           <Text size="xs" c="dimmed">
-            {session.working ? "Sent after the current step" : "Not sent"}
+            {session.working ? "Waits for the agent" : "Not sent"}
           </Text>
         )}
         {!from && (
           <Button
+            className={classes.edit}
             size="compact-xs"
             variant="subtle"
             color="gray"
@@ -99,53 +90,38 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
 function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Session; onClose: () => void }) {
   const [text, setText] = useState(item.data.text);
   const [undoFiles, setUndoFiles] = useState(false);
-  const edit = useAction(
-    () =>
-      send(
-        api.sessions[":id"].edit.$post({
-          param: { id: session.id },
-          json: { item: item.id, text, undoFiles },
-        }),
-      ),
-    { onSuccess: onClose, shown: true },
-  );
+  // Another text is another edit. The same one sent again is done once.
+  const json = useMemo(() => ({ item: item.id, text, undoFiles, key: newKey() }), [item.id, text, undoFiles]);
   return (
-    <Modal opened onClose={onClose} title="Edit from here" size="lg">
-      <Stack>
-        <Textarea
-          autosize
-          minRows={3}
-          maxRows={16}
-          aria-label="Message"
-          value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
-          data-autofocus
+    <FormDialog
+      title="Edit from here"
+      button="Send"
+      size="lg"
+      onClose={onClose}
+      disabled={!text.trim()}
+      onSubmit={() => send(api.sessions[":id"].edit.$post({ param: { id: session.id }, json }))}
+    >
+      <Textarea
+        autosize
+        minRows={3}
+        maxRows={16}
+        aria-label="Message"
+        value={text}
+        onChange={(event) => setText(event.currentTarget.value)}
+        data-autofocus
+      />
+      <Text size="sm" c="dimmed">
+        Everything after this message leaves the chat{session.working ? ", and the agent stops" : ""}.
+      </Text>
+      {item.data.snapshot && (
+        <Checkbox
+          label="Also undo file changes made since"
+          description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. What Git ignores stays, and so do folders such as node_modules and dist.`}
+          checked={undoFiles}
+          onChange={(event) => setUndoFiles(event.currentTarget.checked)}
         />
-        <Text size="sm" c="dimmed">
-          Everything after this message leaves the chat{session.working ? ", and the agent stops" : ""}.
-        </Text>
-        {item.data.snapshot && (
-          <Checkbox
-            label="Also undo file changes made since"
-            description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. What Git ignores stays, and so do folders such as node_modules and dist.`}
-            checked={undoFiles}
-            onChange={(event) => setUndoFiles(event.currentTarget.checked)}
-          />
-        )}
-        <Problem error={edit.error} />
-        <Group justify="flex-end" gap="xs">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="filled"
-            onClick={() => edit.mutate()}
-            loading={edit.isPending}
-            disabled={!text.trim()}
-          >
-            Send
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+      )}
+    </FormDialog>
   );
 }
 
@@ -185,7 +161,7 @@ function StepRow({ step }: { step: Step }) {
           {title}
         </Text>
         {step.status === "failed" && (
-          <Text inherit flex="none" c="var(--bad)">
+          <Text inherit flex="none">
             did not work
           </Text>
         )}

@@ -8,8 +8,6 @@ import { SignInDialog } from "../chat/sign-in-dialog.tsx";
 import { api, send, useAccounts } from "../lib/api.ts";
 import { Picker } from "./picker.tsx";
 
-const usual = "usual";
-
 /** The models of every account, in one list. Choosing one also chooses whose it is. An agent's own modes stand beside it. */
 export function ModelPicker(props: {
   box: string | null;
@@ -19,9 +17,10 @@ export function ModelPicker(props: {
 }) {
   const navigate = useNavigate();
   const [signingIn, setSigningIn] = useState<string>();
+  const [open, setOpen] = useState(false);
   const accounts = useAccounts().data ?? [];
   const lists = useQueries({
-    queries: accounts.map(({ id }) => ({
+    queries: accounts.map(({ id, kind }) => ({
       queryKey: ["models", id, props.box],
       queryFn: () =>
         send(
@@ -32,6 +31,8 @@ export function ModelPicker(props: {
         ),
       staleTime: 10 * 60_000,
       retry: false,
+      // Asking in a box starts it, and the agent too, so only when the user wants to see the list.
+      enabled: open || !kinds[kind].inBox,
     })),
   });
   const known = accounts.flatMap(({ id, name }, index) =>
@@ -45,12 +46,19 @@ export function ModelPicker(props: {
   const current = value && `${value.account_id} ${value.model}`;
   // The one in use stays in the list when its account cannot be asked right now.
   const missing = value && !known.some((choice) => choice.value === current);
-  const failed = accounts.filter((_, index) => lists[index]?.isError);
   // A plan only says which models it has once it is signed in, and that is done in each box.
-  const signIns = accounts
-    .filter(({ kind }, index) => props.box && kinds[kind].inBox && lists[index]?.isError)
-    .map(({ id, name }) => ({ value: `sign-in ${id}`, label: `Set up, in ${props.box}`, group: name }));
-  const modes = lists[accounts.findIndex(({ id }) => id === value?.account_id)]?.data?.modes ?? [];
+  const failed = accounts.flatMap(({ id, name, kind }, index) => {
+    const note = lists[index]?.error?.message;
+    if (!note || (kinds[kind].inBox && !props.box)) return [];
+    return kinds[kind].inBox
+      ? { value: `sign-in ${id}`, label: `Set up, in ${props.box}`, group: name, note }
+      : { value: `check ${id}`, label: "Check this account", group: name, note };
+  });
+  const offer = (account: string) => lists[accounts.findIndex(({ id }) => id === account)]?.data;
+  const modes = (value && offer(value.account_id)?.modes) ?? [];
+  const mode = value?.agent_mode;
+  const modeChoices = modes.map(({ value, name }) => ({ value, label: name }));
+  if (mode && !modes.some(({ value }) => value === mode)) modeChoices.push({ value: mode, label: mode });
 
   return (
     <>
@@ -58,36 +66,31 @@ export function ModelPicker(props: {
         quiet={props.quiet ?? true}
         icon={Cpu}
         label="Choose a model"
-        choices={[...(missing ? [{ value: current!, label: value.model }] : []), ...known, ...signIns]}
+        choices={[...(missing ? [{ value: current!, label: value.model }] : []), ...known, ...failed]}
+        onOpen={setOpen}
         value={current}
         onChange={(choice) => {
           const space = choice.indexOf(" ");
           if (choice.startsWith("sign-in ")) setSigningIn(choice.slice(space + 1));
-          else
-            props.onChange({
-              account_id: choice.slice(0, space),
-              model: choice.slice(space + 1),
-              agent_mode: null,
-            });
+          else if (choice.startsWith("check ")) navigate("/settings/accounts");
+          else {
+            const account_id = choice.slice(0, space);
+            const agent_mode = offer(account_id)?.usualMode ?? null;
+            props.onChange({ account_id, model: choice.slice(space + 1), agent_mode });
+          }
         }}
-        empty={
-          failed.length > 0
-            ? `No models from ${failed.map(({ name }) => name).join(", ")}. Check the account.`
-            : "No models yet"
-        }
+        empty={lists.some(({ isFetching }) => isFetching) ? "Loading…" : "No models yet"}
         footer={{ label: "Add an account", run: () => navigate("/settings/accounts") }}
       />
-      {value && modes.length > 0 && (
+      {value && modeChoices.length > 0 && (
         <Picker
           quiet={props.quiet ?? true}
           icon={ListChecks}
           label="Choose the agent's mode"
-          choices={[
-            { value: usual, label: "Usual mode" },
-            ...modes.map(({ value, name }) => ({ value, label: name })),
-          ]}
-          value={value.agent_mode ?? usual}
-          onChange={(mode) => props.onChange({ ...value, agent_mode: mode === usual ? null : mode })}
+          choices={modeChoices}
+          value={mode ?? offer(value.account_id)?.usualMode ?? null}
+          onOpen={setOpen}
+          onChange={(agent_mode) => props.onChange({ ...value, agent_mode })}
         />
       )}
       {signingIn && props.box && (

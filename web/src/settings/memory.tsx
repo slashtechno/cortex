@@ -60,7 +60,7 @@ function EditMemory({ memory, onClose }: { memory?: Memory; onClose: () => void 
   const json = { title, text, always };
   return (
     <FormDialog
-      title={memory ? "Change a memory" : "Create a memory"}
+      title={memory ? "Edit memory" : "New memory"}
       button={memory ? "Save" : "Create"}
       onClose={onClose}
       disabled={!title.trim() || !text.trim()}

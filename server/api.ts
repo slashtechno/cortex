@@ -5,7 +5,8 @@ import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { accounts } from "./accounts/api.ts";
 import { account, ways } from "./auth/api.ts";
-import { type SignedIn, signedIn } from "./auth/guard.ts";
+import { loginOf, type SignedIn, signedIn } from "./auth/guard.ts";
+import { userForToken } from "./auth/users.ts";
 import { boxes } from "./boxes/api.ts";
 import { type Change, changes } from "./changes.ts";
 import { connections } from "./connections/api.ts";
@@ -28,8 +29,8 @@ const events = new Hono<SignedIn>().use(signedIn).get("/events", (c) =>
     stream.onAbort(() => {
       changes.off("change", send);
     });
-    // Says hello now and then, so that both sides notice a connection that died silently.
-    while (!stream.aborted) {
+    // Says hello now and then, so that both sides notice a connection that died silently. Ends once signed out.
+    while (!stream.aborted && userForToken(loginOf(c), "login")) {
       await stream.writeSSE({ event: "alive", data: "" });
       await stream.sleep(15_000);
     }

@@ -3,7 +3,7 @@ import { Button, Combobox, Text, useCombobox } from "@mantine/core";
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-export type Choice = { value: string; label: string; group?: string };
+export type Choice = { value: string; label: string; group?: string; note?: string };
 
 export function Picker(props: {
   label: string; // for people who cannot see it, and while nothing is chosen
@@ -21,6 +21,7 @@ export function Picker(props: {
   /** Always at the end of the list, such as a way to add to it. */
   footer?: { label: string; run: () => void };
   disabled?: boolean;
+  onOpen?: (open: boolean) => void;
 }) {
   const { search = true } = props;
   const [typed, setTyped] = useState("");
@@ -28,8 +29,10 @@ export function Picker(props: {
     onDropdownClose: () => {
       list.resetSelectedOption();
       setTyped("");
+      props.onOpen?.(false);
     },
     onDropdownOpen: () => {
+      props.onOpen?.(true);
       if (search) list.focusSearchInput();
     },
   });
@@ -88,12 +91,17 @@ export function Picker(props: {
         )}
         <Combobox.Options mah={280} style={{ overflowY: "auto" }}>
           {[...groups].map(([group, choices]) => {
-            const options = choices.map(({ value, label }) => (
+            const options = choices.map(({ value, label, note }) => (
               <Combobox.Option key={value} value={value} active={value === props.value}>
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
                   {label}
                   {value === props.value && <Check size={14} style={{ marginLeft: 6, verticalAlign: -2 }} />}
                 </Text>
+                {note && (
+                  <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+                    {note}
+                  </Text>
+                )}
               </Combobox.Option>
             ));
             return group ? (

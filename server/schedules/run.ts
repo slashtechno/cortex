@@ -1,5 +1,8 @@
 // Sends the messages that are due. A laptop that slept wakes up to them: each is sent once, however late.
-import { getAccount } from "../accounts/store.ts";
+import { findAccount } from "../accounts/store.ts";
+import { choicesOf } from "../boxes/store.ts";
+import { getSetting } from "../db.ts";
+import { type Defaults, startWith } from "../sessions/defaults.ts";
 import { sendMessage } from "../sessions/runs.ts";
 import { addSession, findSession, titleFrom } from "../sessions/store.ts";
 import { dueSchedules, markRun, pauseSchedule, type Schedule } from "./store.ts";
@@ -25,10 +28,14 @@ export function runDue() {
 
 export async function runSchedule(schedule: Schedule): Promise<string> {
   const { user_id, text } = schedule;
-  const create = (start: NonNullable<Schedule["start"]>) => {
+  const create = ({ box, folder, ...own }: NonNullable<Schedule["start"]>) => {
+    const settings = getSetting<Defaults>(user_id, "defaults") ?? {};
+    const { model: choice, mode } = startWith(settings, choicesOf(user_id, box).start, own);
     // Its account can have been removed since. The session then says so.
-    const account_id = getAccount(user_id, start.account_id)?.id ?? null;
-    return addSession({ user_id, title: titleFrom(text), ...start, account_id }).id;
+    const account_id = findAccount(user_id, choice?.account_id ?? null)?.id ?? null;
+    const { model = "", agent_mode } = choice ?? {};
+    return addSession({ user_id, title: titleFrom(text), box, folder, account_id, model, agent_mode, mode })
+      .id;
   };
   const sessionId = schedule.session_id ?? create(schedule.start!);
   markRun(schedule, sessionId); // first, so that nothing that goes wrong below can send it twice

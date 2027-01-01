@@ -1,12 +1,10 @@
 // A terminal in a box, for quick commands from the page. Its shell ends when the page closes it.
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer } from "ws";
 import { userOfPage } from "../auth/guard.ts";
+import { acceptPage, onJson } from "../sockets.ts";
 import { openBox } from "./live.ts";
 import { home, quote } from "./shell.ts";
-
-const sockets = new WebSocketServer({ noServer: true });
 
 /** Handles /api/boxes/<box>/terminal. The page sends {keys} and {cols, rows}, and gets what the shell prints. */
 export function answerTerminal(request: IncomingMessage, socket: Duplex, head: Buffer) {
@@ -15,7 +13,7 @@ export function answerTerminal(request: IncomingMessage, socket: Duplex, head: B
   const user = userOfPage(request);
   if (!box || !user) return socket.destroy();
 
-  sockets.handleUpgrade(request, socket, head, async (page) => {
+  acceptPage(request, socket, head, async (page) => {
     try {
       const live = await openBox(user.id, box);
       const env = Object.entries(live.env()).map(([name, value]) => quote(`${name}=${value}`));
@@ -30,8 +28,7 @@ export function answerTerminal(request: IncomingMessage, socket: Duplex, head: B
         ended = true;
       });
       shell.on("close", () => page.close(ended ? 1000 : 1011));
-      page.on("message", (data) => {
-        const message = JSON.parse(String(data)) as { keys?: string; cols?: number; rows?: number };
+      onJson<{ keys?: string; cols?: number; rows?: number }>(page, (message) => {
         if (message.keys) shell.write(message.keys);
         if (message.cols && message.rows) shell.setWindow(message.rows, message.cols, 0, 0);
       });

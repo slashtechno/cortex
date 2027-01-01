@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
-import type { NewSession } from "../sessions/store.ts";
+import type { Defaults } from "../sessions/defaults.ts";
 import { nextTime } from "./timing.ts";
 
 export type Schedule = {
@@ -19,7 +19,8 @@ export type Schedule = {
   created_at: number;
 };
 
-export type Start = Pick<NewSession, "box" | "folder" | "account_id" | "model" | "agent_mode" | "mode">;
+/** A model and mode only where they differ from those of the box. */
+export type Start = { box: string; folder: string } & Defaults;
 
 export type NewSchedule = Omit<Schedule, "id" | "user_id" | "paused" | "next_at" | "last_id" | "created_at">;
 
@@ -34,7 +35,7 @@ export const listSchedules = (userId: string) =>
   ).map(parse);
 
 /** Only finds what belongs to the user. */
-export function getSchedule(userId: string, id: string) {
+export function findSchedule(userId: string, id: string) {
   const row = db.prepare("SELECT * FROM schedules WHERE id = ? AND user_id = ?").get(id, userId);
   return row && parse(row as Row);
 }
@@ -45,22 +46,22 @@ export const dueSchedules = (now: number) =>
 /** Creates a schedule, or replaces what one does when given its id. */
 export function saveSchedule(userId: string, input: NewSchedule, id: string = randomUUID().slice(0, 8)) {
   const next = nextTime(input.timing, input.time_zone);
-  if (next === null) throw new Error("That time has passed");
+  if (next === null) throw new Error("There is no such time any more");
   db.prepare(
     `INSERT INTO schedules (id, user_id, text, timing, time_zone, session_id, start, next_at, created_at)
      VALUES (@id, @userId, @text, @timing, @time_zone, @session_id, @start, @next, @now)
      ON CONFLICT (id) DO UPDATE SET text = @text, timing = @timing, time_zone = @time_zone, session_id = @session_id,
-       start = @start, next_at = @next, paused = 0
+       start = @start, next_at = @next
      WHERE user_id = @userId`,
   ).run({ ...input, start: input.start && JSON.stringify(input.start), id, userId, next, now: Date.now() });
   changed(userId, "schedules");
-  return getSchedule(userId, id)!;
+  return findSchedule(userId, id)!;
 }
 
 export function pauseSchedule(schedule: Schedule, paused: boolean) {
   // Times that went by while it was paused were not wanted.
   const next = nextTime(schedule.timing, schedule.time_zone);
-  if (!paused && next === null) throw new Error("That time has passed. Choose another.");
+  if (!paused && next === null) throw new Error("There is no such time any more. Choose another.");
   db.prepare("UPDATE schedules SET paused = ?, next_at = ? WHERE id = ?").run(
     Number(paused),
     next,

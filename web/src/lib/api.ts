@@ -17,10 +17,15 @@ export async function send<R extends ClientResponse<unknown>>(request: Promise<R
   if (response.status === 401) queries.invalidateQueries({ queryKey: ["me"] });
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as Failure | null;
-    throw new Error(failure?.error ?? `Cortex answered ${response.status}`);
+    throw Object.assign(new Error(failure?.error ?? `Something went wrong in Cortex (${response.status})`), {
+      status: response.status,
+    });
   }
   return (await response.json()) as Answer<R>;
 }
+
+/** A name for what is sent, so that the same one sent again after a lost answer is not done twice. */
+export const newKey = () => `${Date.now()}-${Math.random()}`;
 
 export const queries = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1, refetchOnWindowFocus: false } },

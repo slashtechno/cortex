@@ -21,7 +21,7 @@ const url = `http://127.0.0.1:${(others.address() as AddressInfo).port}`;
 
 await import("../server/main.ts");
 const { listUsers, issueToken } = await import("../server/auth/users.ts");
-const { cookieName } = await import("../server/auth/guard.ts");
+const { cookieNames } = await import("../server/auth/guard.ts");
 const { setSetting } = await import("../server/db.ts");
 const { addAccount, listAccounts } = await import("../server/accounts/store.ts");
 const { addSession, addItem, updateSession } = await import("../server/sessions/store.ts");
@@ -86,7 +86,7 @@ updateSession(prices, { seen: 0, mode: "strict", working: 1 });
 const schedule = (text: string, timing: string, box: string) =>
   saveSchedule(user, {
     ...{ text, timing, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, session_id: null },
-    start: { ...start, box, folder: `/home/dev/${box}` },
+    start: { box, folder: `/home/dev/${box}` },
   });
 schedule("Sort my inbox. Draft answers to what needs one.", "0 7 * * 1-5", "inbox");
 schedule("Check the site for broken links, and tell me only if there are any.", "0 9 * * 0", "bakery");
@@ -94,7 +94,7 @@ schedule("Check the site for broken links, and tell me only if there are any.", 
 const browser = await chromium.launch({ channel: "chrome" });
 const context = await browser.newContext({ viewport: { width: 1200, height: 750 }, deviceScaleFactor: 2 });
 const address = `http://localhost:${port}`;
-await context.addCookies([{ name: cookieName, value: issueToken(user, "login"), url: address }]);
+await context.addCookies([{ name: cookieNames.http, value: issueToken(user, "login"), url: address }]);
 const page = await context.newPage();
 for (const colorScheme of ["light", "dark"] as const) {
   await page.emulateMedia({ colorScheme });

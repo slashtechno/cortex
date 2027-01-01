@@ -6,7 +6,7 @@ import { AskText, confirm } from "../components/dialogs.tsx";
 import { Copyable, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, send, useAction, useMe } from "../lib/api.ts";
 
-/** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and sees nothing of theirs. */
+/** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and could get into an account with a reset link. */
 export function PeopleSettings() {
   const queries = useQueryClient();
   const me = useMe().data;
@@ -24,7 +24,7 @@ export function PeopleSettings() {
   return (
     <Section
       title="People"
-      about="Each has their own sessions, accounts and connection to pouch. Nothing is shared."
+      about="Each has their own sessions, accounts and connection to pouch."
       action={
         <Button leftSection={<Plus size={16} />} onClick={() => setAdding(true)}>
           Add
@@ -82,7 +82,8 @@ export function PeopleSettings() {
           <Stack>
             <Copyable label="Link" value={link} />
             <Text size="sm" c="dimmed">
-              It works once, for 7 days, and lets them choose a password.
+              It works once, for 7 days, and lets them choose a password. Whoever opens it can use their
+              account. An authenticator app, passkeys and browsers from before no longer work.
             </Text>
           </Stack>
         </Modal>

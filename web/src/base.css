@@ -24,3 +24,8 @@ body {
     animation: none !important;
   }
 }
+/* Mantine puts white on the accent here, which is too soft for that. */
+:root [data-combobox-selected] {
+  background: var(--selected);
+  color: var(--mantine-color-text);
+}

@@ -30,6 +30,9 @@ export const listPasskeys = (userId: string) =>
 export const deletePasskey = (userId: string, id: string) =>
   db.prepare("DELETE FROM passkeys WHERE user_id = ? AND id = ?").run(userId, id);
 
+export const deletePasskeys = (userId: string) =>
+  db.prepare("DELETE FROM passkeys WHERE user_id = ?").run(userId);
+
 // The browser signs a challenge we made up, which stops an old answer from being used again.
 // They are kept in memory: one lost in a restart means pressing the button again.
 const challenges = new Map<string, number>();

@@ -1,12 +1,22 @@
 import { type Context, Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, setCookie } from "hono/cookie";
 import { Secret, TOTP } from "otpauth";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { body } from "../http.ts";
 import { stopSession } from "../sessions/runs.ts";
 import { listSessions } from "../sessions/store.ts";
-import { adminOnly, cookieName, countTry, type SignedIn, signedIn, tooManyTries } from "./guard.ts";
+import {
+  adminOnly,
+  cookieNames,
+  countTry,
+  forgetTries,
+  loginOf,
+  type SignedIn,
+  signedIn,
+  tooManyTries,
+} from "./guard.ts";
 import * as passkeys from "./passkeys.ts";
 import * as users from "./users.ts";
 
@@ -18,10 +28,11 @@ const originOf = (c: Context) => c.req.header("origin") ?? "";
 
 function signIn(c: Context, user: users.User) {
   const browser = c.req.header("user-agent") ?? "";
-  setCookie(c, cookieName, users.issueToken(user.id, "login", browser), {
+  const secure = originOf(c).startsWith("https:");
+  setCookie(c, secure ? cookieNames.https : cookieNames.http, users.issueToken(user.id, "login", browser), {
     httpOnly: true,
     sameSite: "Lax",
-    secure: originOf(c).startsWith("https:"),
+    secure,
     path: "/",
     maxAge: 90 * 24 * 60 * 60,
   });
@@ -34,22 +45,22 @@ const codeIsRight = (user: users.User, secret: string, code: string) =>
   totpFor(user, secret).validate({ token: code.replaceAll(" ", ""), window: 1 }) !== null;
 
 /** What anybody can reach: the ways in. */
+const small = bodyLimit({ maxSize: 100_000 });
 export const ways = new Hono()
+  .use("/login", small)
+  .use("/passkey/*", small)
+  .use("/invite/*", small)
   .post("/login", body(z.object({ name, password: z.string(), code: z.string().default("") })), async (c) => {
     const input = c.req.valid("json");
     if (tooManyTries(input.name)) return c.json({ error: "Too many tries. Wait a minute." }, 429);
+    countTry(input.name);
     const user = users.userByName(input.name);
     const right = await users.checkPassword(user, input.password);
-    if (!right || !user) {
-      countTry(input.name, false);
-      return c.json({ error: "That name and password do not match" }, 403);
-    }
+    if (!right || !user) return c.json({ error: "That name and password do not match" }, 403);
     if (user.totp && !input.code) return c.json({ needsCode: true });
-    if (user.totp && !codeIsRight(user, user.totp, input.code)) {
-      countTry(input.name, false);
+    if (user.totp && !codeIsRight(user, user.totp, input.code))
       return c.json({ error: "That code is not right" }, 403);
-    }
-    countTry(input.name, true);
+    forgetTries(input.name);
     signIn(c, user);
     return c.json({ needsCode: false });
   })
@@ -73,7 +84,9 @@ export const ways = new Hono()
     if (other && other.id !== user.id) return c.json({ error: "Somebody already has that name" }, 409);
     users.setName(user.id, name);
     await users.setPassword(user.id, password);
-    users.setTotp(user.id, ""); // a reset is also for a lost phone
+    // A reset is also for a lost phone, or for somebody who got in.
+    users.setTotp(user.id, "");
+    passkeys.deletePasskeys(user.id);
     users.revokeTokens(user.id);
     signIn(c, user);
     return c.json({});
@@ -87,8 +100,9 @@ export const account = new Hono<SignedIn>()
     return c.json({ id, name, admin: Boolean(admin), hasTotp: Boolean(totp) });
   })
   .post("/logout", (c) => {
-    users.revokeToken(getCookie(c, cookieName) ?? "");
-    deleteCookie(c, cookieName, { path: "/" });
+    users.revokeToken(loginOf(c));
+    deleteCookie(c, cookieNames.https, { path: "/", secure: true });
+    deleteCookie(c, cookieNames.http, { path: "/" });
     return c.json({});
   })
   .post("/password", body(z.object({ current: z.string(), password })), async (c) => {
@@ -100,7 +114,7 @@ export const account = new Hono<SignedIn>()
     signIn(c, c.var.user);
     return c.json({});
   })
-  .get("/devices", (c) => c.json(users.listDevices(c.var.user.id, getCookie(c, cookieName) ?? "")))
+  .get("/devices", (c) => c.json(users.listDevices(c.var.user.id, loginOf(c))))
   .delete("/devices/:id", (c) => {
     users.signOutDevice(c.var.user.id, c.req.param("id"));
     return c.json({});

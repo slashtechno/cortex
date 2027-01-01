@@ -2,6 +2,7 @@
 import {
   ActionIcon,
   Button,
+  Chip,
   type CSSVariablesResolver,
   createTheme,
   Modal,
@@ -80,7 +81,16 @@ export const theme = createTheme({
   components: {
     Button: Button.extend({ defaultProps: { variant: "default", fw: 500 } }),
     ActionIcon: ActionIcon.extend({ defaultProps: { variant: "subtle", color: "gray", size: "lg" } }),
-    Modal: Modal.extend({ defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.4 } } }),
+    Chip: Chip.extend({
+      vars: () => ({ root: { "--chip-color": "var(--mantine-primary-color-contrast)" } }),
+    }),
+    Modal: Modal.extend({
+      defaultProps: {
+        centered: true,
+        overlayProps: { backgroundOpacity: 0.4 },
+        closeButtonProps: { "aria-label": "Close" },
+      },
+    }),
     // What is chosen looks the same in the sidebar and in tabs.
     NavLink: NavLink.extend({
       defaultProps: { noWrap: true, py: 6 },
@@ -108,6 +118,9 @@ export const colours: CSSVariablesResolver = () => ({
     "--mantine-color-anchor": indigo.indigo11,
     "--mantine-color-error": red.red11,
     "--mantine-color-red-text": red.red11,
+    "--mantine-color-red-6": red.red11, // a menu takes this one
+    "--mantine-color-red-light": red.red3,
+    "--mantine-color-red-light-color": red.red11,
     "--side": sand.sand4, // what surrounds the page: the sidebar, and code
     "--selected": sand.sand5,
     "--ok": green.green11,
@@ -121,6 +134,9 @@ export const colours: CSSVariablesResolver = () => ({
     "--mantine-color-anchor": indigoDark.indigo11,
     "--mantine-color-error": redDark.red11,
     "--mantine-color-red-text": redDark.red11,
+    "--mantine-color-red-6": redDark.red11,
+    "--mantine-color-red-light": redDark.red3,
+    "--mantine-color-red-light-color": redDark.red11,
     "--side": sandDark.sand1,
     "--selected": sandDark.sand5,
     "--ok": greenDark.green11,

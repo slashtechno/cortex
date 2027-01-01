@@ -2,12 +2,19 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
-import { getAccount } from "../accounts/store.ts";
+import { findAccount } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
 import { agent } from "../engines/agent.ts";
 import { claude } from "../engines/claude.ts";
-import { type Agent, ConnectionLost, type Engine, interrupted, type Setup } from "../engines/engine.ts";
+import {
+  type Agent,
+  ConnectionLost,
+  ConversationGone,
+  type Engine,
+  interrupted,
+  type Setup,
+} from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
@@ -47,6 +54,8 @@ type Job = {
   token: string;
   stopped: AbortController;
   agent?: Agent;
+  /** The account it works with, which the user can have changed for the next reply. */
+  accountId?: string;
   /** Going on makes no sense before the user has signed in. */
   blocked?: boolean;
   /** The user was there for the last of it, in a terminal. */
@@ -58,9 +67,10 @@ const jobs = new Map<string, Job>();
 /** Approvals an agent is waiting on. The answer goes straight to it. */
 const waiting = new Map<number, (allowed: boolean) => void>();
 
-/** Finds the session that a program in a box speaks for. */
+/** Finds the session that a program in a box speaks for, with the account it works with now. */
 export function sessionForToken(token: string) {
-  for (const [id, job] of jobs) if (job.token === token) return getSession(id);
+  for (const [id, { token: known, accountId = null }] of jobs)
+    if (known === token) return { ...getSession(id), account_id: accountId };
 }
 
 /** Sends a message. If the agent is working, it gets the message between two steps. */
@@ -135,26 +145,50 @@ export async function leaveBox(userId: string, name: string) {
 }
 
 /** Goes back to an earlier message, changes it, and continues from there. */
-export async function editMessage(sessionId: string, itemId: number, text: string, undoFiles: boolean) {
-  await stopSession(sessionId);
-  const session = getSession(sessionId);
+export async function editMessage(
+  sessionId: string,
+  itemId: number,
+  { text, key, undoFiles }: { text: string; key: string; undoFiles: boolean },
+) {
   const message = getItem(itemId);
   if (message.type !== "user" || message.session_id !== sessionId)
     throw new Error("Only a message can be edited");
-  if (undoFiles) {
-    if (!message.data.snapshot) throw new Error("There is no copy of the files from before this message");
-    await restoreSnapshot(await boxOf(sessionId), session.folder, message.data.snapshot);
-  }
+  const { snapshot } = message.data;
+  if (undoFiles && !snapshot) throw new Error("There is no copy of the files from before this message");
+  await stopSession(sessionId);
+  const edited = Promise.withResolvers<void>();
+  // As work of the session, so that a message that comes meanwhile waits for it.
+  startWork(sessionId, async (job) => {
+    job.seen = true;
+    try {
+      const last = listItems(sessionId).at(-1)!.id;
+      if (undoFiles) await restoreSnapshot(await boxOf(sessionId), getSession(sessionId).folder, snapshot!);
+      goBack(sessionId, itemId);
+      const arrived = unsentIn(sessionId, last);
+      cutItems(sessionId, itemId);
+      // The files from before it are still the ones to compare with and to go back to.
+      addItem(sessionId, { type: "user", data: { text, key, snapshot, sent: false } });
+      for (const { data } of arrived) addItem(sessionId, { type: "user", data });
+      updateSession(sessionId, { archived: 0 });
+      edited.resolve();
+    } catch (error) {
+      edited.reject(error);
+      return;
+    }
+    await work(sessionId, job);
+  });
+  await edited.promise;
+}
+
+/** Makes the agent forget a message and what followed it. */
+function goBack(sessionId: string, itemId: number) {
   // An agent that marks points in its conversation goes back to the last one. Another starts a new
   // conversation, which is given the kept part of this chat (see promptFor).
   const point = listItems(sessionId)
     .filter((item) => item.id < itemId && item.type === "text")
     .map((item) => (item.data as { point?: string }).point)
     .findLast(Boolean);
-  cutItems(sessionId, itemId);
   updateSession(sessionId, point ? { agent_point: point } : { agent_id: null, agent_point: null });
-  // The files from before it are still the ones to compare with and to go back to.
-  sendMessage(sessionId, text, { snapshot: message.data.snapshot });
 }
 
 /** Answers an approval that an agent waits on. False if none does. */
@@ -231,6 +265,13 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       cutOff = false;
       failures = 0;
     } catch (error) {
+      if (error instanceof ConversationGone) {
+        const text = "The agent no longer had this conversation, so it gets the text of this chat instead.";
+        addItem(sessionId, { type: "note", data: { text } });
+        updateSession(sessionId, { agent_id: null, agent_point: null });
+        cutOff = true;
+        continue;
+      }
       // Whatever fails while the line to the box is broken, failed because of that.
       if (!(error instanceof ConnectionLost || box?.closed)) throw error;
       closeApprovals(sessionId);
@@ -245,14 +286,17 @@ async function work(sessionId: string, job: Job, cutOff = false) {
   }
 }
 
-const unsentIn = (sessionId: string) =>
-  listItems(sessionId).filter((item) => item.type === "user" && !item.data.sent) as UserItem[];
+const unsentIn = (sessionId: string, after = 0) =>
+  listItems(sessionId).filter(
+    (item) => item.id > after && item.type === "user" && !item.data.sent,
+  ) as UserItem[];
 
 /** What the session's agent needs, with the agent itself installed. */
 async function prepare(sessionId: string, job: Job, box: LiveBox) {
   const session = getSession(sessionId);
-  const account = getAccount(session.user_id, session.account_id);
+  const account = findAccount(session.user_id, session.account_id);
   if (!account) throw new Error("The account this session used was removed. Choose another model.");
+  job.accountId = account.id;
   const { engine } = kinds[account.kind];
   if (engine !== "agent") {
     let note: Item | undefined;
@@ -314,6 +358,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
       addItem(sessionId, { type: "note", data: { text } });
     }
   }
+  if (job.stopped.signal.aborted) return;
   const chat = chatWriter(sessionId);
   let agentId = "";
   job.agent = engine.start({

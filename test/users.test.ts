@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { addAccount } from "../server/accounts/store.ts";
 import { api } from "../server/api.ts";
-import { addUser, issueToken } from "../server/auth/users.ts";
+import { addUser, issueToken, setPassword } from "../server/auth/users.ts";
 import { addItem, addSession } from "../server/sessions/store.ts";
 
 /** Accepts an invitation and returns a way to make requests as that person. */
@@ -91,4 +91,18 @@ test("only an admin manages people, and only somebody signed in gets anything", 
   assert.equal((await robin.ask("/users")).status, 200);
   for (const path of ["/sessions", "/accounts", "/boxes", "/git", "/users", "/events", "/me"])
     assert.equal((await api.request(path)).status, 401, path);
+});
+
+test("many guesses at once get no further than one after the other", async () => {
+  await setPassword(addUser("guessed").id, "the right password");
+  const guess = (password: string) =>
+    api.request("/login", {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ name: "guessed", password }),
+    });
+  const wrong = Array.from({ length: 20 }, (_, index) => guess(`wrong ${index}`));
+  const answers = await Promise.all([...wrong, guess("the right password")]);
+  assert.equal(answers.filter(({ status }) => status === 403).length, 5);
+  assert.equal(answers.at(-1)!.status, 429);
 });

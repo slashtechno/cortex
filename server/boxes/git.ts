@@ -62,7 +62,11 @@ function answer(userId: string, box: string, stream: Duplex) {
   });
   agent.on("error", () => stream.destroy()); // the program in the box sent something else
   stream.on("error", () => {});
-  stream.pipe(withoutUnknown()).pipe(agent).pipe(stream);
+  stream
+    .pipe(withoutUnknown())
+    .on("error", () => stream.destroy())
+    .pipe(agent)
+    .pipe(stream);
 }
 
 /**
@@ -71,12 +75,14 @@ function answer(userId: string, box: string, stream: Duplex) {
  */
 function withoutUnknown() {
   const signRequest = 13; // the only one with contents that ssh2 knows
+  const longest = 256 * 1024; // as in ssh itself
   let rest = Buffer.alloc(0);
   return new Transform({
     transform(bytes: Buffer, _encoding, done) {
       rest = Buffer.concat([rest, bytes]);
       while (rest.length >= 5) {
         const end = 4 + rest.readUInt32BE(0);
+        if (end > longest) return done(new Error("Not a message for an SSH agent"));
         if (rest.length < end) break;
         const type = rest[4]!;
         this.push(type === signRequest ? rest.subarray(0, end) : Buffer.from([0, 0, 0, 1, type]));

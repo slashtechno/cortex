@@ -13,7 +13,8 @@ export function toTiming(form: Timing): string {
   if (form.every === "custom") return form.cron;
   const [hour, minute] = form.time.split(":").map(Number);
   if (form.every === "once") return `${form.date}T${form.time.slice(0, 5)}`;
-  return `${minute} ${hour} * * ${form.days.length === 7 ? "*" : [...form.days].sort().join(",")}`;
+  const days = [...form.days].sort().join(",");
+  return `${minute} ${hour} * * ${days.length === 13 ? "*" : days === "1,2,3,4,5" ? "1-5" : days}`;
 }
 
 export function fromTiming(timing: string): Timing {

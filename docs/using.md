@@ -119,7 +119,7 @@ under the + button of a chat, or by asking an agent. It goes on in one session, 
 at the time, the message is sent once when it is back. If the last one is not finished, or waits for you, the next one waits too.
 
 A memory is something agents should know in every box, such as how you like your invoices. Write it in Settings, Memory. With
-"In every session" on, agents always have the whole text. Otherwise they see the title, and read it when they need it. What is
+"In every session" on, agents have the whole text. Claude Code sees a change at its next reply, and other agents in their next session. Otherwise they see the title, and read it when they need it. What is
 only about one project belongs in an `AGENTS.md` in its folder.
 
 Agents can suggest schedules and memories. Nothing is saved until you allow it.

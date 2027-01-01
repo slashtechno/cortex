@@ -1,4 +1,4 @@
-import { Box, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { Box, Menu, Stack, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Box as BoxIcon, Folder, Search } from "lucide-react";
@@ -12,7 +12,7 @@ import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
 import { SessionRow } from "../components/session-row.tsx";
 import { Tag } from "../components/tag.tsx";
-import { Empty, Loaded, Page, Rows, Section, TextLink } from "../components/ui.tsx";
+import { Empty, Loaded, Page, Problem, Rows, Section, TextLink } from "../components/ui.tsx";
 import {
   api,
   type Session,
@@ -158,9 +158,11 @@ function Start() {
         asksAbout={asksAbout}
         tags={
           folder !== usualFolder && (
-            <Tag onRemove={() => setFolder(usualFolder)}>
-              <Folder size={14} /> In {shortPath(folder)}
-            </Tag>
+            <Tag
+              icon={<Folder size={14} />}
+              name={`In ${shortPath(folder)}`}
+              onRemove={() => setFolder(usualFolder)}
+            />
           )
         }
         menu={
@@ -197,11 +199,7 @@ function Start() {
         />
         <ModelPicker box={box} value={model} onChange={setModel} />
       </Composer>
-      {boxes.error && (
-        <Text size="sm" c="var(--bad)">
-          {boxes.error.message}
-        </Text>
-      )}
+      <Problem error={boxes.error} onRetry={boxes.refetch} />
       {choosingFolder && box && (
         <ChooseFolder
           box={box}

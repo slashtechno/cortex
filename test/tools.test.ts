@@ -4,7 +4,7 @@ import { addUser } from "../server/auth/users.ts";
 import { saveChoices } from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
 import { listMemories } from "../server/memories/store.ts";
-import { getSchedule, listSchedules } from "../server/schedules/store.ts";
+import { findSchedule, listSchedules } from "../server/schedules/store.ts";
 import { addItem, addSession, listItems, type Session } from "../server/sessions/store.ts";
 import { answerApproval, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
@@ -78,7 +78,7 @@ test("an agent that changes when a schedule runs does not take it over from the 
   const { id } = listSchedules(user).find(({ session_id }) => session_id === owner.id)!;
   await useTool(other, "save_schedule", { id, text: "Look", timing: "0 10 * * *" });
   await answerApproval(waiting(other)[0]!, true);
-  const { session_id, timing } = getSchedule(user, id)!;
+  const { session_id, timing } = findSchedule(user, id)!;
   assert.deepEqual({ session_id, timing }, { session_id: owner.id, timing: "0 10 * * *" });
 });
 

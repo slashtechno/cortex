@@ -50,6 +50,7 @@ function AccountRow({ account }: { account: Account }) {
       <Row
         title={account.name}
         about={kinds[account.kind].about ?? new URL(account.url).host}
+        onClick={() => setEditing(true)}
         right={
           <More label={`Options for ${account.name}`}>
             <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setEditing(true)}>
@@ -62,8 +63,8 @@ function AccountRow({ account }: { account: Account }) {
                 confirm(
                   `Remove ${account.name}?`,
                   inBox
-                    ? "Sessions that use it need another model. To end its sign-ins too, sign out on the provider's site."
-                    : "Its key is deleted. Sessions that use it need another model.",
+                    ? "Sessions and schedules that use it need another model. To end its sign-ins too, sign out on the provider's site."
+                    : "Its key is deleted. Sessions and schedules that use it need another model.",
                   "Remove",
                   () => remove.mutate(),
                 )

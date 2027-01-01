@@ -181,10 +181,21 @@ export const Copyable = ({ label, value }: { label: string; value: string }) => 
   </Group>
 );
 
-export const Problem = ({ error }: { error: Error | null | undefined | false }) =>
+export const Problem = ({
+  error,
+  onRetry,
+}: {
+  error: Error | null | undefined | false;
+  onRetry?: () => unknown;
+}) =>
   error ? (
     <Alert color="red" style={{ overflowWrap: "anywhere" }} icon={<TriangleAlert size={18} />} role="alert">
       {error.message}
+      {onRetry && (
+        <Button size="xs" mt="xs" display="block" onClick={() => onRetry()}>
+          Try again
+        </Button>
+      )}
     </Alert>
   ) : null;
 
@@ -206,9 +217,9 @@ export const Empty = (props: { children: ReactNode; action?: ReactNode }) => (
 
 /** Shows something loaded, or that it is loading, or why it could not be. */
 export function Loaded<T>(props: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
-  const { data, error } = props.query;
+  const { data, error, refetch } = props.query;
   if (data !== undefined) return <>{props.children(data)}</>;
-  return error ? <Problem error={error} /> : <Waiting />;
+  return error ? <Problem error={error} onRetry={refetch} /> : <Waiting />;
 }
 
 const states = {

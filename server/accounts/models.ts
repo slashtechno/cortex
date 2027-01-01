@@ -5,12 +5,16 @@ import type { Kind } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
 /** What an account lets the user choose. modes are an agent's own, which only an agent the user added has. */
-export type Offer = { models: string[]; modes: { value: string; name: string }[] };
+export type Offer = {
+  models: string[];
+  modes: { value: string; name: string }[];
+  usualMode: string | null;
+};
 
 /** What an account offers. What is signed in to in a box is asked there. */
 export async function listModels(account: Account, box: () => Promise<LiveBox>): Promise<Offer> {
   if (account.kind === "agent") return askAgent(account, await box());
-  return { models: await modelsOf(account, account.kind, box), modes: [] };
+  return { models: await modelsOf(account, account.kind, box), modes: [], usualMode: null };
 }
 
 async function modelsOf(account: Account, kind: Exclude<Kind, "agent">, box: () => Promise<LiveBox>) {
@@ -40,7 +44,11 @@ export function keyHeaders({ kind, key }: Account): Record<string, string> {
 }
 
 async function fetchModels(url: string, headers: Record<string, string>) {
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) }).catch(() => {
+  const response = await fetch(url, {
+    headers,
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => {
     throw new Error(`Cortex cannot reach ${new URL(url).host}`);
   });
   if (response.status === 401 || response.status === 403) throw new Error("That key was not accepted");

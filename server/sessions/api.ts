@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { getAccount } from "../accounts/store.ts";
+import { findAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
-import { openBox } from "../boxes/live.ts";
+import { openBox, openRunning } from "../boxes/live.ts";
 import { changed } from "../changes.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { body } from "../http.ts";
@@ -24,6 +24,12 @@ const settings = z.object({
   agent_mode: z.string().nullish(),
   mode: z.enum(["strict", "auto"]),
 });
+
+/** Where a new session works. */
+export const place = {
+  box: z.string().min(1, "Choose a box"),
+  folder: z.string().startsWith("/", "Choose a folder"),
+};
 
 export const defaults = z.object({
   model: z.object({ account_id: z.string(), model: z.string(), agent_mode: z.string().nullish() }).optional(),
@@ -52,15 +58,14 @@ export const sessions = new Hono<SignedIn>()
       settings.omit({ title: true }).extend({
         text,
         key,
-        box: z.string().min(1, "Choose a box"),
-        folder: z.string().startsWith("/", "Choose a folder"),
+        ...place,
       }),
     ),
     (c) => {
       const { text, key, ...input } = c.req.valid("json");
       const sent = store.findSent(c.var.user.id, key);
       if (sent) return c.json({ id: sent });
-      if (!getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
+      if (!findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
       const session = store.addSession({
         ...input,
         user_id: c.var.user.id,
@@ -80,12 +85,16 @@ export const sessions = new Hono<SignedIn>()
   .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
     const input = c.req.valid("json");
-    if (input.account_id && !getAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
-    if (input.account_id && c.var.session.terminal !== null)
+    if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
+    // Without its account nobody can leave the terminal properly, and this is the way out.
+    if (input.account_id && c.var.session.terminal !== null && c.var.session.account_id)
       return c.json({ error: "It is open in a terminal. Leave it there first." }, 409);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
-    store.updateSession(c.var.session.id, { ...input, ...(moved && { agent_id: null, agent_point: null }) });
+    store.updateSession(c.var.session.id, {
+      ...input,
+      ...(moved && { agent_id: null, agent_point: null, terminal: null }),
+    });
     return c.json({});
   })
   .post("/sessions/:id/seen", ownSession, (c) => {
@@ -100,9 +109,9 @@ export const sessions = new Hono<SignedIn>()
     const { id, box } = c.var.session;
     await runs.stopSession(id);
     store.deleteSession(id);
-    // The box may be stopped or gone. Then its copies go when it does.
-    openBox(c.var.user.id, box)
-      .then((connection) => deleteSnapshots(connection, id))
+    // Not worth starting a box that is stopped. Its copies go when it does.
+    openRunning(c.var.user.id, [box])
+      .then((boxes) => Promise.all(boxes.map((box) => deleteSnapshots(box, id))))
       .catch(() => {});
     return c.json({});
   })
@@ -116,16 +125,18 @@ export const sessions = new Hono<SignedIn>()
     return c.json({});
   })
   .post("/sessions/:id/stop", ownSession, async (c) => {
-    await runs.stopSession(c.var.session.id);
+    const { id, working } = c.var.session;
+    await runs.stopSession(id);
+    if (working) store.addItem(id, { type: "note", data: { text: "Stopped." } });
     return c.json({});
   })
   .post(
     "/sessions/:id/edit",
     ownSession,
-    body(z.object({ item: z.number(), text, undoFiles: z.boolean() })),
+    body(z.object({ item: z.number(), text, key, undoFiles: z.boolean() })),
     async (c) => {
-      const { item, text, undoFiles } = c.req.valid("json");
-      await runs.editMessage(c.var.session.id, item, text, undoFiles);
+      const { item, ...edited } = c.req.valid("json");
+      if (!store.findSent(c.var.user.id, edited.key)) await runs.editMessage(c.var.session.id, item, edited);
       return c.json({});
     },
   )

@@ -3,19 +3,18 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { WebSocket, WebSocketServer } from "ws";
+import { WebSocket } from "ws";
 import { userOfPage } from "../auth/guard.ts";
 import { findSession } from "../sessions/store.ts";
+import { acceptPage, onJson } from "../sockets.ts";
 import { type LiveBox, openBox } from "./live.ts";
-
-const sockets = new WebSocketServer({ noServer: true });
 
 /** Handles /api/sessions/<id>/browser. The page gets pictures, and {address} when the browser goes elsewhere. */
 export function answerWatch(request: IncomingMessage, socket: Duplex, head: Buffer) {
   const session = findSession(/^\/api\/sessions\/(\w+)\/browser\b/.exec(request.url ?? "")?.[1] ?? "");
   if (!session || userOfPage(request)?.id !== session.user_id) return socket.destroy();
 
-  sockets.handleUpgrade(request, socket, head, async (page) => {
+  acceptPage(request, socket, head, async (page) => {
     try {
       const box = await openBox(session.user_id, session.box);
       while (page.readyState === page.OPEN) {
@@ -36,8 +35,7 @@ async function passOn(box: LiveBox, sessionId: string, page: WebSocket) {
   if (!line) return;
   const stream = new WebSocket("ws://127.0.0.1/?maxFps=10", { createConnection: () => line as never });
   page.on("close", () => stream.terminate());
-  stream.on("message", (data) => {
-    const message = JSON.parse(String(data)) as { type: string; data: string; url: string };
+  onJson<{ type: string; data: string; url: string }>(stream, (message) => {
     // A slow page skips pictures instead of falling behind.
     if (message.type === "frame" && page.bufferedAmount === 0) page.send(Buffer.from(message.data, "base64"));
     if (message.type === "url") page.send(JSON.stringify({ address: message.url }));

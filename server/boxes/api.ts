@@ -9,6 +9,7 @@ import { getSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { defaults } from "../sessions/api.ts";
 import { leaveBox, stopSessionsIn } from "../sessions/runs.ts";
+import { forgetConversations } from "../sessions/store.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
@@ -106,6 +107,7 @@ export const boxes = new Hono<SignedIn>()
     const { name } = c.req.valid("json");
     await pouch.createBox(currentPouch(c.var.user.id), name);
     forgetChoices(c.var.user.id, name); // of one that was deleted in pouch itself
+    forgetConversations(c.var.user.id, name);
     changed(c.var.user.id, "boxes");
     return c.json({});
   })

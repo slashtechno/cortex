@@ -3,7 +3,7 @@ import { contact } from "../boxes/store.ts";
 import { findSession, type Session } from "../sessions/store.ts";
 import { clock, zoneOf } from "../time.ts";
 import { type Tool, tool } from "../tools/tool.ts";
-import { deleteSchedule, getSchedule, listSchedules, type Schedule, saveSchedule } from "./store.ts";
+import { deleteSchedule, findSchedule, listSchedules, type Schedule, saveSchedule } from "./store.ts";
 import { describeTiming, isOnce, nextTime } from "./timing.ts";
 
 const inZone = (time: number | null, timeZone: string) =>
@@ -19,7 +19,7 @@ function inReach({ user_id, box }: Session, { session_id, start }: Schedule) {
 }
 
 function own(session: Session, id: string) {
-  const schedule = getSchedule(session.user_id, id);
+  const schedule = findSchedule(session.user_id, id);
   if (!schedule || !inReach(session, schedule))
     throw new Error(`There is no schedule ${id}. See list_schedules.`);
   return schedule;
@@ -62,7 +62,7 @@ export const scheduleTools: Tool[] = [
       const where = stays
         ? "Where it runs stays the same."
         : new_session
-          ? "In a new session each time."
+          ? `In a new session each time, in ${session.folder}, with ${session.model}${session.mode === "strict" ? ", asking before every change" : ""}.`
           : "In this session.";
       return {
         title: `${id ? "Change a schedule" : "Create a schedule"}: ${describeTiming(timing)}`,
@@ -75,11 +75,14 @@ export const scheduleTools: Tool[] = [
         id && new_session === undefined
           ? own(session, id)
           : new_session
-            ? { session_id: null, start: { box, folder, account_id, model, agent_mode, mode } }
+            ? {
+                session_id: null,
+                start: { box, folder, mode, ...(account_id && { model: { account_id, model, agent_mode } }) },
+              }
             : { session_id: session.id, start: null };
       const saved = saveSchedule(
         user_id,
-        { text, timing, time_zone: zoneOf(user_id), session_id, start },
+        { text, timing, time_zone: id ? own(session, id).time_zone : zoneOf(user_id), session_id, start },
         id,
       );
       return `Saved. ${line(saved)}`;

@@ -31,7 +31,12 @@ function SignedIn() {
         <Waiting />
       </Center>
     );
-  if (me.error.message !== "Sign in first") return <Problem error={me.error} />;
+  if (!("status" in me.error && me.error.status === 401))
+    return (
+      <Center h="100%" p="md">
+        <Problem error={me.error} onRetry={me.refetch} />
+      </Center>
+    );
   return <SignInPage />;
 }
 

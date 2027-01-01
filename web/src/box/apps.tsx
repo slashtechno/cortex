@@ -21,7 +21,7 @@ export function Apps({ box }: { box: string }) {
 
   return (
     <div className={classes.padded}>
-      <Section title="Running now" about="Programs in the box that answer on a port.">
+      <Section title="Apps" about="Programs in the box that answer on a port.">
         <Loaded query={ports}>
           {(running) => {
             // An address stays when its app has stopped, and it must stay possible to take it away.
@@ -46,15 +46,17 @@ export function Apps({ box }: { box: string }) {
                       right={
                         app ? (
                           <Menu position="bottom-end" shadow="md" closeOnItemClick={false}>
-                            <Button
-                              component="a"
-                              href={app.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              rightSection={<ExternalLink size={14} />}
-                            >
-                              Open
-                            </Button>
+                            {program && (
+                              <Button
+                                component="a"
+                                href={app.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                rightSection={<ExternalLink size={14} />}
+                              >
+                                Open
+                              </Button>
+                            )}
                             <Menu.Target>
                               <Button>Address</Button>
                             </Menu.Target>

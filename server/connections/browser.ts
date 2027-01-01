@@ -4,11 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { zipSync } from "fflate";
-import { type WebSocket, WebSocketServer } from "ws";
+import type { WebSocket } from "ws";
 import { z } from "zod";
 import { changed } from "../changes.ts";
 import { sendMessage } from "../sessions/runs.ts";
 import { findSession } from "../sessions/store.ts";
+import { accept, onJson } from "../sockets.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { type Connection, findBrowser } from "./store.ts";
 
@@ -16,6 +17,7 @@ type Browser = {
   socket: WebSocket;
   waiting: Map<number, PromiseWithResolvers<unknown>>;
 };
+type Answer = { id: number; allowed?: string; result?: unknown; error?: string };
 /** Those that are connected now, by connection. */
 const browsers = new Map<string, Browser>();
 export const isConnected = (id: string) => browsers.has(id);
@@ -23,7 +25,6 @@ export const isConnected = (id: string) => browsers.has(id);
 /** Sessions to tell when the user allows a site, by connection and site. */
 const asked = new Map<string, Set<string>>();
 
-const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 });
 let lastId = 0;
 
 /** Handles /api/browser/<token>, which the user pasted into the extension. */
@@ -31,7 +32,7 @@ export function answerBrowser(request: IncomingMessage, socket: Duplex, head: Bu
   const connection = findBrowser(request.url!.split("/").at(-1)!);
   if (!connection) return socket.destroy();
   const { id, user_id } = connection;
-  sockets.handleUpgrade(request, socket, head, (page) => {
+  accept(request, socket, head, (page) => {
     browsers.get(id)?.socket.close();
     const browser: Browser = { socket: page, waiting: new Map() };
     browsers.set(id, browser);
@@ -47,15 +48,13 @@ export function answerBrowser(request: IncomingMessage, socket: Duplex, head: Bu
       page.ping();
       page.send("{}");
     }, 20_000);
-    page.on("message", (data) => {
-      const { id: answered, allowed, result, error } = JSON.parse(String(data));
+    onJson<Answer>(page, ({ id: answered, allowed, result, error }) => {
       if (allowed) return tellAllowed(id, connection.name, allowed);
       const waiting = browser.waiting.get(answered);
       browser.waiting.delete(answered);
       if (error) waiting?.reject(new Error(error));
       else waiting?.resolve(result);
     });
-    page.on("error", () => {}); // "close" follows
     page.on("close", () => {
       clearInterval(timer);
       for (const { reject } of browser.waiting.values()) reject(new Error("The browser was closed"));

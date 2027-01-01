@@ -85,6 +85,13 @@ const isText = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ||
   (element instanceof HTMLInputElement && !/^(button|submit|checkbox|radio|file|reset)$/.test(element.type));
 
+/** Where a plain link leads, or null for what does something else, such as a button that is built as a link. */
+function linkOf(element: HTMLElement) {
+  if (!(element instanceof HTMLAnchorElement) || getRole(element) !== "link") return null;
+  const here = location.href.split("#")[0];
+  return /^https?:/.test(element.href) && element.href.split("#")[0] !== here ? element.href : null;
+}
+
 window.cortex ??= {
   read({ from = 0 }: { from?: number }) {
     const text = readPage();
@@ -96,12 +103,17 @@ window.cortex ??= {
   /** For the question to the user, so that it says what the page says and not what the agent does. */
   about({ ref }: { ref: string }) {
     const element = find(ref);
-    const link = element instanceof HTMLAnchorElement && /^https?:/.test(element.href) ? element.href : null;
-    return { what: describe(element), page: `${document.title}\n${location.href}`, link };
+    return { what: describe(element), page: `${document.title}\n${location.href}`, link: linkOf(element) };
   },
 
   click({ ref }: { ref: string }) {
     const element = find(ref);
+    // Only goes there: a link is followed without asking in Auto, so nothing else the page has on it may run.
+    const link = linkOf(element);
+    if (link) {
+      location.href = link;
+      return;
+    }
     element.scrollIntoView({ block: "center" });
     element.focus();
     if (isText(element)) {

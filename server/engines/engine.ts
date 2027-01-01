@@ -71,5 +71,8 @@ export type Agent = {
   done: Promise<void>;
 };
 
+/** The agent does not have the conversation any more, for example because the box was made anew. */
+export class ConversationGone extends Error {}
+
 /** The line to the box broke. What the agent was doing can be carried on. */
 export class ConnectionLost extends Error {}

@@ -14,7 +14,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
-import { IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
 import { when } from "../lib/time.ts";
@@ -76,7 +76,9 @@ export function ProfileSettings() {
       >
         <Loaded query={passkeys}>
           {(list) =>
-            list.length > 0 && (
+            list.length === 0 ? (
+              <Empty>No passkeys yet.</Empty>
+            ) : (
               <Rows>
                 {list.map(({ id, name, created_at }) => (
                   <Row
@@ -135,7 +137,7 @@ export function ProfileSettings() {
               throw new Error(
                 error.name === "InvalidStateError"
                   ? "This device already has a passkey here"
-                  : "No passkey was made",
+                  : "No passkey was created",
               );
             });
             await send(api.passkeys.finish.$post({ json: { name, response } } as object));

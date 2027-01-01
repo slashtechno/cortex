@@ -3,6 +3,10 @@
 set -euo pipefail
 store=$1 folder=$2 action=$3 name=$4
 mkdir -p "$store" "$folder"
+if [ "$action" != take ] && [ ! -d "$store/$name" ]; then
+  echo "The copy of the files from then is no longer in the box" >&2
+  exit 1
+fi
 
 # Makes the second folder like the first, without what Git ignores and what a program can make again.
 # It deletes last, so that a .gitignore that was put back counts.

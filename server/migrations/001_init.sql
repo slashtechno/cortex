@@ -44,6 +44,10 @@ CREATE TABLE accounts (
     kind       TEXT NOT NULL,
     url        TEXT NOT NULL DEFAULT '',
     key        TEXT NOT NULL DEFAULT '', -- never leaves Cortex, not even to a box
+    -- For the kind "agent": what installs, starts and signs in to a program of the user's choice, in a box.
+    install    TEXT NOT NULL DEFAULT '',
+    command    TEXT NOT NULL DEFAULT '',
+    sign_in    TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL
 ) STRICT;
 
@@ -84,6 +88,7 @@ CREATE TABLE sessions (
     folder      TEXT NOT NULL,
     account_id  TEXT REFERENCES accounts (id) ON DELETE SET NULL,
     model       TEXT NOT NULL,
+    agent_mode  TEXT,                           -- one of the modes its agent has of its own
     mode        TEXT NOT NULL CHECK (mode IN ('strict', 'auto')),
     working     INTEGER NOT NULL DEFAULT 0,     -- still 1 after a crash, so the work is carried on
     seen        INTEGER NOT NULL DEFAULT 1,     -- 0 while a result has not been looked at

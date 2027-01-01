@@ -14,19 +14,32 @@ export const confirm = (title: string, about: string, button: string, action: ()
     onConfirm: action,
   });
 
-/** A form in a dialog. It stays open with what was typed when saving fails. */
+/** A form in a dialog. What was typed is only lost with Cancel or the cross, not when saving fails. */
 export function FormDialog(props: {
   title: string;
   button: string;
   onSubmit: () => Promise<unknown>;
   onClose: () => void;
   disabled?: boolean;
+  size?: string;
   children: ReactNode;
 }) {
   const submit = useAction(props.onSubmit, { onSuccess: props.onClose, shown: true });
+  const [changed, setChanged] = useState(false);
   return (
-    <Modal opened onClose={props.onClose} title={props.title} closeOnClickOutside={false}>
+    <Modal
+      opened
+      onClose={props.onClose}
+      title={props.title}
+      size={props.size}
+      closeOnClickOutside={false}
+      closeOnEscape={!changed}
+    >
       <form
+        onChange={() => {
+          setChanged(true);
+          if (submit.isError) submit.reset(); // it was about what stood there before
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           submit.mutate();
