@@ -9,6 +9,7 @@ import { claude } from "../engines/claude.ts";
 import { type Agent, ConnectionLost, type Setup } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
+import { opencode } from "../engines/opencode.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Deed, Item } from "./items.ts";
@@ -30,7 +31,7 @@ import {
 import { transcript } from "./transcript.ts";
 import { chatWriter } from "./writer.ts";
 
-const engines = { claude, fx };
+const engines = { claude, fx, opencode };
 
 function boxOf(sessionId: string) {
   const { user_id, box } = getSession(sessionId);

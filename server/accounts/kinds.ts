@@ -2,8 +2,10 @@
 
 import { home } from "../boxes/shell.ts";
 export const kinds = {
+  // signIn is the agent's own command for it, in the box. Without one, the account has a key.
   claude: { engine: "claude", signIn: "auth login" },
   chatgpt: { engine: "fx", signIn: "login codex" },
+  opencode: { engine: "opencode", signIn: "auth login --standalone opencode" },
   anthropic: { engine: "claude", signIn: null },
   openai: { engine: "fx", signIn: null },
 } as const;
@@ -14,6 +16,7 @@ export type Kind = keyof typeof kinds;
 export const services: { name: string; group: string; kind: Kind; url: string }[] = [
   { name: "Claude", group: "A plan you pay for", kind: "claude", url: "" },
   { name: "ChatGPT", group: "A plan you pay for", kind: "chatgpt", url: "" },
+  { name: "OpenCode", group: "Free, or a plan you pay for", kind: "opencode", url: "" },
   { name: "Anthropic", group: "An API key", kind: "anthropic", url: "https://api.anthropic.com" },
   { name: "OpenAI", group: "An API key", kind: "openai", url: "https://api.openai.com/v1" },
   { name: "OpenRouter", group: "An API key", kind: "openai", url: "https://openrouter.ai/api/v1" },

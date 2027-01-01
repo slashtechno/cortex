@@ -1,6 +1,7 @@
-// The same tests for both agents, with a real box and a real model, so a difference between them shows.
-// Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>".
-// To run the two agents at the same time, give each run a box of its own: the "cortex" command in a box knows one Cortex.
+// The same tests for every agent, with a real box and a real model, so a difference between them shows.
+// Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>",
+// or TEST_OPENCODE: "<model>".
+// To run two agents at the same time, give each run a box of its own: the "cortex" command in a box knows one Cortex.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -42,6 +43,7 @@ after(async () => {
 for (const [agent, kind, where] of [
   ["fx", "openai", process.env.TEST_FX],
   ["claude", "anthropic", process.env.TEST_CLAUDE],
+  ["opencode", "opencode", process.env.TEST_OPENCODE && `- ${process.env.TEST_OPENCODE}`],
 ] as [string, Kind, string | undefined][]) {
   describe(agent, { skip: !url || !where, concurrency: true, timeout: 55_000 }, () => {
     const [address = "", model = ""] = (where ?? "").split(" ");
@@ -78,12 +80,15 @@ for (const [agent, kind, where] of [
 
     test("in Strict, asks before each command and change, and no means no", async () => {
       const session = start("strict");
-      sendMessage(
-        session.id,
-        "Do each of these with its own tool call, going on if one is refused: 1) run `ls` 2) run `touch b.txt` 3) create c.txt containing hi with your file writing tool. Do not retry.",
-      );
-      const asked = await answerAll(session, false);
-      assert.ok(asked.length >= 3, `asked only about: ${asked}`);
+      // One at a time, because OpenCode waits for the user after a no.
+      for (const task of [
+        "Run `ls`",
+        "Run `touch b.txt`",
+        "Create c.txt containing hi with your file writing tool",
+      ]) {
+        sendMessage(session.id, `${task}, once. Do not try again or differently if it is refused.`);
+        assert.ok((await answerAll(session, false)).length > 0, `did not ask: ${task}`);
+      }
       assert.equal(await inFolder(session, "ls"), "");
     });
 
@@ -177,7 +182,7 @@ for (const [agent, kind, where] of [
         `systemd-run --user --quiet --setenv=PATH="$PATH" --setenv=TERM=xterm-256color tmux -L ${session.id} -D; sleep .5`,
       );
       await tmux(`new-session -d -x 110 -y 40 "~/.local/bin/cortex ${session.id} || sleep 60"`);
-      await shows(/Biscuit[\s\S]*(auto mode|auto ·)/);
+      await shows(/Biscuit[\s\S]*(auto mode|auto ·|commands)/);
       await sleep(1000);
       await tmux(
         `send-keys -l 'My dog is called Pepper. List my schedules with your tool for it. Then say only what 40 plus 2 is.'`,

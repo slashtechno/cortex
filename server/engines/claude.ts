@@ -17,6 +17,7 @@ import {
   type Agent,
   type Command,
   ConnectionLost,
+  carryOn,
   type Engine,
   isForChat,
   type Run,
@@ -34,8 +35,6 @@ const builtIn = [
   ...["Bash", "Read", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
   ...["Task", "TaskStop", "Skill", "ToolSearch"],
 ];
-
-const carryOn = "You were interrupted. Check what was already done, then carry on.";
 
 export const claude: Engine = {
   inTerminal,
@@ -97,7 +96,7 @@ async function nameConversation(conversation: ReturnType<typeof query>, run: Run
 function setupFor(setup: Setup) {
   const { account, box, mode, model, token } = setup;
   const env: Record<string, string> = {
-    CLAUDE_CONFIG_DIR: accountFolder(account.id),
+    ...programs.claude.env(accountFolder(account.id)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   };
   if (account.kind === "anthropic") {

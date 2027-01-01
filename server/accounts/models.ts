@@ -1,7 +1,6 @@
 import type { LiveBox } from "../boxes/live.ts";
-import { quote } from "../boxes/shell.ts";
-import { programs } from "../engines/install.ts";
-import { accountFolder } from "./kinds.ts";
+import { inAccount, installed, programs } from "../engines/install.ts";
+import { prepare } from "../engines/opencode.ts";
 import type { Account } from "./store.ts";
 
 /** The models an account offers. A plan is asked in a box, where it is signed in. */
@@ -10,10 +9,18 @@ export async function listModels(account: Account, box: () => Promise<LiveBox>):
     case "claude":
       return ["opus", "sonnet", "haiku"]; // Claude Code's own names for the newest of each
     case "chatgpt": {
-      const command = `FX_HOME=${quote(accountFolder(account.id))} FX_PROVIDER=codex ${programs.fx.path} models ls --json`;
-      const { code, out } = await (await box()).run(command);
+      const { code, out } = await (await box()).run(
+        `${inAccount(account)} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
+      );
       if (code !== 0) throw new Error("Sign in to this account in the box to see its models");
       return JSON.parse(out).ids;
+    }
+    case "opencode": {
+      const opened = await box();
+      await installed(opened, "opencode");
+      await prepare(opened, account);
+      const { out } = await opened.run(`${inAccount(account)} ${programs.opencode.path} models --standalone`);
+      return out.split("\n").filter((line) => /^\S+\/\S+$/.test(line));
     }
     case "anthropic":
       return fetchModels(`${account.url}/v1/models?limit=100`, {

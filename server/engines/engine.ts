@@ -1,4 +1,4 @@
-// What Cortex needs from an agent. claude.ts and fx.ts are the only files that know a particular one.
+// What Cortex needs from an agent. Each has one file that knows it: claude.ts, fx.ts, opencode.ts.
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import type { Deed, Step } from "../sessions/items.ts";
@@ -46,6 +46,9 @@ export type ChatEvent =
   | { type: "text" | "thinking"; key: string; text: string; point?: string } // the whole text so far
   | { type: "step"; step: Step }
   | { type: "note"; text: string; error?: boolean };
+
+/** For an agent that only goes on when it is told something. */
+export const carryOn = "You were interrupted. Check what was already done, then carry on.";
 
 export const isForChat = (event: AgentEvent): event is ChatEvent =>
   ["text", "thinking", "step", "note"].includes(event.type);

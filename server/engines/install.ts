@@ -2,8 +2,10 @@
 // copies in the box stay as they are.
 
 import { readFileSync } from "node:fs";
+import { accountFolder, kinds } from "../accounts/kinds.ts";
+import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import { home } from "../boxes/shell.ts";
+import { home, quote } from "../boxes/shell.ts";
 
 const sdk = JSON.parse(
   readFileSync(
@@ -13,23 +15,59 @@ const sdk = JSON.parse(
 ) as { claudeCodeVersion: string };
 
 const tools = `${home}/.cortex/tools`;
-const claudeFolder = `${tools}/claude-${sdk.claudeCodeVersion}`;
-const fxVersion = "0.0.21";
-const fxFolder = `${tools}/fx-${fxVersion}`;
+const npm = "npm install --silent --no-fund --no-audit -g --prefix";
 
-export const programs = {
-  claude: {
-    name: "Claude Code",
-    path: `${claudeFolder}/bin/claude`,
-    install: `npm install --silent --no-fund --no-audit -g --prefix ${claudeFolder} @anthropic-ai/claude-code@${sdk.claudeCodeVersion}`,
-  },
-  fx: {
-    name: "fx",
-    path: `${fxFolder}/fx`,
-    // Without HOME it leaves the user's shell settings alone.
-    install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${fxFolder} bash -s -- v${fxVersion}`,
-  },
+type Program = {
+  name: string;
+  folder: string;
+  path: string;
+  install: string;
+  /** Has it keep its sign-in and chats in the folder of an account. */
+  env(accountFolder: string): Record<string, string>;
 };
+
+function claudeCode(version = sdk.claudeCodeVersion): Program {
+  const folder = `${tools}/claude-${version}`;
+  return {
+    name: "Claude Code",
+    folder,
+    path: `${folder}/bin/claude`,
+    install: `${npm} ${folder} @anthropic-ai/claude-code@${version}`,
+    env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
+  };
+}
+
+function fx(version = "0.0.21"): Program {
+  const folder = `${tools}/fx-${version}`;
+  return {
+    name: "fx",
+    folder,
+    path: `${folder}/fx`,
+    // Without HOME it leaves the user's shell settings alone.
+    install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${folder} bash -s -- v${version}`,
+    env: (folder) => ({ FX_HOME: folder }),
+  };
+}
+
+function opencode(version = "2.7.0"): Program {
+  const folder = `${tools}/opencode-${version}`;
+  const secondCopy = `${folder}/lib/node_modules/@opencode/cli/node_modules`; // 250 MB that are not used
+  return {
+    name: "OpenCode",
+    folder,
+    path: `${folder}/bin/opencode`,
+    install: `${npm} ${folder} @opencode/cli@${version} && rm -rf ${secondCopy}`,
+    env: (folder) => ({ OPENCODE_DB: `${folder}/opencode.db`, OPENCODE_CONFIG_DIR: folder }),
+  };
+}
+
+export const programs = { claude: claudeCode(), fx: fx(), opencode: opencode() };
+
+/** Put before a command in a box, it has an agent use this account. */
+export const inAccount = ({ id, kind }: Account) =>
+  Object.entries(programs[kinds[kind].engine].env(accountFolder(id)))
+    .map(([name, value]) => `${name}=${quote(value)}`)
+    .join(" ");
 
 const installing = new WeakMap<LiveBox, Map<string, Promise<void>>>();
 
@@ -37,11 +75,10 @@ const installing = new WeakMap<LiveBox, Map<string, Promise<void>>>();
 export function installed(box: LiveBox, engine: keyof typeof programs, onStart = () => {}): Promise<void> {
   const known = installing.get(box) ?? new Map<string, Promise<void>>();
   installing.set(box, known);
-  const { name, path, install } = programs[engine];
+  const { name, folder, path, install } = programs[engine];
   const run = async () => {
     if ((await box.run(`test -x ${path}`)).code === 0) return;
     onStart();
-    const folder = path.slice(0, path.lastIndexOf(engine === "claude" ? "/bin/" : "/"));
     // Versions that an older Cortex used.
     const removeOthers = `find ${tools} -maxdepth 1 -name '${engine}-*' ! -path ${folder} -exec rm -rf {} +`;
     const { code, out, err } = await box.run(
