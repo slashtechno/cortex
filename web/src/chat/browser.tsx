@@ -8,7 +8,7 @@ import { fileUrl } from "../lib/files.ts";
 import { fullTime } from "../lib/time.ts";
 import classes from "./chat.module.css";
 
-/** What the agent saw in the box's browser: the newest picture, and the ones before it. */
+/** The box's browser: live while the agent uses it, and a picture of each step before. */
 export function Browser({ session }: { session: Session }) {
   const { id, box } = session;
   const [chosen, setChosen] = useState<number>(); // none means the newest, also when more come
@@ -16,18 +16,23 @@ export function Browser({ session }: { session: Session }) {
     queryKey: ["browser", id],
     queryFn: () => send(api.sessions[":id"].browser.$get({ param: { id } })),
     staleTime: 0,
-    refetchInterval: session.working ? 1500 : false,
+    refetchInterval: session.working ? 400 : false,
+    structuralSharing: false, // so that each answer counts as a new picture
   });
   return (
     <Loaded query={seen}>
-      {({ folder, steps }) => {
+      {({ folder, steps, live }) => {
         const at = chosen ?? steps.length - 1;
         const step = steps[at];
         if (!step) return <Empty>What the agent does in the box's browser shows here.</Empty>;
         const go = (to: number) => setChosen(to < steps.length - 1 ? to : undefined);
+        const now = live && chosen === undefined;
+        const picture = now
+          ? `${fileUrl(box, `${folder}/now.jpg`)}&at=${seen.dataUpdatedAt}`
+          : fileUrl(box, `${folder}/${step.time}.jpg`);
         return (
           <div className={classes.browser}>
-            <img src={fileUrl(box, `${folder}/${step.time}.jpg`)} alt={`The page after: ${step.command}`} />
+            <img src={picture} alt={`The page after: ${step.command}`} />
             <Group gap="xs" wrap="nowrap">
               <IconButton icon={ChevronLeft} label="Before" onClick={() => go(at - 1)} disabled={at === 0} />
               <IconButton
@@ -37,7 +42,7 @@ export function Browser({ session }: { session: Session }) {
                 disabled={at === steps.length - 1}
               />
               <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {at + 1} of {steps.length}
+                {now ? "Live" : `${at + 1} of ${steps.length}`}
               </Text>
               <Text size="sm" truncate flex={1} title={fullTime(step.time)} className={classes.command}>
                 {step.command}

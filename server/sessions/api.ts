@@ -140,17 +140,23 @@ export const sessions = new Hono<SignedIn>()
     if (!snapshot) return c.json({ diff: "" });
     return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), id, folder, snapshot) });
   })
-  /** What the agent did in the box's browser. Each step has a picture in the folder: see boxes/browser.sh. */
+  /**
+   * What the agent did in the box's browser. Each step has a picture in the folder: see boxes/browser.sh. While it
+   * works, this also takes one of the page as it is now, so asking again and again shows it live.
+   */
   .get("/sessions/:id/browser", ownSession, async (c) => {
-    const { id, box } = c.var.session;
+    const { id, box: name, working } = c.var.session;
     const folder = browserFolder(id);
-    const { out } = await (await openBox(c.var.user.id, box)).run(`cat ${folder}/steps 2>/dev/null`);
+    const box = await openBox(c.var.user.id, name);
+    const { out } = await box.run(`cat ${folder}/steps 2>/dev/null`);
     const steps = out
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split("\t"))
       .map(([time, command = ""]) => ({ time: Number(time), command }));
-    return c.json({ folder, steps });
+    const look = `BROWSER_OF=cortex-${id} bash -lc '~/.local/bin/cortex browser screenshot --filename=${folder}/now.jpg'`;
+    const live = steps.length > 0 && Boolean(working) && (await box.run(look)).code === 0;
+    return c.json({ folder, steps, live });
   })
   /** The chat to keep or send: Markdown, with or without the steps, or everything for finding a problem. */
   .get("/sessions/:id/export", ownSession, (c) => {

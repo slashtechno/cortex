@@ -15,7 +15,7 @@ fi
 
 # Each session has a browser of its own, which ends with its work.
 session=$(grep -o 'cortex-[0-9a-f]\{8\}' /proc/self/cgroup | head -1)
-session=${session:-terminal}
+session=${BROWSER_OF:-${session:-terminal}} # Cortex names one, to look at it
 seen=~/.cortex/pictures/$session
 mkdir -p "$seen"
 export PLAYWRIGHT_MCP_EXECUTABLE_PATH="$(command -v chromium)" PLAYWRIGHT_MCP_OUTPUT_DIR="$seen/output"
