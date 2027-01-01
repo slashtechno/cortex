@@ -282,6 +282,7 @@ function inbox(first: string) {
 /** Turns what Claude Code reports into rows of the chat. */
 function reader(on: Run["on"]) {
   const steps = new Map<string, Step>();
+  let accepted = false;
   let messageId = "";
   let key = "";
   let text = "";
@@ -292,6 +293,12 @@ function reader(on: Run["on"]) {
 
     if (message.type === "system" && message.subtype === "init") {
       on({ type: "started", agentId: message.session_id });
+    }
+
+    // Only a reaction shows that Claude has the message. If it stops before, for want of a sign-in, it is sent again.
+    const reacts = message.type === "stream_event" || message.type === "result";
+    if (!accepted && reacts) {
+      accepted = true;
       on({ type: "accepted" });
     }
 
