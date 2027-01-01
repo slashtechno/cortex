@@ -27,6 +27,8 @@ import {
   addItem,
   cutItems,
   findSession,
+  forgetConversation,
+  forgetSnapshots,
   getItem,
   getSession,
   listItems,
@@ -141,10 +143,8 @@ export async function leaveBox(userId: string, name: string) {
   await stopSessionsOf(userId, name);
   pauseSchedulesOf(userId, name);
   for (const { id } of sessions) {
-    for (const item of listItems(id))
-      if (item.type === "user" && item.data.snapshot)
-        saveItem({ ...item, data: { ...item.data, snapshot: undefined } });
-    updateSession(id, { archived: 1, seen: 1, agent_id: null, agent_point: null, terminal: null });
+    forgetSnapshots(id);
+    forgetConversation(id, { archived: 1, seen: 1 });
   }
   const { code, err } = await box.run(cleanUp);
   box.close();
@@ -223,10 +223,10 @@ export function carryOn(sessionId: string) {
 
 /** Stops what works in a box, or in all of them. Otherwise it would start a stopped box again to carry on. */
 export async function stopSessionsOf(userId: string, box?: string) {
-  const working = listSessions(userId).filter(
-    (session) => (!box || session.box === box) && jobs.has(session.id),
-  );
-  await Promise.all(working.map(({ id }) => stopSession(id)));
+  const working = () =>
+    listSessions(userId).filter((session) => (!box || session.box === box) && jobs.has(session.id));
+  // Again, because a message or a schedule can start one while the others stop.
+  while (working().length > 0) await Promise.all(working().map(({ id }) => stopSession(id)));
 }
 
 // ---- the work itself ----
@@ -277,7 +277,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       if (error instanceof ConversationGone) {
         const text = "The agent no longer had this conversation, so it gets the text of this chat instead.";
         addItem(sessionId, { type: "note", data: { text } });
-        updateSession(sessionId, { agent_id: null, agent_point: null });
+        forgetConversation(sessionId);
         cutOff = true;
         continue;
       }

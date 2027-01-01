@@ -6,6 +6,7 @@ import {
   Archive,
   ArrowDown,
   ArrowLeft,
+  ArrowRightLeft,
   CalendarClock,
   Download,
   PanelRight,
@@ -20,6 +21,7 @@ import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
 import { Files } from "../box/files.tsx";
+import { MoveSessions } from "../box/move-sessions.tsx";
 import { Panes } from "../box/panes.tsx";
 import { Terminals } from "../box/terminal.tsx";
 import { Composer } from "../components/composer.tsx";
@@ -235,7 +237,7 @@ function ToNewest({ waiting }: { waiting: boolean }) {
 function Header({ session, beside, onToggle }: { session: Session; beside: boolean; onToggle: () => void }) {
   const navigate = useNavigate();
   const param = { id: session.id };
-  const [dialog, setDialog] = useState<"rename" | "export">();
+  const [dialog, setDialog] = useState<"rename" | "move" | "export">();
   const schedules = (useSchedules().data ?? []).filter(({ session_id }) => session_id === session.id);
   const archive = useAction(
     () => send(api.sessions[":id"].archive.$post({ param, json: { archived: !session.archived } })),
@@ -272,6 +274,9 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
             <More label="Session options">
               <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setDialog("rename")}>
                 Rename
+              </Menu.Item>
+              <Menu.Item leftSection={<ArrowRightLeft size={16} />} onClick={() => setDialog("move")}>
+                Move to another box
               </Menu.Item>
               <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
                 Export
@@ -318,6 +323,9 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
           onClose={() => setDialog(undefined)}
           onSubmit={(title) => send(api.sessions[":id"].$patch({ param, json: { title } }))}
         />
+      )}
+      {dialog === "move" && (
+        <MoveSessions box={session.box} session={session.id} onClose={() => setDialog(undefined)} />
       )}
       {dialog === "export" && <ExportDialog session={session} onClose={() => setDialog(undefined)} />}
     </>

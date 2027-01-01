@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addUser } from "../server/auth/users.ts";
-import { choicesOf, forgetBox, knownBoxes, recognize, saveChoices } from "../server/boxes/store.ts";
+import {
+  choicesOf,
+  forgetBox,
+  knownBoxes,
+  moveSessions,
+  recognize,
+  saveChoices,
+} from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
 import { listMemories, saveMemory } from "../server/memories/store.ts";
 import { findSchedule, listSchedules, saveSchedule } from "../server/schedules/store.ts";
 import { instructionsFor } from "../server/sessions/instructions.ts";
-import { addItem, addSession, listItems, listSessions, type Session } from "../server/sessions/store.ts";
+import {
+  addItem,
+  addSession,
+  getSession,
+  listItems,
+  listSessions,
+  type Session,
+  updateSession,
+} from "../server/sessions/store.ts";
 import { answerApproval, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
 
@@ -130,4 +145,14 @@ test("a new box gets nothing of an earlier one with its name, and a deleted one 
     knownBoxes(user).filter((name) => name.startsWith("shop")),
     ["shop"],
   );
+});
+
+test("a session that moves to another box takes nothing along that only its old agent knows", () => {
+  const { id } = addSession({ ...place, user_id: user, title: "Trip", mode: "auto", box: "from" });
+  addItem(id, { type: "text", data: { text: "Hello", point: "in the old conversation" } });
+  updateSession(id, { agent_id: "old", agent_point: "older" });
+  moveSessions(user, "from", "to");
+  const { box, agent_id, agent_point } = getSession(id);
+  assert.deepEqual({ box, agent_id, agent_point }, { box: "to", agent_id: null, agent_point: null });
+  assert.deepEqual(listItems(id)[0]!.data, { text: "Hello" });
 });

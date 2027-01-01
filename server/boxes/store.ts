@@ -2,6 +2,7 @@
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
 import type { Defaults } from "../sessions/defaults.ts";
+import { forgetConversation, listSessions } from "../sessions/store.ts";
 
 export type Choices = {
   /** Whether git there can use the user's keys. */
@@ -68,17 +69,20 @@ export function recognize(userId: string, name: string, hostKey: string): boolea
 
 /** Keeps the chats of a box that was replaced, under a name no box can have, so that the new one does not get them. */
 export function setAside(userId: string, name: string) {
-  const box = { userId, name };
-  const aside = `${name} (replaced)`;
   pauseSchedulesOf(userId, name);
+  moveSessions(userId, name, `${name} (replaced)`);
+  db.prepare("DELETE FROM boxes WHERE user_id = ? AND name = ?").run(userId, name);
+  changed(userId, "boxes");
+}
+
+/** Gives all sessions and schedules of a box to another. */
+export function moveSessions(userId: string, name: string, to: string) {
   db.prepare(
-    `UPDATE schedules SET start = json_set(start, '$.box', :aside) WHERE user_id = :userId AND start ->> 'box' = :name`,
-  ).run({ ...box, aside });
-  db.prepare(
-    `UPDATE sessions SET box = :aside, agent_id = NULL, agent_point = NULL, terminal = NULL WHERE ${ofBox}`,
-  ).run({ ...box, aside });
-  db.prepare("DELETE FROM boxes WHERE user_id = :userId AND name = :name").run(box);
-  changedAll(userId);
+    `UPDATE schedules SET start = json_set(start, '$.box', :to) WHERE user_id = :userId AND start ->> 'box' = :name`,
+  ).run({ userId, name, to });
+  // An agent there may not have the conversation, or only an older state of it.
+  for (const { id, box } of listSessions(userId)) if (box === name) forgetConversation(id, { box: to });
+  changed(userId, "schedules");
 }
 
 export function pauseSchedulesOf(userId: string, name: string) {
@@ -92,10 +96,6 @@ export function forgetBox(userId: string, name: string) {
   db.prepare(`DELETE FROM schedules WHERE ${schedulesOfBox}`).run(box);
   db.prepare(`DELETE FROM sessions WHERE ${ofBox}`).run(box);
   db.prepare("DELETE FROM boxes WHERE user_id = :userId AND name = :name").run(box);
-  changedAll(userId);
-}
-
-function changedAll(userId: string) {
   changed(userId, "sessions");
   changed(userId, "schedules");
   changed(userId, "boxes");

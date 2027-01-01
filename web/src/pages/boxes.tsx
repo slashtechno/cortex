@@ -1,8 +1,9 @@
 import { Button, Menu } from "@mantine/core";
-import { Eraser, Play, Plus, RotateCw, Settings, Square, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Eraser, Play, Plus, RotateCw, Settings, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { BoxSettings } from "../box/box-settings.tsx";
+import { MoveSessions } from "../box/move-sessions.tsx";
 import { NewBox } from "../box/new-box.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Dot, Empty, Loaded, More, Page, Row, Rows, TextLink } from "../components/ui.tsx";
@@ -68,11 +69,7 @@ export function BoxesPage() {
                   icon={<Dot kind="off" label="gone" />}
                   title={name}
                   about="No longer on your pouch server. Its chats are still here."
-                  right={
-                    <More label={`Options for ${name}`}>
-                      <DeleteBox name={name} />
-                    </More>
-                  }
+                  right={<GoneBoxMenu name={name} />}
                 />
               ))}
             </Rows>
@@ -86,8 +83,28 @@ export function BoxesPage() {
   );
 }
 
+function GoneBoxMenu({ name }: { name: string }) {
+  const [moving, setMoving] = useState(false);
+  return (
+    <>
+      <More label={`Options for ${name}`}>
+        <MoveItem onClick={() => setMoving(true)} />
+        <DeleteBox name={name} />
+      </More>
+      {moving && <MoveSessions box={name} onClose={() => setMoving(false)} />}
+    </>
+  );
+}
+
+const MoveItem = ({ onClick }: { onClick: () => void }) => (
+  <Menu.Item leftSection={<ArrowRightLeft size={16} />} onClick={onClick}>
+    Move sessions to another box
+  </Menu.Item>
+);
+
 export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }) {
   const [open, setOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
   const act = useAction((action: "start" | "stop" | "restart") =>
     send(api.boxes[":box"][":action{start|stop|restart}"].$post({ param: { box: box.name, action } })),
   );
@@ -104,6 +121,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
         <Menu.Item leftSection={<Settings size={16} />} onClick={() => setOpen(true)}>
           Settings
         </Menu.Item>
+        <MoveItem onClick={() => setMoving(true)} />
         {box.status === "running" ? (
           <>
             <Menu.Item
@@ -143,6 +161,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
         <DeleteBox name={box.name} onDeleted={onDeleted} />
       </More>
       {open && <BoxSettings box={box.name} onClose={() => setOpen(false)} />}
+      {moving && <MoveSessions box={box.name} onClose={() => setMoving(false)} />}
     </>
   );
 }

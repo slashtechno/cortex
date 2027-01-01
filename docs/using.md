@@ -156,6 +156,18 @@ Git keys, memories and each connection, and whether they can read and write to s
 Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you delete it
 here too. A new box never gets what belonged to an earlier one of the same name: those chats are kept apart as "(replaced)".
 
+"Move to another box", in the menu of a session, takes its chat and schedules there. The agent goes on from the text of the chat.
+Files do not move, and you cannot undo changes from before. From then on the settings of the new box decide what the agent can use,
+and other agents in that box can read the chat.
+
+To rename a box:
+
+1. Stop its agents and pause its schedules. What they do after the copy would be lost.
+2. Copy it with `pouch cp old new`.
+3. Give the new box the same settings. They are not copied.
+4. Choose "Move sessions to another box" in the menu of the old box, then delete it.
+5. Turn its schedules on again.
+
 "Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes what Cortex installed, with
 its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up under "Another agent", with its own
 sign-in, and Chromium if an agent used the box's browser.

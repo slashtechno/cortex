@@ -72,6 +72,15 @@ export async function openRunning(userId: string, names: string[]): Promise<Live
   return opened.filter((result) => result.status === "fulfilled").map(({ value }) => value);
 }
 
+/** Checks that sessions can move to a box, and returns all there are. */
+export async function checkTarget(userId: string, from: string, to: string) {
+  const boxes = await listBoxes(currentPouch(userId));
+  const target = boxes.find(({ name }) => name === to);
+  if (!target || to === from) throw new Error("Choose another box");
+  recognize(userId, to, target.ssh_host_key); // now, or those of an earlier box of that name would mix with these
+  return boxes;
+}
+
 export function currentPouch(userId: string): Pouch {
   const pouch = getSetting<Pouch>(userId, "pouch");
   if (!pouch) throw new Error("Connect Cortex to pouch first");

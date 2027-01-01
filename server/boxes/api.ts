@@ -12,10 +12,10 @@ import { leaveBox, stopSessionsOf } from "../sessions/runs.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
-import { currentPouch, openBox, usePouch } from "./live.ts";
+import { checkTarget, currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 import { quote } from "./shell.ts";
-import { choicesOf, forgetBox, knownBoxes, recognize, saveChoices, setAside } from "./store.ts";
+import { choicesOf, forgetBox, knownBoxes, moveSessions, recognize, saveChoices, setAside } from "./store.ts";
 
 const boxName = z
   .string()
@@ -130,6 +130,16 @@ export const boxes = new Hono<SignedIn>()
       if (!(error instanceof pouch.PouchError && error.status === 404)) throw error; // 404: it is gone already
     });
     forgetBox(id, box);
+    return c.json({});
+  })
+  .post("/boxes/:box/move-sessions", body(z.object({ to: z.string() })), async (c) => {
+    const { id } = c.var.user;
+    const box = c.req.param("box");
+    const { to } = c.req.valid("json");
+    const boxes = await checkTarget(id, box, to);
+    await stopSessionsOf(id, box);
+    moveSessions(id, box, to);
+    if (!boxes.some(({ name }) => name === box)) forgetBox(id, box); // only its settings were left
     return c.json({});
   })
   .get("/boxes/:box/choices", (c) => c.json(choicesOf(c.var.user.id, c.req.param("box"))))

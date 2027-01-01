@@ -11,7 +11,7 @@ const PatchView = lazy(() => import("./patch-view.tsx"));
 /** What is different in the session's folder since the session began. */
 export function Changes({ session }: { session: Session }) {
   const changes = useQuery({
-    queryKey: ["changes", session.id],
+    queryKey: ["changes", session.id, session.box],
     queryFn: () => send(api.sessions[":id"].changes.$get({ param: { id: session.id } })),
     staleTime: 0,
   });

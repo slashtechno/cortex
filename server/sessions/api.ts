@@ -3,7 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { findAccount } from "../accounts/store.ts";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
-import { openBox, openRunning } from "../boxes/live.ts";
+import { checkTarget, openBox, openRunning } from "../boxes/live.ts";
 import { changed } from "../changes.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { body } from "../http.ts";
@@ -48,6 +48,13 @@ const ownSession = createMiddleware<{ Variables: SignedIn["Variables"] & { sessi
   },
 );
 
+/** Deletes the copies for undoing in the box. It is not worth starting a box that is stopped: they go when it does. */
+function deleteCopies({ id, user_id, box }: store.Session) {
+  openRunning(user_id, [box])
+    .then((boxes) => Promise.all(boxes.map((box) => deleteSnapshots(box, id))))
+    .catch(() => {});
+}
+
 export const sessions = new Hono<SignedIn>()
   .use(signedIn)
   .get("/sessions", (c) => c.json(store.listSessions(c.var.user.id)))
@@ -91,10 +98,8 @@ export const sessions = new Hono<SignedIn>()
       return c.json({ error: "It is open in a terminal. Leave it there first." }, 409);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
-    store.updateSession(c.var.session.id, {
-      ...input,
-      ...(moved && { agent_id: null, agent_point: null, terminal: null }),
-    });
+    if (moved) store.forgetConversation(c.var.session.id, input);
+    else store.updateSession(c.var.session.id, input);
     return c.json({});
   })
   .post("/sessions/:id/seen", ownSession, (c) => {
@@ -105,14 +110,22 @@ export const sessions = new Hono<SignedIn>()
     store.updateSession(c.var.session.id, { archived: Number(c.req.valid("json").archived), seen: 1 });
     return c.json({});
   })
+  .post("/sessions/:id/move", ownSession, body(z.object({ to: z.string() })), async (c) => {
+    const { session } = c.var;
+    const { to } = c.req.valid("json");
+    await checkTarget(session.user_id, session.box, to);
+    await runs.stopSession(session.id);
+    store.forgetConversation(session.id, { box: to });
+    store.forgetSnapshots(session.id);
+    store.addItem(session.id, { type: "note", data: { text: `Moved from ${session.box} to ${to}.` } });
+    deleteCopies(session);
+    return c.json({});
+  })
   .delete("/sessions/:id", ownSession, async (c) => {
-    const { id, box } = c.var.session;
-    await runs.stopSession(id);
-    store.deleteSession(id);
-    // Not worth starting a box that is stopped. Its copies go when it does.
-    openRunning(c.var.user.id, [box])
-      .then((boxes) => Promise.all(boxes.map((box) => deleteSnapshots(box, id))))
-      .catch(() => {});
+    const { session } = c.var;
+    await runs.stopSession(session.id);
+    store.deleteSession(session.id);
+    deleteCopies(session);
     return c.json({});
   })
   .post("/sessions/:id/messages", ownSession, body(z.object({ text, key })), (c) => {

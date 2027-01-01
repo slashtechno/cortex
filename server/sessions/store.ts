@@ -108,6 +108,23 @@ export function updateSession(id: string, columns: Partial<Omit<Session, "id" | 
   changed(getSession(id).user_id, "sessions");
 }
 
+/**
+ * For a session whose agent cannot open its conversation any more: the next one gets the chat as text. The points
+ * in the old conversation go too, or an edit would go back to one of them.
+ */
+export function forgetConversation(id: string, columns: Parameters<typeof updateSession>[1] = {}) {
+  db.prepare(
+    "UPDATE items SET data = json_remove(data, '$.point') WHERE session_id = ? AND type = 'text'",
+  ).run(id);
+  updateSession(id, { ...columns, agent_id: null, agent_point: null, terminal: null });
+}
+
+/** For a session whose copies for undoing are gone. */
+export const forgetSnapshots = (id: string) =>
+  db
+    .prepare("UPDATE items SET data = json_remove(data, '$.snapshot') WHERE session_id = ? AND type = 'user'")
+    .run(id);
+
 export function deleteSession(id: string) {
   const { user_id } = getSession(id);
   db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
