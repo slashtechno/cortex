@@ -45,6 +45,8 @@ export type AcpProgram = {
   describe(call: Call): Deed;
   /** The part of a tool's output that is for the user. */
   output?(text: string, kind: Step["kind"]): string;
+  /** Whether that is only the start of it. */
+  isCut?(text: string, kind: Step["kind"]): boolean;
 };
 
 export type Prompt = { prompt: { type: "text"; text: string }[]; _meta?: Record<string, unknown> };
@@ -272,7 +274,10 @@ function reader(program: AcpProgram, on: Run["on"]) {
     const output = content
       ?.map((part) => (part.type === "content" && part.content.type === "text" ? part.content.text : ""))
       .join("\n");
-    if (output) step.output = program.output?.(output, step.kind) ?? output;
+    if (output) {
+      step.output = program.output?.(output, step.kind) ?? output;
+      step.cut = program.isCut?.(output, step.kind);
+    }
     if (status === "completed") step.status = "done";
     if (status === "failed") step.status = "failed";
     on({ type: "step", step });

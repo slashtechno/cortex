@@ -35,6 +35,12 @@ export const fx = overAcp({
   },
   describe,
   output: unwrapped,
+  // It passes on 200 bytes, or up to 3 less so as not to split a letter. It says so for most commands, and for nothing else.
+  isCut(text, kind) {
+    if (kind === "command") return text.endsWith("... output truncated ...");
+    const bytes = Buffer.byteLength(text);
+    return bytes >= 197 && bytes <= 200;
+  },
 });
 
 /** Everything fx is started with, over its protocol and in a terminal alike. */
@@ -81,8 +87,12 @@ function unwrapped(output: string, kind: Step["kind"]): string {
 function describe(call: Call): Deed {
   const { input, path } = call;
   switch (call.name) {
-    case "shell":
-      return { kind: "command", title: input("command") || input("action"), input: input("command") };
+    case "shell": // without a command, it acts on one that still runs
+      return {
+        kind: "command",
+        title: input("command") || call.title,
+        input: input("command") || input("chars"),
+      };
     case "write_file":
       return { kind: "edit", title: path, diffs: [{ path, before: "", after: input("content") }] };
     case "edit_file":

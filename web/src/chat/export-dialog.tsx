@@ -31,7 +31,12 @@ export function ExportDialog({ session, onClose }: { session: Session; onClose: 
         </Stack>
       </Radio.Group>
       {format !== "json" && (
-        <Checkbox label="Include commands and other steps" checked={steps} onChange={setSteps} />
+        <Checkbox
+          label="Include commands and other steps"
+          description="Reasoning is only in Everything."
+          checked={steps}
+          onChange={setSteps}
+        />
       )}
     </FormDialog>
   );

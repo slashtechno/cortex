@@ -197,12 +197,9 @@ function Chat({ session }: { session: Session }) {
 
 const waits = (item: Item) => item.type === "approval" && item.data.answer === "waiting";
 
-/**
- * Thoughts are shown only while they are the newest thing: they say what is going on, not what was done.
- * What waits for an answer comes last, because an agent can go on while it does.
- */
+/** What waits for an answer comes last, because an agent can go on while it does. Some thoughts come without text. */
 const visible = (items: Item[]) => {
-  const shown = items.filter((item, index) => item.type !== "thinking" || index === items.length - 1);
+  const shown = items.filter((item) => item.type !== "thinking" || item.data.text.trim());
   return [...shown.filter((item) => !waits(item)), ...shown.filter(waits)];
 };
 

@@ -149,6 +149,7 @@ function setupFor(setup: Setup) {
     "permission-mode": mode === "auto" ? "auto" : "default",
     settings: JSON.stringify({
       autoMemoryEnabled: false, // or it keeps notes about the user that they never see
+      showThinkingSummaries: true, // or its thoughts come without text
       // Without this rule Claude Code runs commands it knows to be harmless without asking.
       ...(mode === "ask" && { permissions: { ask: ["Bash"] } }),
     }),

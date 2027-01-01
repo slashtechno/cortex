@@ -90,6 +90,12 @@
 .step svg {
   flex: none;
 }
+.thought {
+  max-height: 24rem;
+  overflow: auto;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+}
 .long {
   max-height: 24rem;
   overflow: auto;

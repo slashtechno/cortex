@@ -3,6 +3,7 @@ import { Button, Checkbox, Code, Group, Loader, Stack, Text, Textarea, UnstyledB
 import { useInputState } from "@mantine/hooks";
 import {
   Bot,
+  Brain,
   Check,
   FilePen,
   FileText,
@@ -14,7 +15,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, type ReactNode, Suspense, useMemo, useState } from "react";
 import type { Item, Step } from "../../../server/sessions/items.ts";
 import { shortPath } from "../box/choose-folder.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
@@ -36,11 +37,7 @@ export const ChatItem = memo(({ item, session, last }: { item: Item; session: Se
     case "text":
       return <Markdown>{item.data.text}</Markdown>;
     case "thinking":
-      return (
-        <Text size="sm" c="dimmed" truncate>
-          {item.data.text.trim().split("\n").pop()}
-        </Text>
-      );
+      return <Thought text={item.data.text.trim()} />;
     case "step":
       return <StepRow step={item.data} />;
     case "approval":
@@ -145,45 +142,80 @@ const verbs: Record<Step["kind"], [string, string]> = {
   subagent: ["Subagent: ", "Subagent: "],
 };
 
-/** A line that opens to show what went in and what came out. */
-function StepRow({ step }: { step: Step }) {
+/** A line that opens to show the rest. */
+function Row({ icon, line, children }: { icon: ReactNode; line: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const Icon = icons[step.kind];
-  const title = verbs[step.kind][step.status === "done" ? 1 : 0] + step.title.split("\n")[0];
   return (
     <div>
       <UnstyledButton className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {step.status === "running" ? (
-          <Loader size={14} color="gray" />
-        ) : (
-          <Icon size={15} strokeWidth={1.75} />
-        )}
-        <Text inherit truncate ff={step.kind === "command" ? "monospace" : undefined}>
-          {title}
-        </Text>
-        {step.status === "failed" && (
-          <Text inherit flex="none">
-            did not work
-          </Text>
-        )}
+        {icon}
+        {line}
       </UnstyledButton>
       {open && (
         <Stack gap="xs" mt={6}>
-          {step.diffs && <Diffs diffs={step.diffs} />}
-          {step.input && !step.diffs && (
-            <Code block className={classes.long}>
-              {step.input}
-            </Code>
-          )}
-          {step.output && step.kind !== "edit" && (
-            <Code block className={classes.long}>
-              {step.output}
-            </Code>
-          )}
-          {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
+          {children}
         </Stack>
       )}
     </div>
+  );
+}
+
+/** Its last line says the most: what the agent is about to do. */
+const Thought = ({ text }: { text: string }) => (
+  <Row
+    icon={<Brain size={15} strokeWidth={1.75} />}
+    line={
+      <Text inherit truncate>
+        {text.split("\n").findLast((line) => /\p{L}/u.test(line)) ?? text}
+      </Text>
+    }
+  >
+    <div className={classes.thought}>
+      <Markdown>{text}</Markdown>
+    </div>
+  </Row>
+);
+
+/** What went in and what came out. */
+function StepRow({ step }: { step: Step }) {
+  const Icon = icons[step.kind];
+  const title = verbs[step.kind][step.status === "done" ? 1 : 0] + step.title.split("\n")[0];
+  return (
+    <Row
+      icon={
+        step.status === "running" ? <Loader size={14} color="gray" /> : <Icon size={15} strokeWidth={1.75} />
+      }
+      line={
+        <>
+          <Text inherit truncate ff={step.kind === "command" ? "monospace" : undefined}>
+            {title}
+          </Text>
+          {step.status === "failed" && (
+            <Text inherit flex="none">
+              did not work
+            </Text>
+          )}
+        </>
+      }
+    >
+      {step.diffs && <Diffs diffs={step.diffs} />}
+      {step.input && !step.diffs && (
+        <Code block className={classes.long}>
+          {step.input}
+        </Code>
+      )}
+      {step.output && step.kind !== "edit" && (
+        <Code block className={classes.long}>
+          {step.output}
+        </Code>
+      )}
+      {step.cut && step.kind !== "edit" && (
+        <Text size="sm" c="dimmed">
+          Only the start is shown here. The agent got more.
+        </Text>
+      )}
+      {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
+    </Row>
   );
 }
 

@@ -30,6 +30,8 @@ export type Step = {
   status: "running" | "done" | "failed";
   input?: string;
   output?: string;
+  /** The agent got more output than it passed on. */
+  cut?: boolean;
   diffs?: { path: string; before: string; after: string }[];
 };
 
