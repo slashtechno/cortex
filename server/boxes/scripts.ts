@@ -18,7 +18,7 @@ export const cleanUp = `
 /** Puts Cortex's scripts in a box, but not over another program called cortex. */
 export const commandSetup = (port: number, token: string) => `
   umask 077; mkdir -p ~/.cortex ~/.local/bin
-  echo 'http://127.0.0.1:${port}/command ${token}' > ~/.cortex/address
+  echo 'http://127.0.0.1:${port}/box ${token}' > ~/.cortex/address
   printf %s ${quote(gpg)} > ~/.cortex/gpg; chmod 755 ~/.cortex/gpg
   printf %s ${quote(browser)} > ~/.cortex/browser; chmod 755 ~/.cortex/browser
   printf %s ${quote(cortex)} > ~/.cortex/cortex; chmod 755 ~/.cortex/cortex

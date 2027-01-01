@@ -22,18 +22,15 @@ import {
   ConversationGone,
   type Engine,
   interrupted,
-  isForChat,
   NotSignedIn,
   type Run,
   type Setup,
-  type Turn,
 } from "./engine.ts";
 import { startAgent } from "./process.ts";
 
 export type AcpProgram = {
   /** Starts it with the protocol on its standard input and output. */
   command(setup: Setup): Promise<Command>;
-  inTerminal?: Engine["inTerminal"];
   /** What it gets with a new conversation, besides what the protocol has a place for. */
   newConversation?(run: Run): Record<string, unknown>;
   /** Runs before each prompt, with what the agent lets its user choose. */
@@ -64,10 +61,13 @@ export type Call = {
 
 export const notSignedIn = -32000;
 
+/** Not found, or an id the agent does not know. Anything else, such as "busy", is a problem to show. */
+const unknownConversation = [-32002, -32602];
+
 export const textPrompt = (text: string): Prompt => ({ prompt: [{ type: "text", text }] });
 
 /** Cortex's tools. */
-export const toolsFor = ({ box, token }: Setup): [McpServerHttp & { type: "http" }] => [
+const toolsFor = ({ box, token }: Setup): [McpServerHttp & { type: "http" }] => [
   {
     type: "http",
     name: "cortex",
@@ -78,11 +78,6 @@ export const toolsFor = ({ box, token }: Setup): [McpServerHttp & { type: "http"
 
 export function overAcp(program: AcpProgram): Engine {
   return {
-    // What is said in a terminal comes back to the chat, so an agent has both or neither.
-    ...(program.inTerminal && {
-      inTerminal: program.inTerminal,
-      history: (setup: Setup) => history(program, setup),
-    }),
     start(run) {
       let stopped = false;
       let stop = () => {
@@ -159,31 +154,6 @@ export function inWords(error: unknown): Error {
   return typeof details === "string" ? new Error(details) : (error as Error);
 }
 
-async function history(program: AcpProgram, setup: Setup): Promise<Turn[]> {
-  const turns: Turn[] = [];
-  let messageId: string | null | undefined;
-  const { read } = reader(program, (event) => isForChat(event) && turns.at(-1)?.events.push(event));
-  const nobody = async () => false;
-  const connection = await connect(setup, await program.command(setup), nobody, (update) => {
-    if (update.sessionUpdate !== "user_message_chunk") return read(update);
-    // Some agents give a message a new id in every replay, so it is known by its place.
-    if (update.messageId !== messageId) turns.push({ id: String(turns.length + 1), text: "", events: [] });
-    messageId = update.messageId;
-    if (update.content.type === "text") turns.at(-1)!.text += update.content.text;
-  });
-  try {
-    await hello(connection.agent);
-    await connection.agent.request(methods.agent.session.load, {
-      sessionId: setup.agentId!,
-      cwd: setup.folder,
-      mcpServers: [],
-    });
-  } finally {
-    connection.close();
-  }
-  return turns;
-}
-
 export const hello = (agent: Client) =>
   agent.request(methods.agent.initialize, {
     protocolVersion: 1,
@@ -232,7 +202,8 @@ async function openConversation(program: AcpProgram, run: Run, agent: Client): P
     const { configOptions } = await agent
       .request(methods.agent.session.resume, { sessionId: run.agentId, ...options })
       .catch((error) => {
-        if (error instanceof RequestError && error.code !== notSignedIn) throw new ConversationGone();
+        if (error instanceof RequestError && unknownConversation.includes(error.code))
+          throw new ConversationGone();
         throw error;
       });
     await program.opened?.(agent, run.agentId, configOptions ?? [], run);

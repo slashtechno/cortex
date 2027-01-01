@@ -24,8 +24,6 @@ export type Session = {
   archived: number;
   agent_id: string | null;
   agent_point: string | null;
-  /** Set while the user has the session open in a terminal: the last message before that. */
-  terminal: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -120,10 +118,8 @@ export function updateSession(id: string, columns: Partial<Omit<Session, "id" | 
  * in the old conversation go too, or an edit would go back to one of them.
  */
 export function forgetConversation(id: string, columns: Parameters<typeof updateSession>[1] = {}) {
-  db.prepare(
-    "UPDATE items SET data = json_remove(data, '$.point') WHERE session_id = ? AND type = 'text'",
-  ).run(id);
-  updateSession(id, { ...columns, agent_id: null, agent_point: null, terminal: null });
+  db.prepare("UPDATE items SET data = json_remove(data, '$.point') WHERE session_id = ?").run(id);
+  updateSession(id, { ...columns, agent_id: null, agent_point: null });
 }
 
 /** For a session whose copies for undoing are gone. */

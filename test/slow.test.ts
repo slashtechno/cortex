@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { addUser } from "../server/auth/users.ts";
+import { stayConnected } from "../server/boxes/live.ts";
 import { setSetting } from "../server/db.ts";
-import { startCommand } from "../server/sessions/command.ts";
 import { sendMessage, stopSession } from "../server/sessions/runs.ts";
 import { addSession, getSession } from "../server/sessions/store.ts";
 
@@ -33,7 +33,7 @@ test("a slow pouch is not asked again before it answers, and Stop does not wait 
     mode: "auto",
   });
   t.mock.timers.enable({ apis: ["setInterval"] });
-  startCommand();
+  stayConnected();
   t.mock.timers.tick(100_000);
   await sleep(100);
   assert.equal(asked, 1);

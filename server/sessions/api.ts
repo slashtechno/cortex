@@ -95,9 +95,6 @@ export const sessions = new Hono<SignedIn>()
   .patch("/sessions/:id", body(settings.partial()), (c) => {
     const input = c.req.valid("json");
     if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
-    // Without its account nobody can leave the terminal properly, and this is the way out.
-    if (input.account_id && c.var.session.terminal !== null && c.var.session.account_id)
-      return c.json({ error: "It is open in a terminal. Leave it there first." }, 409);
     // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
     const moved = input.account_id && input.account_id !== c.var.session.account_id;
     if (moved) {
@@ -139,6 +136,11 @@ export const sessions = new Hono<SignedIn>()
   .post("/sessions/:id/messages", body(z.object({ text, key })), (c) => {
     const { text, key } = c.req.valid("json");
     if (!store.findSent(c.var.user.id, key)) runs.sendMessage(c.var.session.id, text, { key });
+    return c.json({});
+  })
+  /** For a page that shows the chat: what was said in a terminal since. */
+  .post("/sessions/:id/catch-up", async (c) => {
+    await runs.catchUpIdle(c.var.session.id);
     return c.json({});
   })
   .post("/sessions/:id/carry-on", (c) => {

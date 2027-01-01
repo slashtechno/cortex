@@ -5,16 +5,17 @@ import type { Deed, Step } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
-  /** The same agent set up the same way, but as its own interface on a terminal. Left out if it cannot be.
-   * It starts with the message, if there is one. */
-  inTerminal?(setup: Setup, message?: string): Promise<Command>;
-  /** Every message of the saved conversation with what followed it, oldest first. */
-  history?(setup: Setup): Promise<Turn[]>;
+  /**
+   * What the agent's own record says from this message on, to find what was said to it in a terminal.
+   * Fails while it is open there. Left out if the agent's messages cannot be recognized.
+   */
+  history?(box: LiveBox, account: Account, agentId: string, from: string): Promise<Turn[]>;
 };
 
 export type Command = { env: Record<string, string>; command: string[] };
 
-export type Turn = { id: string; text: string; events: ChatEvent[] };
+/** A message with what followed it. Its point is what the agent's record calls it. */
+export type Turn = { point: string; text: string; events: ChatEvent[] };
 
 /** What an agent needs to know, whoever talks to it. */
 export type Setup = {
@@ -39,6 +40,8 @@ export type Run = Setup & {
   agentPoint: string | null;
   /** The message to send, or null to carry on with what was cut off. */
   prompt: string | null;
+  /** What to call that message, for an agent that lets Cortex choose. */
+  point: string;
   on(event: AgentEvent): void;
   /** Asks the user. False means no. */
   ask(deed: Deed): Promise<boolean>;
@@ -66,7 +69,7 @@ export type AgentEvent =
 
 export type Agent = {
   /** Adds a message while the agent works. It may come too late, so only "steered" says that it arrived. */
-  steer(id: number, text: string): void;
+  steer(id: number, text: string, point: string): void;
   stop(): void;
   /** Ends when the agent has finished. Fails with ConnectionLost if it was cut off. */
   done: Promise<void>;

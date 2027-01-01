@@ -21,6 +21,8 @@ export type UserMessage = {
   sent: boolean;
   /** The folder as it was just before, for "undo file changes". */
   snapshot?: string;
+  /** What the agent's own record calls it, if it got there. */
+  point?: string;
   /** What the page called it when it sent it. */
   key?: string;
 };
@@ -60,7 +62,7 @@ export type Approval = {
   site?: { connection: string; host: string };
 };
 
-/** What an agent is told after the user stopped it, or took it to a terminal, in the middle of its work. */
+/** What an agent is told after the user stopped it in the middle of its work. */
 export const goOn = "Go on.";
 
 export type Note = {

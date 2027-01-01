@@ -1,5 +1,5 @@
 // Runs Claude Code in a box, through Anthropic's Agent SDK.
-import { randomUUID } from "node:crypto";
+import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,11 +13,10 @@ import {
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import { quote, writeTo } from "../boxes/shell.ts";
+import { quote } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
-  type Command,
   ConnectionLost,
   ConversationGone,
   type Engine,
@@ -38,10 +37,9 @@ import { startAgent, stopAgent } from "./process.ts";
 const builtIn = "Bash,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,TaskStop,Skill,ToolSearch";
 
 export const claude: Engine = {
-  inTerminal,
   history,
   start(run) {
-    const messages = inbox(run.prompt ?? interrupted);
+    const messages = inbox(run.prompt ?? interrupted, run.point);
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
     let inBackground = 0;
@@ -83,11 +81,10 @@ export const claude: Engine = {
     return {
       done,
       stop: () => void conversation.interrupt().then(messages.close, messages.close),
-      steer(id, text) {
+      steer(id, text, point) {
         if (!working) return;
-        const uuid = randomUUID();
-        steered.set(uuid, id);
-        messages.add(text, uuid);
+        steered.set(point, id);
+        messages.add(text, point);
       },
     } satisfies Agent;
   },
@@ -130,7 +127,7 @@ async function nameConversation(conversation: ReturnType<typeof query>, run: Run
   if (title) run.on({ type: "title", title });
 }
 
-/** Everything Claude Code is started with, by the SDK and in a terminal alike. */
+/** Everything Claude Code is started with. */
 function setupFor(setup: Setup) {
   const { account, box, mode, model, token } = setup;
   const env: Record<string, string> = {
@@ -170,58 +167,58 @@ function setupFor(setup: Setup) {
   return { env, flags };
 }
 
-async function inTerminal(setup: Setup, message?: string): Promise<Command> {
-  const { env, flags } = setupFor(setup);
-  await shareSkills(setup.box, env);
-  await skipQuestions(setup);
-  const args = Object.entries(flags).map(([name, value]) => `--${name}=${value}`);
-  return {
-    env,
-    command: [programs.claude.path, `--resume=${setup.agentId}`, ...(message ? [message] : []), ...args],
-  };
-}
-
 /** Has Claude Code read the skills in ~/.agents/skills, as fx and others do. It looks in the folder of its account. */
 function shareSkills(box: LiveBox, env: Record<string, string>) {
   const folder = quote(env.CLAUDE_CONFIG_DIR!);
   return box.run(`mkdir -p ${folder}; test -e ${folder}/skills || ln -sfn ~/.agents/skills ${folder}/skills`);
 }
 
-/** Answers what Claude Code asks in a terminal the first time: a theme, and whether to trust the folder. */
-async function skipQuestions({ box, account, folder }: Setup) {
-  const file = `${accountFolder(account.id)}/.claude.json`;
-  const { out } = await box.run(`cat ${quote(file)}`);
-  const settings = JSON.parse(out || "{}");
-  settings.hasCompletedOnboarding = true;
-  settings.projects ??= {};
-  settings.projects[folder] = { ...settings.projects[folder], hasTrustDialogAccepted: true };
-  await box.run(writeTo(file), JSON.stringify(settings, null, 2));
-}
-
 /**
  * Reads Claude Code's own record. The SDK can read it too, but leaves out what was said before Claude Code
  * last shortened the conversation. The format may change, but only when Cortex installs another version.
  */
-async function history(setup: Setup): Promise<Turn[]> {
-  const folder = quote(`${accountFolder(setup.account.id)}/projects`);
-  const { out } = await setup.box.run(`cat ${folder}/*/${setup.agentId}.jsonl`);
+async function history(box: LiveBox, account: Account, agentId: string, from: string): Promise<Turn[]> {
+  // Claude Code notes which conversations are open. It leaves the note when it is killed, and its process id can then
+  // be another program's, so the start time has to fit too.
+  const { code, out } = await box.run(`cd ${quote(accountFolder(account.id))} || exit
+    for note in $(grep -ls '"sessionId":"${agentId}"' sessions/*.json | xargs -r grep -l '"entrypoint":"cli"'); do
+      started=$(cut -d' ' -f22 /proc/$(basename $note .json)/stat 2>/dev/null)
+      if grep -q '"procStart":"'$started'"' $note; then exit ${isOpen}; fi
+    done
+    sed -nE '/"(source_)?uuid":"${from}"/,$p' projects/*/${agentId}.jsonl`);
+  if (code === isOpen) throw new Error("This is open in a terminal. Quit Claude Code there first.");
+  if (code === null) throw new ConnectionLost(); // or only a part would count as all
   const turns: Turn[] = [];
   const read = reader((event) => isForChat(event) && turns.at(-1)?.events.push(event));
-  for (const line of out.split("\n").filter(Boolean)) {
+  for (const line of out.split("\n").slice(0, -1)) {
     const entry = JSON.parse(line) as SessionStoreEntry;
     if (entry.isSidechain) continue; // a subagent's
-    // Only a message has a source. Summaries and the output of commands like /model do not. Claude Code's own is "system".
-    if (entry.promptSource && entry.promptSource !== "system")
-      turns.push({ id: entry.uuid!, text: promptIn(entry.message), events: [] });
-    else if (entry.type === "assistant" || entry.type === "user") read(entry as unknown as SDKMessage);
+    const { point, prompt } = messageIn(entry) ?? {};
+    if (point) {
+      const text = promptIn(prompt);
+      if (text !== interrupted) turns.push({ point, text, events: [] }); // that one is from Cortex
+    } else if (entry.type === "assistant" || entry.type === "user") read(entry as unknown as SDKMessage);
   }
   return turns;
 }
 
-function promptIn(message: unknown): string {
-  const { content } = message as { content: string | { type: string; text?: string }[] };
+const isOpen = 9;
+
+/** The user's message in an entry of the record, if it is one. */
+function messageIn({ uuid, message, promptSource, attachment }: SessionStoreEntry) {
+  // One that Claude took while it worked is an attachment. So is the news that something in the background is done.
+  const added = attachment as { commandMode?: string; prompt: unknown; source_uuid?: string } | undefined;
+  if (added?.commandMode === "prompt") return { point: added.source_uuid ?? uuid, prompt: added.prompt };
+  // Summaries and the output of commands like /model have no source. Claude Code's own is "system".
+  if (promptSource && promptSource !== "system")
+    return { point: uuid, prompt: (message as { content: unknown }).content };
+}
+
+function promptIn(content: unknown): string {
   if (typeof content === "string") return content;
-  return content.map(({ type, text }) => (type === "text" ? text : `(${type})`)).join("\n");
+  return (content as { type: string; text?: string }[])
+    .map(({ type, text }) => (type === "text" ? text : `(${type})`))
+    .join("\n");
 }
 
 function optionsFor(run: Run): Options {
@@ -281,16 +278,16 @@ function inBox(run: Pick<Run, "box" | "sessionId" | "folder">, env: Record<strin
 }
 
 /** The messages for Claude. The SDK reads them one at a time and stops when this ends. */
-function inbox(first: string) {
+function inbox(first: string, point: string) {
   const messages = new PassThrough({ objectMode: true });
-  const add = (content: string, uuid = randomUUID()) =>
+  const add = (content: string, point: string) =>
     messages.write({
-      uuid,
+      uuid: point as UUID,
       type: "user",
       message: { role: "user", content },
       parent_tool_use_id: null,
     } satisfies SDKUserMessage);
-  add(first);
+  add(first, point);
   return {
     stream: messages as AsyncIterable<SDKUserMessage>,
     add,

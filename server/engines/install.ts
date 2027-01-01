@@ -6,6 +6,7 @@ import { accountFolder, kinds } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import { home, quote } from "../boxes/shell.ts";
+import type { Session } from "../sessions/store.ts";
 
 const tools = `${home}/.cortex/tools`;
 
@@ -29,7 +30,7 @@ const claude: Program = {
   install: `npm install --silent --no-fund --no-audit -g --prefix ${claudeFolder} @anthropic-ai/claude-code@${sdk.claudeCodeVersion}`,
   signIn: "auth login",
   signOut: "auth logout",
-  env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
+  env: (folder) => ({ CLAUDE_CONFIG_DIR: folder, DISABLE_AUTOUPDATER: "1" }),
 };
 
 const fxVersion = "0.0.21";
@@ -48,7 +49,7 @@ const fx: Program = {
 export const programs = { claude, fx };
 
 /** Put before a command in a box, it has an agent use this account. */
-export const inAccount = ({ id }: Account, engine: keyof typeof programs) =>
+export const inAccount = ({ id }: Pick<Account, "id">, engine: keyof typeof programs) =>
   Object.entries(programs[engine].env(accountFolder(id)))
     .map(([name, value]) => `${name}=${quote(value)}`)
     .join(" ");
@@ -96,3 +97,12 @@ export function signInCommand(account: Account): string {
   const { path, signIn } = programs[engine];
   return `mkdir -p ${accountFolder(account.id)}; ${inAccount(account, engine)} ${path} ${signIn}`;
 }
+
+/** Goes on with a session in a terminal of its box. Only for a Claude plan: what uses an API key has to go through Cortex. */
+export const resumeCommand = (
+  account: Pick<Account, "id" | "kind">,
+  { folder, agent_id, agent_point }: Pick<Session, "folder" | "agent_id" | "agent_point">,
+) =>
+  account.kind === "claude" && agent_id && !agent_point // after an edit, that is still the old conversation
+    ? `cd ${quote(folder)} && ${inAccount(account, "claude")} ${claude.path} --resume ${agent_id}`
+    : undefined;

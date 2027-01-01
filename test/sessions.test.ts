@@ -1,7 +1,6 @@
 // The same tests for every agent, with a real box and a real model, so a difference between them shows.
 // Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>",
 // or TEST_OPENCODE: "<model>", for what an agent that the user adds can do.
-// To run two agents at the same time, give each run a box of its own: the "cortex" command in a box knows one Cortex.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -14,8 +13,8 @@ import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
 import { listSchedules } from "../server/schedules/store.ts";
 import { answerAgent } from "../server/sessions/asking.ts";
-import type { Item } from "../server/sessions/items.ts";
-import { editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
+import type { Item, UserItem } from "../server/sessions/items.ts";
+import { catchUpIdle, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
 import {
   addSession,
   getItem,
@@ -176,45 +175,21 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
-    test("goes on in the agent's own interface, and comes back with what was said there", own, async (t) => {
+    test("shows what was said in a terminal, once", { skip: agent !== "claude" }, async () => {
       const session = start("auto");
       sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
       await idle(session);
-      const connection = await openBox(user, box);
-      const tmux = (command: string) => connection.run(`tmux -L ${session.id} ${command}`);
-      t.after(() => tmux("kill-server"));
-      const screen = async () => (await tmux("capture-pane -p")).out;
-      const shows = async (text: RegExp) => {
-        for (let tries = 0; tries < 100; tries++) {
-          if (text.test(await screen())) return;
-          await sleep(200);
-        }
-        assert.fail(`Not on the screen: ${text}\n${await screen()}`);
-      };
-      await connection.run(
-        `systemd-run --user --quiet --setenv=PATH="$PATH" --setenv=TERM=xterm-256color tmux -L ${session.id} -D; sleep .5`,
+      // As Claude Code writes it in a terminal: the same again, with another name for the message.
+      const [{ data }] = listItems(session.id) as [UserItem];
+      const record = `/home/dev/.cortex/accounts/${account}/projects/*/${getSession(session.id).agent_id}.jsonl`;
+      await inFolder(
+        session,
+        `said=$(sed -n '/"uuid":"${data.point}"/,$p' ${record}) && echo "$said" | sed 's/${data.point}/${crypto.randomUUID()}/; s/Biscuit/Pepper/' | tee -a ${record}`,
       );
-      await tmux(`new-session -d -x 110 -y 40 "~/.local/bin/cortex ${session.id} || sleep 60"`);
-      await shows(/Biscuit[\s\S]*(auto mode|auto ·|commands)/);
-      await sleep(1000);
-      await tmux(
-        `send-keys -l 'My dog is called Pepper. List my schedules with your tool for it. Then say only what 40 plus 2 is.'`,
-      );
-      await sleep(500);
-      await tmux("send-keys Enter");
-      sendMessage(session.id, "What are my cat and my dog called? Do not use tools.");
-      await shows(/\b42\b/);
-      await sleep(1000);
-      await tmux("kill-server"); // as when the terminal's window is closed
-      await idle(session);
-      const items = listItems(session.id);
-      const said = items.filter((item) => item.type === "user").map(({ data }) => data.text.slice(0, 11));
-      assert.deepEqual(said, ["My cat is c", "My dog is c", "What are my"], chat(session));
-      assert.ok(
-        items.some((item) => item.type === "step" && item.data.title.includes("schedules")),
-        chat(session),
-      );
-      assert.match(lastText(items), /Biscuit[\s\S]*Pepper/, chat(session));
+      await Promise.all([catchUpIdle(session.id), catchUpIdle(session.id)]);
+      const messages = listItems(session.id).filter(({ type }) => type === "user" || type === "text");
+      assert.equal(messages.length, 4, chat(session));
+      assert.match(chat(session), /Biscuit.*Continued in a terminal.*Pepper/);
     });
 
     test("goes back to an earlier message, and undoes the files", async () => {

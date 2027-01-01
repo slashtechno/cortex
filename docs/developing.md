@@ -59,6 +59,8 @@ Then `server/sessions/runs.ts`, with the next part beside it.
    same.
 3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of
    the chat.
+   Claude Code's own record is read before each message and when a page shows the chat, for what was said in a
+   terminal: `catchUp` in `runs.ts`. Each message's `point` is its name in that record.
 4. `changes.ts` passes each saved row on to every open page. A page that was away loads the rows again.
 5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
    It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`.

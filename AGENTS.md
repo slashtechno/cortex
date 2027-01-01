@@ -65,9 +65,9 @@ When two conflict, the earlier one wins.
 - **Keys that act as the user stay in Cortex.** A box asks for each Git signature, over SSH's own agent protocol
   to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so
   Cortex does not do it.
-- **One setup for web and terminal.** `cortex` in a box opens a session of Claude Code or fx in the agent's own interface, with
-  exactly what the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
-  conversation has room for one writer. What was said there comes back through the same reader.
+- **A terminal is the agent's own.** Cortex starts no sessions there. With a Claude plan the user can resume a
+  session by Claude Code's own command, and the chat catches up from its record (`catchUp` in `server/sessions/runs.ts`).
+  Two programs in one conversation lose messages, so Cortex does not send while it is open there.
 - **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and is
   agent-browser, which sends out live pictures by itself. To change it: that file, `boxes/watch.ts`, which passes the
   pictures on, and the two lines about it in `sessions/instructions.ts`. The
@@ -77,7 +77,7 @@ When two conflict, the earlier one wins.
 - **Any pouch server.** Cortex connects through the approval page every pouch server has, and
   never knows how the user signs in to pouch.
 - **One unit per session.** An agent runs as a systemd unit named after its session. An old one is
-  stopped before the next starts, and one in a terminal is waited for. Without this, a lost connection leaves two agents
+  stopped before the next starts. Without this, a lost connection leaves two agents
   working on the same files.
 - **Notion and the like are presets:** entries in the list of MCP servers, with no code of
   their own.

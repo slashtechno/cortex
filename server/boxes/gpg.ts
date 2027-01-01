@@ -1,7 +1,10 @@
 // Signing commits with a GPG key. The other end is gpg.sh, which git in a box runs instead of gpg. To drop GPG,
 // delete both files and what mentions them: SSH keys do the same without any of this.
+import { Hono } from "hono";
 import { createMessage, decryptKey, readPrivateKey, sign } from "openpgp";
+import { keysFor } from "./git.ts";
 import type { Key } from "./keys.ts";
+import { boxForToken } from "./live.ts";
 
 /** Fails with what is wrong, or gives the key's id and owner. */
 export async function checkGpg(secret: string, passphrase: string) {
@@ -37,3 +40,14 @@ export async function signWithGpg(
   const message = await createMessage({ binary: content });
   return sign({ message, signingKeys: await openGpg(secret, passphrase), detached: true });
 }
+
+/** Plain text, because a shell script reads it: gpg.sh. */
+export const signingApi = new Hono()
+  .post("/sign", async (c) => {
+    const box = boxForToken((c.req.header("authorization") ?? "").replace(/^Bearer /, ""));
+    if (!box) return c.text("Cortex does not know this box. Try again in a moment.", 401);
+    const key = keysFor(box.userId, box.name).signer;
+    if (key?.type !== "gpg") return c.text("Signing with GPG is off in Cortex.", 403);
+    return c.text(await signWithGpg(key, new Uint8Array(await c.req.arrayBuffer())));
+  })
+  .onError((error, c) => c.text(error.message, 409));

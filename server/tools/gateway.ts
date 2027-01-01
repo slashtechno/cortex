@@ -1,22 +1,22 @@
-// What a program in a box can reach of Cortex: its session's tools, its session's models, and what the
-// "cortex" command needs.
-// A request comes over the box's own connection and must carry the token of a working session.
+// What a program in a box can reach of Cortex: its session's tools, its session's models, and
+// signatures for git.
+// A request comes over the box's own connection and must carry a token: that of a working session, or of the box for signatures.
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { proxy } from "hono/proxy";
 import { keyHeaders } from "../accounts/models.ts";
 import { findAccount } from "../accounts/store.ts";
+import { signingApi } from "../boxes/gpg.ts";
 import { boxServer } from "../boxes/live.ts";
-import { commandApi } from "../sessions/command.ts";
 import { sessionForToken } from "../sessions/runs.ts";
 import type { Session } from "../sessions/store.ts";
 import { answerMcp } from "./mcp.ts";
 
 const gateway = new Hono<{ Variables: { session: Session } }>();
 
-gateway.use("/command/*", bodyLimit({ maxSize: 1_000_000 }));
-gateway.route("/command", commandApi);
+gateway.use("/box/*", bodyLimit({ maxSize: 1_000_000 }));
+gateway.route("/box", signingApi);
 
 gateway.use(async (c, next) => {
   const token = (c.req.header("authorization") ?? "").replace(/^Bearer /, "");

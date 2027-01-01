@@ -6,7 +6,7 @@ import type { LiveBox } from "../boxes/live.ts";
 import { quote, writeTo } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import { modelsInUse } from "../sessions/store.ts";
-import { type Call, overAcp, textPrompt, toolsFor } from "./acp.ts";
+import { type Call, overAcp, textPrompt } from "./acp.ts";
 import type { Setup } from "./engine.ts";
 import { inAccount, programs } from "./install.ts";
 
@@ -14,18 +14,6 @@ export const fx = overAcp({
   async command(setup) {
     const { env, flags } = await setupFor(setup);
     return { env, command: [programs.fx.path, "acp", ...flags] };
-  },
-  async inTerminal(setup, message) {
-    const { env, flags } = await setupFor(setup);
-    const [{ name, type, url }] = toolsFor(setup); // over the protocol they are sent
-    const server = { type, url, bearer_token_env: "CORTEX_TOKEN" };
-    await writeJson(setup.box, `${accountFolder(setup.account.id)}/mcp.json`, {
-      mcpServers: { [name]: server },
-    });
-    return {
-      env,
-      command: [programs.fx.path, "--resume", setup.agentId!, ...(message ? [message] : []), ...flags],
-    };
   },
   newConversation: ({ instructions }) => ({
     _meta: { fx: { systemPrompt: [{ type: "text", text: instructions }] } },
@@ -56,7 +44,7 @@ export async function askFx(account: Account, box: LiveBox): Promise<string[]> {
   return JSON.parse(out).ids;
 }
 
-/** Everything fx is started with, over its protocol and in a terminal alike. */
+/** Everything fx is started with. */
 async function setupFor({ account, box, mode, model, token }: Setup) {
   const home = accountFolder(account.id);
   await box.run(`mkdir -p ${quote(home)}`);

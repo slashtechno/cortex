@@ -5,9 +5,9 @@ import { api } from "./api.ts";
 import { checkAdmin, usesOidc } from "./auth/oidc.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
 import { startBackups } from "./backup.ts";
+import { stayConnected } from "./boxes/live.ts";
 import { startPush } from "./push/send.ts";
 import { startSchedules } from "./schedules/run.ts";
-import { startCommand } from "./sessions/command.ts";
 import { resumeSessions } from "./sessions/runs.ts";
 import { listen } from "./sockets.ts";
 import { answerBoxes } from "./tools/gateway.ts";
@@ -46,7 +46,7 @@ startBackups();
 startPush();
 resumeSessions();
 startSchedules();
-startCommand();
+stayConnected();
 
 // The first person to use Cortex runs it, so they get the first invitation.
 const [first = addUser(process.env.CORTEX_ADMIN || "admin", true)] = listUsers();

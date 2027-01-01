@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { StickToBottom, type StickToBottomContext, useStickToBottomContext } from "use-stick-to-bottom";
+import { resumeCommand } from "../../../server/engines/install.ts";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
@@ -28,7 +29,16 @@ import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
-import { api, type Session, send, useAction, useSchedules, useSessions, useStart } from "../lib/api.ts";
+import {
+  api,
+  type Session,
+  send,
+  useAccounts,
+  useAction,
+  useSchedules,
+  useSessions,
+  useStart,
+} from "../lib/api.ts";
 import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Browser } from "./browser.tsx";
@@ -66,6 +76,15 @@ function Chat({ session }: { session: Session }) {
   const items = useQuery({
     queryKey: ["items", id],
     queryFn: () => loadItems(id),
+  });
+  // What was said in a terminal meanwhile.
+  useQuery({
+    queryKey: ["catch-up", id],
+    queryFn: () => send(api.sessions[":id"]["catch-up"].$post({ param })),
+    enabled: !session.working,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
   const start = useStart(box);
@@ -125,11 +144,9 @@ function Chat({ session }: { session: Session }) {
                     <Text size="sm" c="dimmed" role="status">
                       {stop.isPending
                         ? "Stopping…"
-                        : session.terminal !== null
-                          ? "Open in a terminal…"
-                          : session.working === 2
-                            ? "Running in the background…"
-                            : "Working…"}
+                        : session.working === 2
+                          ? "Running in the background…"
+                          : "Working…"}
                     </Text>
                   )}
                 </StickToBottom.Content>
@@ -140,13 +157,7 @@ function Chat({ session }: { session: Session }) {
           <div className={classes.composer}>
             <Composer
               draft={id}
-              placeholder={
-                session.terminal !== null
-                  ? "Write a message to send after the terminal closes"
-                  : session.working
-                    ? "Add something while it works"
-                    : "Reply"
-              }
+              placeholder={session.working ? "Add something while it works" : "Reply"}
               box={box}
               onSend={async (text, key) => {
                 await send(api.sessions[":id"].messages.$post({ param, json: { text, key } }));
@@ -253,6 +264,8 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
   const navigate = useNavigate();
   const param = { id: session.id };
   const [dialog, setDialog] = useState<"rename" | "move" | "export">();
+  const account = useAccounts().data?.find(({ id }) => id === session.account_id);
+  const command = account && resumeCommand(account, session);
   const schedules = (useSchedules().data ?? []).filter(({ session_id }) => session_id === session.id);
   const archive = useAction(
     () => send(api.sessions[":id"].archive.$post({ param, json: { archived: !session.archived } })),
@@ -291,17 +304,20 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
               <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
                 Export
               </Menu.Item>
-              <CopyButton value={`cortex ${session.id}`}>
-                {({ copied, copy }) => (
-                  <Menu.Item
-                    leftSection={<SquareTerminal size={16} />}
-                    onClick={copy}
-                    closeMenuOnClick={false}
-                  >
-                    {copied ? "Copied. Run it in the box." : "Copy terminal command"}
-                  </Menu.Item>
-                )}
-              </CopyButton>
+              {command && (
+                <CopyButton value={command}>
+                  {({ copied, copy }) => (
+                    <Menu.Item
+                      leftSection={<SquareTerminal size={16} />}
+                      onClick={copy}
+                      closeMenuOnClick={false}
+                      disabled={Boolean(session.working)}
+                    >
+                      {copied ? "Copied. Run it in the box." : "Copy terminal command"}
+                    </Menu.Item>
+                  )}
+                </CopyButton>
+              )}
               <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
                 {session.archived ? "Restore" : "Archive"}
               </Menu.Item>

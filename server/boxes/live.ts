@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { getSetting, setSetting } from "../db.ts";
 import { ConnectionLost } from "../engines/engine.ts";
+import { boxesInUse } from "../sessions/store.ts";
 import { zoneOf } from "../time.ts";
 import { gitEnv, lendGitKey } from "./git.ts";
 import { addSshKey, getBox, listBoxes, logout, type Pouch, PouchError } from "./pouch.ts";
@@ -77,6 +78,24 @@ export async function openRunning(userId: string, names: string[]): Promise<Live
   const running = boxes.filter(({ name, status }) => status === "running" && names.includes(name));
   const opened = await Promise.allSettled(running.map(({ name }) => openBox(userId, name)));
   return opened.filter((result) => result.status === "fulfilled").map(({ value }) => value);
+}
+
+/** Keeps Cortex connected to the boxes that have sessions, so that whenever the box runs, git can sign and a chat can catch up. */
+export function stayConnected() {
+  const asking = new Set<string>(); // users whose pouch has not answered yet: asking again would make it slower
+  const connect = () => {
+    for (const [userId, boxes] of boxesInUse()) {
+      const missing = boxes.filter((box) => !isOpen(userId, box));
+      if (missing.length === 0 || asking.has(userId)) continue;
+      asking.add(userId);
+      // A failure is tried again soon. Whatever needs the box in the meantime says itself what is wrong.
+      openRunning(userId, missing)
+        .catch(() => {})
+        .finally(() => asking.delete(userId));
+    }
+  };
+  connect();
+  setInterval(connect, 20_000);
 }
 
 /** Checks that sessions can move to a box, and returns all there are. */

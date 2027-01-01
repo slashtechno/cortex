@@ -13,8 +13,8 @@ With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in t
 the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows.
 An API key stays in Cortex and works in every box.
 
-Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To open a session of
-Cortex, run `cortex`.
+Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To go on with a
+session of Cortex there, see [the terminal](#the-terminal-files-and-apps).
 
 For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on
 more than `localhost`: set `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long
@@ -55,7 +55,6 @@ Some things are different from Claude Code and fx:
   you can choose one beside the model. Mail, your browser and everything else Cortex does still follows
   Auto or Ask.
 - If the agent can take a message while it works, it gets yours right away. If not, Cortex sends it when the agent is done.
-- `cortex` in a terminal cannot open its sessions. Start the agent itself there.
 
 An agent has to be able to resume a conversation, and to use MCP servers over HTTP. Cortex tells you if it cannot. Only
 OpenCode is tested.
@@ -157,11 +156,15 @@ exact point. Other agents start a new conversation and get the chat up to there 
 
 The button at the top right of a chat shows what changed, the box's browser, its files, a terminal and its apps.
 
-Terminals there end when you leave the page. To work in the agent's own screen, run `cortex` in any terminal of the box,
-also one from `pouch ssh`, and choose a session. "Copy terminal command" in the session's menu gives the command for that
-one. It works once the session has a first message. If the agent is working, `cortex` offers to stop it, and it goes on
-there. When you quit the agent, or press Stop in the web, what was said appears in the chat. What you send from the web
-meanwhile waits until then.
+Terminals there end when you leave the page.
+
+A session that uses a Claude plan can also go on in Claude Code's own screen. Choose "Copy terminal command" in the session's menu while
+it is not working, and run it in any terminal of the box, also one from `pouch ssh`. When you quit Claude Code there, what was
+said appears in the chat within half a minute. Quit it before you write here again. There, Claude Code has your sign-in
+and its own settings, but not Cortex's tools, memory or approvals. `/clear` starts a conversation that Cortex does not
+know.
+
+What you say to any other agent in a terminal is not shown in the chat.
 
 Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.
 An HTML file is shown by itself, without other files or anything from the internet. Its scripts run only if you open

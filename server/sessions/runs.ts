@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
 import { findAccount } from "../accounts/store.ts";
-import { type LiveBox, openBox } from "../boxes/live.ts";
+import { isOpen, type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
 import { pauseSchedulesOf } from "../boxes/store.ts";
 import { agent } from "../engines/agent.ts";
@@ -21,10 +21,10 @@ import {
 } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
-import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
+import { stopAgent } from "../engines/process.ts";
 import { askUser, closeApprovals } from "./asking.ts";
 import { instructionsFor } from "./instructions.ts";
-import { goOn, type Item, type Note, type UserItem } from "./items.ts";
+import type { Item, Note, UserItem } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -76,7 +76,8 @@ export function sendMessage(
   text: string,
   more: Omit<UserItem["data"], "text" | "sent"> = {},
 ) {
-  const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false } });
+  const point = randomUUID(); // for an agent that gets it while it works
+  const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false, point } });
   updateSession(sessionId, { updated_at: Date.now(), archived: 0 });
   const job = jobs.get(sessionId);
   if (!job) {
@@ -84,7 +85,7 @@ export function sendMessage(
     return;
   }
   // When this is too late, the message is still unsent, and work() sends it next.
-  job.agent?.steer(item.id, asPrompt(item.data));
+  job.agent?.steer(item.id, asPrompt(item.data), point);
 }
 
 export async function stopSession(sessionId: string) {
@@ -99,41 +100,6 @@ export async function stopSession(sessionId: string) {
       .then((box) => stopAgent(box, sessionId))
       .catch((error) => console.error(`Stopping session ${sessionId}:`, error.message));
   await job.finished;
-}
-
-/** What a session is busy with, or nothing. */
-export function busyWith(sessionId: string): string {
-  if (!jobs.has(sessionId)) return "";
-  const { terminal, working } = getSession(sessionId);
-  if (terminal !== null) return "It is open in another terminal.";
-  return working === 2 ? "Something it started still runs." : "It is working.";
-}
-
-/** Gets a session ready for a terminal in its box, and returns the command that opens it there. */
-export async function openInTerminal(sessionId: string, stopFirst = false): Promise<string> {
-  const session = getSession(sessionId);
-  const account = accountOf(session);
-  const { inTerminal, history } = engines[kinds[account.kind].engine];
-  // All of this before stopping it, or its work would be cut off for nothing.
-  if (!inTerminal || !history)
-    throw new Error(`${account.name} cannot open it. Start the agent itself here instead.`);
-  if (!session.agent_id)
-    throw new Error("Nothing has been said in it yet. Send the first message in Cortex.");
-  const message = jobs.has(sessionId) && session.terminal === null ? goOn : undefined;
-  if (stopFirst) await stopSession(sessionId);
-  if (stopFirst && message)
-    addItem(sessionId, { type: "note", data: { text: "Stopped, to go on in a terminal.", stopped: true } });
-  if (jobs.has(sessionId))
-    throw new Error(`${busyWith(sessionId)} Run cortex again to stop it and go on here.`);
-  return workAfter(sessionId, async (job) => {
-    const { setup } = await prepare(sessionId, job, await boxOf(sessionId));
-    const last = (await history(setup)).at(-1)?.id ?? "";
-    const command = await inTerminal(setup, message);
-    await stopAgent(setup.box, sessionId); // reading the history may have used its service
-    // What was said in an earlier terminal may not have been read yet.
-    updateSession(sessionId, { terminal: getSession(sessionId).terminal ?? last, seen: 1 });
-    return terminalCommand(setup.box, sessionId, setup.folder, command);
-  });
 }
 
 /** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
@@ -187,6 +153,13 @@ function goBack(sessionId: string, itemId: number) {
   updateSession(sessionId, point ? { agent_point: point } : { agent_id: null, agent_point: null });
 }
 
+/** Catches up for a page that shows the chat. Not if that would start the box, or put messages after one to try again. */
+export async function catchUpIdle(sessionId: string) {
+  const { user_id, box } = getSession(sessionId);
+  if (jobs.has(sessionId) || unsentIn(sessionId).length > 0 || !isOpen(user_id, box)) return;
+  await catchUp(sessionId, await openBox(user_id, box)).catch(() => {}); // the next message says what is wrong
+}
+
 /** Carries on with every session that was working when Cortex last stopped. */
 export function resumeSessions() {
   for (const { id } of unfinishedSessions()) {
@@ -234,11 +207,12 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
 }
 
 /** Does something first that the user waits for. It is work of the session already, so a message that comes meanwhile waits. */
-function workAfter<Result>(sessionId: string, first: (job: Job) => Promise<Result>): Promise<Result> {
-  const { promise, resolve, reject } = Promise.withResolvers<Result>();
+function workAfter(sessionId: string, first: () => Promise<void>): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
   startWork(sessionId, async (job) => {
     try {
-      resolve(await first(job));
+      await first();
+      resolve();
     } catch (error) {
       return reject(error);
     }
@@ -256,9 +230,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
   let failures = 0;
   let outage: Item | undefined;
   while (!signal.aborted) {
-    const inTerminal = getSession(sessionId).terminal !== null;
-    const unsent = unsentIn(sessionId);
-    if (unsent.length === 0 && !cutOff && !inTerminal) return;
+    if (unsentIn(sessionId).length === 0 && !cutOff) return;
     let box: LiveBox | undefined;
     try {
       const opening = boxOf(sessionId);
@@ -270,7 +242,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       }
       if (outage) saveItem({ ...outage, data: { text: "Lost the box for a while. Carried on." } } as Item);
       outage = undefined;
-      await (inTerminal ? followTerminal(sessionId, job, box) : runOnce(sessionId, job, box, unsent));
+      await runOnce(sessionId, job, box);
       cutOff = false;
       failures = 0;
     } catch (error) {
@@ -338,30 +310,42 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
   return { engine: engines[engine], setup };
 }
 
-/** Waits until the user leaves the terminal, then adds what was said there to the chat. */
-async function followTerminal(sessionId: string, job: Job, box: LiveBox) {
-  const { engine, setup } = await prepare(sessionId, job, box);
-  job.agent = watchTerminal(box, sessionId);
-  if (job.stopped.signal.aborted) job.agent.stop();
-  await job.agent.done;
-  job.agent = undefined;
-  const turns = await engine.history!(setup); // openInTerminal made sure that it can
-  const before = turns.findIndex(({ id }) => id === getSession(sessionId).terminal);
-  const added = turns.slice(before + 1);
-  if (added.length > 0) addItem(sessionId, { type: "note", data: { text: "Continued in a terminal." } });
-  for (const { text, events } of added) {
-    addItem(sessionId, { type: "user", data: { text, sent: true } });
+/** Adds to the chat what was said to the agent in a terminal. */
+async function catchUp(sessionId: string, box: LiveBox) {
+  const { user_id, account_id, agent_id, agent_point } = getSession(sessionId);
+  const account = findAccount(user_id, account_id);
+  const history = account && engines[kinds[account.kind].engine].history;
+  const messages = () => listItems(sessionId).filter((item) => item.type === "user") as UserItem[];
+  const from = messages().findLast(({ data }) => data.sent && data.point)?.data.point;
+  // After an edit, the agent's record still has what the edit took away.
+  if (!history || !agent_id || agent_point || !from) return;
+  const job = jobs.get(sessionId);
+  const turns = await history(box, account, agent_id, from);
+  if (jobs.get(sessionId) !== job) return; // a message was sent meanwhile, and its work catches up itself
+  // An agent that was cut off can have a message without having said so. It must not get it twice.
+  for (const item of unsentIn(sessionId))
+    if (turns.some(({ point }) => point === item.data.point)) markSent(item);
+  // Looked up only now, because a second open page can have caught up meanwhile.
+  const known = new Set(messages().map(({ data }) => data.point));
+  const newest = turns.findLastIndex(({ point }) => known.has(point));
+  const added = newest < 0 ? [] : turns.slice(newest + 1);
+  if (added.length === 0) return;
+  const unsent = unsentIn(sessionId);
+  addItem(sessionId, { type: "note", data: { text: "Continued in a terminal." } });
+  for (const { point, text, events } of added) {
+    addItem(sessionId, { type: "user", data: { text, sent: true, point } });
     const chat = chatWriter(sessionId);
     for (const event of events) chat.write(event);
     chat.finish();
   }
-  if (added.length > 0) for (const item of unsentIn(sessionId)) moveToEnd(item);
-  updateSession(sessionId, { terminal: null });
+  for (const item of unsent) moveToEnd(item);
 }
 
-async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserItem[]) {
+async function runOnce(sessionId: string, job: Job, box: LiveBox) {
   const { engine, setup } = await prepare(sessionId, job, box);
+  await catchUp(sessionId, box);
   const session = getSession(sessionId);
+  const unsent = unsentIn(sessionId);
   if (unsent[0] && !unsent[0].data.snapshot) {
     try {
       unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
@@ -373,12 +357,18 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     }
   }
   if (job.stopped.signal.aborted) return;
+  const point = randomUUID(); // a new one each time, or the record could have two of that name
+  for (const item of unsent) {
+    item.data.point = point;
+    saveItem(item);
+  }
   const chat = chatWriter(sessionId);
   let agentId = "";
   job.agent = engine.start({
     ...setup,
     agentPoint: session.agent_point,
     prompt: promptFor(session, unsent),
+    point,
     ask: async (deed) => !job.stopped.signal.aborted && askUser(sessionId, deed),
     on(event) {
       if (event.type === "started") agentId = event.agentId;
