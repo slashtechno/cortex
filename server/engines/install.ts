@@ -22,6 +22,8 @@ type Program = {
   folder: string;
   path: string;
   install: string;
+  /** What signs in to a plan. */
+  signIn: string;
   /** Has it keep its sign-in and chats in the folder of an account. */
   env(accountFolder: string): Record<string, string>;
 };
@@ -33,6 +35,7 @@ function claudeCode(version = sdk.claudeCodeVersion): Program {
     folder,
     path: `${folder}/bin/claude`,
     install: `${npm} ${folder} @anthropic-ai/claude-code@${version}`,
+    signIn: "auth login",
     env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
   };
 }
@@ -45,27 +48,16 @@ function fx(version = "0.0.21"): Program {
     path: `${folder}/fx`,
     // Without HOME it leaves the user's shell settings alone.
     install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${folder} bash -s -- v${version}`,
+    signIn: "login codex",
     env: (folder) => ({ FX_HOME: folder, FX_NO_OPEN_BROWSER: "1" }),
   };
 }
 
-function opencode(version = "2.7.0"): Program {
-  const folder = `${tools}/opencode-${version}`;
-  const secondCopy = `${folder}/lib/node_modules/@opencode/cli/node_modules`; // 250 MB that are not used
-  return {
-    name: "OpenCode",
-    folder,
-    path: `${folder}/bin/opencode`,
-    install: `${npm} ${folder} @opencode/cli@${version} && rm -rf ${secondCopy}`,
-    env: (folder) => ({ OPENCODE_DB: `${folder}/opencode.db`, OPENCODE_CONFIG_DIR: folder }),
-  };
-}
-
-export const programs = { claude: claudeCode(), fx: fx(), opencode: opencode() };
+export const programs = { claude: claudeCode(), fx: fx() };
 
 /** Put before a command in a box, it has an agent use this account. */
-export const inAccount = ({ id, kind }: Account) =>
-  Object.entries(programs[kinds[kind].engine].env(accountFolder(id)))
+export const inAccount = ({ id }: Account, engine: keyof typeof programs) =>
+  Object.entries(programs[engine].env(accountFolder(id)))
     .map(([name, value]) => `${name}=${quote(value)}`)
     .join(" ");
 
@@ -94,4 +86,12 @@ export function installed(box: LiveBox, engine: keyof typeof programs, onStart =
     job.catch(() => known.delete(engine)); // so that the next message tries again
   }
   return job;
+}
+
+/** Gets an account ready in a box, on a terminal there. */
+export function signInCommand(account: Account): string {
+  const { engine } = kinds[account.kind];
+  if (engine === "agent") return [account.install, account.sign_in].filter(Boolean).join("; ");
+  const { path, signIn } = programs[engine];
+  return `mkdir -p ${accountFolder(account.id)}; ${inAccount(account, engine)} ${path} ${signIn}`;
 }

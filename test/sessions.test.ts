@@ -1,11 +1,12 @@
 // The same tests for every agent, with a real box and a real model, so a difference between them shows.
 // Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>",
-// or TEST_OPENCODE: "<model>".
+// or TEST_OPENCODE: "<model>", for what an agent that the user adds can do.
 // To run two agents at the same time, give each run a box of its own: the "cortex" command in a box knows one Cortex.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Kind } from "../server/accounts/kinds.ts";
+import { type Kind, services } from "../server/accounts/kinds.ts";
+import { listModels } from "../server/accounts/models.ts";
 import { addAccount } from "../server/accounts/store.ts";
 import { changeGit } from "../server/boxes/git.ts";
 import { createPushKey } from "../server/boxes/keys.ts";
@@ -43,14 +44,23 @@ after(async () => {
 for (const [agent, kind, where] of [
   ["fx", "openai", process.env.TEST_FX],
   ["claude", "anthropic", process.env.TEST_CLAUDE],
-  ["opencode", "opencode", process.env.TEST_OPENCODE && `- ${process.env.TEST_OPENCODE}`],
+  ["opencode", "agent", process.env.TEST_OPENCODE && `- ${process.env.TEST_OPENCODE}`],
 ] as [string, Kind, string | undefined][]) {
-  describe(agent, { skip: !url || !where, concurrency: true, timeout: 55_000 }, () => {
+  const concurrency = agent === "opencode" ? 2 : true; // each takes 600 MB
+  describe(agent, { skip: !url || !where, concurrency, timeout: 90_000 }, () => {
     const [address = "", model = ""] = (where ?? "").split(" ");
     let account: string;
-    before(() => {
-      account = addAccount(user, { name: agent, kind, url: address, key: "" }).id;
+    before(async () => {
+      const commands = services.find(({ name }) => name === "OpenCode");
+      const input = kind === "agent" ? commands! : { name: agent, kind, url: address };
+      const added = addAccount(user, { ...input, key: "" });
+      account = added.id;
+      // As on the page, where a model is chosen first.
+      const { models } = await listModels(added, () => openBox(user, box));
+      assert.ok(models.includes(model), models.join(", "));
     });
+    /** What Cortex leaves to an agent that the user added. */
+    const own = { skip: kind === "agent" };
 
     const start = (mode: Session["mode"]) => {
       const folder = `/home/dev/test/${crypto.randomUUID().slice(0, 8)}`;
@@ -78,7 +88,7 @@ for (const [agent, kind, where] of [
       assert.match(lastText(items), /finished/i);
     });
 
-    test("in Strict, asks before each command and change, and no means no", async () => {
+    test("in Strict, asks before each command and change, and no means no", own, async () => {
       const session = start("strict");
       // One at a time, because OpenCode waits for the user after a no.
       for (const task of [
@@ -164,7 +174,7 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
-    test("goes on in the agent's own interface, and comes back with what was said there", async () => {
+    test("goes on in the agent's own interface, and comes back with what was said there", own, async () => {
       const session = start("auto");
       sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
       await idle(session);

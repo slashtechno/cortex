@@ -3,32 +3,43 @@
 import { home } from "../boxes/shell.ts";
 
 const oncePerBox = "Sign in once in each box, when a session there first uses it.";
-const freeModels =
-  "Unless a session asks before every change, it asks nothing in the box. Some free models learn from what you send.";
 
 export const kinds = {
-  // signIn is the agent's own command for it, in the box. Without one, the account has a key. free means that it has
-  // models that work before signing in. about is shown in Settings.
-  claude: { engine: "claude", signIn: "auth login", free: false, about: oncePerBox },
-  chatgpt: { engine: "fx", signIn: "login codex", free: false, about: oncePerBox },
-  opencode: { engine: "opencode", signIn: "auth login --standalone opencode", free: true, about: freeModels },
-  anthropic: { engine: "claude", signIn: null, free: false, about: null },
-  openai: { engine: "fx", signIn: null, free: false, about: null },
+  // inBox means that the agent is signed in to in each box. Otherwise the account has a key or an address.
+  claude: { engine: "claude", inBox: true, about: oncePerBox },
+  chatgpt: { engine: "fx", inBox: true, about: oncePerBox },
+  anthropic: { engine: "claude", inBox: false, about: null },
+  openai: { engine: "fx", inBox: false, about: null },
+  agent: { engine: "agent", inBox: true, about: "It decides when to ask about commands and files." },
 } as const;
 
 export type Kind = keyof typeof kinds;
 
-/** What the user can add. All but the last fill in the kind and address by themselves. */
-export const services: { name: string; group: string; kind: Kind; url: string }[] = [
+type Service = { name: string; group: string; kind: Kind; url: string } & Partial<AgentCommands>;
+
+/** What installs an agent in a box, starts it there with the Agent Client Protocol, and signs in to it. */
+export type AgentCommands = { install: string; command: string; sign_in: string };
+
+/** What the user can add. Each fills in what is known about it. A new agent needs no code, only an entry here. */
+export const services: Service[] = [
   { name: "Claude", group: "A plan you pay for", kind: "claude", url: "" },
   { name: "ChatGPT", group: "A plan you pay for", kind: "chatgpt", url: "" },
-  { name: "OpenCode", group: "Free, or a plan you pay for", kind: "opencode", url: "" },
   { name: "Anthropic", group: "An API key", kind: "anthropic", url: "https://api.anthropic.com" },
   { name: "OpenAI", group: "An API key", kind: "openai", url: "https://api.openai.com/v1" },
   { name: "OpenRouter", group: "An API key", kind: "openai", url: "https://openrouter.ai/api/v1" },
   { name: "Ollama Cloud", group: "An API key", kind: "openai", url: "https://ollama.com/v1" },
   { name: "Ollama", group: "Your own server", kind: "openai", url: "http://localhost:11434/v1" },
   { name: "Another server", group: "Your own server", kind: "openai", url: "" },
+  {
+    name: "OpenCode",
+    group: "Another agent",
+    kind: "agent",
+    url: "",
+    install: "mise use -g opencode",
+    command: "opencode acp",
+    sign_in: "opencode auth login",
+  },
+  { name: "Another agent", group: "Another agent", kind: "agent", url: "" },
 ];
 
 /** Where an account keeps its sign-in and the agent's own files, in every box. */

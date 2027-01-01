@@ -28,19 +28,20 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 
 ## What is not in a box
 
-- **API keys.** An agent asks its model through Cortex, which adds the key.
+- **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
 - **Git keys.** The box asks Cortex for each signature. While an agent works, it can push and sign as you wherever
   that key is accepted. Turn that off in the settings of a box.
 
 A Claude or ChatGPT plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
-box can read it. Cortex never does.
+box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
+of MCP servers you set up in the agent itself are in the box. Connect an MCP server in Cortex instead to keep its sign-in out.
 
 What an agent reads can leave the box. It has the internet, and its model's provider sees the whole chat.
 
 ## What asks first
 
-Each session has one of two modes.
+Each session has one of two modes. This is how they work with Claude Code and fx:
 
 |                                      | Ask before every change        | Auto                                      |
 | ------------------------------------ | ------------------------------ | ----------------------------------------- |
@@ -57,8 +58,11 @@ Each session has one of two modes.
 
 In Auto, a mail to your own address is sent without asking.
 
-"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. OpenCode has none: in Auto it runs every command and
-changes every file in its box without asking. A tool you turned off is not there in either mode.
+"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. A tool you turned off is not there in either mode.
+
+Another agent decides by itself when to ask about commands and files, so the first two rows are not true for it. OpenCode
+asks nothing in its box unless you set it up to. The switch is called "Ask before every change outside the box" there, and
+decides about the rest of the table, which Cortex does itself.
 
 A message to a session in the same box is sent without asking in Auto. To another box, its settings decide. Nothing
 stops two agents from writing to each other for long: you see it in their chats, and can stop either. In the first column

@@ -18,6 +18,8 @@ export function Composer(props: {
   onSend: (text: string, key: string) => Promise<unknown>;
   mode: Mode;
   onMode: (mode: Mode) => void;
+  /** What it asks before, such as "every change". */
+  asksAbout: string;
   /** Where files go that are attached. Null when there is no box to put them in yet. */
   box: string | null;
   /** The choices for this message, such as the model. */
@@ -106,7 +108,7 @@ export function Composer(props: {
           ))}
           {props.mode === "strict" && (
             <Tag onRemove={() => props.onMode("auto")}>
-              <ShieldQuestion size={14} /> Asks before every change
+              <ShieldQuestion size={14} /> Asks before {props.asksAbout}
             </Tag>
           )}
           {props.tags}
@@ -126,7 +128,7 @@ export function Composer(props: {
             </Menu.Item>
             {props.mode === "auto" && (
               <Menu.Item leftSection={<ShieldQuestion size={16} />} onClick={() => props.onMode("strict")}>
-                Ask before every change
+                Ask before {props.asksAbout}
               </Menu.Item>
             )}
             {props.menu}

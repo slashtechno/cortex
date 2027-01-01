@@ -1,7 +1,7 @@
 import { Button, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { kinds, services } from "../../../server/accounts/kinds.ts";
+import { type AgentCommands, kinds, services } from "../../../server/accounts/kinds.ts";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Empty, Loaded, More, Row, Rows, Section } from "../components/ui.tsx";
@@ -44,7 +44,7 @@ function AccountRow({ account }: { account: Account }) {
   const [editing, setEditing] = useState(false);
   const param = { id: account.id };
   const remove = useAction(() => send(api.accounts[":id"].$delete({ param })));
-  const plan = kinds[account.kind].signIn !== null;
+  const { inBox } = kinds[account.kind];
   return (
     <>
       <Row
@@ -61,7 +61,7 @@ function AccountRow({ account }: { account: Account }) {
               onClick={() =>
                 confirm(
                   `Remove ${account.name}?`,
-                  plan
+                  inBox
                     ? "Sessions that use it need another model. To end its sign-ins too, sign out on the provider's site."
                     : "Its key is deleted. Sessions that use it need another model.",
                   "Remove",
@@ -79,26 +79,59 @@ function AccountRow({ account }: { account: Account }) {
   );
 }
 
+const agentFields = [
+  {
+    field: "command",
+    label: "Start",
+    description: "Starts it in the box, with the Agent Client Protocol (ACP).",
+    placeholder: "agent acp",
+  },
+  {
+    field: "install",
+    label: "Install",
+    description: "Runs once in each box, when you set it up there.",
+    placeholder: "mise use -g agent",
+  },
+  {
+    field: "sign_in",
+    label: "Sign in",
+    description: "Runs after that, if it needs it.",
+    placeholder: "agent login",
+  },
+] as const;
+
 /** Adds an account, or changes one. */
 function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
   const [service, setService] = useState<(typeof services)[number]>();
   const [name, setName] = useState(account?.name ?? "");
   const [url, setUrl] = useState(account?.url ?? "");
   const [key, setKey] = useState("");
+  const [commands, setCommands] = useState<AgentCommands>({
+    install: account?.install ?? "",
+    command: account?.command ?? "",
+    sign_in: account?.sign_in ?? "",
+  });
   const kind = account?.kind ?? service?.kind;
-  const plan = kind && kinds[kind].signIn !== null;
+  const agent = kind === "agent";
+  const inBox = kind && kinds[kind].inBox;
   // The address of a service in the list is known, so only that of one's own server is asked for.
   const own = account
-    ? !plan && !services.some((service) => service.url === account.url && service.group !== ownServer)
+    ? !inBox && !services.some((service) => service.url === account.url && service.group !== ownServer)
     : service?.group === ownServer;
   return (
     <FormDialog
       title={account ? `Edit ${account.name}` : "Add an account"}
       button={account ? "Save" : "Add"}
       onClose={onClose}
-      disabled={!kind || !name.trim() || (!plan && !url) || !(plan || own || key || account?.hasKey)}
+      disabled={
+        !kind ||
+        !name.trim() ||
+        (!inBox && !url) ||
+        !(inBox || own || key || account?.hasKey) ||
+        (agent && !commands.command.trim())
+      }
       onSubmit={() => {
-        const json = { name: name.trim(), url, key };
+        const json = { name: name.trim(), url, key, ...commands };
         return account
           ? send(api.accounts[":id"].$put({ param: { id: account.id }, json }))
           : send(api.accounts.$post({ json: { ...json, kind: kind! } }));
@@ -114,7 +147,9 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
               const chosen = services.find((service) => service.name === name)!;
               setService(chosen);
               setUrl(chosen.url);
-              setName(chosen.url || kinds[chosen.kind].signIn ? chosen.name : "");
+              const { install = "", command = "", sign_in = "" } = chosen;
+              setCommands({ install, command, sign_in });
+              setName(chosen.name.startsWith("Another") ? "" : chosen.name);
             }}
           />
         </div>
@@ -128,7 +163,16 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           onChange={(event) => setUrl(event.currentTarget.value)}
         />
       )}
-      {kind && !plan && (
+      {agent &&
+        agentFields.map(({ field, ...about }) => (
+          <TextInput
+            key={field}
+            {...about}
+            value={commands[field]}
+            onChange={(event) => setCommands({ ...commands, [field]: event.currentTarget.value })}
+          />
+        ))}
+      {kind && !inBox && (
         <PasswordInput
           label={own ? "API key, if it needs one" : "API key"}
           description={
@@ -147,7 +191,12 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           onChange={(event) => setName(event.currentTarget.value)}
         />
       )}
-      {plan && !account && (
+      {agent && !account && (
+        <Text size="sm" c="dimmed">
+          It works with its own settings in each box, and decides when to ask about commands and files.
+        </Text>
+      )}
+      {inBox && !agent && !account && (
         <Text size="sm" c="dimmed">
           You sign in once in each box, the first time a session there uses it. Programs in that box can read
           the sign-in.

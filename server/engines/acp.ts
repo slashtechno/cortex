@@ -1,14 +1,18 @@
 // Talks to an agent in a box through the Agent Client Protocol: https://agentclientprotocol.com. Several agents
 // speak it, and each says in a file of its own only what is different about it.
 import { Readable, Writable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   client,
   type McpServerHttp,
   methods,
   ndJsonStream,
+  type PromptResponse,
   RequestError,
+  type SessionConfigOption,
   type SessionUpdate,
   type ToolCallContent,
+  type ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
@@ -26,9 +30,11 @@ import { startAgent } from "./process.ts";
 export type AcpProgram = {
   /** Starts it with the protocol on its standard input and output. */
   command(setup: Setup): Promise<Command>;
-  inTerminal: Engine["inTerminal"];
+  inTerminal?: Engine["inTerminal"];
   /** What it gets with a new conversation, besides what the protocol has a place for. */
   newConversation?(run: Run): Record<string, unknown>;
+  /** Runs before each prompt, with what the agent lets its user choose. */
+  opened?(agent: Client, sessionId: string, options: SessionConfigOption[], run: Run): Promise<void>;
   /** The prompt that carries on with what was cut off. */
   carryOn: Prompt;
   /** Adds a message while it works. True once the agent has it. An agent may say so by repeating it. */
@@ -40,7 +46,7 @@ export type AcpProgram = {
 };
 
 export type Prompt = { prompt: { type: "text"; text: string }[]; _meta?: Record<string, unknown> };
-export type Client = Awaited<ReturnType<typeof connect>>["agent"];
+export type Client = Connection["agent"];
 
 /** A tool call, with what an agent told about it so far. */
 export type Call = {
@@ -53,7 +59,7 @@ export type Call = {
   inputs: Record<string, unknown>;
 };
 
-const notSignedIn = -32000;
+export const notSignedIn = -32000;
 const invalid = -32602;
 
 export const textPrompt = (text: string): Prompt => ({ prompt: [{ type: "text", text }] });
@@ -70,8 +76,11 @@ export const toolsFor = ({ box, token }: Setup): [McpServerHttp & { type: "http"
 
 export function overAcp(program: AcpProgram): Engine {
   return {
-    inTerminal: program.inTerminal,
-    history: (setup) => history(program, setup),
+    // What is said in a terminal comes back to the chat, so an agent has both or neither.
+    ...(program.inTerminal && {
+      inTerminal: program.inTerminal,
+      history: (setup: Setup) => history(program, setup),
+    }),
     start(run) {
       let stopped = false;
       let stop = () => {
@@ -82,12 +91,19 @@ export function overAcp(program: AcpProgram): Engine {
 
       const done = (async () => {
         const read = reader(program, run.on);
-        const connection = await connect(program, run, run.ask, (update) => {
-          if (update.sessionUpdate === "user_message_chunk") repeats.shift()?.();
-          read(update);
-        });
-        const { agent } = connection;
+        let connection: Connection | undefined;
         try {
+          const ask = (toolCall: ToolCallUpdate) => {
+            const diffs = diffsIn(toolCall.content);
+            return run.ask({ ...program.describe(callFrom(toolCall)), ...(diffs && { diffs }) });
+          };
+          const named = Promise.withResolvers<void>();
+          connection = await connect(run, await program.command(run), ask, (update) => {
+            if (update.sessionUpdate === "session_info_update" && update.title) named.resolve();
+            if (update.sessionUpdate === "user_message_chunk") repeats.shift()?.();
+            read(update);
+          });
+          const { agent } = connection;
           await hello(agent);
           const sessionId = await openConversation(program, run, agent);
           run.on({ type: "started", agentId: sessionId });
@@ -101,8 +117,13 @@ export function overAcp(program: AcpProgram): Engine {
             );
           };
           const prompt = run.prompt === null ? program.carryOn : textPrompt(run.prompt);
-          await agent.request(methods.agent.session.prompt, { sessionId, ...prompt });
+          const { stopReason } = (await agent.request(methods.agent.session.prompt, {
+            sessionId,
+            ...prompt,
+          })) as PromptResponse;
           run.on({ type: "accepted" });
+          // Some agents name a new conversation a moment after their first reply.
+          if (!run.agentId && stopReason === "end_turn") await Promise.race([named.promise, sleep(3000)]);
         } catch (error) {
           if (run.box.closed) throw new ConnectionLost();
           // The line broke after the agent had finished, so there is nothing left to carry on with.
@@ -110,7 +131,7 @@ export function overAcp(program: AcpProgram): Engine {
           if (error instanceof RequestError && error.code === notSignedIn) run.on({ type: "signIn" });
           else throw error;
         } finally {
-          connection.close();
+          connection?.close();
         }
       })();
 
@@ -124,7 +145,7 @@ async function history(program: AcpProgram, setup: Setup): Promise<Turn[]> {
   let messageId: string | null | undefined;
   const read = reader(program, (event) => isForChat(event) && turns.at(-1)?.events.push(event));
   const nobody = async () => false;
-  const connection = await connect(program, setup, nobody, (update) => {
+  const connection = await connect(setup, await program.command(setup), nobody, (update) => {
     if (update.sessionUpdate !== "user_message_chunk") return read(update);
     // Some agents give a message a new id in every replay, so it is known by its place.
     if (update.messageId !== messageId) turns.push({ id: String(turns.length + 1), text: "", events: [] });
@@ -144,19 +165,22 @@ async function history(program: AcpProgram, setup: Setup): Promise<Turn[]> {
   return turns;
 }
 
-const hello = (agent: Client) =>
+export const hello = (agent: Client) =>
   agent.request(methods.agent.initialize, {
     protocolVersion: 1,
     clientCapabilities: { session: { notices: {} } }, // or fx mixes its own remarks into the reply
   });
 
-async function connect(
-  program: AcpProgram,
-  setup: Setup,
-  ask: Run["ask"],
+type Connection = Awaited<ReturnType<typeof connect>>;
+
+/** Starts an agent and talks to it. ask answers when it wants to be allowed something. */
+export async function connect(
+  place: Pick<Setup, "box" | "sessionId" | "folder">,
+  command: Command,
+  ask: (toolCall: ToolCallUpdate) => Promise<boolean>,
   read: (update: SessionUpdate) => void,
 ) {
-  const channel = await startAgent(setup.box, setup.sessionId, setup.folder, await program.command(setup));
+  const channel = await startAgent(place.box, place.sessionId, place.folder, command);
   let problem = "";
   channel.stderr.on("data", (bytes: Buffer) => {
     problem = (problem + bytes).slice(-2000);
@@ -165,8 +189,7 @@ async function connect(
   const connection = client({ name: "Cortex" })
     .onRequest(methods.client.session.requestPermission, async ({ params }) => {
       const { toolCall, options } = params;
-      const diffs = diffsIn(toolCall.content);
-      const allowed = await ask({ ...program.describe(callFrom(toolCall)), ...(diffs && { diffs }) });
+      const allowed = await ask(toolCall);
       const option = options.find(({ kind }) => kind === (allowed ? "allow_once" : "reject_once"));
       return {
         outcome: option ? { outcome: "selected", optionId: option.optionId } : { outcome: "cancelled" },
@@ -181,11 +204,18 @@ async function connect(
 async function openConversation(program: AcpProgram, run: Run, agent: Client): Promise<string> {
   const options = { cwd: run.folder, mcpServers: toolsFor(run) };
   if (run.agentId) {
-    await agent.request(methods.agent.session.resume, { sessionId: run.agentId, ...options });
+    const { configOptions } = await agent.request(methods.agent.session.resume, {
+      sessionId: run.agentId,
+      ...options,
+    });
+    await program.opened?.(agent, run.agentId, configOptions ?? [], run);
     return run.agentId;
   }
-  const more = program.newConversation?.(run);
-  const { sessionId } = await agent.request(methods.agent.session.new, { ...options, ...more });
+  const { sessionId, configOptions } = await agent.request(methods.agent.session.new, {
+    ...options,
+    ...program.newConversation?.(run),
+  });
+  await program.opened?.(agent, sessionId, configOptions ?? [], run);
   return sessionId;
 }
 

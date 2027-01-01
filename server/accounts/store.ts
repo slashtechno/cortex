@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
-import type { Kind } from "./kinds.ts";
+import type { AgentCommands, Kind } from "./kinds.ts";
 
 export type Account = {
   id: string;
@@ -11,7 +11,7 @@ export type Account = {
   url: string;
   key: string;
   created_at: number;
-};
+} & AgentCommands;
 
 export const listAccounts = (userId: string) =>
   db.prepare("SELECT * FROM accounts WHERE user_id = ? ORDER BY created_at").all(userId) as Account[];
@@ -20,24 +20,23 @@ export const listAccounts = (userId: string) =>
 export const getAccount = (userId: string, id: string | null) =>
   db.prepare("SELECT * FROM accounts WHERE id = ? AND user_id = ?").get(id, userId) as Account | undefined;
 
-export type NewAccount = Pick<Account, "name" | "kind" | "url" | "key">;
+export type NewAccount = Pick<Account, "name" | "kind" | "url" | "key"> & Partial<AgentCommands>;
 
-export function addAccount(userId: string, { name, kind, url, key }: NewAccount) {
+export function addAccount(userId: string, account: NewAccount) {
+  const { name, kind, url, key, install = "", command = "", sign_in = "" } = account;
   const id = randomUUID().slice(0, 8);
   db.prepare(
-    "INSERT INTO accounts (id, user_id, name, kind, url, key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  ).run(id, userId, name, kind, url.replace(/\/+$/, ""), key, Date.now());
+    `INSERT INTO accounts (id, user_id, name, kind, url, key, install, command, sign_in, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, userId, name, kind, url.replace(/\/+$/, ""), key, install, command, sign_in, Date.now());
   changed(userId, "accounts");
   return getAccount(userId, id)!;
 }
 
-export function changeAccount({ id, user_id, name, url, key }: Account) {
-  db.prepare("UPDATE accounts SET name = ?, url = ?, key = ? WHERE id = ?").run(
-    name,
-    url.replace(/\/+$/, ""),
-    key,
-    id,
-  );
+export function changeAccount({ id, user_id, name, url, key, install, command, sign_in }: Account) {
+  db.prepare(
+    "UPDATE accounts SET name = ?, url = ?, key = ?, install = ?, command = ?, sign_in = ? WHERE id = ?",
+  ).run(name, url.replace(/\/+$/, ""), key, install, command, sign_in, id);
   changed(user_id, "accounts");
 }
 

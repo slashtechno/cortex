@@ -1,0 +1,134 @@
+# Changing the code
+
+You need Node 26 or newer, and macOS, Linux or WSL. Docker is not needed.
+
+```sh
+git clone https://github.com/slashtechno/cortex && cd cortex
+npm install
+npm run dev
+```
+
+Open the link it prints and choose a password. The page reloads as you edit, and the server restarts. Its data is in `data/`:
+delete that folder to start over, or set `CORTEX_DATA` to use another.
+
+You can look at every page like this. To have an agent do something you also need a pouch server, which can be
+[the one in Docker](install.md#everything-on-one-computer), and an account for models.
+
+Before you send a change:
+
+```sh
+npm run format   # writes the formatting
+npm run check    # types and mistakes
+npm test         # takes seconds
+npm run build    # the page, and the extension
+```
+
+## Where things are
+
+The server is TypeScript that Node runs as it is, with one SQLite file. The page is React, with components from
+[Mantine](https://mantine.dev). There is no code generator, no framework of our own and no build step for the server.
+
+```
+server/sessions      sessions and their chats. runs.ts keeps an agent working
+server/engines       how to talk to agents: claude.ts, fx.ts, and agent.ts for all others
+server/accounts      where models come from
+server/boxes         pouch, the SSH connection to a box, files, terminals, Git keys
+server/connections   mail, calendars, MCP servers, the user's own browser
+server/tools         what agents can use of Cortex, and approvals.ts, which decides what asks first
+server/schedules     also memories, push (notifications) and auth (signing in)
+server/migrations    the database's tables
+web/src              the page: a folder for each part, shared pieces in components, requests in lib
+extension            runs in the user's own browser
+test                 a file for each subject
+```
+
+A folder of the server has up to three usual files: `store.ts` is its SQL, `api.ts` answers the page, and `tools.ts` is what
+agents can do. To find the code for something you see on the page, search `web/src` for its text. The request next to it, such as
+`api.memories.$post`, leads to the `api.ts` with that path. The page takes its types from the server, so if you change an answer,
+`npm run check` shows what else has to change.
+
+Good files to read first: `server/memories/` is a whole feature in three short files. `web/src/settings/memory.tsx` is its page.
+Then `server/sessions/runs.ts`, with the next part beside it.
+
+## What happens to a message
+
+1. The page posts it. `sendMessage` in `runs.ts` writes it to the chat, and starts `work` if the agent is not working already.
+2. `work` connects to the box, starts the agent there over SSH, and goes round until every message is answered. If the connection
+   breaks, it connects again and has the agent carry on. After a restart of Cortex, `resumeSessions` does the same.
+3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of the chat.
+4. `changes.ts` passes each saved row on to every open page. A page that was away loads the rows again.
+5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait. It is told
+   to go on, and Cortex does the thing itself once the user allows it: `askForTool`.
+
+Agents reach Cortex's tools and models through the same SSH connection. `server/tools/gateway.ts` answers them.
+
+## Adding things
+
+**An agent to the list.** Copy the entry of OpenCode in `services`, in `server/accounts/kinds.ts`, and change its name and commands.
+That is all, if the agent speaks [ACP](https://agentclientprotocol.com). `server/engines/agent.ts` runs them all, on top of
+`acp.ts`, which fx uses too.
+
+**A connection.** Another mail provider or MCP server is an entry in `server/connections/services.ts`. A new kind takes more:
+
+1. In `store.ts`, what it has to remember.
+2. In `services.ts`, its name in the list.
+3. In `api.ts`, the fields of its form, and a check that they are right.
+4. A file with its tools, as `calendar.ts` has, and a line in `toolsOf` in `tools.ts`.
+5. In `web/src/settings/connections.tsx`, its icon and fields.
+
+**A tool for agents.** Write it in the `tools.ts` of its feature, in the list that is there:
+
+```ts
+tool({
+  name: "count_memories",
+  description: "Says how many memories the user has.",
+  input: z.object({}),
+  run: (_input, { user_id }) => String(listMemories(user_id).length),
+}),
+```
+
+Agents see it the next time they start. `server/tools/list.ts` joins the lists. A tool that changes something also needs `asks`,
+which returns what the user reads before allowing it. Without `asks` it is never asked about. `save_memory` in
+`server/memories/tools.ts` is an example.
+
+**A setting.** One value for a user needs no new table: `getSetting` and `setSetting` in `server/db.ts` keep it under a name.
+For one of a box, add it to `Choices` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
+`web/src/box/box-settings.tsx`.
+
+**A change to the database.** Add a file to `server/migrations` with the next number, such as `007_labels.sql` after `006`. It runs once, when
+Cortex starts. Do not change a file that somebody may have run already. A table with things of a user needs
+`user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call `changed(userId, "labels")`: every open
+page then loads what it keeps under the key `["labels"]` again.
+
+**The extension.** `npm run build`, then load the folder `extension/dist` in `chrome://extensions` with "Load unpacked". Press
+its reload button there after each build.
+
+## Tests
+
+`npm test` needs no box and no model. One file at a time:
+
+```sh
+node --import ./test/setup.ts --test test/schedules.test.ts
+```
+
+`setup.ts` gives each file a database of its own, so no test touches yours.
+
+`boxes.test.ts` and `sessions.test.ts` use a real box, and skip what you do not name. Run them if you change `server/boxes`,
+`server/engines` or `runs.ts`. Use a box that is only for tests:
+
+```sh
+export POUCH_URL=https://pouch.example.com POUCH_BOX=test
+export POUCH_TOKEN=...    # after "pouch login", in pouch's config.json. "pouch status" says where that is
+export TEST_FX="http://localhost:11434/v1 qwen3-coder"    # the address and name of a model that needs no key
+npm test
+```
+
+The top of `sessions.test.ts` has the names for the other agents. The model has to be good at using tools, or the tests fail because
+of it.
+
+`npm run screenshots` makes the pictures in the README again, of an invented person. It needs Chrome.
+
+## Before you change how it works
+
+[AGENTS.md](../AGENTS.md) has the rules the code follows, for people and agents alike: what Cortex promises, what it leaves out,
+which word is used for what, and how the page should look.

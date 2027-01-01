@@ -5,11 +5,11 @@ import { kinds } from "../accounts/kinds.ts";
 import { getAccount } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
+import { agent } from "../engines/agent.ts";
 import { claude } from "../engines/claude.ts";
-import { type Agent, ConnectionLost, interrupted, type Setup } from "../engines/engine.ts";
+import { type Agent, ConnectionLost, type Engine, interrupted, type Setup } from "../engines/engine.ts";
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
-import { opencode } from "../engines/opencode.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Deed, Item } from "./items.ts";
@@ -32,7 +32,7 @@ import {
 import { transcript } from "./transcript.ts";
 import { chatWriter } from "./writer.ts";
 
-const engines = { claude, fx, opencode };
+const engines: Record<"claude" | "fx" | "agent", Engine> = { claude, fx, agent };
 
 function boxOf(sessionId: string) {
   const { user_id, box } = getSession(sessionId);
@@ -103,6 +103,8 @@ export async function openInTerminal(sessionId: string): Promise<string> {
     job.seen = true;
     try {
       const { engine, setup } = await prepare(sessionId, job, await boxOf(sessionId));
+      if (!engine.inTerminal || !engine.history)
+        throw new Error(`${setup.account.name} cannot open it. Start the agent itself here instead.`);
       const last = (await engine.history(setup)).at(-1)?.id ?? "";
       const command = await engine.inTerminal(setup);
       updateSession(sessionId, { terminal: last });
@@ -252,12 +254,15 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
   const account = getAccount(session.user_id, session.account_id);
   if (!account) throw new Error("The account this session used was removed. Choose another model.");
   const { engine } = kinds[account.kind];
-  let note: Item | undefined;
-  await installed(box, engine, () => {
-    const text = `Installing ${programs[engine].name} in this box. This happens once.`;
-    note = addItem(sessionId, { type: "note", data: { text } });
-  });
-  if (note) saveItem({ ...note, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
+  if (engine !== "agent") {
+    let note: Item | undefined;
+    await installed(box, engine, () => {
+      const text = `Installing ${programs[engine].name} in this box. This happens once.`;
+      note = addItem(sessionId, { type: "note", data: { text } });
+    });
+    if (note)
+      saveItem({ ...note, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
+  }
   const setup: Setup = {
     sessionId,
     account,
@@ -265,6 +270,7 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
     token: job.token,
     model: session.model,
     mode: session.mode,
+    agentMode: session.agent_mode,
     folder: session.folder,
     agentId: session.agent_id,
     instructions: instructionsFor(session),
@@ -280,7 +286,7 @@ async function followTerminal(sessionId: string, job: Job, box: LiveBox) {
   if (job.stopped.signal.aborted) job.agent.stop();
   await job.agent.done;
   job.agent = undefined;
-  const turns = await engine.history(setup);
+  const turns = await engine.history!(setup); // openInTerminal made sure that it can
   const before = turns.findIndex(({ id }) => id === getSession(sessionId).terminal);
   const added = turns.slice(before + 1);
   if (added.length > 0) addItem(sessionId, { type: "note", data: { text: "Continued in a terminal." } });
@@ -326,11 +332,9 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
       else if (event.type === "signIn") {
         job.blocked = true;
         const { id, name, kind } = setup.account;
-        const plan = kinds[kind].signIn !== null;
-        const text = plan
-          ? `Sign in to ${name} in this box to go on.`
-          : `${name} did not accept the API key.`;
-        addItem(sessionId, { type: "note", data: { text, error: true, ...(plan && { signIn: id }) } });
+        const { inBox } = kinds[kind];
+        const text = inBox ? `Set up ${name} in this box to go on.` : `${name} did not accept the API key.`;
+        addItem(sessionId, { type: "note", data: { text, error: true, ...(inBox && { signIn: id }) } });
       } else if (event.type === "title") nameSession(sessionId, event.title);
       else chat.write(event);
     },

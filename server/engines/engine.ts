@@ -1,14 +1,14 @@
-// What Cortex needs from an agent. Each has one file that knows it: claude.ts, fx.ts, opencode.ts.
+// What Cortex needs from an agent. Each has one file that knows it: claude.ts, fx.ts, and agent.ts for any other.
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
-  /** The same agent set up the same way, but as its own interface on a terminal. */
-  inTerminal(setup: Setup): Promise<Command>;
+  /** The same agent set up the same way, but as its own interface on a terminal. Left out if it cannot be. */
+  inTerminal?(setup: Setup): Promise<Command>;
   /** Every message of the saved conversation with what followed it, oldest first. */
-  history(setup: Setup): Promise<Turn[]>;
+  history?(setup: Setup): Promise<Turn[]>;
 };
 
 export type Command = { env: Record<string, string>; command: string[] };
@@ -21,6 +21,8 @@ export type Setup = {
   account: Account;
   model: string;
   mode: "strict" | "auto";
+  /** One of the modes that an agent of the user's has of its own. Null for its usual one. */
+  agentMode: string | null;
   folder: string;
   box: LiveBox;
   /** Lets the agent use Cortex's tools and models, and says which session is asking. */

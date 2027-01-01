@@ -19,7 +19,7 @@ export type Schedule = {
   created_at: number;
 };
 
-export type Start = Pick<NewSession, "box" | "folder" | "account_id" | "model" | "mode">;
+export type Start = Pick<NewSession, "box" | "folder" | "account_id" | "model" | "agent_mode" | "mode">;
 
 export type NewSchedule = Omit<Schedule, "id" | "user_id" | "paused" | "next_at" | "last_id" | "created_at">;
 

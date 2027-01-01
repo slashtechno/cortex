@@ -307,7 +307,7 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
       </Text>
       {signIn && (
         <Button size="xs" onClick={() => setSigningIn(true)}>
-          Sign in
+          Set up
         </Button>
       )}
       {error && last && !session.working && (

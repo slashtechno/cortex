@@ -1,56 +1,14 @@
 # Working on Cortex
 
 Cortex is a self-hosted home for AI agents, for one person. Each session is Claude Code, fx or
-OpenCode working in a box, a small Linux machine made by [pouch](https://github.com/slashtechno/pouch).
+another agent working in a box, a small Linux machine made by [pouch](https://github.com/slashtechno/pouch).
 Cortex starts sessions, shows them, runs them on a schedule, and gives them mail, calendar,
 memory and the user's own browser. It never runs a model itself.
 
 Its owner is a hobbyist who wants to read, maintain and re-architect all of it by hand.
 
-## Finding your way
-
-```
-npm install
-npm run dev      Cortex at localhost:5173, restarted and reloaded as you edit
-npm run check    types, mistakes and formatting; npm run format writes the formatting
-npm run screenshots   the pictures in the README, of an invented person. Needs Chrome
-npm test         tests that need a box or a model are skipped unless you name one, see test/
-npm run build    the page, and the extension that Cortex offers for download
-```
-
-The server is Node running the TypeScript as it is, with one SQLite file. The page is React.
-
-| Folder                                         | What is in it                                                                      |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `server/sessions`                              | sessions and their chats; `runs.ts` is the heart: it keeps an agent working        |
-| `server/engines`                               | how to talk to each agent, in a file of its own behind `engine.ts`                 |
-| `server/boxes`                                 | pouch, the SSH line to a box, its files, terminals, Git keys                       |
-| `server/tools`                                 | the MCP server agents use, and `approvals.ts`, which decides what asks first       |
-| `server/connections`                           | mail, calendars, the user's browser, MCP                                           |
-| `server/accounts`                              | where models come from                                                             |
-| `server/schedules`, `memories`, `push`, `auth` | what they say                                                                      |
-| `web/src`                                      | the page: a folder for each part, shared pieces in `components`, requests in `lib` |
-| `extension`                                    | the part that runs in the user's own browser, and keeps the sites agents may use   |
-
-A feature's folder has `store.ts` (its SQL), `api.ts` (what the page asks) and `tools.ts` (what agents can do),
-as far as it needs them. The web app takes its types from the server, so a changed answer shows as a type error.
-
-What happens to a message:
-
-1. The page posts it. `sendMessage` in `runs.ts` writes it to the chat and starts `work` if nothing runs.
-2. `work` connects to the box, starts the agent there over SSH, and goes round again until every message is
-   answered. If the line breaks, it connects again and lets the agent carry on.
-3. The engine turns what the agent says into events, and `writer.ts` writes them to the chat as rows.
-4. Each saved row goes to every open page through `changes.ts`. A page that was away loads the rows again.
-5. An agent asks before a step in one of two ways. For its own commands and edits it waits (`askUser`). For a
-   tool of Cortex it is told to go on, and Cortex does the thing itself once it is allowed (`askForTool`).
-
-To add an agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com): a file like `engines/opencode.ts`
-that says what is special about it, how to install it in `engines/install.ts`, its entry in `engines` in `sessions/runs.ts`,
-and in `accounts` the kind of account it is for (`kinds.ts`) and how to list its models (`models.ts`).
-
-To add a kind of connection: an entry in `connections/services.ts`, its form fields and check in
-`connections/api.ts`, its tools in `connections/tools.ts`, and its form in `web/src/settings/connections.tsx`.
+Read [docs/developing.md](docs/developing.md) first: it has the commands, the folders, what happens to a message, how to add
+things, and the tests. This page has the rules.
 
 ## Pillars
 
@@ -65,8 +23,8 @@ When two conflict, the earlier one wins.
    edited, exported and deleted.
 4. **Real boundaries.** Agents work inside boxes. Mail, calendar and browser control stay in
    Cortex, which asks before they change anything. What is not protected is said plainly.
-5. **Any model, account or computer.** What is special about an agent stays in that
-   engine's file. No sizes, names or time limits that fit one machine.
+5. **Any model, agent, account or computer.** What is special about Claude Code or fx stays in its
+   engine's file. Any other agent is an entry in a list, without code. No sizes, names or time limits that fit one machine.
 6. **Few features, all finished.** Ask what breaks without it. Another product having it, or an
    older Cortex having it, is not a reason.
 7. **Use maintained libraries, but do not build around them.** Each is used in one place and can
@@ -89,16 +47,17 @@ When two conflict, the earlier one wins.
 - **Nothing happens by a rule the user cannot see.** No choice is copied from what was used last, or guessed.
 - **Plan sign-ins belong to the agent.** The user signs in to it inside a box.
   Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys stay in
-  Cortex: an agent reaches its model through Cortex, which adds the key, so no key enters a box.
+  Cortex: Claude Code and fx reach their model through Cortex, which adds the key, so no key enters a box. Another agent
+  keeps its own keys, in the box.
 - **Everything belongs to one user,** and a request for somebody else's thing gets "not found".
   Each user connects to pouch themselves, so pouch keeps their boxes apart. The only role is admin,
   who adds and removes people.
-- **Cortex installs the agents itself,** in fixed versions and its own folder of the box.
+- **Cortex installs Claude Code and fx itself,** in fixed versions and its own folder of the box. Another agent is installed by
+  the command in its account, and is the user's own: it uses the settings and sign-in it has in the box.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
   command and sockets in `/tmp`. Something new outside it must be added to `server/boxes/scripts.ts`.
-- **Claude Code is for Claude models,** and fx for all others, except OpenCode's own, which
-  answer no other agent. From February 16, 2027 Claude Code's Auto
-  mode no longer checks what other models do.
+- **Claude Code is for Claude models,** and fx for all others. From February 16, 2027 Claude Code's Auto
+  mode no longer checks what other models do. Every other agent goes through the Agent Client Protocol, in `engines/agent.ts`.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
   Cortex does itself (undoing file changes, with a copy of the folder for each message), or every session goes without. A difference that
@@ -106,8 +65,8 @@ When two conflict, the earlier one wins.
 - **Keys that act as the user stay in Cortex.** A box asks for each Git signature, over SSH's own agent protocol
   to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so
   Cortex does not do it.
-- **One setup per agent.** `cortex` in a box opens a session in its agent's own interface, with exactly what
-  the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
+- **One setup for web and terminal.** `cortex` in a box opens a session of Claude Code or fx in the agent's own interface, with
+  exactly what the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
   conversation has room for one writer. What was said there comes back through the same reader.
 - **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and is
   agent-browser, which sends out live pictures by itself. To change it: that file, `boxes/watch.ts`, which passes the

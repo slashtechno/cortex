@@ -29,7 +29,9 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   const [chosenBox, setBox] = useState(from?.box ?? props.session?.box);
   const [own, setOwn] = useState<Defaults>({
     mode: from?.mode,
-    model: from?.account_id ? { account_id: from.account_id, model: from.model } : undefined,
+    model: from?.account_id
+      ? { account_id: from.account_id, model: from.model, agent_mode: from.agent_mode }
+      : undefined,
   });
   const box = chosenBox ?? boxes[0]?.name ?? null;
   const start = useStart(box);
@@ -54,7 +56,9 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
             : {
                 session_id: null,
                 start: {
-                  ...{ box: box!, account_id: model!.account_id, model: model!.model, mode: mode! },
+                  box: box!,
+                  ...model!,
+                  mode: mode!,
                   folder: box === from?.box ? from.folder : usualFolder,
                 },
               }),

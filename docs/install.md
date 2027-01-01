@@ -1,7 +1,7 @@
 # Installing
 
 Cortex is one container with one folder of data. It needs a [pouch](https://github.com/slashtechno/pouch)
-server, where the agents work.
+server, where the agents work. What to do once it runs is in [Using Cortex](using.md).
 
 ## With a pouch server you have
 
@@ -40,6 +40,9 @@ On a laptop, work pauses while it sleeps and goes on when it wakes.
 
 Use HTTPS. Notifications, passkeys and adding Cortex to a phone's home screen need it.
 
+Once it has HTTPS, turn on "Notifications on this device" in Settings, Profile. On an iPhone, add Cortex to the home
+screen first, and do it there.
+
 **Tailscale.** Turn on HTTPS certificates in Tailscale's admin page, create an auth key there, and put these in `.env`:
 
 ```sh
@@ -65,25 +68,6 @@ Lines in `.env`, beside `compose.yaml`. `docker compose up -d` applies a change.
 
 Without Docker, install Node 26 or newer and run `npm ci`, `npm run build` and `npm start`. Its data is then in the folder
 `data`, or where `CORTEX_DATA` says, and it listens where `CORTEX_HOST` and `CORTEX_PORT` say.
-
-## Models on your own machine
-
-Add an account for a local server in Settings. From Docker, Ollama on the same machine is at
-`http://host.docker.internal:11434/v1`. On Linux, Ollama has to listen on more than `localhost`: set
-`OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long instructions, so give the model a context
-of at least 32,000 tokens (`OLLAMA_CONTEXT_LENGTH=32768`).
-
-## OpenCode
-
-OpenCode has free models that need no sign-in, and sells access to more. Add it in Settings, Accounts, then choose "Set up" in
-the list of models of each box that should have it, and Done. [Its list](https://opencode.ai/docs/zen) says which free models learn from
-what you send: give those a box without private files. A working session takes about 600 MB of memory.
-
-## Your own browser
-
-Add "Your own browser" in Settings, Connections. It shows how to install the extension. An agent can then ask for a site, and
-the Cortex button in your browser asks you. After an update of Cortex, download the extension again if something in it
-stops working.
 
 ## Updating and backups
 

@@ -102,7 +102,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
               onClick={() =>
                 confirm(
                   `Remove Cortex from ${box.name}?`,
-                  "Its sessions stop and go to the archive. The agents, their sign-ins and the copies for undoing changes are deleted from the box. Your own files stay.",
+                  "Its sessions stop and go to the archive. The agents that Cortex installed, their sign-ins and the copies for undoing changes are deleted from the box. Your own files stay, and so do agents you added.",
                   "Remove",
                   () => clean.mutate(),
                 )

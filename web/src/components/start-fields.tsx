@@ -1,5 +1,6 @@
 import { Stack } from "@mantine/core";
 import { type Defaults, startWith } from "../../../server/sessions/defaults.ts";
+import { useAsksAbout } from "../lib/api.ts";
 import { Choose, SettingRow } from "./choose.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 
@@ -17,6 +18,7 @@ export function StartFields(props: {
   const { own, onChange, box } = props;
   const above = startWith(props.above?.values ?? {});
   const now = startWith(props.above?.values ?? {}, own);
+  const asksAbout = `Ask before ${useAsksAbout(now.model?.account_id)}`;
   const row = (name: keyof Defaults, inherited: string) => ({
     about: props.above && `${own[name] ? `${props.above.name}: ${inherited}` : `As in ${props.above.name}`}`,
     restore: `Back to ${inherited}`,
@@ -32,10 +34,10 @@ export function StartFields(props: {
           onChange={(model) => onChange({ ...own, model })}
         />
       </SettingRow>
-      <SettingRow label="Ask before every change" {...row("mode", asks[above.mode])}>
+      <SettingRow label={asksAbout} {...row("mode", asks[above.mode])}>
         <Choose
           small
-          label="Ask before every change"
+          label={asksAbout}
           choices={asks}
           value={now.mode}
           onChange={(mode) => onChange({ ...own, mode })}

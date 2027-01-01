@@ -11,6 +11,8 @@ export type Session = {
   folder: string;
   account_id: string | null;
   model: string;
+  /** Which of its own modes the agent works in, if it is one that the user added. Null for its usual one. */
+  agent_mode: string | null;
   mode: "strict" | "auto";
   working: number;
   /** 1 while an approval waits for the user. */
@@ -71,14 +73,14 @@ export function boxesInUse() {
 export type NewSession = Pick<
   Session,
   "user_id" | "title" | "box" | "folder" | "account_id" | "model" | "mode"
->;
+> & { agent_mode?: string | null };
 
 export function addSession(session: NewSession): Session {
   const id = randomUUID().slice(0, 8);
   const now = Date.now();
   db.prepare(
-    `INSERT INTO sessions (id, user_id, title, box, folder, account_id, model, mode, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sessions (id, user_id, title, box, folder, account_id, model, agent_mode, mode, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     session.user_id,
@@ -87,6 +89,7 @@ export function addSession(session: NewSession): Session {
     session.folder,
     session.account_id,
     session.model,
+    session.agent_mode ?? null,
     session.mode,
     now,
     now,

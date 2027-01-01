@@ -1,22 +1,22 @@
 # Cortex
 
-Give work to coding agents from any browser, and come back to it when it is done. Claude Code,
-[fx](https://github.com/vercel-labs/fx) or [OpenCode](https://opencode.ai) works in a small Linux machine of yours, made by
-[pouch](https://github.com/slashtechno/pouch). It keeps going with your laptop closed.
+Give work to coding agents from any browser, and come back when it is done. They work in small Linux machines of
+yours, called boxes, which [pouch](https://github.com/slashtechno/pouch) makes. They keep going with your laptop closed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-dark.png">
   <img alt="A session in which the agent asks before it changes a file, with the change shown" src="docs/images/session-light.png">
 </picture>
 
-- **Any model.** A Claude or ChatGPT plan, an API key, Ollama Cloud, OpenCode's free models, or a model on your own machine.
-- **You see what happens.** Every step is in the chat, with the files it changed, its browser
-  live, and a terminal. Edit a message to go back, and the files go back too.
-- **It asks first.** Choose in each session whether the agent asks before every change, or only
-  when it is unsure. OpenCode can do the first, or not ask at all: see [Security](docs/security.md).
-- **It reaches what you connect.** Mail, a calendar, Notion and other MCP servers, and your own browser on the
-  sites you allow. Your passwords stay in Cortex.
-- **It works while you are away.** A schedule starts a session, or continues one. Your phone tells you about the result.
+Use Claude Code with a Claude plan or key. Use [fx](https://github.com/vercel-labs/fx) with a ChatGPT plan, an API key
+or a model on your own machine. Or add another agent, such as [OpenCode](https://opencode.ai) with its free models.
+
+You see every step, the files that changed, and the box's browser live. Edit a message to go back, and the files can go
+back too. Turn on "Ask before every change" when you want to look at each one first.
+
+Agents can push to your Git server and sign commits, read and send mail, look in your calendar, use Notion and other
+MCP servers, and use your own browser on the sites you allow. Your passwords and Git keys stay in Cortex. A schedule
+gives them work while you are away, and your phone tells you about the result.
 
 <table><tr>
   <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: one session needs you, one has a new result, one is working" src="docs/images/home-light.png"></picture></td>
@@ -25,7 +25,7 @@ Give work to coding agents from any browser, and come back to it when it is done
 
 ## Start
 
-You need a pouch server and Docker.
+You need Docker and a pouch server.
 
 ```sh
 git clone https://github.com/slashtechno/cortex && cd cortex
@@ -33,14 +33,15 @@ docker compose up -d --build
 docker compose logs cortex    # has a link in it: open it and choose a password
 ```
 
-Cortex then asks for the address of your pouch server and an account for models.
-[Installing](docs/install.md) has other ways: both on one computer, HTTPS, and your phone.
+Cortex then asks for the address of your pouch server and an account for models. No pouch server yet?
+[Installing](docs/install.md) shows how to run both on one computer.
 
-## More
+## Read on
 
-- [Installing](docs/install.md), updating and backups
+- [Installing](docs/install.md): HTTPS, your phone, updates and backups
+- [Using Cortex](docs/using.md): other agents, Git, mail, your browser, schedules, the terminal
 - [Security](docs/security.md): what is protected from what, and what is not
-- [AGENTS.md](AGENTS.md): how the code is arranged, for people too
+- [Changing the code](docs/developing.md): a tour, and how to add things
 - [Roadmap](ROADMAP.md)
 
 [MIT](LICENSE)

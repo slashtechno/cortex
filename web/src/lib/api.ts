@@ -60,6 +60,11 @@ export const useSessions = () =>
   useQuery({ queryKey: ["sessions"], queryFn: () => send(api.sessions.$get()) });
 export const useAccounts = () =>
   useQuery({ queryKey: ["accounts"], queryFn: () => send(api.accounts.$get()) });
+/** What "Ask before …" covers. An agent that the user added decides by itself what it asks about in the box. */
+export function useAsksAbout(accountId: string | null | undefined) {
+  const kind = useAccounts().data?.find(({ id }) => id === accountId)?.kind;
+  return kind === "agent" ? "every change outside the box" : "every change";
+}
 export const useConnections = () =>
   useQuery({ queryKey: ["connections"], queryFn: () => send(api.connections.$get()) });
 export const useMemories = () =>

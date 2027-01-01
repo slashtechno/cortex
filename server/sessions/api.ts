@@ -21,11 +21,12 @@ const settings = z.object({
   title: z.string().trim().min(1, "Give it a name").max(200),
   model: z.string().min(1, "Choose a model"),
   account_id: z.string().min(1, "Choose a model"),
+  agent_mode: z.string().nullish(),
   mode: z.enum(["strict", "auto"]),
 });
 
 export const defaults = z.object({
-  model: z.object({ account_id: z.string(), model: z.string() }).optional(),
+  model: z.object({ account_id: z.string(), model: z.string(), agent_mode: z.string().nullish() }).optional(),
   mode: z.enum(["strict", "auto"]).optional(),
 });
 

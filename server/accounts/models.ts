@@ -1,28 +1,28 @@
 import type { LiveBox } from "../boxes/live.ts";
+import { askAgent } from "../engines/agent.ts";
 import { inAccount, programs } from "../engines/install.ts";
-import { prepare } from "../engines/opencode.ts";
+import type { Kind } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
-/** The models an account offers. A plan is asked in a box, where it is signed in. */
-export async function listModels(account: Account, box: () => Promise<LiveBox>): Promise<string[]> {
-  switch (account.kind) {
+/** What an account lets the user choose. modes are an agent's own, which only an agent the user added has. */
+export type Offer = { models: string[]; modes: { value: string; name: string }[] };
+
+/** What an account offers. What is signed in to in a box is asked there. */
+export async function listModels(account: Account, box: () => Promise<LiveBox>): Promise<Offer> {
+  if (account.kind === "agent") return askAgent(account, await box());
+  return { models: await modelsOf(account, account.kind, box), modes: [] };
+}
+
+async function modelsOf(account: Account, kind: Exclude<Kind, "agent">, box: () => Promise<LiveBox>) {
+  switch (kind) {
     case "claude":
       return ["opus", "sonnet", "haiku"]; // Claude Code's own names for the newest of each
     case "chatgpt": {
       const { code, out } = await (await box()).run(
-        `${inAccount(account)} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
+        `${inAccount(account, "fx")} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
       );
       if (code !== 0) throw new Error("Sign in to this account in the box to see its models");
       return JSON.parse(out).ids;
-    }
-    case "opencode": {
-      const opened = await box();
-      // Signing in installs it. Looking at a list must not put it in every box.
-      if ((await opened.run(`test -x ${programs.opencode.path}`)).code !== 0)
-        throw new Error("OpenCode is not in this box yet");
-      await prepare(opened, account);
-      const { out } = await opened.run(`${inAccount(account)} ${programs.opencode.path} models --standalone`);
-      return out.split("\n").filter((line) => /^\S+\/\S+$/.test(line));
     }
     case "anthropic":
       return fetchModels(`${account.url}/v1/models?limit=100`, {

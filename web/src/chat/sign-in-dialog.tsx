@@ -1,13 +1,12 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { kinds } from "../../../server/accounts/kinds.ts";
 import { Terminal } from "../box/terminal.tsx";
 import { Loaded, Problem } from "../components/ui.tsx";
 import { api, send, useAccounts, useAction } from "../lib/api.ts";
 import classes from "./chat.module.css";
 
-/** Signs in to a plan with the agent's own sign-in, in the box. Cortex never sees it. */
+/** Gets an account ready with the agent's own sign-in, in the box. Cortex never sees it. */
 export function SignInDialog({
   account,
   box,
@@ -20,7 +19,7 @@ export function SignInDialog({
   onDone?: () => void;
 }) {
   const queries = useQueryClient();
-  const kind = useAccounts().data?.find(({ id }) => id === account)?.kind;
+  const { kind, name = "" } = useAccounts().data?.find(({ id }) => id === account) ?? {};
   const [address, setAddress] = useState("");
   const command = useQuery({
     queryKey: ["sign-in", account, box],
@@ -38,16 +37,13 @@ export function SignInDialog({
     onClose();
   };
   return (
-    <Modal
-      opened
-      onClose={close}
-      title={`${kind && kinds[kind].free ? "Set up" : "Sign in"}, in ${box}`}
-      size="xl"
-    >
+    <Modal opened onClose={close} title={`Set up ${name}, in ${box}`} size="xl">
       <Stack>
         <Text size="sm">
-          {kind && kinds[kind].free && `${kinds[kind].about} For those, press Done. To use your account: `}
-          Press Enter in the terminal, open the address it shows, and sign in there.
+          {kind === "agent" &&
+            "This installs it, then signs in. If you need no sign-in, press Done once it is installed. "}
+          Press Enter in the terminal,{" "}
+          {kind === "agent" ? "and follow what it says." : "open the address it shows, and sign in there."}
           {kind === "claude" && " Then paste the code you get back into the terminal."}
         </Text>
         <div className={classes.signInTerminal}>

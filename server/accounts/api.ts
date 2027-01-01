@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox, openRunning } from "../boxes/live.ts";
-import { inAccount, installed, programs } from "../engines/install.ts";
+import { installed, signInCommand } from "../engines/install.ts";
 import { body } from "../http.ts";
 import { boxesInUse } from "../sessions/store.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
@@ -14,6 +14,9 @@ const newAccount = z.object({
   kind: z.enum(Object.keys(kinds) as [Kind, ...Kind[]]),
   url: z.union([z.literal(""), z.url("Enter a full address, starting with http")]).default(""),
   key: z.string().trim().default(""),
+  install: z.string().trim().default(""),
+  command: z.string().trim().default(""),
+  sign_in: z.string().trim().default(""),
 });
 
 export const accounts = new Hono<SignedIn>()
@@ -29,7 +32,8 @@ export const accounts = new Hono<SignedIn>()
   .post("/accounts", body(newAccount), async (c) => {
     const input = c.req.valid("json");
     if (input.kind === "anthropic") input.url ||= "https://api.anthropic.com";
-    if (kinds[input.kind].signIn === null) {
+    if (input.kind === "agent" && !input.command) return c.json({ error: "Enter what starts it" }, 400);
+    if (!kinds[input.kind].inBox) {
       if (!input.url) return c.json({ error: "Enter an address" }, 400);
       await listModels({ ...input, id: "", user_id: "", created_at: 0 }, noBox); // fails if the key or address is wrong
     }
@@ -37,10 +41,10 @@ export const accounts = new Hono<SignedIn>()
     return c.json({ id });
   })
   .put("/accounts/:id", body(newAccount.omit({ kind: true })), async (c) => {
-    const { name, url, key } = c.req.valid("json");
+    const { url, key, ...rest } = c.req.valid("json");
     const account = store.getAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
-    const changed = { ...account, name, url: url || account.url, key: key || account.key };
+    const changed = { ...account, ...rest, url: url || account.url, key: key || account.key };
     if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
     store.changeAccount(changed);
     return c.json({});
@@ -62,16 +66,13 @@ export const accounts = new Hono<SignedIn>()
     const box = c.req.query("box");
     return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
   })
-  /** What to run in a box's terminal to sign in to a plan there. */
+  /** What to run in a box's terminal to get an account ready there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {
     const account = store.getAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
-    const { signIn, engine } = kinds[account.kind];
-    await installed(await openBox(c.var.user.id, c.req.param("box")), engine);
-    const folder = `mkdir -p ${accountFolder(account.id)}`;
-    return c.json({
-      command: `${folder}; ${inAccount(account)} ${programs[engine].path} ${signIn}`,
-    });
+    const { engine } = kinds[account.kind];
+    if (engine !== "agent") await installed(await openBox(c.var.user.id, c.req.param("box")), engine);
+    return c.json({ command: signInCommand(account) });
   });
 
 const noBox = () => Promise.reject(new Error("Choose a box first"));

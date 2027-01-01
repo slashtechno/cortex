@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
 import { Files } from "../box/files.tsx";
@@ -25,7 +26,16 @@ import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
-import { api, type Session, send, useAction, useSchedules, useSessions, useStart } from "../lib/api.ts";
+import {
+  api,
+  type Session,
+  send,
+  useAction,
+  useAsksAbout,
+  useSchedules,
+  useSessions,
+  useStart,
+} from "../lib/api.ts";
 import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Browser } from "./browser.tsx";
@@ -67,10 +77,11 @@ function Chat({ session }: { session: Session }) {
   const asDefault =
     session.mode === start?.mode &&
     session.model === start.model?.model &&
-    session.account_id === start.model.account_id;
+    session.account_id === start.model.account_id &&
+    session.agent_mode === (start.model.agent_mode ?? null);
+  const asksAbout = useAsksAbout(session.account_id);
   const change = useAction(
-    (json: Partial<Pick<Session, "model" | "mode">> & { account_id?: string }) =>
-      send(api.sessions[":id"].$patch({ param, json })),
+    (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
     {
       onSuccess: () =>
         session.working && notifications.show({ message: "The agent does this from its next reply on." }),
@@ -135,6 +146,7 @@ function Chat({ session }: { session: Session }) {
               box={box}
               mode={session.mode}
               onMode={(mode) => change.mutate({ mode })}
+              asksAbout={asksAbout}
               onSend={(text, key) => send(api.sessions[":id"].messages.$post({ param, json: { text, key } }))}
               menu={
                 <Menu.Item leftSection={<CalendarClock size={16} />} onClick={() => setScheduling(true)}>
@@ -151,7 +163,15 @@ function Chat({ session }: { session: Session }) {
             >
               <ModelPicker
                 box={box}
-                value={session.account_id ? { account_id: session.account_id, model: session.model } : null}
+                value={
+                  session.account_id
+                    ? {
+                        account_id: session.account_id,
+                        model: session.model,
+                        agent_mode: session.agent_mode,
+                      }
+                    : null
+                }
                 onChange={(choice) => change.mutate(choice)}
               />
             </Composer>

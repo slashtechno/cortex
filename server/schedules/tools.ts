@@ -70,12 +70,12 @@ export const scheduleTools: Tool[] = [
       };
     },
     run({ id, text, timing, new_session }, session) {
-      const { user_id, box, folder, account_id, model, mode } = session;
+      const { user_id, box, folder, account_id, model, agent_mode, mode } = session;
       const { session_id, start } =
         id && new_session === undefined
           ? own(session, id)
           : new_session
-            ? { session_id: null, start: { box, folder, account_id, model, mode } }
+            ? { session_id: null, start: { box, folder, account_id, model, agent_mode, mode } }
             : { session_id: session.id, start: null };
       const saved = saveSchedule(
         user_id,

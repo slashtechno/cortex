@@ -12,6 +12,7 @@ const start = z.object({
   folder: z.string().startsWith("/", "Choose a folder"),
   account_id: z.string({ error: "Choose a model" }).min(1, "Choose a model"),
   model: z.string().min(1, "Choose a model"),
+  agent_mode: z.string().nullish(),
   mode: z.enum(["strict", "auto"]),
 });
 const when = {
