@@ -63,6 +63,12 @@ export function getSession(id: string): Session {
   return session;
 }
 
+export const modelsInUse = (accountId: string) =>
+  db
+    .prepare("SELECT DISTINCT model FROM sessions WHERE account_id = ?")
+    .all(accountId)
+    .map(({ model }) => model as string);
+
 /** The boxes that have sessions which are not archived, for each user. */
 export function boxesInUse() {
   const rows = db.prepare("SELECT DISTINCT user_id, box FROM sessions WHERE archived = 0").all() as Session[];

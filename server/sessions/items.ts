@@ -47,7 +47,12 @@ export type Approval = {
   /** "gone" when the agent stopped before the user answered. */
   answer: "waiting" | "allowed" | "refused" | "gone";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
-  action?: { tool: string; input: unknown; rule?: { connection: string; tool: string } };
+  action?: {
+    tool: string;
+    input: unknown;
+    /** Whose tool it is, when it is a connection's. The names of both can change before the answer. */
+    rule?: { connection: string; tool: string };
+  };
   /** Set when it is about a site in the user's own browser, and only a click there can allow it. */
   site?: { connection: string; host: string };
 };

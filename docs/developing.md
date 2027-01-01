@@ -42,10 +42,10 @@ extension            runs in the user's own browser
 test                 a file for each subject
 ```
 
-A folder of the server has up to three usual files: `store.ts` is its SQL, `api.ts` answers the page, and `tools.ts` is what
-agents can do. To find the code for something you see on the page, search `web/src` for its text. The request next to it, such as
-`api.memories.$post`, leads to the `api.ts` with that path. The page takes its types from the server, so if you change an answer,
-`npm run check` shows what else has to change.
+A folder of the server has up to three usual files: `store.ts` is its SQL, `api.ts` answers the page, and `tools.ts` is
+what agents can do. To find the code for something you see on the page, search `web/src` for its text. The request next to
+it, such as `api.memories.$post`, leads to the `api.ts` with that path. The page takes its types from the server, so if
+you change an answer, `npm run check` shows what else has to change.
 
 Good files to read first: `server/memories/` is a whole feature in three short files. `web/src/settings/memory.tsx` is its page.
 Then `server/sessions/runs.ts`, with the next part beside it.
@@ -53,12 +53,14 @@ Then `server/sessions/runs.ts`, with the next part beside it.
 ## What happens to a message
 
 1. The page posts it. `sendMessage` in `runs.ts` writes it to the chat, and starts `work` if the agent is not working already.
-2. `work` connects to the box, starts the agent there over SSH, and goes round until every message is answered. If the connection
-   breaks, it connects again and has the agent carry on. After a restart of Cortex, `resumeSessions` does the same.
-3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of the chat.
+2. `work` connects to the box, starts the agent there over SSH, and goes round until every message is answered. If the
+   connection breaks, it connects again and has the agent carry on. After a restart of Cortex, `resumeSessions` does the
+   same.
+3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of
+   the chat.
 4. `changes.ts` passes each saved row on to every open page. A page that was away loads the rows again.
-5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait. It is told
-   to go on, and Cortex does the thing itself once the user allows it: `askForTool`.
+5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
+   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`.
 
 In the box, each agent is a systemd service named after its session, so stopping it also stops everything it started.
 `server/engines/process.ts` is all of that. To look at it from a terminal of the box:
@@ -74,9 +76,9 @@ Agents reach Cortex's tools and models through the same SSH connection. `server/
 
 ## Adding things
 
-**An agent to the list.** Copy the entry of OpenCode in `services`, in `server/accounts/kinds.ts`, and change its name and commands.
-That is all, if the agent speaks [ACP](https://agentclientprotocol.com). `server/engines/agent.ts` runs them all, on top of
-`acp.ts`, which fx uses too.
+**An agent to the list.** Copy the entry of OpenCode in `services`, in `server/accounts/kinds.ts`, and change its name and
+commands. That is all, if the agent speaks [ACP](https://agentclientprotocol.com). `server/engines/agent.ts` runs them
+all, on top of `acp.ts`, which fx uses too.
 
 **A connection.** Another mail provider or MCP server is an entry in `server/connections/services.ts`. A new kind takes more:
 
@@ -105,14 +107,15 @@ which returns what the user reads before allowing it. Without `asks` it is never
 For one of a box, add it to `Choices` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
 `web/src/box/box-settings.tsx`.
 
-**A change to the database.** Add a file to `server/migrations` with the next number, such as `002_labels.sql` after `001`. It runs once, when
-Cortex starts. Do not change a file that somebody may have run already. A table with things of a user needs
-`user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call `changed(userId, "labels")`: every open
-page then loads what it keeps under the key `["labels"]` again.
+**A change to the database.** Add a file to `server/migrations` with the next number, such as `002_labels.sql` after
+`001`. It runs once, when Cortex starts. Do not change a file that somebody may have run already. A table with things of a
+user needs `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call
+`changed(userId, "labels")`: every open page then loads what it keeps under the key `["labels"]` again.
 
-**The extension.** Add a browser for this in Settings, Connections, download the extension there, and put the `cortex.json` from that zip in `extension/public`: it has the
-link to your Cortex, and git ignores it. Then `npm run build`, and load the folder `extension/dist` in `chrome://extensions` with
-"Load unpacked". Press its reload button there after each build.
+**The extension.** Add a browser for this in Settings, Connections, and download the extension there. Put the
+`cortex.json` from that zip in `extension/public`. It has the link to your Cortex, and git ignores it. Then run
+`npm run build`, and load the folder `extension/dist` in `chrome://extensions` with "Load unpacked". Press its reload
+button there after each build.
 
 ## Tests
 
@@ -134,8 +137,8 @@ export TEST_FX="http://localhost:11434/v1 qwen3-coder"    # the address and name
 npm test
 ```
 
-The top of `sessions.test.ts` has the names for the other agents. The model has to be good at using tools, or the tests fail because
-of it.
+The top of `sessions.test.ts` has the names for the other agents. The model has to be good at using tools, or the tests
+fail because of it.
 
 `npm run screenshots` makes the pictures in the README again, of an invented person. It needs Chrome.
 

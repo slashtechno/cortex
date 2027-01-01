@@ -209,7 +209,11 @@ async function saveFiles(session: Session, id: string, files: File[]) {
   const folder = posix.join(session.folder, "mail", id.replaceAll("/", "-"));
   const saved: string[] = [];
   for (const [index, { name, content }] of files.entries()) {
-    const plain = name.replace(/[/\0]/g, "-").replace(/^\.+/, "") || `file-${index + 1}`;
+    const plain =
+      name
+        .normalize("NFC")
+        .replace(/[/\0\s]+/g, "-")
+        .replace(/^\.+/, "") || `file-${index + 1}`;
     const path = posix.join(
       folder,
       saved.some((one) => one.endsWith(`/${plain}`)) ? `${index + 1}-${plain}` : plain,

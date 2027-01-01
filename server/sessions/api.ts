@@ -187,7 +187,7 @@ export const sessions = new Hono<SignedIn>()
     const items = store.listItems(session.id);
     const file = (name: string, type: string) => ({
       "content-type": type,
-      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name.toWellFormed())}`,
     });
     if (c.req.query("format") === "json")
       return c.body(

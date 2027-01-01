@@ -154,6 +154,8 @@ export function Composer(props: {
 /** Puts a file in the box, where the agent can open it like any other. */
 async function upload(box: string | null, file: File, index: number): Promise<string> {
   if (!box) throw new Error("Choose a box first");
-  const path = `~/uploads/${Date.now().toString(36)}-${index}/${file.name}`; // two can have the same name
+  // A Mac puts a space in the name of a screenshot that looks like any other but is not, and agents type the usual one.
+  const name = file.name.normalize("NFC").replace(/\s+/g, "-");
+  const path = `~/uploads/${Date.now().toString(36)}-${index}/${name}`; // two can have the same name
   return (await putFile(box, path, file)).path;
 }

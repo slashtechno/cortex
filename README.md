@@ -47,7 +47,7 @@ Cortex then asks for the address of your pouch server and an account for models.
 ## Read on
 
 - [Installing](docs/install.md): HTTPS, your phone, updates and backups
-- [Using Cortex](docs/using.md): other agents, Git, mail, your browser, schedules, the terminal
+- [Using Cortex](docs/using.md): other agents, Git, mail, your browser, schedules, skills, the terminal
 - [Security](docs/security.md): what is protected from what, and what is not
 - [Changing the code](docs/developing.md): a tour, and how to add things
 - [Roadmap](ROADMAP.md)

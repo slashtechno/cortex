@@ -83,7 +83,7 @@ async function openMcp(userId: string, id: string, redirect: string): Promise<st
 }
 
 function checkName(userId: string, name: string, id?: string) {
-  if (!prefixOf(name)) throw new Error("Use a name with letters or digits");
+  if (!prefixOf(name)) throw new Error("Include a letter from A to Z or a digit in the name");
   const taken = store
     .listConnections(userId)
     .some((one) => one.id !== id && prefixOf(one.name) === prefixOf(name));

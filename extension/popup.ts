@@ -1,4 +1,4 @@
-import { allow, allowedSites, disallow, load } from "./sites.ts";
+import { allow, allowedSites, disallow, keep, load } from "./sites.ts";
 
 const main = document.querySelector("main")!;
 
@@ -14,19 +14,18 @@ const button = (textContent: string, onclick: () => unknown) =>
 
 async function show() {
   const saved = await load();
+  const { temporary = [] } = saved;
   const sites = await allowedSites();
   const asked = (saved.asked ?? []).filter((site) => !sites.includes(site));
-  const ask = (site: string) => [
-    text(site),
-    element(
-      "div",
-      {},
-      button("Until the browser closes", () => allow(site, false, saved)),
-      button("Always", () => allow(site, true, saved)),
-    ),
-  ];
+  const ask = (site: string) => [text(site), button("Allow", () => allow(site, saved))];
   main.replaceChildren(
-    ...(asked.length > 0 ? [heading("An agent asks to use"), ...asked.flatMap(ask)] : []),
+    ...(asked.length > 0
+      ? [
+          heading("An agent asks to use"),
+          ...asked.flatMap(ask),
+          text("It can use a site until the Cortex tab group or the browser is closed."),
+        ]
+      : []),
     heading("Agents can use"),
     ...(sites.length === 0
       ? [
@@ -40,7 +39,8 @@ async function show() {
         "div",
         {},
         text(site),
-        button("Remove", () => disallow(site)),
+        ...(temporary.includes(site) ? [button("Always", () => keep(site))] : []),
+        button("Remove", () => keep(site).then(() => disallow(site))),
       ),
     ),
   );

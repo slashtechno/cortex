@@ -10,22 +10,25 @@ You can close the page. Home shows which sessions need you and which have a new 
 An account is where models come from: a plan, an API key, or a server of your own. Add one in Settings, Accounts.
 
 With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
-the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows. An API key stays in Cortex and works in every box.
+the page of the box, where you can also sign out. An API key stays in Cortex and works in every box.
 
-Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To open a session of Cortex, run `cortex`.
+Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To open a session of
+Cortex, run `cortex`.
 
-For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on more than `localhost`: set
-`OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long instructions, so give the model a context
-of at least 32,000 tokens (`OLLAMA_CONTEXT_LENGTH=32768`). Any other server that works like OpenAI's is "Another server".
+For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on
+more than `localhost`: set `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long
+instructions, so give the model a context of at least 32,000 tokens (`OLLAMA_CONTEXT_LENGTH=32768`). Any other server that
+works like OpenAI's is "Another server".
 
 You can change the model in the middle of a session. If the new one is from another account, its agent gets the chat so far as
 text. What new sessions start with is in Settings, Defaults.
 
 ## Another agent
 
-Claude plans and Anthropic API keys use Claude Code. All other plans, keys and servers use fx. To use a different agent, it has to speak the
-[Agent Client Protocol](https://agentclientprotocol.com) (ACP). That is a common language between agents and the programs that
-show them, so one program can work with many agents. The site has [a list of agents](https://agentclientprotocol.com/get-started/agents).
+Claude plans and Anthropic API keys use Claude Code. All other plans, keys and servers use fx. To use a different agent,
+it has to speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). That is a common language between
+agents and the programs that show them. The site has [a list of
+agents](https://agentclientprotocol.com/get-started/agents).
 
 In Settings, Accounts, Add, look under "Another agent". OpenCode is filled in already. For others choose "Another agent" and
 fill in the fields:
@@ -34,14 +37,15 @@ fill in the fields:
 - **Install**, such as `mise use -g opencode`. Boxes have [mise](https://mise.jdx.dev), and `mise registry` lists what it knows.
 - **Sign in**, such as `opencode auth login`. Leave it empty if the agent needs none.
 
-Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and
-goes on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
-[its list](https://opencode.ai/docs/zen) says which of them may be trained on what you send. Use those in a new box without private files, and turn
-off memories, Git keys and your connections in the settings of that box.
+Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and goes
+on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
+[its list](https://opencode.ai/docs/zen) says which of them may be trained on what you send. Use those in a new box
+without private files, and turn off memories, Git keys and your connections in the settings of that box.
 
-The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in it. So
-if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on your laptop is not in the
-box until you copy it there. Your connections in Cortex reach every agent, unless its box has them off, and their passwords stay out of the box.
+The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in
+it. So if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on
+your laptop is not in the box until you copy it there. Your connections in Cortex reach every agent, unless its box has
+them off, and their passwords stay out of the box.
 
 If an agent does not tell Cortex which models it has, the list has one entry for it, "its own choice".
 
@@ -81,7 +85,8 @@ gpg --armor --export-secret-subkeys '<subkey id>!'
 gpg --armor --export-secret-keys <key id>           # the whole key, if you have no such subkey
 ```
 
-Name and Email go on the commits once you have added a key. Use an email your Git server knows, or it will not show them as verified.
+Name and Email go on the commits once you have added a key. Use an email your Git server knows, or it will not show them
+as verified.
 
 This works for agents and for terminals you open in Cortex, in every box. To keep your keys from one box, turn off "Git keys" in
 that box's settings. A shell you open with `pouch ssh` is not set up to use them.
@@ -96,11 +101,11 @@ Add them in Settings, Connections.
 - **Notion, Linear, Todoist, GitHub and Exa** are in the list. For the rest choose "Other MCP server" and enter its address.
   The server's own sign-in page opens if it has one.
 
-Open a connection to set each of its tools to Off, Ask or Allow. Tools that only read have no Ask. "Always allow, in
-every box", under a question in a chat, sets that tool to Allow. A session that asks before every change asks anyway.
+Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, in every box", under a question in a chat,
+sets that tool to Allow. A session in Ask asks anyway.
 
-An agent does not stop while it waits for such an answer. Cortex does the thing once you allow it, even days later, and tells the
-session.
+An agent does not stop while it waits for such an answer. Cortex does the thing once you allow it, even days later, and
+tells the session.
 
 ## Your own browser
 
@@ -108,25 +113,31 @@ An agent has a browser in its box, signed in nowhere. To let it use a site as yo
 Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or a similar browser on a
 computer, and works while that browser is open.
 
-Then ask an agent for something on a site. When it needs the site, the chat says so and the Cortex button
-in your browser shows a number. Chrome keeps that button behind the puzzle piece until you pin it. Click it and choose
-"Until the browser closes" or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
-yourself.
+Then ask an agent for something on a site. If you have not allowed the site yet, a question appears in the chat. Allow it in
+that browser, with the Cortex button, which shows a number while a site waits. The button is behind the puzzle piece until you
+pin it.
+
+What agents open goes into a tab group called Cortex. Once that group or the browser is closed, they can no longer
+use the sites you allowed, except those where you clicked "Always". The Cortex button also lists the sites agents can use, and
+removes them. Agents do not fill in passwords: sign in yourself.
 
 If something in it stops working after an update of Cortex, remove the extension and follow the steps again.
 
-## Schedules and memory
+## Schedules, memories and skills
 
-A schedule sends a message for you: once, on certain days, or by a cron line. Create one in Schedules, with "Run on a schedule"
-under the + button of a chat, or by asking an agent. It goes on in one session, or starts a new one each time. If Cortex was off
-at the time, the message is sent once when it is back. If the last one is not finished, or waits for you, the next one waits too.
+A schedule sends a message for you: once, on certain days, or by a cron line. Create one in Schedules, with "Run on a
+schedule" under the + button of a chat, or by asking an agent. It goes on in one session, or starts a new one each time.
+If Cortex was off at the time, the message is sent once when it is back. If the last one is not finished, or waits for
+you, the next one waits too.
 
-A memory is something agents should know in every box, such as how you like your invoices. Write it in Settings, Memory. With
-"In every session" on, agents get the whole text. With it off, they see the title and read the rest when they need it. Claude
-Code sees a change at its next reply, and other agents in their next session. What is only about one project belongs in an `AGENTS.md` in its folder.
+A memory is something agents should know in every box, such as how you like your invoices. Write it in Settings, Memory.
+With "In every session" on, agents get the whole text. With it off, they see the title and read the rest when they need
+it. Claude Code sees a change at its next reply, and other agents in their next session. What is only about one project
+belongs in an `AGENTS.md` in its folder.
 
-To add a skill, put its folder in `~/.agents/skills` in the box, or run `npx skills add <owner>/<repo> -g` there. Claude Code and fx
-then have it in every session of that box. Read it first: it can let Claude Code do things without asking, also in Ask.
+To add a skill to a box, put its folder in `~/.agents/skills` there, or run `npx skills add <owner>/<repo> -g` in a
+terminal of the box. Claude Code and fx then have it in every session there. Read it first: it can let Claude Code do
+things without asking, also in Ask.
 
 To keep your memories from the agents in a box, turn them off in its settings, like Git keys and connections.
 
@@ -136,40 +147,40 @@ Agents can suggest schedules and memories. Nothing is saved until you allow it.
 
 Write while the agent works, and it gets the message between two steps. Stop ends its work.
 
-Steps stay in sight while the agent is at them. Once it writes something or stops, two or more become a line such as "8 steps".
-Click it to see them and the reasoning between them.
-
-"Edit" under an earlier message goes back to it: everything after it leaves the chat. Tick "Also undo file changes made since" to
-put the session's folder back as it was. That also undoes changes by you or another session, but leaves what Git ignores,
-and folders such as `node_modules`. Claude Code goes back to that exact point. Other agents start a new conversation and get
-the chat up to there as text.
+"Edit" under an earlier message goes back to it: everything after it leaves the chat. Tick "Also undo file changes made
+since" to put the session's folder back as it was. That also undoes changes by you or another session, and deletes files
+created since. What a `.gitignore` lists stays as it is, and so do folders such as `node_modules`. Claude Code goes back to that
+exact point. Other agents start a new conversation and get the chat up to there as text.
 
 ## The terminal, files and apps
 
 The button at the top right of a chat shows what changed, the box's browser, its files, a terminal and its apps.
 
-Terminals there end when you leave the page. To work in the agent's own screen, run `cortex` in any terminal of the box, also
-one from `pouch ssh`, and choose a session. "Copy terminal command" in the session's menu gives the command for that one. It
-works once the session has a first message and the agent is not busy. When you quit the agent there, what was said appears in the chat.
-What you send from the web meanwhile waits until then.
+Terminals there end when you leave the page. To work in the agent's own screen, run `cortex` in any terminal of the box,
+also one from `pouch ssh`, and choose a session. "Copy terminal command" in the session's menu gives the command for that
+one. It works once the session has a first message and the agent is not busy. When you quit the agent there, what was said
+appears in the chat. What you send from the web meanwhile waits until then.
 
-Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there. An HTML
-file is shown by itself, without other files or anything from the internet. Its scripts run only if you open Cortex over HTTPS or on `localhost`. For a page that needs more, let the agent serve it, and open it under Apps.
+Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.
+An HTML file is shown by itself, without other files or anything from the internet. Its scripts run only if you open
+Cortex over HTTPS or on `localhost`. For a page that needs more, let the agent serve it, and open it under Apps.
 
 A web app that runs in the box is listed under Apps. "Give it an address" lets you open it from elsewhere. Only you
 and the admins of the pouch server can, until you turn on "Anyone with the address can open it".
 
 ## A box's settings
 
-They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its agents can use your
-Git keys, memories and each connection, and whether they can read and write to sessions in other boxes.
+They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its
+agents can use your Git keys, memories and each connection, and whether they can read and write to sessions in other
+boxes.
 
-Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you delete it
-here too. A new box never gets what belonged to an earlier one of the same name: those chats are kept apart as "(replaced)".
+Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you
+delete it here too. A new box never gets what belonged to an earlier one of the same name: those chats are kept apart as
+"(replaced)".
 
-"Move to another box", in the menu of a session, takes its chat and schedules there. The agent goes on from the text of the chat.
-Files do not move, and you cannot undo changes from before. From then on the settings of the new box decide what the agent can use,
-and other agents in that box can read the chat.
+"Move to another box", in the menu of a session, takes its chat and schedules there. The agent goes on from the text of
+the chat. Files do not move, and you cannot undo changes from before. From then on the settings of the new box decide what
+the agent can use, and other agents in that box can read the chat.
 
 To rename a box:
 
@@ -179,6 +190,6 @@ To rename a box:
 4. Choose "Move sessions to another box" in the menu of the old box, then delete it.
 5. Turn its schedules on again.
 
-"Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes what Cortex installed, with
-its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up under "Another agent", with its own
-sign-in, and Chromium if an agent used the box's browser.
+"Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes
+what Cortex installed, with its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up
+under "Another agent", with its own sign-in, and Chromium if an agent used the box's browser.

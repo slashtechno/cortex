@@ -115,7 +115,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
       {item.data.snapshot && (
         <Checkbox
           label="Also undo file changes made since"
-          description={`Puts ${shortPath(session.folder)} back as it was, including changes by you or another session. What Git ignores stays, and so do folders such as node_modules and dist.`}
+          description={`Puts ${shortPath(session.folder)} back as it was, also what you or another session changed, and deletes files created since. What a .gitignore lists stays as it is, and so do folders such as node_modules and dist.`}
           checked={undoFiles}
           onChange={setUndoFiles}
         />
@@ -299,7 +299,7 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
             Allow
           </Button>
         )}
-        {action?.rule && (
+        {action?.rule && session.mode === "auto" && (
           <Button
             onClick={() => reply.mutate({ allowed: true, always: true })}
             loading={reply.isPending && reply.variables.always}

@@ -4,7 +4,7 @@
 export type Saved = {
   /** Sites that sessions wait for, as Cortex last said. */
   asked?: string[];
-  /** Sites allowed until the browser closes. */
+  /** Sites allowed until the tab group or the browser closes. */
   temporary?: string[];
 };
 
@@ -30,8 +30,19 @@ export async function allowedSites(): Promise<string[]> {
 export const siteIn = (pattern: string) => pattern.replace(/^.*:\/\//, "").replace(/\/.*$/, "");
 
 /** Has Chrome ask the user. This needs a click, and may close the popup, so all else is done before or in background.ts. */
-export function allow(site: string, always: boolean, saved: Saved) {
-  const others = (saved.temporary ?? []).filter((other) => other !== site);
-  save({ temporary: always ? others : [...others, site] });
+export function allow(site: string, { temporary = [] }: Saved) {
+  save({ temporary: [...temporary, site] });
   return chrome.permissions.request({ origins: [pattern(site)] });
+}
+
+/** Keeps a site until the user removes it. */
+export async function keep(site: string) {
+  const { temporary = [] } = await load();
+  await save({ temporary: temporary.filter((other) => other !== site) });
+}
+
+export async function endTemporary() {
+  const { temporary = [] } = await load();
+  await Promise.all(temporary.map(disallow));
+  await save({ temporary: [] });
 }

@@ -4,6 +4,7 @@ import { accountFolder } from "../accounts/kinds.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import { quote } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
+import { modelsInUse } from "../sessions/store.ts";
 import { type Call, describeOther, overAcp, textPrompt, toolsFor } from "./acp.ts";
 import type { Setup } from "./engine.ts";
 import { programs } from "./install.ts";
@@ -57,6 +58,11 @@ async function setupFor({ account, box, mode, model, token }: Setup) {
         base_url: `http://127.0.0.1:${box.port}/models`,
         auth: { type: "bearer", env: "CORTEX_TOKEN" },
         title_model: model,
+        // Or fx keeps pictures back. It goes on without them if a model turns out not to take any. It has to be said for
+        // each model by name, and of all sessions, which share this file.
+        model_metadata: Object.fromEntries(
+          modelsInUse(account.id).map((name) => [name, { supports_vision: true }]),
+        ),
         // Left out, it is the session's own. This file is shared with the account's other sessions.
         ...(account.reviewer && { reviewer_model: account.reviewer }),
       },

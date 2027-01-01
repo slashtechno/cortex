@@ -55,7 +55,8 @@ When two conflict, the earlier one wins.
 - **Cortex installs Claude Code and fx itself,** in fixed versions and its own folder of the box. Another agent is installed by
   the command in its account, and is the user's own: it uses the settings and sign-in it has in the box.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
-  command, sockets in `/tmp`, and files the user asked for: attachments in `~/uploads`, and those of mail. Something new outside it must be added to `server/boxes/scripts.ts`.
+  command, sockets in `/tmp`, Chromium for the box's browser, and files the user asked for:
+  attachments in `~/uploads`, and those of mail. Something new outside it must be added to `server/boxes/scripts.ts`.
 - **Claude Code is for Claude models,** and fx for all others. From February 16, 2027 Claude Code's Auto
   mode no longer checks what other models do. Every other agent goes through the Agent Client Protocol, in `engines/agent.ts`.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into

@@ -16,19 +16,19 @@ work that should stay apart, use two boxes.
 
 Each box has its own settings, in the menu beside its name:
 
-- **Sessions in other boxes.** Off, unless you change it: agents do not see that other boxes have sessions. With Ask, they read those
-  chats freely and ask before they write to one. With Allow, a session in Auto writes without asking too. The stricter
-  of the two boxes decides.
+- **Sessions in other boxes.** Off, unless you change it: agents do not see that other boxes have sessions. With Ask, they
+  read those chats freely and ask before they write to one. With Allow, a session in Auto writes without asking too. The
+  stricter of the two boxes decides.
 - **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off. A connection you add
   later, or remove and add again, is on in every box until you turn it off there.
 - **Memories** can be off too. Agents there are then told none of them, and cannot read or suggest any. A session that began
   before still has what it was told and what its tools read, and a new model you choose in it gets that too.
 
-For a model you do not trust, use a new box with all of these off. Its provider still sees what you write there, the files the agent
-reads, and your time zone.
+For a model you do not trust, use a new box with all of these off. Its provider still sees what you write there, the files
+the agent reads, and your time zone.
 
-These settings only cover what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
-can still leave something there for each other. A box that reads web pages is the one to give least.
+These settings only cover what goes through Cortex. Every box has the internet, and two boxes that can both use your mail
+or the same Notion can still leave something there for each other. A box that reads web pages is the one to give least.
 
 Files you open here are kept apart from Cortex. An HTML file runs its scripts only inside the Files panel, where it cannot
 reach Cortex. It can still send what is in it, and what you type into it, to somebody else. Do not type a password into one.
@@ -68,26 +68,24 @@ Each session is set to Ask or Auto, beside its model. This is how both work with
 
 In Auto, a mail to your own address is sent without asking.
 
-"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. For fx with an API key or your own server it is the session's own model, unless you choose another in the account. A tool you turned off is not there in either mode.
+"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. For fx with an API key or your own server it is
+the session's own model, unless you choose another in the account. A tool you turned off is not there in either mode.
 
 Another agent decides by itself when to ask about commands and files, so the first two rows are not true for it. OpenCode
-asks nothing in its box unless you set it up to. Ask and Auto
-decide about the rest of the table, which Cortex does itself.
+asks nothing in its box unless you set it up to. Ask and Auto decide about the rest of the table, which Cortex does itself.
 
-A message to a session in the same box is sent without asking in Auto. For a session in another box, the
-stricter of the two boxes' settings decides. Nothing
-stops two agents from writing to each other for long: you see it in their chats, and can stop either. In the first column
-every message asks.
+In Auto, a message to another session in the same box is sent without asking. In Ask, every message asks. Nothing stops
+two agents from writing to each other for long: you see it in their chats, and can stop either.
 
 An MCP server says itself which of its tools only read. Cortex believes it, so connect servers you trust.
 
-The first column has limits too. Claude Code follows the settings in a project's `.claude` folder, which can allow commands or
+Ask has limits too. Claude Code follows the settings in a project's `.claude` folder, which can allow commands or
 run its own. Look at that folder before you start an agent in somebody else's project.
 
 ## Your own browser
 
-An agent there acts as you. The extension can only touch sites you allowed in it, and Chrome itself enforces that. Cortex can ask for
-a site but cannot allow one. It never opens Cortex itself, and it does not fill in passwords.
+An agent there acts as you. The extension can only touch sites you allowed in it, and Chrome itself enforces that. Cortex
+can ask for a site but cannot allow one. The extension never opens Cortex itself, and does not fill in passwords.
 
 The file you download holds the key to that connection, so delete it once it is installed. If somebody else got it, remove the
 connection and add it again.
@@ -95,25 +93,27 @@ connection and add it again.
 On a site you allowed, an agent can read everything you can and open any address, without asking. A page can name its buttons
 as it likes, so read the address in the question too.
 
-In Auto, clicking a plain link only opens its address, without asking. A link that works as a button is treated like any other click.
+In Auto, clicking a plain link only opens its address, without asking. A link that works as a button is treated like any
+other click.
 
 The browser in the box is another one, signed in nowhere.
 
 ## Signing in
 
-Passwords are stored only as hashes, and sign-ins too. After several wrong tries a name has to wait. Passkeys and codes from an
-authenticator app are in Settings, Profile. Each person sees only their own things.
+Passwords are stored only as hashes, and sign-ins too. After several wrong tries a name has to wait. Passkeys and codes
+from an authenticator app are in Settings, Profile. Each person sees only their own things. That goes for boxes too: an
+admin of pouch sees only their own in Cortex, but can use everybody's through pouch itself.
 
-With [a login server](install.md#signing-in-through-a-login-server), whoever can sign in there with your username is you in Cortex.
-Cortex then asks for no code of its own, so turn on two-factor codes there.
+With [a login server](install.md#signing-in-through-a-login-server), whoever can sign in there with your username is you
+in Cortex. Cortex then asks for no code of its own, so turn on two-factor codes there.
 
-An admin adds, renames, resets and removes people. A reset link goes to the admin first, who could use it to get into that account. With a login server, an
-admin could do the same by renaming people.
+An admin adds, renames, resets and removes people. A reset link goes to the admin first, who could use it to get into that
+account. With a login server, an admin could do the same by renaming people.
 
 Anybody with an account can have Cortex reach addresses on its own network, because a model server, a calendar or an MCP server
 can be there. Give accounts to people you would let on that network.
 
-Everything else in the database can be read by anybody who has the file, keys and passwords included, and so can its backups. What you delete stays in those for up to a week.
-Encrypt the disk if that worries you.
+Everything else in the database can be read by anybody who has the file, keys and passwords included, and so can its
+backups. What you delete stays in those for up to a week. Encrypt the disk if that worries you.
 
 Cortex does not provide HTTPS. Without it, others on the network can read what you send, your password included.

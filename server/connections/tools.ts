@@ -1,4 +1,5 @@
 // The tools of everything a user connected, named after the connection: "Work mail" gives work_mail_search.
+import { hash } from "node:crypto";
 import slugify from "slugify";
 import { choicesOf } from "../boxes/store.ts";
 import type { Tool } from "../tools/tool.ts";
@@ -18,9 +19,15 @@ export function toolsOf(connection: Connection): Tool[] {
 
 export const prefixOf = (name: string) => slugify(name, { lower: true, strict: true, replacement: "_" });
 
-/** Claude takes names of up to 64 letters, and an agent puts its own word before these. */
-const fullName = (prefix: string, name: string) =>
-  (name.startsWith(prefix) ? name : `${prefix}_${name}`).replace(/[^\w-]/g, "_").slice(0, 48);
+/**
+ * "notion" and "search" give notion_search, and notion-search stays. Claude takes up to 64 letters, and an agent puts
+ * its own word before these, so a long name ends in a few letters made from all of it, which keeps two apart.
+ */
+function fullName(prefix: string, name: string) {
+  const named = name.startsWith(`${prefix}_`) || name.startsWith(`${prefix}-`);
+  const full = (named ? name : `${prefix}_${name}`).replace(/[^\w-]/g, "_");
+  return full.length <= 48 ? full : `${full.slice(0, 43)}_${hash("sha256", full).slice(0, 4)}`;
+}
 
 export function connectionTools(userId: string, box: string): Tool[] {
   const { without } = choicesOf(userId, box);

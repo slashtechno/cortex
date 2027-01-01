@@ -48,6 +48,12 @@ test("a tool the user allowed runs unasked in Auto, but never in Ask, and one th
 
   saveConnection({ ...getConnection(user, id), rules: { write: "off" } });
   await assert.rejects(useTool(auto, "notes_write", {}), /no tool notes_write/);
+
+  // Another connection that gets the name must not get what was asked for the first.
+  saveConnection({ ...getConnection(user, id), name: "Old notes", rules: { write: "off" } });
+  addConnection(user, { name: "Notes", kind: "mcp", data: data as never });
+  await answerApproval(waiting(ask)[0]!, true);
+  assert.match(JSON.stringify(listItems(ask.id)), /no tool notes_write/);
 });
 
 test("a memory waits for the user also in Auto, and is then told to every session", async () => {

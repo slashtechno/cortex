@@ -17,7 +17,8 @@ function asService(box: LiveBox, sessionId: string, folder: string, agent: Comma
   );
   return [
     `mkdir -p ${quote(folder)}; cd ${quote(folder)};`,
-    `exec systemd-run --user --quiet --collect --wait --same-dir --unit=${unit(sessionId)}`,
+    // Or it takes things like ${NAME} out of what an agent is told.
+    `exec systemd-run --expand-environment=no --user --quiet --collect --wait --same-dir --unit=${unit(sessionId)}`,
     // Without a description, the whole command goes into the box's log, with the agent's token in it.
     `--description="Cortex session ${sessionId}" --property=TimeoutStopSec=5 ${options} --setenv=PATH="$PATH"`,
     ...settings,

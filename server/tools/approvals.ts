@@ -1,11 +1,14 @@
 // Runs a tool of Cortex or asks the user first, the same way for every agent. A tool itself says what it asks about.
+import { isDeepStrictEqual } from "node:util";
 import { showQuestions } from "../connections/browser.ts";
 import { listConnections, saveConnection } from "../connections/store.ts";
-import type { Item } from "../sessions/items.ts";
+import type { Approval, Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
 import { getSession, type Session, saveItem } from "../sessions/store.ts";
 import { toolsFor } from "./list.ts";
 import type { Tool } from "./tool.ts";
+
+type Action = NonNullable<Approval["action"]>;
 
 /**
  * Uses a tool for an agent, or asks the user first. An answer can take days and an agent gives up on a tool
@@ -19,7 +22,7 @@ export async function useTool(session: Session, name: string, given: unknown): P
   if (!question || (auto && tool.allowed)) return tool.run(input as never, session);
   askForTool(session.id, {
     ...question,
-    action: { tool: tool.name, input, ...(auto && { rule: tool.rule }) },
+    action: { tool: tool.name, input, rule: tool.rule },
   });
   return "Waiting for the user, who has been asked. Nothing has happened yet. The result comes as a message, so finish what you can and end your reply.";
 }
@@ -47,18 +50,21 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   sendMessage(item.session_id, `${title}\n\n${result}`, { from: "Cortex" });
 }
 
-async function perform(sessionId: string, action: { tool: string; input: unknown }) {
+async function perform(sessionId: string, { tool: name, rule, input }: Action) {
   try {
     const session = getSession(sessionId);
-    const tool = findTool(session, action.tool);
-    return `The user allowed this. ${await tool.run(action.input as never, session)}`;
+    const tool = findTool(session, name, rule);
+    return `The user allowed this. ${await tool.run(input as never, session)}`;
   } catch (error) {
     return `The user allowed this, but it did not work: ${(error as Error).message}`;
   }
 }
 
-function findTool(session: Session, name: string): Tool {
-  const tool = toolsFor(session).find((tool) => tool.name === name);
+/** A connection's tool is found by its rule, because another connection can have got its name since. */
+function findTool(session: Session, name: string, rule?: Tool["rule"]): Tool {
+  const tool = toolsFor(session).find((tool) =>
+    rule ? isDeepStrictEqual(tool.rule, rule) : tool.name === name,
+  );
   if (!tool) throw new Error(`There is no tool ${name} any more.`);
   return tool;
 }

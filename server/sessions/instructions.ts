@@ -1,6 +1,7 @@
 import { keysFor } from "../boxes/git.ts";
 import { choicesOf } from "../boxes/store.ts";
 import { listConnections } from "../connections/store.ts";
+import { prefixOf } from "../connections/tools.ts";
 import { describeMemories } from "../memories/tools.ts";
 import type { Session } from "./store.ts";
 
@@ -12,7 +13,7 @@ export function instructionsFor(session: Session): string {
   );
   const browser =
     browsers.length > 0
-      ? `\n\nFor sites where the user is signed in, use their own browser (${browsers.map(({ name }) => name).join(", ")}) with the\ncortex tools named after it. They are asked about each new site.`
+      ? `\n\nFor sites where the user is signed in, use their own browser with the cortex tools\n${browsers.map(({ name }) => `${prefixOf(name)}_open and so on for "${name}"`).join(", ")}. They are asked about each new site.`
       : "";
   const git = keysFor(session.user_id, session.box).push
     ? "\n\nGit can push as the user, over SSH only: use remotes like git@host:owner/repo.git, not https."

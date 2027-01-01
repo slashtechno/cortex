@@ -1,5 +1,6 @@
 // Keeps a line open to Cortex and does what it asks, on sites the user allowed.
-import { allowedSites, disallow, findLink, isAllowed, load, save } from "./sites.ts";
+import { addToGroup } from "./group.ts";
+import { allowedSites, endTemporary, findLink, isAllowed, load, save } from "./sites.ts";
 
 type Request = {
   id: number;
@@ -49,6 +50,7 @@ async function act({ action, input }: Request): Promise<unknown> {
   if (action === "open") {
     await mustBeAllowed(input.url);
     const { id } = await chrome.tabs.create({ url: input.url, active: false });
+    await addToGroup(id!);
     return { tab: id, page: await inPage(id!, "read", input) };
   }
   if (action !== "click") return inPage(input.tab, action, input);
@@ -118,11 +120,7 @@ chrome.permissions.onAdded.addListener(async () => {
   await tellAllowed();
 });
 
-chrome.runtime.onStartup.addListener(async () => {
-  const { temporary = [] } = await load();
-  await Promise.all(temporary.map(disallow));
-  await save({ temporary: [] });
-});
+chrome.runtime.onStartup.addListener(endTemporary);
 
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.asked) showAsked();

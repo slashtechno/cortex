@@ -68,22 +68,23 @@ CORTEX_OIDC_CLIENT_SECRET=...
 CORTEX_ADMIN=your-username-there
 ```
 
-It is then the only way in: passwords, codes and passkeys in Cortex are off. `CORTEX_OIDC_ONLY=false` keeps them on beside it. You are the admin. Add the others in Settings, People,
-by their usernames, which have to match exactly. To rename somebody, do it in Cortex and at the login server.
+It is then the only way in: passwords, codes and passkeys in Cortex are off. `CORTEX_OIDC_ONLY=false` keeps them on beside
+it. You are the admin. Add the others in Settings, People, by their usernames, which have to match exactly. To rename
+somebody, do it in Cortex and at the login server.
 
-The username is how Cortex knows who it is. So this is not for a login server where people can change their own username: whoever
-took yours would be you here. The same goes for giving somebody a username that another person here still has.
+The username is how Cortex knows who it is. So this is not for a login server where people can change their own username:
+whoever took yours would be you here. The same goes for giving somebody a username that another person here still has.
 
 You can switch later, and nobody loses anything:
 
 - **To a login server.** First rename everybody in Settings, People to their username there, yourself included. If you are the
   only one here, Cortex calls you what `CORTEX_ADMIN` says at every start, so you can skip this.
-- **Back to passwords.** Take out the three `CORTEX_OIDC_` lines. Passwords, codes and passkeys from before work again, with the name you have now. For whoever has
-  none, see [Locked out](#locked-out).
+- **Back to passwords.** Take out the three `CORTEX_OIDC_` lines. Passwords, codes and passkeys from before work again,
+  with the name you have now. For whoever has none, see [Locked out](#locked-out).
 
-The login server is only asked when somebody signs in. After that, a browser stays signed in to Cortex for 90 days. So if you remove
-somebody there, or a device is lost, also press "Sign out everywhere" in Settings, People. Your own browsers are in
-Settings, Profile.
+The login server is only asked when somebody signs in. After that, a browser stays signed in to Cortex for 90 days. So if
+you remove somebody there, or a device is lost, also press "Sign out everywhere" in Settings, People. Your own browsers
+are in Settings, Profile.
 
 ## Settings
 
