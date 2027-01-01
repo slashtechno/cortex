@@ -55,6 +55,7 @@
     "@mantine/notifications": "9.9.2",
     "@pierre/diffs": "1.7.3",
     "@radix-ui/colors": "3.0.0",
+    "@silurus/ooxml": "0.91.2",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.108.9",
     "@types/chrome": "0.3.10",
@@ -82,11 +83,13 @@
     "react-dom": "19.3.1",
     "react-dropzone": "20.2.3",
     "react-markdown": "10.1.0",
+    "react-pdf": "11.1.0",
     "react-router": "8.5.5",
     "remark-gfm": "4.0.1",
     "typescript": "7.1.2",
     "use-stick-to-bottom": "1.1.6",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "vite-plugin-static-copy": "4.1.1"
   },
   "engines": {
     "node": ">=26"

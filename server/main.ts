@@ -25,6 +25,9 @@ const app = new Hono()
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
+        // The viewer for Word and PowerPoint files is WebAssembly, and starts its worker from a blob.
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+        workerSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
         fontSrc: ["'self'", "data:"],

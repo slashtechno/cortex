@@ -146,6 +146,9 @@ one from `pouch ssh`, and choose a session. "Copy terminal command" in the sessi
 works once the session has a first message and the agent is not busy. When you quit the agent there, what was said appears in the chat.
 What you send from the web meanwhile waits until then.
 
+Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there. An HTML
+file is shown by itself, without other files or anything from the internet. Its scripts run only if you open Cortex over HTTPS or on `localhost`. For a page that needs more, let the agent serve it, and open it under Apps.
+
 A web app that runs in the box is listed under Apps. "Give it an address" lets you open it from elsewhere. Only you
 and the admins of the pouch server can, until you turn on "Anyone with the address can open it".
 
