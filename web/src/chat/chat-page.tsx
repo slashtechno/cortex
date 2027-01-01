@@ -78,7 +78,13 @@ function Chat({ session }: { session: Session }) {
     (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
     {
       onSuccess: () =>
-        session.working && notifications.show({ message: "This applies from the agent's next reply." }),
+        session.working &&
+        notifications.show({
+          message:
+            session.working === 2
+              ? "This applies once nothing runs in the background, or after Stop."
+              : "This applies from the agent's next reply.",
+        }),
     },
   );
 
@@ -117,7 +123,11 @@ function Chat({ session }: { session: Session }) {
                   <Rows items={visible(items)} session={session} />
                   {Boolean(session.working) && !session.waiting && (
                     <Text size="sm" c="dimmed" role="status">
-                      {session.terminal === null ? "Working…" : "Open in a terminal…"}
+                      {session.terminal !== null
+                        ? "Open in a terminal…"
+                        : session.working === 2
+                          ? "Running in the background…"
+                          : "Working…"}
                     </Text>
                   )}
                 </StickToBottom.Content>

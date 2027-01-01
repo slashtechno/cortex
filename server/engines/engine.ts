@@ -61,6 +61,7 @@ export type AgentEvent =
   | { type: "started"; agentId: string }
   | { type: "accepted" } // the agent has the prompt
   | { type: "steered"; id: number } // it has this message, which came while it worked
+  | { type: "background"; only: boolean } // it has replied, and waits for something it started
   | { type: "title"; title: string }; // what the agent calls the conversation
 
 export type Agent = {

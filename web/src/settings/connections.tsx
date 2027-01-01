@@ -244,24 +244,27 @@ function AddConnection({
 
 /** How to connect the extension, and then how to use it. */
 function Pairing({ connection }: { connection: Connection }) {
+  const address = `/api/connections/${connection.id}/extension?${new URLSearchParams({ cortex: location.origin })}`;
+  const download = (
+    <Button component="a" href={address} size="xs" leftSection={<Download size={14} />}>
+      Download
+    </Button>
+  );
   if (connection.browser?.connected)
     return (
-      <Text size="sm">
-        Connected. Now ask an agent for something on a site where you are signed in. If the chat asks for the
-        site, allow it with the Cortex button in that browser.
-      </Text>
+      <Stack gap="xs">
+        <Text size="sm">
+          Connected. Now ask an agent for something on a site where you are signed in. If the chat asks for
+          the site, allow it with the Cortex button in that browser.
+        </Text>
+        <Text size="sm">To install the extension again: {download}</Text>
+      </Stack>
     );
-  const download = `/api/connections/${connection.id}/extension?${new URLSearchParams({ cortex: location.origin })}`;
   return (
     <Stack gap="xs">
       <Text size="sm">In Chrome, Edge, Brave or a browser like them, on a computer:</Text>
       <List type="ordered" size="sm" spacing={6}>
-        <List.Item>
-          Download the extension.{" "}
-          <Button component="a" href={download} size="xs" leftSection={<Download size={14} />}>
-            Download
-          </Button>
-        </List.Item>
+        <List.Item>Download the extension. {download}</List.Item>
         <List.Item>
           Open <Code>chrome://extensions</Code>, turn on Developer mode, and drop the zip file on that page.
           Then delete the file: it is the key to this connection.

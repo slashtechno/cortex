@@ -15,6 +15,7 @@ import {
   ConversationGone,
   type Engine,
   interrupted,
+  isForChat,
   NotSignedIn,
   type Setup,
 } from "../engines/engine.ts";
@@ -59,8 +60,6 @@ type Job = {
   agent?: Agent;
   /** The account it works with, which the user can have changed for the next reply. */
   accountId?: string;
-  /** The user was there for the last of it, in a terminal. */
-  seen: boolean;
   finished: Promise<void>;
 };
 const jobs = new Map<string, Job>();
@@ -108,7 +107,9 @@ export async function stopSession(sessionId: string) {
 /** What a session is busy with, or nothing. */
 export function busyWith(sessionId: string): string {
   if (!jobs.has(sessionId)) return "";
-  return getSession(sessionId).terminal === null ? "It is working." : "It is open in another terminal.";
+  const { terminal, working } = getSession(sessionId);
+  if (terminal !== null) return "It is open in another terminal.";
+  return working === 2 ? "Something it started still runs." : "It is working.";
 }
 
 /** Gets a session ready for a terminal in its box, and returns the command that opens it there. */
@@ -133,7 +134,7 @@ export async function openInTerminal(sessionId: string, stopFirst = false): Prom
     const command = await inTerminal(setup, message);
     await stopAgent(setup.box, sessionId); // reading the history may have used its service
     // What was said in an earlier terminal may not have been read yet.
-    updateSession(sessionId, { terminal: getSession(sessionId).terminal ?? last });
+    updateSession(sessionId, { terminal: getSession(sessionId).terminal ?? last, seen: 1 });
     return terminalCommand(setup.box, sessionId, setup.folder, command);
   });
 }
@@ -226,7 +227,6 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
   const job: Job = {
     token: randomUUID(),
     stopped: new AbortController(),
-    seen: false,
     finished: Promise.resolve(),
   };
   jobs.set(sessionId, job);
@@ -237,12 +237,12 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
       if (!exists(sessionId)) return;
       const { message: text, signIn } = error;
       addItem(sessionId, { type: "note", data: { text, error: true, ...(signIn && { signIn }) } });
+      updateSession(sessionId, { seen: 0 });
     })
     .finally(() => {
       jobs.delete(sessionId);
       closeApprovals(sessionId);
-      if (exists(sessionId))
-        updateSession(sessionId, { working: 0, seen: Number(job.seen), updated_at: Date.now() });
+      if (exists(sessionId)) updateSession(sessionId, { working: 0, updated_at: Date.now() });
     });
 }
 
@@ -250,7 +250,6 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
 function workAfter<Result>(sessionId: string, first: (job: Job) => Promise<Result>): Promise<Result> {
   const { promise, resolve, reject } = Promise.withResolvers<Result>();
   startWork(sessionId, async (job) => {
-    job.seen = true;
     try {
       resolve(await first(job));
     } catch (error) {
@@ -299,6 +298,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       if (!(error instanceof ConnectionLost || box?.closed)) throw error;
       if (signal.aborted) return;
       closeApprovals(sessionId);
+      updateSession(sessionId, { working: 1 }); // no longer only in the background, or a schedule would send more
       cutOff = true;
       outage ??= addItem(sessionId, {
         type: "note",
@@ -354,7 +354,6 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
 /** Waits until the user leaves the terminal, then adds what was said there to the chat. */
 async function followTerminal(sessionId: string, job: Job, box: LiveBox) {
   const { engine, setup } = await prepare(sessionId, job, box);
-  job.seen = true;
   job.agent = watchTerminal(box, sessionId);
   if (job.stopped.signal.aborted) job.agent.stop();
   await job.agent.done;
@@ -376,7 +375,6 @@ async function followTerminal(sessionId: string, job: Job, box: LiveBox) {
 async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserItem[]) {
   const { engine, setup } = await prepare(sessionId, job, box);
   const session = getSession(sessionId);
-  job.seen = false;
   if (unsent[0] && !unsent[0].data.snapshot) {
     try {
       unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
@@ -403,12 +401,18 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
           updateSession(sessionId, { agent_id: agentId, agent_point: null });
         for (const item of unsent) markSent(item);
       } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
+      else if (event.type === "background" && !job.stopped.signal.aborted)
+        updateSession(
+          sessionId,
+          event.only ? { working: 2, seen: 0, updated_at: Date.now() } : { working: 1 },
+        );
       else if (event.type === "title") nameSession(sessionId, event.title);
-      else chat.write(event);
+      else if (isForChat(event)) chat.write(event);
     },
   });
   try {
     await job.agent.done;
+    if (!job.stopped.signal.aborted) updateSession(sessionId, { seen: 0 });
   } catch (error) {
     if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
     if (!(error instanceof NotSignedIn)) throw error;

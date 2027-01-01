@@ -63,7 +63,7 @@ export function installed(box: LiveBox, engine: keyof typeof programs, onStart =
   const run = async () => {
     if ((await box.run(`test -x ${path}`)).code === 0) return;
     onStart();
-    // Versions that an older Cortex used.
+    // So that updates do not fill the box.
     const removeOthers = `find ${tools} -maxdepth 1 -name '${engine}-*' ! -path ${folder} -exec rm -rf {} +`;
     const { code, out, err } = await box.run(
       `set -o pipefail; mkdir -p ${folder} && ${install} && ${removeOthers}`,

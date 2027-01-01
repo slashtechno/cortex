@@ -216,8 +216,6 @@ class SignIn implements OAuthClientProvider {
   saveClientInformation = (client: McpData["oauth"]["client"]) => this.save({ client });
   tokens = () => this.saved.tokens;
   saveTokens = (tokens: NonNullable<McpData["oauth"]["tokens"]>) => {
-    // The library also saves the old ones again, with a note of whose they are. They do not last longer for that.
-    if (tokens.access_token === this.saved.tokens?.access_token) return this.save({ tokens });
     // A minute early, so that it does not end on the way.
     this.save({ tokens, ends: tokens.expires_in && Date.now() + (tokens.expires_in - 60) * 1000 });
   };

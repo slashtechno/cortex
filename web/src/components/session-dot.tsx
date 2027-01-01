@@ -6,12 +6,14 @@ export const stateOf = (session: Session) =>
     ? { kind: "needs" as const, label: "Needs you" }
     : session.terminal !== null && session.working
       ? { kind: "busy" as const, label: "Open in a terminal" }
-      : session.working
+      : session.working === 1
         ? { kind: "busy" as const, label: "Working" }
         : session.failed
           ? { kind: "failed" as const, label: "Stopped by a problem" }
-          : session.seen
-            ? { kind: "off" as const, label: "Done" }
-            : { kind: "new" as const, label: "New result" };
+          : !session.seen
+            ? { kind: "new" as const, label: "New result" }
+            : session.working
+              ? { kind: "busy" as const, label: "Running in the background" }
+              : { kind: "off" as const, label: "Done" };
 
 export const SessionDot = ({ session }: { session: Session }) => <Dot {...stateOf(session)} />;

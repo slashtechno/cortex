@@ -85,7 +85,7 @@ function Fields(props: {
             onChange={(value) => onChange({ git: value === "on" })}
           />
           <ChooseRow
-            label="Memories"
+            label="Memory and skills"
             choices={onOff}
             usual="on"
             value={memories ? "on" : "off"}

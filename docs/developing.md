@@ -36,6 +36,7 @@ server/boxes         pouch, the SSH connection to a box, files, terminals, Git k
 server/connections   mail, calendars, MCP servers, the user's own browser
 server/tools         what agents can use of Cortex, and approvals.ts, which decides what asks first
 server/schedules     also memories, push (notifications) and auth (signing in)
+server/skills        the skills that come with Cortex, a folder with a SKILL.md for each
 server/migrations    the database's tables
 web/src              the page: a folder for each part, shared pieces in components, requests in lib
 extension            runs in the user's own browser

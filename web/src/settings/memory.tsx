@@ -1,62 +1,110 @@
-import { Button, Switch, Textarea, TextInput } from "@mantine/core";
+import { Button, Stack, Switch, Textarea, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
+import { modals } from "@mantine/modals";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
-import { IconButton, LoadedRows, Row, Section } from "../components/ui.tsx";
-import { api, type Memory, send, useAction, useMemories } from "../lib/api.ts";
+import { Markdown } from "../components/markdown.tsx";
+import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { api, type Memory, send, useAction, useMemories, useSkills } from "../lib/api.ts";
 
+/** Two lists that differ only in when agents read what is in them. */
 export function MemorySettings() {
   const memories = useMemories();
-  const [open, setOpen] = useState<Memory | "new">();
-  const remove = useAction((id: string) => send(api.memories[":id"].$delete({ param: { id } })));
+  const shipped = useSkills();
+  const [open, setOpen] = useState<Memory | "memory" | "skill">();
+  const turn = useAction(({ name, on }: { name: string; on: boolean }) =>
+    send(api.skills[":name"].$put({ param: { name }, json: { on } })),
+  );
+  const own = (always: number) =>
+    (memories.data ?? [])
+      .filter((memory) => memory.always === always)
+      .map((memory) => <OwnRow key={memory.id} memory={memory} onOpen={() => setOpen(memory)} />);
+  const create = (kind: "memory" | "skill") => (
+    <Button leftSection={<Plus size={16} />} onClick={() => setOpen(kind)}>
+      Create
+    </Button>
+  );
   return (
-    <Section
-      title="Memory"
-      about="What agents know in every box, unless it is off there. They can suggest more, and you decide."
-      action={
-        <Button leftSection={<Plus size={16} />} onClick={() => setOpen("new")}>
-          Create
-        </Button>
-      }
-    >
-      <LoadedRows
-        query={memories}
-        empty="Nothing yet. Write down a preference, or how you want something done."
+    <Stack gap="xl">
+      <Section
+        title="Memory"
+        about="Every session gets all of it, so keep it short."
+        action={create("memory")}
       >
-        {(memory) => (
-          <Row
-            key={memory.id}
-            title={memory.title}
-            about={memory.always ? "In every session" : "Read when needed"}
-            onClick={() => setOpen(memory)}
-            right={
-              <IconButton
-                icon={Trash2}
-                label={`Delete ${memory.title}`}
-                onClick={() =>
-                  confirm(`Delete ${memory.title}?`, "Agents no longer know it.", "Delete", () =>
-                    remove.mutate(memory.id),
-                  )
-                }
-              />
-            }
-          />
-        )}
-      </LoadedRows>
-      {open && <EditMemory memory={open === "new" ? undefined : open} onClose={() => setOpen(undefined)} />}
-    </Section>
+        <Loaded query={memories}>
+          {() =>
+            own(1).length > 0 ? <Rows>{own(1)}</Rows> : <Empty>Nothing yet, such as a preference.</Empty>
+          }
+        </Loaded>
+      </Section>
+      <Section
+        title="Skills"
+        about="How to do something. Agents read one when a task needs it."
+        action={create("skill")}
+      >
+        <Loaded query={shipped}>
+          {(shipped) => (
+            <Rows>
+              {own(0)}
+              {shipped.map(({ name, about, text, on }) => (
+                <Row
+                  key={name}
+                  title={name}
+                  about={`${about} Comes with Cortex.`}
+                  onClick={() => modals.open({ title: name, children: <Markdown>{text}</Markdown> })}
+                  right={
+                    <Switch
+                      aria-label={name}
+                      checked={on}
+                      onChange={(event) => turn.mutate({ name, on: event.currentTarget.checked })}
+                    />
+                  }
+                />
+              ))}
+            </Rows>
+          )}
+        </Loaded>
+      </Section>
+      {open && (
+        <EditMemory
+          memory={typeof open === "string" ? undefined : open}
+          always={typeof open === "string" ? open === "memory" : Boolean(open.always)}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+    </Stack>
   );
 }
 
-function EditMemory({ memory, onClose }: { memory?: Memory; onClose: () => void }) {
+function OwnRow({ memory: { id, title }, onOpen }: { memory: Memory; onOpen: () => void }) {
+  const remove = useAction(() => send(api.memories[":id"].$delete({ param: { id } })));
+  return (
+    <Row
+      title={title}
+      onClick={onOpen}
+      right={
+        <IconButton
+          icon={Trash2}
+          label={`Delete ${title}`}
+          onClick={() =>
+            confirm(`Delete ${title}?`, "Agents no longer know it.", "Delete", () => remove.mutate())
+          }
+        />
+      }
+    />
+  );
+}
+
+function EditMemory(props: { memory?: Memory; always: boolean; onClose: () => void }) {
+  const { memory, always, onClose } = props;
   const [title, setTitle] = useInputState(memory?.title ?? "");
   const [text, setText] = useInputState(memory?.text ?? "");
-  const [always, setAlways] = useInputState(Boolean(memory?.always));
   const json = { title, text, always };
+  const kind = always ? "memory" : "skill";
   return (
     <FormDialog
-      title={memory ? "Edit memory" : "New memory"}
+      title={`${memory ? "Edit" : "New"} ${kind}`}
       button={memory ? "Save" : "Create"}
       onClose={onClose}
       disabled={!title.trim() || !text.trim()}
@@ -68,19 +116,13 @@ function EditMemory({ memory, onClose }: { memory?: Memory; onClose: () => void 
     >
       <TextInput
         label="Title"
-        description="Says when it matters."
-        placeholder="How to write my invoices"
+        description={always ? undefined : "Says when to read it."}
+        placeholder={always ? "Language" : "How to write my invoices"}
         value={title}
         onChange={setTitle}
         data-autofocus
       />
       <Textarea label="Text" autosize minRows={5} maxRows={16} value={text} onChange={setText} />
-      <Switch
-        label="In every session"
-        description="For a line or two. Otherwise agents see the title, and read it when needed."
-        checked={always}
-        onChange={setAlways}
-      />
     </FormDialog>
   );
 }

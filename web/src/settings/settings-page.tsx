@@ -28,7 +28,7 @@ const sections = [
   { id: "accounts", name: "Accounts", icon: KeyRound, show: AccountSettings },
   { id: "defaults", name: "Defaults", icon: SlidersHorizontal, show: DefaultSettings },
   { id: "connections", name: "Connections", icon: Plug, show: ConnectionSettings },
-  { id: "memory", name: "Memory", icon: NotebookPen, show: MemorySettings },
+  { id: "memory", name: "Memory and skills", icon: NotebookPen, show: MemorySettings },
   { id: "pouch", name: "Pouch", icon: Boxes, show: PouchSettings },
   { id: "git", name: "Git", icon: GitBranch, show: GitSettings },
   { id: "profile", name: "Profile", icon: UserRound, show: ProfileSettings },

@@ -16,6 +16,7 @@ import { memories } from "./memories/api.ts";
 import { push } from "./push/api.ts";
 import { schedules } from "./schedules/api.ts";
 import { sessions } from "./sessions/api.ts";
+import { skills } from "./skills/skills.ts";
 import { zoneNamed } from "./zones.ts";
 
 /** Sends an open page everything of its user's that changes. After a break the page loads its lists again. */
@@ -49,6 +50,7 @@ export const api = new Hono()
   .route("/", accounts)
   .route("/", connections)
   .route("/", memories)
+  .route("/", skills)
   .route("/", sessions)
   .route("/", schedules)
   .route("/", push)

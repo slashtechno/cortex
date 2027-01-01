@@ -48,6 +48,8 @@ CREATE TABLE accounts (
     install    TEXT NOT NULL DEFAULT '',
     command    TEXT NOT NULL DEFAULT '',
     sign_in    TEXT NOT NULL DEFAULT '',
+    reviewer   TEXT NOT NULL DEFAULT '', -- the model that checks commands in Auto, for fx. Empty means the session's own
+    offer      TEXT, -- what it said it offers when last asked in a box, as JSON, so Settings need not ask
     created_at INTEGER NOT NULL
 ) STRICT;
 
@@ -90,8 +92,8 @@ CREATE TABLE sessions (
     account_id  TEXT REFERENCES accounts (id) ON DELETE SET NULL,
     model       TEXT NOT NULL,
     agent_mode  TEXT,                           -- one of the modes its agent has of its own
-    mode        TEXT NOT NULL CHECK (mode IN ('strict', 'auto')),
-    working     INTEGER NOT NULL DEFAULT 0,     -- still 1 after a crash, so the work is carried on
+    mode        TEXT NOT NULL CHECK (mode IN ('ask', 'auto')),
+    working     INTEGER NOT NULL DEFAULT 0,     -- kept through a crash, so the work is carried on. 2: see sessions/store.ts
     seen        INTEGER NOT NULL DEFAULT 1,     -- 0 while a result has not been looked at
     archived    INTEGER NOT NULL DEFAULT 0,
     agent_id    TEXT,                           -- the agent's own name for the conversation

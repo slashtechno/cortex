@@ -7,7 +7,7 @@ import { forgetConversation, listSessions } from "../sessions/store.ts";
 export type Choices = {
   /** Whether git there can use the user's keys. */
   git: boolean;
-  /** Whether its agents are told the user's memories, and can suggest more. */
+  /** Whether its agents get the memories and skills in Settings, and can suggest more. */
   memories: boolean;
   /** Contact with sessions in other boxes. To ask is about sending a message: reading is then allowed. */
   others: "off" | "ask" | "allow";

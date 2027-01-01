@@ -9,5 +9,7 @@ What may come next. Small: at most ten entries, each saying what you would get. 
 
 ## Watching
 
+- **Signing with SSH keys only**, without the code for GPG, once GitHub and the other big Git servers accept post-quantum SSH signing keys. GitLab.com does already.
+- **One way to know what still runs in the background**, once the Agent Client Protocol has one. Today Cortex counts it itself, for Claude Code only.
 - **Claude Code over the Agent Client Protocol**, like the other agents, once its stable version can go back to an earlier message and confirm that a message sent mid-task arrived.
 - **Full output of what fx does**, once fx passes on more than the first 200 bytes of it, or has a setting for that.

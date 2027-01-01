@@ -1,7 +1,8 @@
 import type { LiveBox } from "../boxes/live.ts";
 import { askAgent } from "../engines/agent.ts";
 import { askClaude } from "../engines/claude.ts";
-import { inAccount, installed, programs } from "../engines/install.ts";
+import { askFx } from "../engines/fx.ts";
+import { installed } from "../engines/install.ts";
 import { accountFolder, kinds } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
@@ -19,16 +20,8 @@ export async function askInBox(account: Account, box: LiveBox): Promise<Offer> {
   const { code } = await box.run(`test -d ${accountFolder(account.id)}`);
   if (code !== 0) throw new Error("Not set up in this box yet");
   await installed(box, engine); // an update of Cortex can have brought another version
-  const models = engine === "claude" ? await askClaude(account, box) : await askChatGpt(account, box);
+  const models = engine === "claude" ? await askClaude(account, box) : await askFx(account, box);
   return { models, modes: [], usualMode: null };
-}
-
-async function askChatGpt(account: Account, box: LiveBox): Promise<string[]> {
-  const { code, out, err } = await box.run(
-    `${inAccount(account, "fx")} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
-  );
-  if (code !== 0) throw new Error((err || out).trim());
-  return JSON.parse(out).ids;
 }
 
 type Address = Pick<Account, "kind" | "url" | "key">;

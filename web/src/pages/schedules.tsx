@@ -57,7 +57,7 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
   const next =
     due && last?.waiting
       ? "waits for your answer in its last session"
-      : due && last?.working
+      : due && last?.working === 1
         ? "waits for its last session to finish"
         : schedule.next_at && `next ${fullTime(schedule.next_at)}`;
   const about = [

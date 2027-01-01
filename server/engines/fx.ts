@@ -1,13 +1,14 @@
 // Runs fx in a box: https://fx.sh/docs/using-fx/acp
 import { methods } from "@agentclientprotocol/sdk";
 import { accountFolder } from "../accounts/kinds.ts";
+import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import { quote, writeTo } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import { modelsInUse } from "../sessions/store.ts";
 import { type Call, overAcp, textPrompt, toolsFor } from "./acp.ts";
 import type { Setup } from "./engine.ts";
-import { programs } from "./install.ts";
+import { inAccount, programs } from "./install.ts";
 
 export const fx = overAcp({
   async command(setup) {
@@ -45,6 +46,15 @@ export const fx = overAcp({
     return bytes >= 197 && bytes <= 200;
   },
 });
+
+/** The models of a ChatGPT plan. */
+export async function askFx(account: Account, box: LiveBox): Promise<string[]> {
+  const { code, out, err } = await box.run(
+    `${inAccount(account, "fx")} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
+  );
+  if (code !== 0) throw new Error((err || out).trim());
+  return JSON.parse(out).ids;
+}
 
 /** Everything fx is started with, over its protocol and in a terminal alike. */
 async function setupFor({ account, box, mode, model, token }: Setup) {

@@ -76,6 +76,7 @@ export const modelsOf = (id: string, box: string | null) =>
   });
 export const useConnections = () =>
   useQuery({ queryKey: ["connections"], queryFn: () => send(api.connections.$get()) });
+export const useSkills = () => useQuery({ queryKey: ["skills"], queryFn: () => send(api.skills.$get()) });
 export const useMemories = () =>
   useQuery({ queryKey: ["memories"], queryFn: () => send(api.memories.$get()) });
 export const useSchedules = () =>

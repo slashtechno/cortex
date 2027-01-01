@@ -21,8 +21,9 @@ Each box has its own settings, in the menu beside its name:
   stricter of the two boxes decides.
 - **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off. A connection you add
   later, or remove and add again, is on in every box until you turn it off there.
-- **Memories** can be off too. Agents there are then told none of them, and cannot read or suggest any. A session that began
-  before still has what it was told and what its tools read, and a new model you choose in it gets that too.
+- **Memory and skills** can be off too. Agents there are then told none of them, and cannot read or suggest any. A
+  session that began before still has what it was told and what its tools read, and a new model you choose in it gets that
+  too.
 
 For a model you do not trust, use a new box with all of these off. Its provider still sees what you write there, the files
 the agent reads, and your time zone.
@@ -64,7 +65,7 @@ Each session is set to Ask or Auto, beside its model. This is how both work with
 | Your browser: reading and links      | reading does not ask, links do                | does not ask                              |
 | Your browser: other clicks           | asks                                          | asks, unless you chose Allow for it       |
 | Your browser: filling in a field     | asks                                          | does not ask, unless you chose Ask for it |
-| Saving a memory, setting a schedule  | asks                                          | asks                                      |
+| Saving a memory or skill, a schedule | asks                                          | asks                                      |
 
 In Auto, a mail to your own address is sent without asking.
 

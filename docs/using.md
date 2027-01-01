@@ -39,9 +39,8 @@ fill in the fields:
 - **Sign in**, such as `opencode auth login`. Leave it empty if the agent needs none.
 
 Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and goes
-on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
-[its list](https://opencode.ai/docs/zen) says which of them may be trained on what you send. Use those in a new box
-without private files, and turn off memories, Git keys and your connections in the settings of that box.
+on to the sign-in. If a model is free, look up whether it is trained on what you send. [Security](security.md) says how to
+set up a box for a model you do not trust.
 
 The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in
 it. So if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on
@@ -59,8 +58,7 @@ Some things are different from Claude Code and fx:
 - `cortex` in a terminal cannot open its sessions. Start the agent itself there.
 
 An agent has to be able to resume a conversation, and to use MCP servers over HTTP. Cortex tells you if it cannot. Only
-OpenCode is tested. Codex (`codex-acp`, from the npm package `@agentclientprotocol/codex-acp`) and Google Antigravity
-(`agy acp`) speak ACP too, but have not been tried with Cortex.
+OpenCode is tested.
 
 ## Pushing and signing with Git
 
@@ -78,13 +76,7 @@ Now ask an agent to push. The box has to be able to reach the server, so check t
 
 To sign every commit, choose "With the push key" under "Sign commits", press Save, and add the same public key to the Git
 server once more, as a signing key. To sign with a key you already have, choose "With another key" and paste an SSH or GPG
-key. For GPG, a signing subkey is enough, and your main key stays out of Cortex:
-
-```sh
-gpg -K --keyid-format long                          # the subkey is an ssb line with [S]
-gpg --armor --export-secret-subkeys '<subkey id>!'
-gpg --armor --export-secret-keys <key id>           # the whole key, if you have no such subkey
-```
+key. The form says how to export a GPG key.
 
 Name and Email go on the commits once you have added a key. Use an email your Git server knows, or it will not show them
 as verified.
@@ -131,20 +123,22 @@ If something in it stops working after an update of Cortex, remove the extension
 A schedule sends a message for you: once, on certain days, or by a cron line. Create one in Schedules, with "Run on a
 schedule" under the + button of a chat, or by asking an agent. It goes on in one session, or starts a new one each time.
 If Cortex was off at the time, the message is sent once when it is back. If the last one is not finished, or waits for
-you, the next one waits too.
+you, the next one waits too. Something left running in the background does not count.
 
-A memory is something agents should know in every box, such as how you like your invoices. Write it in Settings, Memory.
-With "In every session" on, agents get the whole text. With it off, they see the title and read the rest when they need
-it. Claude Code sees a change at its next reply, and other agents in their next session. What is only about one project
-belongs in an `AGENTS.md` in its folder.
+In Settings, Memory and skills, you write what agents in every box should know:
 
-To add a skill to a box, put its folder in `~/.agents/skills` there, or run `npx skills add <owner>/<repo> -g` in a
-terminal of the box. Claude Code and fx then have it in every session there. Read it first: it can let Claude Code do
+- **A memory** goes to every session whole, such as the language you want answers in.
+- **A skill** says how to do something, such as your invoices. Agents see its title, and read it when a task needs it. Some
+  come with Cortex, such as how apps and pages should look, and you can turn those off.
+
+What is only about one project belongs in an `AGENTS.md` in its folder. Claude Code sees a change at its next reply, and
+other agents in their next session. A box can have all of this off, in its settings.
+
+Skills from elsewhere go in one box: put the folder in `~/.agents/skills` there, or run `npx skills add <owner>/<repo> -g`
+in a terminal of the box. Claude Code and fx then have it in every session there. Read it first: it can let Claude Code do
 things without asking, also in Ask.
 
-To keep your memories from the agents in a box, turn them off in its settings, like Git keys and connections.
-
-Agents can suggest schedules and memories. Nothing is saved until you allow it.
+Agents can suggest schedules, memories and skills. Nothing is saved until you allow it.
 
 ## Changing your mind
 
@@ -175,8 +169,8 @@ and the admins of the pouch server can, until you turn on "Anyone with the addre
 ## A box's settings
 
 They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its
-agents can use your Git keys, memories and each connection, and whether they can read and write to sessions in other
-boxes.
+agents can use your Git keys, your memory and skills, and each connection, and whether they can read and write to sessions
+in other boxes.
 
 Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you
 delete it here too. A new box never gets what belonged to an earlier one of the same name: those chats are kept apart as
@@ -186,13 +180,8 @@ delete it here too. A new box never gets what belonged to an earlier one of the 
 the chat. Files do not move, and you cannot undo changes from before. From then on the settings of the new box decide what
 the agent can use, and other agents in that box can read the chat.
 
-To rename a box:
-
-1. Stop its agents and pause its schedules. What they do after the copy would be lost.
-2. Copy it with `pouch cp old new`.
-3. Give the new box the same settings. They are not copied.
-4. Choose "Move sessions to another box" in the menu of the old box, then delete it.
-5. Turn its schedules on again.
+To rename a box, stop its agents, copy it with `pouch cp old new`, choose "Move sessions to another box" in the menu of the
+old one, and delete that. Set up the new box as the old one was: its settings in Cortex are not copied.
 
 "Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes
 what Cortex installed, with its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up

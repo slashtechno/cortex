@@ -105,7 +105,6 @@ test("a sign-in on a server's own page lasts, and many agents at once renew it o
 
   const signedIn = connection();
   signedIn.data.oauth.ends = Date.now() - 1;
-  delete signedIn.data.oauth.tokens!.issuer; // as an older Cortex saved it
   saveConnection(signedIn);
   const run = () => find!.run({} as never, {} as never);
   const late = new Promise((resolve) => setTimeout(resolve, 20)).then(run);

@@ -68,10 +68,9 @@ export const claude: Engine = {
           inBackground = message.tasks.filter(({ ambient }) => !ambient).length;
         // A reply is not the end: Claude goes on by itself when something in the background is done. Until then it
         // must be able to hear from the user.
-        const idle =
-          message.type === "system" &&
-          message.subtype === "session_state_changed" &&
-          message.state === "idle";
+        if (message.type !== "system" || message.subtype !== "session_state_changed") continue;
+        const idle = message.state === "idle";
+        run.on({ type: "background", only: idle && inBackground > 0 });
         if (idle && messages.waiting === 0 && inBackground === 0) {
           working = false;
           // A short reply can be done before its title. Closing ends both, so the title gets a moment more.

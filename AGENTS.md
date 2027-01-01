@@ -25,8 +25,7 @@ When two conflict, the earlier one wins.
    Cortex, which asks before they change anything. What is not protected is said plainly.
 5. **Any model, agent, account or computer.** What is special about Claude Code or fx stays in its
    engine's file. Any other agent is an entry in a list, without code. No sizes, names or time limits that fit one machine.
-6. **Few features, all finished.** Ask what breaks without it. Another product having it, or an
-   older Cortex having it, is not a reason.
+6. **Few features, all finished.** Ask what breaks without it. Another product having it is not a reason.
 7. **Use maintained libraries, but do not build around them.** Each is used in one place and can
    be replaced there.
 8. **Polish through simplicity.** See below.
@@ -37,7 +36,7 @@ When two conflict, the earlier one wins.
 ## Rules that follow
 
 - **No hidden limits.** A limit that can stop work says so in the chat, by name, with a way to
-  change it there. There is no page of limits.
+  change it there.
 - **A setting lives on what it changes,** and in one place, with one exception. A box decides what Cortex lets
   in and out of it (`server/boxes/store.ts`), because its sessions share all they have. A session decides how it works: model, mode,
   folder. Settings holds what is shared by all.
@@ -91,23 +90,24 @@ When two conflict, the earlier one wins.
 
 One word for each thing, in the UI, the code and the docs.
 
-| Word              | Means                                                          | Not                     |
-| ----------------- | -------------------------------------------------------------- | ----------------------- |
-| session           | a conversation with an agent, working in a folder of a box     | task, thread, run       |
-| chat              | what is on the screen of a session                             | conversation, log       |
-| message           | what the user or another session sends                         | prompt                  |
-| memory            | what the user wants agents to know, in every box               | skill, note, rule       |
-| connection        | what agents can use besides their box: mail, a calendar, MCP   | integration, plugin     |
-| step              | one thing an agent did: a command, a change, a tool call       | action, tool use        |
-| box               | a machine of the pouch server                                  | sandbox, container      |
-| account           | where models come from: a plan, a key or an address            | provider                |
-| allow, refuse     | the two answers to an approval                                 | approve, deny, reject   |
-| create            | a new thing that did not exist                                 | make, add               |
-| add               | something that exists already, such as an account or a person  | create                  |
-| delete            | gone for good                                                  | remove                  |
-| remove            | Cortex lets go of it, and it may live on elsewhere             | delete                  |
-| Auto, Ask         | a model checks what the agent does, or the user is asked first | strict, permission mode |
-| sign in, sign out |                                                                | log in, authenticate    |
+| Word              | Means                                                          | Not                   |
+| ----------------- | -------------------------------------------------------------- | --------------------- |
+| session           | a conversation with an agent, working in a folder of a box     | task, thread, run     |
+| chat              | what is on the screen of a session                             | conversation, log     |
+| message           | what the user or another session sends                         | prompt                |
+| memory            | what every session is told, in every box                       | note, rule            |
+| skill             | how to do something, which agents read when a task needs it    | how-to                |
+| connection        | what agents can use besides their box: mail, a calendar, MCP   | integration, plugin   |
+| step              | one thing an agent did: a command, a change, a tool call       | action, tool use      |
+| box               | a machine of the pouch server                                  | sandbox, container    |
+| account           | where models come from: a plan, a key or an address            | provider              |
+| allow, refuse     | the two answers to an approval                                 | approve, deny, reject |
+| create            | a new thing that did not exist                                 | make, add             |
+| add               | something that exists already, such as an account or a person  | create                |
+| delete            | gone for good                                                  | remove                |
+| remove            | Cortex lets go of it, and it may live on elsewhere             | delete                |
+| Auto, Ask         | a model checks what the agent does, or the user is asked first | permission mode       |
+| sign in, sign out |                                                                | log in, authenticate  |
 
 ## Polish through simplicity
 

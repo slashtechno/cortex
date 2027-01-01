@@ -130,7 +130,7 @@ test("a box without memories neither tells its agents any nor lets them read one
   saveChoices(user, "free", { git: true, memories: false, others: "off", without: [], start: {} });
   const session = { ...start("auto"), box: "free" };
   assert.doesNotMatch(instructionsFor(session), /Invoices|ten days|coast/);
-  await assert.rejects(useTool(session, "read_memory", { id }), /no tool/);
+  await assert.rejects(useTool(session, "read_skill", { id }), /no tool/);
   assert.match(instructionsFor({ ...session, box: "home" }), /ten days/);
 });
 

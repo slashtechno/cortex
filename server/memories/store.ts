@@ -7,7 +7,7 @@ export type Memory = {
   user_id: string;
   title: string;
   text: string;
-  /** 1 to give the whole text to every session. Otherwise an agent sees the title, and reads it when it needs to. */
+  /** 1 for a memory: every session gets the whole text. 0 for a skill: agents see the title, and read it when needed. */
   always: number;
 };
 export type NewMemory = Pick<Memory, "title" | "text"> & { always: boolean };

@@ -14,6 +14,7 @@ export type Session = {
   /** Which of its own modes the agent works in, if it is one that the user added. Null for its usual one. */
   agent_mode: string | null;
   mode: "ask" | "auto";
+  /** 1 while it works, 2 once it has replied and only something it started runs on. */
   working: number;
   /** 1 while an approval waits for the user. */
   waiting: number;
@@ -52,7 +53,7 @@ export const searchSessions = (userId: string, words: string) =>
     )
     .all({ userId, words }) as Session[];
 
-export const unfinishedSessions = () => db.prepare(`${select} WHERE working = 1`).all() as Session[];
+export const unfinishedSessions = () => db.prepare(`${select} WHERE working > 0`).all() as Session[];
 
 export const findSession = (id: string) =>
   db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;

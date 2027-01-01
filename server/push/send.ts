@@ -34,7 +34,7 @@ export function startPush() {
   const newsOf = ({ seen, waiting, working, failed }: Session) => {
     if (seen) return "";
     if (waiting) return "Needs you";
-    return working ? "" : failed ? "Stopped by a problem" : "New result";
+    return working === 1 ? "" : failed ? "Stopped by a problem" : "New result";
   };
 
   const look = (userId: string) => {
