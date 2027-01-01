@@ -101,7 +101,7 @@ An admin adds, resets and removes people. A reset link goes to the admin first, 
 Anybody with an account can have Cortex reach addresses on its own network, because a model server, a calendar or an MCP server
 can be there. Give accounts to people you would let on that network.
 
-Everything else in the database is readable to who has the file, keys and passwords included, and so are its backups.
+Everything else in the database is readable to who has the file, keys and passwords included, and so are its backups. What you delete stays in those for up to a week.
 Encrypt the disk if that worries you.
 
 Cortex does not provide HTTPS. Without it, others on the network can read what you send, your password included.

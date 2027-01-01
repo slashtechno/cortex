@@ -4,9 +4,11 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import { Secret, TOTP } from "otpauth";
 import QRCode from "qrcode";
 import { z } from "zod";
+import { leavePouch } from "../boxes/live.ts";
+import { disconnect } from "../connections/browser.ts";
+import { listConnections } from "../connections/store.ts";
 import { body } from "../http.ts";
-import { stopSession } from "../sessions/runs.ts";
-import { listSessions } from "../sessions/store.ts";
+import { stopSessionsOf } from "../sessions/runs.ts";
 import {
   adminOnly,
   cookieNames,
@@ -172,7 +174,9 @@ export const account = new Hono<SignedIn>()
   .delete("/users/:id", adminOnly, async (c) => {
     const id = c.req.param("id");
     if (id === c.var.user.id) return c.json({ error: "You cannot remove yourself" }, 400);
-    await Promise.all(listSessions(id).map((session) => stopSession(session.id)));
+    await stopSessionsOf(id);
+    leavePouch(id);
+    for (const connection of listConnections(id)) disconnect(connection.id);
     users.deleteUser(id);
     return c.json({});
   });

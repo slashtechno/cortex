@@ -8,15 +8,14 @@ import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { defaults } from "../sessions/api.ts";
-import { leaveBox, stopSessionsIn } from "../sessions/runs.ts";
-import { forgetConversations } from "../sessions/store.ts";
+import { leaveBox, stopSessionsOf } from "../sessions/runs.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
 import { quote } from "./shell.ts";
-import { choicesOf, saveChoices } from "./store.ts";
+import { choicesOf, forgetBox, knownBoxes, recognize, saveChoices, setAside } from "./store.ts";
 
 const boxName = z
   .string()
@@ -46,6 +45,8 @@ export const boxes = new Hono<SignedIn>()
     const { url, secret } = c.req.valid("json");
     const { approved, token } = await pouch.finishLogin(url, secret);
     if (approved) {
+      // On another server they would go on with nobody watching.
+      if (getSetting<pouch.Pouch>(c.var.user.id, "pouch")?.url !== url) await stopSessionsOf(c.var.user.id);
       await usePouch(c.var.user.id, { url, token });
       changed(c.var.user.id, "boxes");
     }
@@ -102,18 +103,33 @@ export const boxes = new Hono<SignedIn>()
   })
 
   // ---- boxes ----
-  .get("/boxes", async (c) => c.json(await pouch.listBoxes(currentPouch(c.var.user.id))))
+  .get("/boxes", async (c) => {
+    const { id } = c.var.user;
+    const boxes = await pouch.listBoxes(currentPouch(id));
+    const known = new Set(knownBoxes(id));
+    for (const { name, ssh_host_key } of boxes) if (known.has(name)) recognize(id, name, ssh_host_key);
+    return c.json(boxes);
+  })
+  /** Boxes that Cortex still keeps something of, but this pouch server does not have. */
+  .get("/gone-boxes", async (c) => {
+    const { id } = c.var.user;
+    const there = new Set((await pouch.listBoxes(currentPouch(id))).map(({ name }) => name));
+    return c.json(knownBoxes(id).filter((name) => !there.has(name)));
+  })
   .post("/boxes", body(z.object({ name: boxName })), async (c) => {
     const { name } = c.req.valid("json");
     await pouch.createBox(currentPouch(c.var.user.id), name);
-    forgetConversations(c.var.user.id, name);
-    changed(c.var.user.id, "boxes");
+    setAside(c.var.user.id, name); // what is left of an earlier one
     return c.json({});
   })
   .delete("/boxes/:box", async (c) => {
-    await stopSessionsIn(c.var.user.id, c.req.param("box"));
-    await pouch.deleteBox(currentPouch(c.var.user.id), c.req.param("box"));
-    changed(c.var.user.id, "boxes");
+    const { id } = c.var.user;
+    const box = c.req.param("box");
+    await stopSessionsOf(id, box);
+    await pouch.deleteBox(currentPouch(id), box).catch((error) => {
+      if (!(error instanceof pouch.PouchError && error.status === 404)) throw error; // 404: it is gone already
+    });
+    forgetBox(id, box);
     return c.json({});
   })
   .get("/boxes/:box/choices", (c) => c.json(choicesOf(c.var.user.id, c.req.param("box"))))
@@ -135,7 +151,7 @@ export const boxes = new Hono<SignedIn>()
   )
   .post("/boxes/:box/:action{start|stop|restart}", async (c) => {
     const action = c.req.param("action") as "start" | "stop" | "restart";
-    if (action === "stop") await stopSessionsIn(c.var.user.id, c.req.param("box"));
+    if (action === "stop") await stopSessionsOf(c.var.user.id, c.req.param("box"));
     await pouch.setBox(currentPouch(c.var.user.id), c.req.param("box"), action);
     changed(c.var.user.id, "boxes");
     return c.json({});

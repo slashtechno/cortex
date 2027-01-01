@@ -1,7 +1,7 @@
 // The connection to a box, over SSH. Everything Cortex does in a box goes through it.
 import type { Duplex } from "node:stream";
 import ssh2, { type ClientChannel, type SFTPWrapper } from "ssh2";
-import { getBox, openSsh, type Pouch } from "./pouch.ts";
+import { type Box, openSsh, type Pouch } from "./pouch.ts";
 
 export type OpenBox = Awaited<ReturnType<typeof connect>>;
 
@@ -11,9 +11,9 @@ export function newSshKey() {
 }
 
 /** Connects to a box. onClose runs once, however the connection ends. */
-export async function connect(pouch: Pouch, name: string, secretKey: string, onClose: () => void) {
+export async function connect(pouch: Pouch, box: Box, secretKey: string, onClose: () => void) {
   let closed = false;
-  const client = await signIn(pouch, name, secretKey, () => {
+  const client = await signIn(pouch, box, secretKey, () => {
     closed = true;
     onClose();
   });
@@ -87,19 +87,18 @@ export async function connect(pouch: Pouch, name: string, secretKey: string, onC
 }
 
 /** Opens one SSH connection. onClose runs if it ends later. */
-async function signIn(pouch: Pouch, name: string, secretKey: string, onClose: () => void) {
-  const box = await getBox(pouch, name);
+async function signIn(pouch: Pouch, box: Box, secretKey: string, onClose: () => void) {
   const expected = box.ssh_host_key.split(/\s+/)[1];
   const client = new ssh2.Client();
   const ready = Promise.withResolvers<void>();
   client.on("ready", ready.resolve);
   client.on("error", ready.reject); // after "ready" this does nothing, and "close" follows
   client.on("close", () => {
-    ready.reject(new Error(`The connection to ${name} closed`));
+    ready.reject(new Error(`The connection to ${box.name} closed`));
     onClose();
   });
   client.connect({
-    sock: await openSsh(pouch, name),
+    sock: await openSsh(pouch, box.name),
     username: "dev",
     privateKey: secretKey,
     hostVerifier: (key: Buffer) => key.toString("base64") === expected,

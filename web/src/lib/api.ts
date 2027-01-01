@@ -78,6 +78,10 @@ export const useSchedules = () =>
   useQuery({ queryKey: ["schedules"], queryFn: () => send(api.schedules.$get()) });
 export const useDefaults = () =>
   useQuery({ queryKey: ["defaults"], queryFn: () => send(api.defaults.$get()) });
+/** Names of boxes that are not on the pouch server any more, but have chats or settings here. */
+export const useGoneBoxes = () =>
+  useQuery({ queryKey: ["boxes", "gone"], queryFn: () => send(api["gone-boxes"].$get()) });
+
 export const useChoices = (box: string | null) =>
   useQuery({
     queryKey: ["boxes", box, "choices"],

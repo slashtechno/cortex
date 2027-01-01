@@ -67,6 +67,9 @@ export const startLogin = (url: string) =>
 export const finishLogin = (url: string, secret: string) =>
   call<{ approved: boolean; token: string }>({ url }, "POST", "/login/finish", { secret });
 
+/** Ends the token, and with it the SSH key that was added with it. */
+export const logout = (pouch: Pouch) => call<void>(pouch, "POST", "/logout");
+
 export const addSshKey = (pouch: Pouch, key: string) => call<void>(pouch, "POST", "/ssh-keys", { key });
 
 // ---- boxes ----

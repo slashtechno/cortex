@@ -63,7 +63,7 @@ function AccountRow({ account }: { account: Account }) {
                 confirm(
                   `Remove ${account.name}?`,
                   inBox
-                    ? "Sessions and schedules that use it need another model. To end its sign-ins too, sign out on the provider's site."
+                    ? "Sessions and schedules that use it need another model. Its sign-ins are deleted in boxes that run. To end all of them, sign out on the provider's site."
                     : "Its key is deleted. Sessions and schedules that use it need another model.",
                   "Remove",
                   () => remove.mutate(),

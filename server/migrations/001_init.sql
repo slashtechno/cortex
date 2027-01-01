@@ -62,11 +62,12 @@ CREATE TABLE connections (
     created_at INTEGER NOT NULL
 ) STRICT;
 
--- What the user chose for a box. The boxes themselves are pouch's.
+-- What the user chose for a box, and how to tell it from a later one of the same name. The boxes are pouch's.
 CREATE TABLE boxes (
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name    TEXT NOT NULL,
-    choices TEXT NOT NULL, -- JSON: see boxes/store.ts
+    user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name     TEXT NOT NULL,
+    choices  TEXT NOT NULL DEFAULT '{}', -- JSON: see boxes/store.ts
+    host_key TEXT NOT NULL DEFAULT '',   -- pouch makes a new one for every box
     PRIMARY KEY (user_id, name)
 ) STRICT;
 

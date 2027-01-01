@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addUser } from "../server/auth/users.ts";
-import { saveChoices } from "../server/boxes/store.ts";
+import { choicesOf, forgetBox, knownBoxes, recognize, saveChoices } from "../server/boxes/store.ts";
 import { addConnection, getConnection, saveConnection } from "../server/connections/store.ts";
 import { listMemories, saveMemory } from "../server/memories/store.ts";
-import { findSchedule, listSchedules } from "../server/schedules/store.ts";
+import { findSchedule, listSchedules, saveSchedule } from "../server/schedules/store.ts";
 import { instructionsFor } from "../server/sessions/instructions.ts";
-import { addItem, addSession, listItems, type Session } from "../server/sessions/store.ts";
+import { addItem, addSession, listItems, listSessions, type Session } from "../server/sessions/store.ts";
 import { answerApproval, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
 
@@ -74,7 +74,7 @@ test("sessions in two boxes know nothing of each other until the user allows it 
 
 test("an agent that changes when a schedule runs does not take it over from the session it belongs to", async () => {
   const [owner, other] = [start("auto"), start("auto")];
-  await useTool(owner, "save_schedule", { text: "Look", timing: "0 9 * * *" });
+  await useTool(owner, "save_schedule", { text: "Count the shop", timing: "0 9 * * *" });
   await answerApproval(waiting(owner)[0]!, true);
   const { id } = listSchedules(user).find(({ session_id }) => session_id === owner.id)!;
   await useTool(other, "save_schedule", { id, text: "Look", timing: "0 10 * * *" });
@@ -100,4 +100,34 @@ test("a box without memories neither tells its agents any nor lets them read one
   assert.doesNotMatch(instructionsFor(session), /Invoices|ten days|coast/);
   await assert.rejects(useTool(session, "read_memory", { id }), /no tool/);
   assert.match(instructionsFor({ ...session, box: "home" }), /ten days/);
+});
+
+test("a new box gets nothing of an earlier one with its name, and a deleted one leaves nothing", () => {
+  const count = (box: string) => listSessions(user).filter((session) => session.box === box).length;
+  const inBox = { ...place, user_id: user, mode: "auto" as const, box: "shop" };
+  const { id } = addSession({ ...inBox, title: "Old" });
+  const daily = { text: "Count the shop", timing: "0 9 * * *", time_zone: "UTC" };
+  saveSchedule(user, { ...daily, session_id: id, start: null });
+  saveSchedule(user, { ...daily, session_id: null, start: { box: "shop", folder: "/home/dev" } });
+  saveChoices(user, "shop", { ...choicesOf(user, "shop"), others: "allow" });
+  assert.ok(recognize(user, "shop", "key one"));
+  assert.ok(recognize(user, "shop", "key one"));
+  assert.equal(count("shop"), 1);
+
+  assert.equal(recognize(user, "shop", "key two"), false);
+  assert.deepEqual([count("shop"), count("shop (replaced)")], [0, 1]);
+  assert.equal(choicesOf(user, "shop").others, "off");
+  const left = listSchedules(user).filter(({ text }) => text === "Count the shop");
+  assert.deepEqual(
+    left.map(({ paused }) => paused),
+    [1, 1],
+  );
+
+  forgetBox(user, "shop (replaced)");
+  assert.equal(count("shop (replaced)"), 0);
+  assert.equal(listSchedules(user).filter(({ text }) => text === "Count the shop").length, 0);
+  assert.deepEqual(
+    knownBoxes(user).filter((name) => name.startsWith("shop")),
+    ["shop"],
+  );
 });

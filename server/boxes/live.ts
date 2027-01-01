@@ -4,9 +4,10 @@ import { createServer } from "node:http";
 import { getSetting, setSetting } from "../db.ts";
 import { ConnectionLost } from "../engines/engine.ts";
 import { gitEnv, lendGitKey } from "./git.ts";
-import { addSshKey, listBoxes, type Pouch, PouchError } from "./pouch.ts";
+import { addSshKey, getBox, listBoxes, logout, type Pouch, PouchError } from "./pouch.ts";
 import { commandSetup } from "./scripts.ts";
 import { connect, newSshKey, type OpenBox } from "./ssh.ts";
+import { recognize } from "./store.ts";
 
 export type LiveBox = OpenBox & {
   name: string;
@@ -47,7 +48,10 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
   const pouch = currentPouch(userId);
   const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
   try {
-    const connection = await connect(pouch, name, secret, closed);
+    const box = await getBox(pouch, name);
+    // What was to be done is about the box that had this name before.
+    if (!recognize(userId, name, box.ssh_host_key)) throw new Error(`${name} is a new box now`);
+    const connection = await connect(pouch, box, secret, closed);
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
     const socket = await lendGitKey(userId, name, connection);
     tokens.set(token, { userId, name });
@@ -78,11 +82,19 @@ export function currentPouch(userId: string): Pouch {
 export async function usePouch(userId: string, pouch: Pouch) {
   const key = newSshKey();
   await addSshKey(pouch, key.open);
+  leavePouch(userId);
   setSetting(userId, "pouch", pouch);
   setSetting(userId, "sshKey", key);
+}
+
+/** Signs out of the pouch server, and closes the connections to its boxes. A server that is gone is not waited for. */
+export function leavePouch(userId: string) {
+  const pouch = getSetting<Pouch>(userId, "pouch");
+  if (!pouch) return;
   for (const [key, box] of open) {
     if (!key.startsWith(`${userId}/`)) continue;
     open.delete(key);
     box.then((connection) => connection.close()).catch(() => {});
   }
+  logout(pouch).catch((error) => console.error("Signing out of pouch:", error.message));
 }

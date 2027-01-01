@@ -16,7 +16,6 @@ export type Choices = {
   start: Defaults;
 };
 
-/** A box nothing was chosen for has no row. One that is deleted keeps its row: made again, it must not open up. */
 const usual: Choices = { git: true, memories: true, others: "off", without: [], start: {} };
 
 export function choicesOf(userId: string, box: string): Choices {
@@ -37,4 +36,67 @@ export function contact(userId: string, from: string, to: string): Choices["othe
   if (from === to) return "allow";
   const both = [from, to].map((box) => choicesOf(userId, box).others);
   return both.includes("off") ? "off" : both.includes("ask") ? "ask" : "allow";
+}
+
+// ---- boxes that are gone ----
+
+const ofBox = "user_id = :userId AND box = :name";
+const schedulesOfBox = `user_id = :userId AND (start ->> 'box' = :name
+  OR session_id IN (SELECT id FROM sessions WHERE ${ofBox}))`;
+
+/** The boxes Cortex keeps something of: settings, sessions or schedules. */
+export const knownBoxes = (userId: string) =>
+  db
+    .prepare(
+      `SELECT name FROM boxes WHERE user_id = :userId UNION SELECT box FROM sessions WHERE user_id = :userId
+       UNION SELECT start ->> 'box' FROM schedules WHERE user_id = :userId AND start IS NOT NULL ORDER BY 1`,
+    )
+    .all({ userId })
+    .map(({ name }) => name as string);
+
+/** Remembers a box by its host key. False if the name belonged to another box, which is then set aside. */
+export function recognize(userId: string, name: string, hostKey: string): boolean {
+  const row = db.prepare("SELECT host_key FROM boxes WHERE user_id = ? AND name = ?").get(userId, name);
+  if (row?.host_key === hostKey) return true;
+  if (row?.host_key) setAside(userId, name);
+  db.prepare(
+    `INSERT INTO boxes (user_id, name, host_key) VALUES (?, ?, ?)
+     ON CONFLICT (user_id, name) DO UPDATE SET host_key = excluded.host_key`,
+  ).run(userId, name, hostKey);
+  return !row?.host_key;
+}
+
+/** Keeps the chats of a box that was replaced, under a name no box can have, so that the new one does not get them. */
+export function setAside(userId: string, name: string) {
+  const box = { userId, name };
+  const aside = `${name} (replaced)`;
+  pauseSchedulesOf(userId, name);
+  db.prepare(
+    `UPDATE schedules SET start = json_set(start, '$.box', :aside) WHERE user_id = :userId AND start ->> 'box' = :name`,
+  ).run({ ...box, aside });
+  db.prepare(
+    `UPDATE sessions SET box = :aside, agent_id = NULL, agent_point = NULL, terminal = NULL WHERE ${ofBox}`,
+  ).run({ ...box, aside });
+  db.prepare("DELETE FROM boxes WHERE user_id = :userId AND name = :name").run(box);
+  changedAll(userId);
+}
+
+export function pauseSchedulesOf(userId: string, name: string) {
+  db.prepare(`UPDATE schedules SET paused = 1 WHERE ${schedulesOfBox}`).run({ userId, name });
+  changed(userId, "schedules");
+}
+
+/** Deletes everything Cortex keeps of a box. */
+export function forgetBox(userId: string, name: string) {
+  const box = { userId, name };
+  db.prepare(`DELETE FROM schedules WHERE ${schedulesOfBox}`).run(box);
+  db.prepare(`DELETE FROM sessions WHERE ${ofBox}`).run(box);
+  db.prepare("DELETE FROM boxes WHERE user_id = :userId AND name = :name").run(box);
+  changedAll(userId);
+}
+
+function changedAll(userId: string) {
+  changed(userId, "sessions");
+  changed(userId, "schedules");
+  changed(userId, "boxes");
 }

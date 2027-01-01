@@ -108,14 +108,6 @@ export function updateSession(id: string, columns: Partial<Omit<Session, "id" | 
   changed(getSession(id).user_id, "sessions");
 }
 
-/** For a new box with the name of one that is gone: no agent in it knows the sessions of the old one. */
-export const forgetConversations = (userId: string, box: string) =>
-  db
-    .prepare(
-      "UPDATE sessions SET agent_id = NULL, agent_point = NULL, terminal = NULL WHERE user_id = ? AND box = ?",
-    )
-    .run(userId, box);
-
 export function deleteSession(id: string) {
   const { user_id } = getSession(id);
   db.prepare("DELETE FROM sessions WHERE id = ?").run(id);

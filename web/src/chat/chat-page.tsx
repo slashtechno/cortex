@@ -297,7 +297,7 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
                 onClick={() =>
                   confirm(
                     "Delete this session?",
-                    `The chat${schedules.length > 0 ? " and its schedules are" : " is"} deleted for good. Files in the box stay.`,
+                    `The chat${schedules.length > 0 ? " and its schedules are" : " is"} deleted for good. Files in the box stay, and so does the agent's own record of it.`,
                     "Delete session",
                     () => remove.mutate(),
                   )

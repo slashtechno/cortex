@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox, openRunning } from "../boxes/live.ts";
+import { knownBoxes } from "../boxes/store.ts";
 import { installed, signInCommand } from "../engines/install.ts";
 import { body } from "../http.ts";
-import { boxesInUse } from "../sessions/store.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import { listModels } from "./models.ts";
 import * as store from "./store.ts";
@@ -58,7 +58,7 @@ export const accounts = new Hono<SignedIn>()
     if (!store.findAccount(user.id, id)) return c.json({});
     store.deleteAccount(user.id, id);
     // Its sign-in and the agent's own files, in every box that runs.
-    openRunning(user.id, boxesInUse().get(user.id) ?? [])
+    openRunning(user.id, knownBoxes(user.id))
       .then((boxes) => Promise.all(boxes.map((box) => box.run(`rm -rf ${accountFolder(id)}`))))
       .catch(() => {});
     return c.json({});

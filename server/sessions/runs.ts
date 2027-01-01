@@ -1,10 +1,12 @@
 // Runs sessions: sends messages to their agents, writes down what happens, and carries on after a break.
+
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { kinds } from "../accounts/kinds.ts";
 import { findAccount } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
+import { pauseSchedulesOf } from "../boxes/store.ts";
 import { agent } from "../engines/agent.ts";
 import { claude } from "../engines/claude.ts";
 import {
@@ -97,7 +99,10 @@ export async function stopSession(sessionId: string) {
   job.agent?.stop();
   // An agent that does not listen is ended by its service, along with everything it started.
   const ended = await Promise.race([job.finished.then(() => true), sleep(5000)]);
-  if (!ended) await stopAgent(await boxOf(sessionId), sessionId);
+  if (!ended)
+    await boxOf(sessionId)
+      .then((box) => stopAgent(box, sessionId))
+      .catch((error) => console.error(`Stopping session ${sessionId}:`, error.message));
   await job.finished;
 }
 
@@ -133,7 +138,8 @@ export async function openInTerminal(sessionId: string): Promise<string> {
 export async function leaveBox(userId: string, name: string) {
   const box = await openBox(userId, name);
   const sessions = listSessions(userId).filter((session) => session.box === name);
-  await stopSessionsIn(userId, name);
+  await stopSessionsOf(userId, name);
+  pauseSchedulesOf(userId, name);
   for (const { id } of sessions) {
     for (const item of listItems(id))
       if (item.type === "user" && item.data.snapshot)
@@ -215,9 +221,11 @@ export function carryOn(sessionId: string) {
   if (!jobs.has(sessionId)) startWork(sessionId, (job) => work(sessionId, job, true));
 }
 
-/** Before a box stops. Otherwise they would start it again to carry on. */
-export async function stopSessionsIn(userId: string, box: string) {
-  const working = listSessions(userId).filter((session) => session.box === box && jobs.has(session.id));
+/** Stops what works in a box, or in all of them. Otherwise it would start a stopped box again to carry on. */
+export async function stopSessionsOf(userId: string, box?: string) {
+  const working = listSessions(userId).filter(
+    (session) => (!box || session.box === box) && jobs.has(session.id),
+  );
   await Promise.all(working.map(({ id }) => stopSession(id)));
 }
 
@@ -275,6 +283,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       }
       // Whatever fails while the line to the box is broken, failed because of that.
       if (!(error instanceof ConnectionLost || box?.closed)) throw error;
+      if (signal.aborted) return;
       closeApprovals(sessionId);
       cutOff = true;
       outage ??= addItem(sessionId, {

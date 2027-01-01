@@ -1,5 +1,5 @@
 // The one place where a tool of Cortex is allowed or not. It is the same for every agent and every tool.
-import { getConnection, saveConnection } from "../connections/store.ts";
+import { listConnections, saveConnection } from "../connections/store.ts";
 import type { Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
 import { getSession, type Session, saveItem } from "../sessions/store.ts";
@@ -36,8 +36,9 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   // Written down first: a second tap or a restart must not do it twice.
   saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
   if (allowed && always && action.rule) {
-    const connection = getConnection(getSession(item.session_id).user_id, action.rule.connection);
-    saveConnection({ ...connection, rules: { ...connection.rules, [action.rule.tool]: "allow" } });
+    const { connection: id, tool } = action.rule;
+    const connection = listConnections(getSession(item.session_id).user_id).find((one) => one.id === id);
+    if (connection) saveConnection({ ...connection, rules: { ...connection.rules, [tool]: "allow" } });
   }
   const result = allowed ? await perform(item.session_id, action) : "The user refused this.";
   sendMessage(item.session_id, `${title}\n\n${result}`, { from: "Cortex" });

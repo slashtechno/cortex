@@ -153,8 +153,9 @@ and the admins of the pouch server can, until you turn on "Anyone with the addre
 They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its agents can use your
 Git keys, memories and each connection, and whether they can read and write to sessions in other boxes.
 
-A deleted box leaves its chats and these settings behind, and a new box with the same name gets them.
+Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you delete it
+here too. A new box never gets what belonged to an earlier one of the same name: those chats are kept apart as "(replaced)".
 
-"Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, and deletes what Cortex installed, with
+"Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes what Cortex installed, with
 its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up under "Another agent", with its own
 sign-in, and Chromium if an agent used the box's browser.

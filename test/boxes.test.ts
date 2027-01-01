@@ -20,7 +20,7 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
   before(async () => {
     const key = newSshKey();
     await addSshKey(pouch, key.open);
-    box = await connect(pouch, name, key.secret, () => closed++);
+    box = await connect(pouch, await getBox(pouch, name), key.secret, () => closed++);
   });
   after(async () => {
     box.close();
@@ -98,7 +98,7 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
 
     t.test("a key pouch was never given is refused", async () => {
       const { secret } = newSshKey();
-      await assert.rejects(connect(pouch, name, secret, () => {}));
+      await assert.rejects(connect(pouch, await getBox(pouch, name), secret, () => {}));
     }),
   ]);
 });
