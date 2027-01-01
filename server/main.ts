@@ -4,6 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api.ts";
+import { checkAdmin, usesOidc } from "./auth/oidc.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
 import { startBackups } from "./backup.ts";
 import { answerTerminal } from "./boxes/terminal.ts";
@@ -59,7 +60,9 @@ startSchedules();
 startCommand();
 
 // The first person to use Cortex runs it, so they get the first invitation.
-const [first = addUser("admin", true)] = listUsers();
-if (!first.password) console.log(`Set your password at ${address}/invite/${issueToken(first.id, "invite")}`);
+const [first = addUser(process.env.CORTEX_ADMIN || "admin", true)] = listUsers();
+if (usesOidc) checkAdmin();
+else if (!first.password)
+  console.log(`Set your password at ${address}/invite/${issueToken(first.id, "invite")}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => process.exit(0));

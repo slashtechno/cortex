@@ -82,6 +82,10 @@ export const useDefaults = () =>
 export const useGoneBoxes = () =>
   useQuery({ queryKey: ["boxes", "gone"], queryFn: () => send(api["gone-boxes"].$get()) });
 
+/** The host of the login server people sign in through, if Cortex has one. */
+export const useLoginServer = () =>
+  useQuery({ queryKey: ["login-server"], queryFn: () => send(api["login-server"].$get()) });
+
 export const useChoices = (box: string | null) =>
   useQuery({
     queryKey: ["boxes", box, "choices"],

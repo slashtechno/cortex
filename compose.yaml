@@ -11,6 +11,10 @@ services:
     environment:
       CORTEX_URL: ${CORTEX_URL:-http://localhost:8792}
       CORTEX_POUCH_URL: ${CORTEX_POUCH_URL:-}
+      CORTEX_ADMIN: ${CORTEX_ADMIN:-}
+      CORTEX_OIDC_ISSUER: ${CORTEX_OIDC_ISSUER:-}
+      CORTEX_OIDC_CLIENT_ID: ${CORTEX_OIDC_CLIENT_ID:-}
+      CORTEX_OIDC_CLIENT_SECRET: ${CORTEX_OIDC_CLIENT_SECRET:-}
     ports: ["${CORTEX_BIND:-127.0.0.1}:8792:8792"]
     # A model server on this machine is at host.docker.internal.
     extra_hosts: ["host.docker.internal:host-gateway"]

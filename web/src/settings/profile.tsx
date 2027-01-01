@@ -15,12 +15,13 @@ import { useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, queries as cache, send, useAction, useMe } from "../lib/api.ts";
+import { api, queries as cache, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
 import { when } from "../lib/time.ts";
 
 export function ProfileSettings() {
   const me = useMe().data!;
+  const server = useLoginServer().data?.loginServer;
   const queries = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [dialog, setDialog] = useState<"password" | "passkey" | "totp" | "no-totp">();
@@ -40,20 +41,26 @@ export function ProfileSettings() {
     <Stack gap="xl">
       <Section title={me.name} action={<Button onClick={() => signOut.mutate()}>Sign out</Button>}>
         <Rows>
-          <Row title="Password" right={<Button onClick={() => setDialog("password")}>Change</Button>} />
-          <Row
-            title="Authenticator app"
-            about={
-              me.hasTotp
-                ? "On. A password also needs a code from it."
-                : "Asks for a code after your password."
-            }
-            right={
-              <Button onClick={() => setDialog(me.hasTotp ? "no-totp" : "totp")}>
-                {me.hasTotp ? "Turn off" : "Set up"}
-              </Button>
-            }
-          />
+          {server ? (
+            <Row title="Sign-in" about={`Your password and codes are kept by ${server}.`} />
+          ) : (
+            <>
+              <Row title="Password" right={<Button onClick={() => setDialog("password")}>Change</Button>} />
+              <Row
+                title="Authenticator app"
+                about={
+                  me.hasTotp
+                    ? "On. A password also needs a code from it."
+                    : "Asks for a code after your password."
+                }
+                right={
+                  <Button onClick={() => setDialog(me.hasTotp ? "no-totp" : "totp")}>
+                    {me.hasTotp ? "Turn off" : "Set up"}
+                  </Button>
+                }
+              />
+            </>
+          )}
           <Notifications />
           <Row
             title="Appearance"
@@ -69,40 +76,42 @@ export function ProfileSettings() {
           />
         </Rows>
       </Section>
-      <Section
-        title="Passkeys"
-        about="Sign in with your fingerprint, face or security key. No password or code is needed then."
-        action={<Button onClick={() => setDialog("passkey")}>Add</Button>}
-      >
-        <Loaded query={passkeys}>
-          {(list) =>
-            list.length === 0 ? (
-              <Empty>No passkeys yet.</Empty>
-            ) : (
-              <Rows>
-                {list.map(({ id, name, created_at }) => (
-                  <Row
-                    key={id}
-                    title={name}
-                    about={`Added ${when(created_at)}`}
-                    right={
-                      <IconButton
-                        icon={Trash2}
-                        label={`Remove ${name}`}
-                        onClick={() =>
-                          confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
-                            removePasskey.mutate(id),
-                          )
-                        }
-                      />
-                    }
-                  />
-                ))}
-              </Rows>
-            )
-          }
-        </Loaded>
-      </Section>
+      {!server && (
+        <Section
+          title="Passkeys"
+          about="Sign in with your fingerprint, face or security key. No password or code is needed then."
+          action={<Button onClick={() => setDialog("passkey")}>Add</Button>}
+        >
+          <Loaded query={passkeys}>
+            {(list) =>
+              list.length === 0 ? (
+                <Empty>No passkeys yet.</Empty>
+              ) : (
+                <Rows>
+                  {list.map(({ id, name, created_at }) => (
+                    <Row
+                      key={id}
+                      title={name}
+                      about={`Added ${when(created_at)}`}
+                      right={
+                        <IconButton
+                          icon={Trash2}
+                          label={`Remove ${name}`}
+                          onClick={() =>
+                            confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
+                              removePasskey.mutate(id),
+                            )
+                          }
+                        />
+                      }
+                    />
+                  ))}
+                </Rows>
+              )
+            }
+          </Loaded>
+        </Section>
+      )}
       <Section title="Signed in">
         <Loaded query={devices}>
           {(list) => (

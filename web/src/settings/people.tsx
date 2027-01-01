@@ -1,10 +1,11 @@
 import { Button, Modal, Stack, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { Copyable, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, send, useAction, useMe } from "../lib/api.ts";
+import { api, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 
 /** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and could get into an account with a reset link. */
 export function PeopleSettings() {
@@ -12,11 +13,16 @@ export function PeopleSettings() {
   const me = useMe().data;
   const [adding, setAdding] = useState(false);
   const [link, setLink] = useState<string>();
+  const [renaming, setRenaming] = useState<{ id: string; name: string }>();
+  const server = useLoginServer().data?.loginServer;
   const people = useQuery({ queryKey: ["users"], queryFn: () => send(api.users.$get()) });
   const reload = () => queries.invalidateQueries({ queryKey: ["users"] });
   const show = (invite: string) => setLink(`${location.origin}/invite/${invite}`);
   const invite = useAction((id: string) => send(api.users[":id"].invite.$post({ param: { id } })), {
     onSuccess: ({ invite }) => show(invite),
+  });
+  const signOut = useAction((id: string) => send(api.users[":id"]["sign-out"].$post({ param: { id } })), {
+    onSuccess: () => notifications.show({ message: "Signed out in every browser." }),
   });
   const remove = useAction((id: string) => send(api.users[":id"].$delete({ param: { id } })), {
     onSuccess: reload,
@@ -38,13 +44,23 @@ export function PeopleSettings() {
               <Row
                 key={id}
                 title={id === me?.id ? `${name} (you)` : name}
-                about={admin ? "Admin" : joined ? "Member" : "Has not joined yet"}
+                about={admin ? "Admin" : joined || server ? "Member" : "Has not joined yet"}
                 right={
-                  id !== me?.id && (
-                    <>
+                  <>
+                    {id !== me?.id && server && (
+                      <Button onClick={() => signOut.mutate(id)}>Sign out everywhere</Button>
+                    )}
+                    {id !== me?.id && !server && (
                       <Button onClick={() => invite.mutate(id)}>
                         {joined ? "Reset password" : "New link"}
                       </Button>
+                    )}
+                    <IconButton
+                      icon={Pencil}
+                      label={`Rename ${name}`}
+                      onClick={() => setRenaming({ id, name })}
+                    />
+                    {id !== me?.id && (
                       <IconButton
                         icon={Trash2}
                         label={`Remove ${name}`}
@@ -57,8 +73,8 @@ export function PeopleSettings() {
                           )
                         }
                       />
-                    </>
-                  )
+                    )}
+                  </>
                 }
               />
             ))}
@@ -68,12 +84,26 @@ export function PeopleSettings() {
       {adding && (
         <AskText
           title="Add a person"
-          label="Name"
-          button="Create invitation"
+          label={server ? `Username at ${server}` : "Name"}
+          button={server ? "Add" : "Create invitation"}
           onClose={() => setAdding(false)}
           onSubmit={async (name) => {
-            show((await send(api.users.$post({ json: { name } }))).invite);
+            const { invite } = await send(api.users.$post({ json: { name } }));
+            if (invite) show(invite);
             await reload();
+          }}
+        />
+      )}
+      {renaming && (
+        <AskText
+          title={`Rename ${renaming.name}`}
+          label={server ? `Username at ${server}` : "Name"}
+          button="Save"
+          initial={renaming.name}
+          onClose={() => setRenaming(undefined)}
+          onSubmit={async (name) => {
+            await send(api.users[":id"].$patch({ param: { id: renaming.id }, json: { name } }));
+            await queries.invalidateQueries();
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { deleteCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { createMiddleware } from "hono/factory";
 import { Secret, TOTP } from "otpauth";
 import QRCode from "qrcode";
 import { z } from "zod";
@@ -15,10 +16,12 @@ import {
   countTry,
   forgetTries,
   loginOf,
+  oidcCookieNames,
   type SignedIn,
   signedIn,
   tooManyTries,
 } from "./guard.ts";
+import { finishOidc, loginServer, startOidc, usesOidc } from "./oidc.ts";
 import * as passkeys from "./passkeys.ts";
 import * as users from "./users.ts";
 
@@ -28,16 +31,23 @@ const name = z.string().trim().min(1, "Enter a name").max(60);
 /** The address the user has open, which passkeys belong to. A browser does not let a page change this header. */
 const originOf = (c: Context) => c.req.header("origin") ?? "";
 
-function signIn(c: Context, user: users.User) {
-  const browser = c.req.header("user-agent") ?? "";
-  const secure = originOf(c).startsWith("https:");
-  setCookie(c, secure ? cookieNames.https : cookieNames.http, users.issueToken(user.id, "login", browser), {
+const secureOf = (c: Context) => originOf(c).startsWith("https:");
+
+/** A cookie that no page can read. */
+function keep(c: Context, names: typeof cookieNames, value: string, maxAge: number) {
+  const secure = secureOf(c);
+  setCookie(c, secure ? names.https : names.http, value, {
     httpOnly: true,
     sameSite: "Lax",
     secure,
     path: "/",
-    maxAge: 90 * 24 * 60 * 60,
+    maxAge,
   });
+}
+
+function signIn(c: Context, user: users.User) {
+  const browser = c.req.header("user-agent") ?? "";
+  keep(c, cookieNames, users.issueToken(user.id, "login", browser), 90 * 24 * 60 * 60);
 }
 
 const totpFor = (user: users.User, secret: string) =>
@@ -46,12 +56,41 @@ const totpFor = (user: users.User, secret: string) =>
 const codeIsRight = (user: users.User, secret: string, code: string) =>
   totpFor(user, secret).validate({ token: code.replaceAll(" ", ""), window: 1 }) !== null;
 
+/** For the ways in that Cortex has itself. With a login server they are closed, or they would be a way around it. */
+const own = createMiddleware(async (c, next) => {
+  if (usesOidc) return c.json({ error: `Sign in through ${loginServer}` }, 403);
+  await next();
+});
+
 /** What anybody can reach: the ways in. */
 const small = bodyLimit({ maxSize: 100_000 });
 export const ways = new Hono()
-  .use("/login", small)
-  .use("/passkey/*", small)
-  .use("/invite/*", small)
+  .use("/login", small, own)
+  .use("/passkey/*", small, own)
+  .use("/invite/*", small, own)
+  .use("/oidc/*", small)
+  .get("/login-server", (c) => c.json({ loginServer }))
+  .post("/oidc/start", async (c) => {
+    if (!usesOidc) return c.json({ error: "No login server is set up" }, 404);
+    const { url, kept } = await startOidc(originOf(c));
+    keep(c, oidcCookieNames, kept, 10 * 60);
+    return c.json({ url });
+  })
+  .post("/oidc/finish", body(z.object({ search: z.string() })), async (c) => {
+    if (!usesOidc) return c.json({ error: "No login server is set up" }, 404);
+    const kept = getCookie(c, secureOf(c) ? oidcCookieNames.https : oidcCookieNames.http) ?? "";
+    keep(c, oidcCookieNames, "", 0);
+    const name = await finishOidc(originOf(c), c.req.valid("json").search, kept);
+    const user = users.userByName(name);
+    // Exactly: "Alice" and "alice" can be two people there.
+    if (user?.name !== name)
+      return c.json(
+        { error: `Nobody here is called ${name}. An admin can add you, or rename you, in Settings, People.` },
+        403,
+      );
+    signIn(c, user);
+    return c.json({});
+  })
   .post("/login", body(z.object({ name, password: z.string(), code: z.string().default("") })), async (c) => {
     const input = c.req.valid("json");
     if (tooManyTries(input.name)) return c.json({ error: "Too many tries. Wait a minute." }, 429);
@@ -122,8 +161,8 @@ export const account = new Hono<SignedIn>()
     return c.json({});
   })
   .get("/passkeys", (c) => c.json(passkeys.listPasskeys(c.var.user.id)))
-  .post("/passkeys/start", async (c) => c.json(await passkeys.startRegistering(c.var.user, originOf(c))))
-  .post("/passkeys/finish", async (c) => {
+  .post("/passkeys/start", own, async (c) => c.json(await passkeys.startRegistering(c.var.user, originOf(c))))
+  .post("/passkeys/finish", own, async (c) => {
     const { name, response } = await c.req.json<{ name: string; response: passkeys.RegistrationReply }>();
     await passkeys.finishRegistering(
       c.var.user,
@@ -166,9 +205,22 @@ export const account = new Hono<SignedIn>()
   .post("/users", adminOnly, body(z.object({ name })), (c) => {
     const input = c.req.valid("json");
     if (users.userByName(input.name)) return c.json({ error: "Somebody already has that name" }, 409);
-    return c.json({ invite: users.issueToken(users.addUser(input.name).id, "invite") });
+    const { id } = users.addUser(input.name);
+    return c.json({ invite: usesOidc ? null : users.issueToken(id, "invite") });
   })
-  .post("/users/:id/invite", adminOnly, (c) =>
+  .patch("/users/:id", adminOnly, body(z.object({ name })), (c) => {
+    const { name } = c.req.valid("json");
+    const other = users.userByName(name);
+    if (other && other.id !== c.req.param("id"))
+      return c.json({ error: "Somebody already has that name" }, 409);
+    users.setName(c.req.param("id"), name);
+    return c.json({});
+  })
+  .post("/users/:id/sign-out", adminOnly, (c) => {
+    users.revokeTokens(c.req.param("id"));
+    return c.json({});
+  })
+  .post("/users/:id/invite", adminOnly, own, (c) =>
     c.json({ invite: users.issueToken(c.req.param("id"), "invite") }),
   )
   .delete("/users/:id", adminOnly, async (c) => {

@@ -9,7 +9,7 @@ import { useOpenedNotification } from "./lib/push.ts";
 import { BoxesPage } from "./pages/boxes.tsx";
 import { HomePage } from "./pages/home.tsx";
 import { SchedulesPage } from "./pages/schedules.tsx";
-import { InvitePage, SignInPage } from "./pages/sign-in.tsx";
+import { InvitePage, ReturnPage, SignInPage } from "./pages/sign-in.tsx";
 import { SettingsPage } from "./settings/settings-page.tsx";
 import { Shell } from "./shell.tsx";
 
@@ -17,6 +17,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/invite/:token" element={<InvitePage />} />
+      <Route path="/oidc/callback" element={<ReturnPage />} />
       <Route path="*" element={<SignedIn />} />
     </Routes>
   );

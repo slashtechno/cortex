@@ -7,6 +7,8 @@ import { type User, userForToken } from "./users.ts";
 
 /** With https, a name that only Cortex's own address can set, so no other site on its domain can replace it. */
 export const cookieNames = { https: "__Host-cortex", http: "cortex" };
+/** What a browser keeps while it is at the login server. */
+export const oidcCookieNames = { https: "__Host-cortex-oidc", http: "cortex-oidc" };
 
 const loginIn = (cookies: Record<string, string>) =>
   cookies[cookieNames.https] ?? cookies[cookieNames.http] ?? "";

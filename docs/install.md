@@ -55,6 +55,34 @@ CORTEX_URL=https://cortex.your-tailnet.ts.net
 `Host` header, and not hold answers back (buffering). Set `CORTEX_URL` to the address. A proxy that runs in Docker itself cannot
 reach `localhost`: put it in the network `cortex_default` and use `cortex:8792`.
 
+## Signing in through a login server
+
+If you run a login server with OpenID Connect, such as Tinyauth, Pocket ID or Authentik, people can sign in to Cortex with it.
+Create a client there with the redirect address `https://cortex.example.com/oidc/callback`, one for each address you open Cortex
+at. Then put these in `.env`:
+
+```sh
+CORTEX_OIDC_ISSUER=https://auth.example.com
+CORTEX_OIDC_CLIENT_ID=cortex
+CORTEX_OIDC_CLIENT_SECRET=...
+CORTEX_ADMIN=your-username-there
+```
+
+It is then the only way in: passwords, codes and passkeys in Cortex are off. You are the admin. Add the others in Settings, People,
+by their usernames. Those have to match exactly, and people must not be able to choose or change their own at the login server, or get one that
+somebody had before.
+
+You can switch later, and nobody loses anything:
+
+- **To a login server.** First rename everybody in Settings, People to their username there, yourself included. If you are the
+  only one here, Cortex calls you what `CORTEX_ADMIN` says at every start, so you can skip this.
+- **Back to passwords.** Take out the three `CORTEX_OIDC_` lines. Passwords, codes and passkeys from before work again, with the name you have now. For whoever has
+  none, see [Locked out](#locked-out).
+
+The login server is only asked when somebody signs in. After that, a browser stays signed in to Cortex for 90 days. So if you remove
+somebody there, or a device is lost, also press "Sign out everywhere" in Settings, People. Your own browsers are in
+Settings, Profile.
+
 ## Settings
 
 Lines in `.env`, beside `compose.yaml`. `docker compose up -d` applies a change.
@@ -64,6 +92,8 @@ Lines in `.env`, beside `compose.yaml`. `docker compose up -d` applies a change.
 | `CORTEX_URL`       | The address you open. Cortex uses it in the first link it prints.      |
 | `CORTEX_BIND`      | `0.0.0.0` lets other computers on your network connect, without HTTPS. |
 | `CORTEX_POUCH_URL` | The pouch address that is filled in for you.                           |
+| `CORTEX_ADMIN`     | The name of the first person, if not `admin`.                          |
+| `CORTEX_OIDC_…`    | See [the login server](#signing-in-through-a-login-server).            |
 | `TS_NAME`          | The name of the machine on your tailnet, if not `cortex`.              |
 
 Without Docker, install Node 26 or newer and run `npm ci`, `npm run build` and `npm start`. Its data is then in the folder
@@ -97,6 +127,8 @@ docker compose start cortex
 The files agents work on are in the boxes. `pouch backup` saves those.
 
 ## Locked out
+
+With a login server, recover your sign-in there, or [go back to passwords](#signing-in-through-a-login-server) first.
 
 An admin can give anybody else a new link with "Reset password" in Settings, People. If you are the only admin, this prints a
 link for you:

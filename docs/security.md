@@ -98,7 +98,11 @@ The browser in the box is another one, signed in nowhere.
 Passwords are stored only as hashes, and sign-ins too. After several wrong tries a name has to wait. Passkeys and codes from an
 authenticator app are in Settings, Profile. Each person sees only their own things.
 
-An admin adds, resets and removes people. A reset link goes to the admin first, who could use it to get into that account.
+With [a login server](install.md#signing-in-through-a-login-server), whoever can sign in there with your username is you in Cortex.
+Cortex then asks for no code of its own, so turn on two-factor codes there.
+
+An admin adds, renames, resets and removes people. A reset link goes to the admin first, who could use it to get into that account. With a login server, an
+admin could do the same by renaming people.
 
 Anybody with an account can have Cortex reach addresses on its own network, because a model server, a calendar or an MCP server
 can be there. Give accounts to people you would let on that network.

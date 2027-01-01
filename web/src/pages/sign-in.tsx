@@ -13,10 +13,10 @@ import {
 import { type PublicKeyCredentialRequestOptionsJSON, startAuthentication } from "@simplewebauthn/browser";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Loaded, Problem } from "../components/ui.tsx";
-import { api, queries, send, useAction } from "../lib/api.ts";
+import { Loaded, Problem, Waiting } from "../components/ui.tsx";
+import { api, queries, send, useAction, useLoginServer } from "../lib/api.ts";
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => (
   <Center mih="100%" p="md" bg="var(--side)">
@@ -33,7 +33,64 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => (
 
 const enter = () => queries.resetQueries();
 
+/** With a login server, that is the only way in. */
 export function SignInPage() {
+  const server = useLoginServer();
+  if (!server.data)
+    return (
+      <Card title="Cortex">
+        <Loaded query={server}>{() => null}</Loaded>
+      </Card>
+    );
+  return server.data.loginServer ? <ThroughServer name={server.data.loginServer} /> : <OwnSignIn />;
+}
+
+/** The page the user wanted, for when they are back from the login server. */
+const wanted = "wanted";
+
+function ThroughServer({ name }: { name: string }) {
+  const start = useAction(() => send(api.oidc.start.$post()), {
+    onSuccess: ({ url }) => {
+      sessionStorage.setItem(wanted, location.href); // whole: a path that begins with // would lead to another site
+      location.assign(url);
+    },
+    shown: true,
+  });
+  return (
+    <Card title="Cortex">
+      <Button variant="filled" onClick={() => start.mutate()} loading={start.isPending}>
+        Sign in
+      </Button>
+      <Text size="sm" c="dimmed" ta="center" style={{ overflowWrap: "anywhere" }}>
+        Through {name}
+      </Text>
+      <Problem error={start.error} />
+    </Card>
+  );
+}
+
+/** Where the login server sends the browser back to. */
+export function ReturnPage() {
+  const { mutate, error } = useAction(
+    () => send(api.oidc.finish.$post({ json: { search: location.search } })),
+    { onSuccess: () => location.replace(sessionStorage.getItem(wanted) ?? "/"), shown: true },
+  );
+  useEffect(() => mutate(), [mutate]);
+  return (
+    <Card title={error ? "That did not work" : "Signing in"}>
+      {error ? (
+        <>
+          <Problem error={error} />
+          <Button onClick={() => location.replace("/")}>Try again</Button>
+        </>
+      ) : (
+        <Waiting />
+      )}
+    </Card>
+  );
+}
+
+function OwnSignIn() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [needsCode, setNeedsCode] = useState(false);
