@@ -1,3 +1,6 @@
+/** Where this browser is, by the name it uses. */
+export const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
 const units = [
   ["day", 86_400_000],

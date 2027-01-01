@@ -37,8 +37,8 @@ export function Picker(props: {
     },
   });
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = props.choices.filter(({ label, group = "" }) =>
-    words.every((word) => `${label} ${group}`.toLowerCase().includes(word)),
+  const found = props.choices.filter(({ label, group = "", note = "" }) =>
+    words.every((word) => `${label} ${group} ${note}`.toLowerCase().includes(word)),
   );
   const chosen = props.choices.find(({ value }) => value === props.value);
   const groups = Map.groupBy(found, ({ group }) => group ?? "");

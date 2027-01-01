@@ -1,5 +1,6 @@
 import {
   Button,
+  Group,
   Image,
   PasswordInput,
   Stack,
@@ -12,16 +13,23 @@ import { type PublicKeyCredentialCreationOptionsJSON, startRegistration } from "
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { zoneNamed, zones } from "../../../server/zones.ts";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
-import { when } from "../lib/time.ts";
+import { browserZone, when } from "../lib/time.ts";
 
-const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+const here = zoneNamed(browserZone)?.name;
+const zoneChoices = zones
+  .map(({ name, alternativeName, mainCities, countryName, currentTimeFormat }) => ({
+    value: name,
+    label: countryName ? `${name.split("/").at(-1)!.replaceAll("_", " ")}, ${countryName}` : alternativeName,
+    note: [`${alternativeName} ${currentTimeFormat.split(" ")[0]}`, ...mainCities].filter(Boolean).join(", "),
+  }))
+  .sort((a, b) => a.label.localeCompare(b.label));
 
 export function ProfileSettings() {
   const me = useMe().data!;
@@ -85,20 +93,17 @@ export function ProfileSettings() {
             title="Time zone"
             about="For new schedules, mail and calendars, and the clock that agents see."
             right={
-              <>
-                {me.timeZone !== here && (
+              <Group gap="xs" justify="flex-end">
+                {here && me.timeZone !== here && (
                   <Button onClick={() => setZone.mutate(here)}>Use this browser's</Button>
                 )}
                 <Picker
                   label="Time zone"
-                  choices={[...new Set([...zones, here, me.timeZone])].map((zone) => ({
-                    value: zone,
-                    label: zone.replaceAll("_", " "),
-                  }))}
+                  choices={zoneChoices}
                   value={me.timeZone}
                   onChange={setZone.mutate}
                 />
-              </>
+              </Group>
             }
           />
         </Rows>

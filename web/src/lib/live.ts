@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Change } from "../../../server/changes.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { api, send } from "./api.ts";
+import { browserZone } from "./time.ts";
 
 const loading = new Set<{ session: string; arrived: Item[] }>();
 
@@ -28,9 +29,7 @@ export function useLiveUpdates() {
 
     function connect() {
       source?.close();
-      source = new EventSource(
-        `/api/events?zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
-      );
+      source = new EventSource(`/api/events?zone=${encodeURIComponent(browserZone)}`);
       // The first load is also covered: something may have changed between it and this.
       source.onopen = () => {
         setLost(false);

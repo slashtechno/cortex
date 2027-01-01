@@ -11,7 +11,8 @@ import { listConnections } from "../connections/store.ts";
 import { setSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { stopSessionsOf } from "../sessions/runs.ts";
-import { isZone, zoneOf } from "../time.ts";
+import { zoneOf } from "../time.ts";
+import { zoneNamed } from "../zones.ts";
 import {
   adminOnly,
   cookieNames,
@@ -144,10 +145,14 @@ export const account = new Hono<SignedIn>()
     const { id, name, admin, totp } = c.var.user;
     return c.json({ id, name, admin: Boolean(admin), hasTotp: Boolean(totp), timeZone: zoneOf(id) });
   })
-  .put("/time-zone", body(z.object({ timeZone: z.string().refine(isZone, "Choose a time zone") })), (c) => {
-    setSetting(c.var.user.id, "timeZone", c.req.valid("json").timeZone);
-    return c.json({});
-  })
+  .put(
+    "/time-zone",
+    body(z.object({ timeZone: z.string().refine(zoneNamed, "Choose a time zone") })),
+    (c) => {
+      setSetting(c.var.user.id, "timeZone", c.req.valid("json").timeZone);
+      return c.json({});
+    },
+  )
   .post("/logout", (c) => {
     users.revokeToken(loginOf(c));
     deleteCookie(c, cookieNames.https, { path: "/", secure: true });

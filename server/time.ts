@@ -1,20 +1,12 @@
 // Times as the user's clock shows them. A box is on UTC by itself.
-import { getTimezone } from "countries-and-timezones";
 import { getSetting } from "./db.ts";
+import { zoneNamed } from "./zones.ts";
 
 /** The time zone in the user's profile. */
-export const zoneOf = (userId: string) => getSetting<string>(userId, "timeZone") ?? "UTC";
-
-/** The same for a box. Browsers still say Asia/Calcutta, and a box that only knows Asia/Kolkata would show UTC. */
-export const boxZoneOf = (userId: string) => getTimezone(zoneOf(userId))?.aliasOf ?? zoneOf(userId);
-
-export const isZone = (name: string) => {
-  try {
-    return Boolean(new Intl.DateTimeFormat("en", { timeZone: name }));
-  } catch {
-    return false;
-  }
-};
+export function zoneOf(userId: string): string {
+  const saved = getSetting<string>(userId, "timeZone") ?? "UTC";
+  return zoneNamed(saved)?.name ?? saved;
+}
 
 /** "2027-01-31 09:00" */
 export const clock = (time: number | Date, timeZone: string) =>

@@ -15,14 +15,14 @@ import { memories } from "./memories/api.ts";
 import { push } from "./push/api.ts";
 import { schedules } from "./schedules/api.ts";
 import { sessions } from "./sessions/api.ts";
-import { isZone } from "./time.ts";
+import { zoneNamed } from "./zones.ts";
 
 /** Sends an open page everything of its user's that changes. After a break the page loads its lists again. */
 const events = new Hono<SignedIn>().use(signedIn).get("/events", (c) =>
   streamSSE(c, async (stream) => {
     // The first browser says where the user is. After that, only the user changes it, in their profile.
     const zone = c.req.query("zone");
-    if (zone && isZone(zone) && !getSetting(c.var.user.id, "timeZone"))
+    if (zone && zoneNamed(zone) && !getSetting(c.var.user.id, "timeZone"))
       setSetting(c.var.user.id, "timeZone", zone);
     const send = (userId: string, change: Change) => {
       if (userId === c.var.user.id) stream.writeSSE({ data: JSON.stringify(change) });

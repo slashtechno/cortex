@@ -5,6 +5,7 @@ import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { nextTime } from "../../../server/schedules/timing.ts";
 import type { Defaults } from "../../../server/sessions/defaults.ts";
+import { zoneNamed } from "../../../server/zones.ts";
 import { shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
@@ -20,7 +21,7 @@ import {
   useSessions,
   useStart,
 } from "../lib/api.ts";
-import { fullTime } from "../lib/time.ts";
+import { browserZone, fullTime } from "../lib/time.ts";
 import { fromTiming, type Timing, toTiming } from "./timing-form.ts";
 
 const newSession = "new";
@@ -201,8 +202,10 @@ function NextTime({ timing, timeZone }: { timing: Timing; timeZone: string }) {
   let text: string;
   try {
     const next = nextTime(toTiming(timing), timeZone);
-    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const note = timeZone === here ? "" : `. The time above is for ${timeZone}, this one for ${here}.`;
+    const note =
+      zoneNamed(timeZone) === zoneNamed(browserZone)
+        ? ""
+        : `. The time above is for ${timeZone}, this one for ${browserZone}.`;
     text = next ? `Next: ${fullTime(next)}${note}` : "That time has passed, or never comes.";
   } catch (error) {
     text = (error as Error).message;
