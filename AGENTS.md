@@ -3,7 +3,7 @@
 Cortex is a self-hosted home for AI agents, for one person. Each session is Claude Code or fx
 working in a box, a small Linux machine made by [pouch](https://github.com/slashtechno/pouch).
 Cortex starts sessions, shows them, runs them on a schedule, and gives them mail, calendar,
-memory and a browser. It never runs a model itself.
+memory and the user's own browser. It never runs a model itself.
 
 Its owner is a hobbyist who wants to read, maintain and re-architect all of it by hand.
 
@@ -14,6 +14,7 @@ npm install
 npm run dev      Cortex at localhost:5173, restarted and reloaded as you edit
 npm run check    types, mistakes and formatting; npm run format writes the formatting
 npm test         tests that need a box or a model are skipped unless you name one, see test/
+npm run build    the page, and the extension that Cortex offers for download
 ```
 
 The server is Node running the TypeScript as it is, with one SQLite file. The page is React.
@@ -24,10 +25,11 @@ The server is Node running the TypeScript as it is, with one SQLite file. The pa
 | `server/engines`                               | how to talk to Claude Code and fx, each in its own file behind `engine.ts`         |
 | `server/boxes`                                 | pouch, the SSH line to a box, its files, terminals, Git keys                       |
 | `server/tools`                                 | the MCP server agents use, and `approvals.ts`, which decides what asks first       |
-| `server/connections`                           | mail, calendars and other MCP servers                                              |
+| `server/connections`                           | mail, calendars, the user's browser, MCP                                           |
 | `server/accounts`                              | where models come from                                                             |
 | `server/schedules`, `memories`, `push`, `auth` | what they say                                                                      |
 | `web/src`                                      | the page: a folder for each part, shared pieces in `components`, requests in `lib` |
+| `extension`                                    | the part that runs in the user's own browser, and keeps the sites agents may use   |
 
 A feature's folder has `store.ts` (its SQL), `api.ts` (what the page asks) and `tools.ts` (what agents can do),
 as far as it needs them. The web app takes its types from the server, so a changed answer shows as a type error.
@@ -97,6 +99,9 @@ When two conflict, the earlier one wins.
 - **One setup per agent.** `cortex` in a box opens a session in its agent's own interface, with exactly what
   the web uses: `setupFor` in its engine file. The two take turns, because an agent's saved
   conversation has room for one writer. What was said there comes back through the same reader.
+- **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and keeps a picture of each step. The
+  user's own is reached through the extension. Chrome enforces which sites it may touch, and only a click by the user
+  adds one, so neither an agent nor Cortex itself can. It has no right to take pictures or to debug pages, which would reach every site.
 - **Any pouch server.** Cortex connects through the approval page every pouch server has, and
   never knows how the user signs in to pouch.
 - **One unit per session.** An agent runs as a systemd unit named after its session. An old one is

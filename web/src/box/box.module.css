@@ -49,3 +49,10 @@
   background: #131416;
   overflow: hidden;
 }
+
+/* So that all of them fit on a phone. */
+@media (max-width: 48em) {
+  .tabs > button {
+    padding-inline: 10px;
+  }
+}

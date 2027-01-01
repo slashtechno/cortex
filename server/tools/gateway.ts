@@ -42,4 +42,7 @@ gateway.post("/models/*", (c) => {
   });
 });
 
+// Mostly a model server that is off, or an agent that stopped listening. An agent can read the reason.
+gateway.onError((error, c) => c.json({ error: error.message }, 502));
+
 export const answerBoxes = () => boxServer.on("request", getRequestListener(gateway.fetch));

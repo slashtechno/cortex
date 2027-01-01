@@ -1,5 +1,6 @@
 // The same tests for both agents, with a real box and a real model, so a difference between them shows.
 // Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>".
+// To run the two agents at the same time, give each run a box of its own: the "cortex" command in a box knows one Cortex.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
