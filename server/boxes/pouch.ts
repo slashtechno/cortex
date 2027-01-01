@@ -83,17 +83,45 @@ export const addSshKey = (pouch: Pouch, key: string) => call<void>(pouch, "POST"
 
 const boxPath = (name: string) => `/boxes/${encodeURIComponent(name)}`;
 
-export const listBoxes = (pouch: Pouch) => call<Box[]>(pouch, "GET", "/boxes");
-export const getBox = (pouch: Pouch, name: string) => call<Box>(pouch, "GET", boxPath(name));
-export const deleteBox = (pouch: Pouch, name: string) => call<void>(pouch, "DELETE", boxPath(name));
-export const setBox = (pouch: Pouch, name: string, action: "start" | "stop" | "restart") =>
-  call<void>(pouch, "POST", `${boxPath(name)}/${action}`);
+// An admin of pouch may use everybody's boxes. In Cortex everybody has only their own, so the owner is checked here.
+
+export async function listBoxes(pouch: Pouch): Promise<Box[]> {
+  const { user } = await getInfo(pouch);
+  const boxes = await call<Box[]>(pouch, "GET", "/boxes");
+  return boxes.filter(({ owner }) => owner === user.name);
+}
+
+export async function getBox(pouch: Pouch, name: string): Promise<Box> {
+  const { user } = await getInfo(pouch);
+  const box = await call<Box>(pouch, "GET", boxPath(name));
+  if (box.owner !== user.name) throw new PouchError(404, `You have no box named ${name}`);
+  return box;
+}
+
+export async function deleteBox(pouch: Pouch, name: string) {
+  await getBox(pouch, name);
+  await call<void>(pouch, "DELETE", boxPath(name));
+}
+
+export async function setBox(pouch: Pouch, name: string, action: "start" | "stop" | "restart") {
+  await getBox(pouch, name);
+  await call<void>(pouch, "POST", `${boxPath(name)}/${action}`);
+}
 
 export const getInfo = (pouch: Pouch) =>
   call<{ user: { name: string }; app_domain: string }>(pouch, "GET", "/me");
 
-export const exposeApp = (pouch: Pouch, hostname: string, box: string, port: number, visibility: string) =>
-  call<App>(pouch, "PUT", `/apps/${encodeURIComponent(hostname)}`, { box, port, visibility });
+export async function exposeApp(
+  pouch: Pouch,
+  hostname: string,
+  box: string,
+  port: number,
+  visibility: string,
+) {
+  await getBox(pouch, box);
+  return call<App>(pouch, "PUT", `/apps/${encodeURIComponent(hostname)}`, { box, port, visibility });
+}
+
 export const unexposeApp = (pouch: Pouch, hostname: string) =>
   call<void>(pouch, "DELETE", `/apps/${encodeURIComponent(hostname)}`);
 
