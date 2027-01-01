@@ -124,6 +124,7 @@ A schedule sends a message for you: once, on certain days, or by a cron line. Cr
 schedule" under the + button of a chat, or by asking an agent. It goes on in one session, or starts a new one each time.
 If Cortex was off at the time, the message is sent once when it is back. If the last one is not finished, or waits for
 you, the next one waits too. Something left running in the background does not count.
+Times are in the time zone of your profile, and move along when you change it.
 
 In Settings, Memory and skills, you write what agents in every box should know:
 
@@ -134,9 +135,10 @@ In Settings, Memory and skills, you write what agents in every box should know:
 What is only about one project belongs in an `AGENTS.md` in its folder. Claude Code sees a change at its next reply, and
 other agents in their next session. A box can have all of this off, in its settings.
 
-Skills from elsewhere go in one box: put the folder in `~/.agents/skills` there, or run `npx skills add <owner>/<repo> -g`
-in a terminal of the box. Claude Code and fx then have it in every session there. Read it first: it can let Claude Code do
-things without asking, also in Ask.
+A skill you write here is only text, and every agent in every box can read it. For one with scripts or other files, or one
+from elsewhere, put its folder in `~/.agents/skills` of a box, or run `npx skills add <owner>/<repo> -g` in a terminal
+there. Claude Code and fx then have it in every session of that box. Read it first: it can let Claude Code do things
+without asking, also in Ask. To turn it off, delete the folder.
 
 Agents can suggest schedules, memories and skills. Nothing is saved until you allow it.
 

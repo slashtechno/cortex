@@ -1,7 +1,7 @@
 ---
 
 name: video-captions
-description: Finds out what is said in a video. Use when the user sends a link to a video, such as one on YouTube.
+description: How to find out what is said in a video, from a link to it.
 ---
 
 Get the captions, not the video:

@@ -16,6 +16,15 @@ const skillsOf = (userId: string) => [
     .map(({ name, about, text }) => ({ id: name, about, text })),
 ];
 
+/** What comes with Cortex cannot be changed or deleted, so an agent that tries is told what can be done. */
+function ownMemory(userId: string, id: string) {
+  if (listSkills(userId).some(({ name }) => name === id))
+    throw new Error(
+      `${id} comes with Cortex. The user can turn it off in Settings, and you can suggest a skill of theirs.`,
+    );
+  return getMemory(userId, id);
+}
+
 /** What every session is told: memories whole, and of skills only what they are for. */
 export function describeMemories(userId: string): string {
   const memories = listMemories(userId).filter(({ always }) => always);
@@ -23,7 +32,7 @@ export function describeMemories(userId: string): string {
   return [
     memories.length > 0 && "What the user wants every session to know:",
     ...memories.map(({ id, title, text }) => `\n## ${title} (memory ${id})\n${text}`),
-    skills.length > 0 && "\nRead these with read_skill before work they are about:",
+    skills.length > 0 && "\nSkills for every box. Read one with read_skill before work it is about:",
     ...skills.map(({ id, about }) => `- ${id}: ${about}`),
   ]
     .filter(Boolean)
@@ -51,27 +60,28 @@ export const memoryTools: Tool[] = [
       id: z.string().optional().describe("Only to change an existing one."),
       title: z.string().min(1).max(120).describe("Says when it matters, such as: How to write my invoices."),
       text: z.string().min(1).describe("Markdown."),
-      always: z
-        .boolean()
+      kind: z
+        .enum(["memory", "skill"])
         .describe(
-          "true for a memory: every session gets the whole text, so only a line or two. false for a skill: how to do something, read when needed.",
+          "A memory goes to every session whole, so only a line or two. A skill says how to do something, and is read when needed.",
         ),
     }),
-    asks({ id, title, text, always }, { user_id }) {
-      if (id) getMemory(user_id, id); // a mistake goes back to the agent, not to the user
+    asks({ id, title, text, kind }, { user_id }) {
+      if (id) ownMemory(user_id, id); // a mistake goes back to the agent, not to the user
       return {
-        title: `${id ? "Change" : "Create"} a ${always ? "memory" : "skill"}: ${title}`,
-        detail: `${text}\n\n${always ? "In every session." : "Read when needed."}`,
+        title: `${id ? "Change" : "Create"} a ${kind}: ${title}`,
+        detail: `${text}\n\n${kind === "memory" ? "In every session." : "Read when needed."}`,
       };
     },
-    run: ({ id, ...memory }, { user_id }) => `Saved as ${saveMemory(user_id, memory, id)}.`,
+    run: ({ id, title, text, kind }, { user_id }) =>
+      `Saved as ${saveMemory(user_id, { title, text, always: kind === "memory" }, id)}.`,
   }),
   tool({
     name: "delete_memory",
     description: "Deletes a memory or a skill of the user's.",
     input: z.object({ id: z.string() }),
     asks({ id }, { user_id }) {
-      const { title, text, always } = getMemory(user_id, id);
+      const { title, text, always } = ownMemory(user_id, id);
       return { title: `Delete a ${always ? "memory" : "skill"}: ${title}`, detail: text };
     },
     run({ id }, { user_id }) {

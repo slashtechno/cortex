@@ -22,8 +22,9 @@ import {
 import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
+import { askUser, closeApprovals } from "./asking.ts";
 import { instructionsFor } from "./instructions.ts";
-import { type ApprovalItem, type Deed, goOn, type Item, type Note, type UserItem } from "./items.ts";
+import { goOn, type Item, type Note, type UserItem } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -37,7 +38,6 @@ import {
   listSessions,
   moveToEnd,
   type Session,
-  saveAnswer,
   saveItem,
   titleFrom,
   unfinishedSessions,
@@ -63,9 +63,6 @@ type Job = {
   finished: Promise<void>;
 };
 const jobs = new Map<string, Job>();
-
-/** Approvals an agent is waiting on. The answer goes straight to it. */
-const waiting = new Map<number, (allowed: boolean) => void>();
 
 /** Finds the session that a program in a box speaks for, with the account it works with now. */
 export function sessionForToken(token: string) {
@@ -188,16 +185,6 @@ function goBack(sessionId: string, itemId: number) {
     .map((item) => (item.data as { point?: string }).point)
     .findLast(Boolean);
   updateSession(sessionId, point ? { agent_point: point } : { agent_id: null, agent_point: null });
-}
-
-/** Answers an approval that an agent waits on. False if none does. */
-export function answerAgent(item: ApprovalItem, allowed: boolean): boolean {
-  const answer = waiting.get(item.id);
-  if (!answer) return false;
-  waiting.delete(item.id);
-  saveAnswer(item, allowed ? "allowed" : "refused");
-  answer(allowed);
-  return true;
 }
 
 /** Carries on with every session that was working when Cortex last stopped. */
@@ -392,7 +379,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     ...setup,
     agentPoint: session.agent_point,
     prompt: promptFor(session, unsent),
-    ask: (deed) => askUser(sessionId, deed),
+    ask: async (deed) => !job.stopped.signal.aborted && askUser(sessionId, deed),
     on(event) {
       if (event.type === "started") agentId = event.agentId;
       else if (event.type === "accepted") {
@@ -451,28 +438,4 @@ const asPrompt = ({ text, from }: UserItem["data"]) => (from ? `From ${from}:\n\
 function markSent(item: UserItem) {
   item.data.sent = true;
   saveItem(item);
-}
-
-function askUser(sessionId: string, { input = "", ...deed }: Deed) {
-  if (jobs.get(sessionId)?.stopped.signal.aborted) return Promise.resolve(false);
-  const id = askForTool(sessionId, { ...deed, detail: input });
-  return new Promise<boolean>((resolve) => waiting.set(id, resolve));
-}
-
-/** Asks for something the agent does not wait for; see tools/approvals.ts. Gives back its number. */
-export function askForTool(sessionId: string, approval: Omit<ApprovalItem["data"], "answer">) {
-  const { id } = addItem(sessionId, { type: "approval", data: { ...approval, answer: "waiting" } });
-  updateSession(sessionId, { seen: 0 });
-  return id;
-}
-
-/** Ends the approvals whose agent is no longer there to do what it asked about. */
-function closeApprovals(sessionId: string) {
-  for (const item of listItems(sessionId)) {
-    if (item.type !== "approval" || item.data.answer !== "waiting") continue;
-    if (item.data.action || item.data.site) continue;
-    saveAnswer(item, "gone");
-    waiting.get(item.id)?.(false);
-    waiting.delete(item.id);
-  }
 }

@@ -17,5 +17,5 @@ export function when(time: number) {
   return relative.format(Math.round(difference / length), unit);
 }
 
-export const fullTime = (time: number) =>
-  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const fullTime = (time: number, timeZone?: string) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone });

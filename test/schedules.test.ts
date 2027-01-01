@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { addUser } from "../server/auth/users.ts";
 import { db } from "../server/db.ts";
 import { runDue } from "../server/schedules/run.ts";
-import { findSchedule, saveSchedule } from "../server/schedules/store.ts";
+import { findSchedule, saveSchedule, setZone } from "../server/schedules/store.ts";
 import { nextTime } from "../server/schedules/timing.ts";
 import { addItem, listItems, listSessions } from "../server/sessions/store.ts";
 
@@ -13,7 +13,6 @@ const start = { box: "box", folder: "/home/dev/work" };
 const everyMorning = {
   text: "Look",
   timing: "0 9 * * *",
-  time_zone: "Europe/Berlin",
   session_id: null,
   start,
 };
@@ -52,6 +51,24 @@ test("a schedule whose account was removed still starts its session, which says 
   const schedule = findSchedule(user, id)!;
   assert.equal(schedule.paused, 0);
   assert.ok(listItems(schedule.last_id!).some(({ type }) => type === "note"));
+});
+
+test("schedules move along when the user changes their time zone, but one that is due stays due", () => {
+  const { id, next_at } = saveSchedule(user, { ...everyMorning, timing: "0 9 1 1 *" });
+  const due = saveSchedule(user, everyMorning).id;
+  overslept(due);
+  const { next_at: dueAt } = findSchedule(user, due)!;
+  setZone(user, "Asia/Tokyo");
+  assert.equal(next_at! - findSchedule(user, id)!.next_at!, 9 * 3_600_000);
+  assert.equal(findSchedule(user, due)!.next_at, dueAt);
+
+  // It was due in Tokyo, and the same time is still to come in New York.
+  const inTokyo = new Date(Date.now() + 9 * 3_600_000 + 60_000).toISOString().slice(0, 16);
+  const once = saveSchedule(user, { ...everyMorning, timing: inTokyo }).id;
+  overslept(once);
+  setZone(user, "America/New_York");
+  runDue();
+  assert.equal(findSchedule(user, once), undefined);
 });
 
 test("a time is the user's own, also when the clocks change", () => {

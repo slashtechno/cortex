@@ -7,8 +7,8 @@ import { z } from "zod";
 import { leavePouch } from "../boxes/live.ts";
 import { disconnect } from "../connections/browser.ts";
 import { listConnections } from "../connections/store.ts";
-import { setSetting } from "../db.ts";
 import { body } from "../http.ts";
+import { setZone } from "../schedules/store.ts";
 import { stopSessionsOf } from "../sessions/runs.ts";
 import { zoneOf } from "../time.ts";
 import { zoneNamed } from "../zones.ts";
@@ -148,7 +148,7 @@ export const account = new Hono<SignedIn>()
     "/time-zone",
     body(z.object({ timeZone: z.string().refine(zoneNamed, "Choose a time zone") })),
     (c) => {
-      setSetting(c.var.user.id, "timeZone", c.req.valid("json").timeZone);
+      setZone(c.var.user.id, c.req.valid("json").timeZone);
       return c.json({});
     },
   )

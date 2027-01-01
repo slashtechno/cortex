@@ -17,3 +17,6 @@ export const stateOf = (session: Session) =>
               : { kind: "off" as const, label: "Done" };
 
 export const SessionDot = ({ session }: { session: Session }) => <Dot {...stateOf(session)} />;
+
+/** Waits for an answer, or for somebody to look at what went wrong. */
+export const needsUser = (session: Session) => ["needs", "failed"].includes(stateOf(session).kind);

@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { describeTiming } from "../../../server/schedules/timing.ts";
 import { confirm } from "../components/dialogs.tsx";
 import { LoadedRows, More, Page, Row } from "../components/ui.tsx";
-import { api, type Schedule, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
+import { api, type Schedule, send, useAction, useMe, useSchedules, useSessions } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 
@@ -44,6 +44,7 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
   const sessions = useSessions().data ?? [];
   const session = sessions.find(({ id }) => id === schedule.session_id);
   const param = { id: schedule.id };
+  const zone = useMe().data?.timeZone; // what the timing is about, wherever this browser is
   const pause = useAction((paused: boolean) =>
     send(api.schedules[":id"].pause.$post({ param, json: { paused } })),
   );
@@ -59,7 +60,7 @@ function ScheduleRow({ schedule, onEdit }: { schedule: Schedule; onEdit: () => v
       ? "waits for your answer in its last session"
       : due && last?.working === 1
         ? "waits for its last session to finish"
-        : schedule.next_at && `next ${fullTime(schedule.next_at)}`;
+        : schedule.next_at && `next ${fullTime(schedule.next_at, zone)}`;
   const about = [
     describeTiming(schedule.timing),
     schedule.paused ? "paused" : next,

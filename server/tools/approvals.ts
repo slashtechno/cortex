@@ -1,8 +1,9 @@
 // Runs a tool of Cortex or asks the user first, the same way for every agent. A tool itself says what it asks about.
 import { isDeepStrictEqual } from "node:util";
 import { listConnections, saveConnection } from "../connections/store.ts";
+import { answerAgent, askForTool } from "../sessions/asking.ts";
 import type { Approval, Item } from "../sessions/items.ts";
-import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
+import { sendMessage } from "../sessions/runs.ts";
 import { getSession, type Session, saveAnswer } from "../sessions/store.ts";
 import { toolsFor } from "./list.ts";
 import type { Tool } from "./tool.ts";
@@ -52,7 +53,7 @@ async function perform(sessionId: string, { tool: name, rule, input }: Action) {
   try {
     const session = getSession(sessionId);
     const tool = findTool(session, name, rule);
-    return `The user allowed this. ${await tool.run(input as never, session)}`;
+    return `The user allowed this. ${await tool.run(tool.parse(input) as never, session)}`;
   } catch (error) {
     return `The user allowed this, but it did not work: ${(error as Error).message}`;
   }

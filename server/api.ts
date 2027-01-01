@@ -11,10 +11,11 @@ import { boxes } from "./boxes/api.ts";
 import { type Change, changes } from "./changes.ts";
 import { connections } from "./connections/api.ts";
 import { extension } from "./connections/browser.ts";
-import { getSetting, setSetting } from "./db.ts";
+import { getSetting } from "./db.ts";
 import { memories } from "./memories/api.ts";
 import { push } from "./push/api.ts";
 import { schedules } from "./schedules/api.ts";
+import { setZone } from "./schedules/store.ts";
 import { sessions } from "./sessions/api.ts";
 import { skills } from "./skills/skills.ts";
 import { zoneNamed } from "./zones.ts";
@@ -24,8 +25,7 @@ const events = new Hono<SignedIn>().use(signedIn).get("/events", (c) =>
   streamSSE(c, async (stream) => {
     // The first browser says where the user is. After that, only the user changes it, in their profile.
     const zone = c.req.query("zone");
-    if (zone && zoneNamed(zone) && !getSetting(c.var.user.id, "timeZone"))
-      setSetting(c.var.user.id, "timeZone", zone);
+    if (zone && zoneNamed(zone) && !getSetting(c.var.user.id, "timeZone")) setZone(c.var.user.id, zone);
     const send = (userId: string, change: Change) => {
       if (userId === c.var.user.id) stream.writeSSE({ data: JSON.stringify(change) });
     };

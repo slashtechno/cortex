@@ -69,7 +69,7 @@ test("an agent can take back what it asked for, and the user can then no longer 
 
 test("a memory waits for the user also in Auto, and is then told to every session", async () => {
   const session = start("auto");
-  const memory = { title: "Language", text: "Write British English.", always: true };
+  const memory = { title: "Language", text: "Write British English.", kind: "memory" };
   await useTool(session, "save_memory", memory);
   assert.equal(listMemories(user).length, 0);
   await answerApproval(waiting(session)[0]!, true);
@@ -138,7 +138,7 @@ test("a new box gets nothing of an earlier one with its name, and a deleted one 
   const count = (box: string) => listSessions(user).filter((session) => session.box === box).length;
   const inBox = { ...place, user_id: user, mode: "auto" as const, box: "shop" };
   const { id } = addSession({ ...inBox, title: "Old" });
-  const daily = { text: "Count the shop", timing: "0 9 * * *", time_zone: "UTC" };
+  const daily = { text: "Count the shop", timing: "0 9 * * *" };
   saveSchedule(user, { ...daily, session_id: id, start: null });
   saveSchedule(user, { ...daily, session_id: null, start: { box: "shop", folder: "/home/dev" } });
   saveChoices(user, "shop", { ...choicesOf(user, "shop"), others: "allow" });

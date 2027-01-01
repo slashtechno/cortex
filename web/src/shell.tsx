@@ -4,7 +4,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { NavLink as RouterLink, useLocation, useNavigate } from "react-router";
-import { SessionDot } from "./components/session-dot.tsx";
+import { needsUser, SessionDot } from "./components/session-dot.tsx";
 import { IconButton, SideButton } from "./components/ui.tsx";
 import { useBoxes, useSessions } from "./lib/api.ts";
 import classes from "./shell.module.css";
@@ -18,7 +18,7 @@ const places: { to: string; label: string; icon: LucideIcon }[] = [
 
 export function Shell({ children, lost }: { children: ReactNode; lost: boolean }) {
   const open = useSessions().data?.filter(({ archived }) => !archived) ?? [];
-  const needs = open.filter(({ waiting }) => waiting).length;
+  const needs = open.filter(needsUser).length;
   const [opened, { open: openSide, close }] = useDisclosure();
   const { key } = useLocation();
   useEffect(close, [key]); // whenever another page is opened

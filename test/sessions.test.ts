@@ -13,8 +13,9 @@ import { createPushKey } from "../server/boxes/keys.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
 import { db } from "../server/db.ts";
 import { listSchedules } from "../server/schedules/store.ts";
+import { answerAgent } from "../server/sessions/asking.ts";
 import type { Item } from "../server/sessions/items.ts";
-import { answerAgent, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
+import { editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
 import {
   addSession,
   getItem,

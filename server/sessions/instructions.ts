@@ -35,12 +35,12 @@ For web pages that need a browser, such as to try one you made: cortex browser o
 cortex browser snapshot, click @e1, fill @e2 <text>, screenshot <file>, or --help. It is signed in
 nowhere, and the user can watch it.${browser}
 
-Skills for every session in this box are folders in ~/.agents/skills.
-
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
 and the result comes later as a message. Do not call it again before that. If they want you to use their own browser, mail,
 calendar or another service, and no tool is there for it, tell them to add it in Cortex under Settings, Connections,
 or to turn it on in the settings of this box.${git}
+
+Skills for this box alone are folders in ~/.agents/skills. Put one there to install it.
 
 ${memories}`.trim();
 }

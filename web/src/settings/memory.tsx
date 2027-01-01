@@ -8,6 +8,9 @@ import { Markdown } from "../components/markdown.tsx";
 import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, type Memory, send, useAction, useMemories, useSkills } from "../lib/api.ts";
 
+/** "quiet-design" is a name for a folder. */
+const titleOf = (name: string) => `${name[0]!.toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
+
 /** Two lists that differ only in when agents read what is in them. */
 export function MemorySettings() {
   const memories = useMemories();
@@ -29,7 +32,7 @@ export function MemorySettings() {
     <Stack gap="xl">
       <Section
         title="Memory"
-        about="Every session gets all of it, so keep it short."
+        about="Every session gets all of it, so keep it short. What is about one project goes in an AGENTS.md there."
         action={create("memory")}
       >
         <Loaded query={memories}>
@@ -50,12 +53,12 @@ export function MemorySettings() {
               {shipped.map(({ name, about, text, on }) => (
                 <Row
                   key={name}
-                  title={name}
+                  title={titleOf(name)}
                   about={`${about} Comes with Cortex.`}
-                  onClick={() => modals.open({ title: name, children: <Markdown>{text}</Markdown> })}
+                  onClick={() => modals.open({ title: titleOf(name), children: <Markdown>{text}</Markdown> })}
                   right={
                     <Switch
-                      aria-label={name}
+                      aria-label={titleOf(name)}
                       checked={on}
                       onChange={(event) => turn.mutate({ name, on: event.currentTarget.checked })}
                     />

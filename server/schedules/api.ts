@@ -12,7 +12,6 @@ const start = defaults.extend(place);
 const when = {
   text: z.string().trim().min(1, "Write what should be done"),
   timing: z.string().trim().min(1, "Choose when"),
-  time_zone: z.string().min(1),
 };
 const input = z.union([
   z.object({ ...when, session_id: z.string(), start: z.null() }),

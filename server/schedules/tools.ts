@@ -9,8 +9,8 @@ import { describeTiming, isOnce, nextTime } from "./timing.ts";
 const inZone = (time: number | null, timeZone: string) =>
   time ? `${clock(time, timeZone)} ${timeZone}` : "never";
 
-const line = ({ id, text, timing, next_at, paused, time_zone, session_id }: Schedule) =>
-  `${id}: ${isOnce(timing) ? "once" : timing}, ${paused ? "paused" : `next ${inZone(next_at, time_zone)}`}, ${session_id ? `in session ${session_id}` : "a new session each time"}: ${text}`;
+const line = ({ id, text, timing, next_at, paused, user_id, session_id }: Schedule) =>
+  `${id}: ${isOnce(timing) ? "once" : timing}, ${paused ? "paused" : `next ${inZone(next_at, zoneOf(user_id))}`}, ${session_id ? `in session ${session_id}` : "a new session each time"}: ${text}`;
 
 /** Schedules hold what the user asked for elsewhere, so an agent sees those of boxes its own has contact with. */
 function inReach({ user_id, box }: Session, { session_id, start }: Schedule) {
@@ -78,9 +78,8 @@ export const scheduleTools: Tool[] = [
         const choice = account_id ? { account_id, model, agent_mode } : undefined;
         where = { session_id: null, start: { box, folder, mode, model: choice } };
       }
-      const time_zone = old?.time_zone ?? zoneOf(user_id);
       const { session_id, start } = where;
-      const saved = saveSchedule(user_id, { text, timing, time_zone, session_id, start }, id);
+      const saved = saveSchedule(user_id, { text, timing, session_id, start }, id);
       return `Saved. ${line(saved)}`;
     },
   }),

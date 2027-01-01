@@ -14,7 +14,13 @@ Object.assign(process.env, { CORTEX_DATA: data, CORTEX_PORT: String(port) });
 // Answers for pouch and for a model server, which the pages ask for their lists.
 const others = createServer((request, response) => {
   const boxes = ["bakery", "inbox"].map((name) => ({ name, owner: "robin", status: "running", apps: [] }));
-  response.end(JSON.stringify(request.url?.includes("models") ? { data: [{ id: "qwen3-coder" }] } : boxes));
+  const me = { user: { name: "robin" }, app_domain: "example.com" };
+  const answer = request.url?.endsWith("/me")
+    ? me
+    : request.url?.includes("models")
+      ? { data: [{ id: "qwen3-coder" }] }
+      : boxes;
+  response.end(JSON.stringify(answer));
 }).listen(0, "127.0.0.1");
 await new Promise((resolve) => others.once("listening", resolve));
 const url = `http://127.0.0.1:${(others.address() as AddressInfo).port}`;
@@ -87,7 +93,6 @@ const schedule = (text: string, timing: string, box: string) =>
   saveSchedule(user, {
     text,
     timing,
-    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     session_id: null,
     start: { box, folder: `/home/dev/${box}` },
   });

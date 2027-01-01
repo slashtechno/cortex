@@ -6,7 +6,6 @@ import { Box as BoxIcon, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { nextTime } from "../../../server/schedules/timing.ts";
 import type { Defaults } from "../../../server/sessions/defaults.ts";
-import { zoneNamed } from "../../../server/zones.ts";
 import { shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
@@ -22,7 +21,7 @@ import {
   useSessions,
   useStart,
 } from "../lib/api.ts";
-import { browserZone, fullTime } from "../lib/time.ts";
+import { fullTime } from "../lib/time.ts";
 import { allDays, fromTiming, type Timing, toTiming } from "./timing-form.ts";
 
 const newSession = "new";
@@ -44,7 +43,6 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   const model = own.model ?? start?.model;
   const folder = box === from?.box ? from.folder : usualFolder;
   const me = useMe().data!;
-  const time_zone = props.schedule?.time_zone ?? me.timeZone;
   const session = sessions.find(({ id }) => id === target);
 
   return (
@@ -57,7 +55,6 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
         const json = {
           text,
           timing: toTiming(timing),
-          time_zone,
           ...(session
             ? { session_id: session.id, start: null }
             : {
@@ -80,7 +77,7 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
         data-autofocus
       />
       <TimingFields timing={timing} onChange={setTiming} />
-      <NextTime timing={timing} timeZone={time_zone} />
+      <NextTime timing={timing} timeZone={me.timeZone} />
       <Stack gap={4}>
         <Text size="sm" fw={500}>
           Where
@@ -203,11 +200,7 @@ function NextTime({ timing, timeZone }: { timing: Timing; timeZone: string }) {
   let text: string;
   try {
     const next = nextTime(toTiming(timing), timeZone);
-    const note =
-      zoneNamed(timeZone) === zoneNamed(browserZone)
-        ? ""
-        : `. The time above is for ${timeZone}, this one for ${browserZone}.`;
-    text = next ? `Next: ${fullTime(next)}${note}` : "That time has passed, or never comes.";
+    text = next ? `Next: ${fullTime(next, timeZone)}` : "That time has passed, or never comes.";
   } catch (error) {
     text = (error as Error).message;
   }

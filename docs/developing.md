@@ -61,7 +61,7 @@ Then `server/sessions/runs.ts`, with the next part beside it.
    the chat.
 4. `changes.ts` passes each saved row on to every open page. A page that was away loads the rows again.
 5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
-   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`.
+   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`.
 
 In the box, each agent is a systemd service named after its session, so stopping it also stops everything it started.
 `server/engines/process.ts` is all of that. To look at it from a terminal of the box:
@@ -74,6 +74,11 @@ systemctl --user stop cortex-<session id>      # ends one
 What an agent says goes to its chat, not to the log of systemd. Apps that should go on running are kept by pouch's `box keep`.
 
 Agents reach Cortex's tools and models through the same SSH connection. `server/tools/gateway.ts` answers them.
+
+## When something goes wrong
+
+A message that the agent never got says "Not sent" in the chat, with the reason below it. The same problem is in Cortex's log, as
+`Session <id>:` with where in the code it happened. "Export" in the menu of a session, with everything, gives you all rows of its chat.
 
 ## Adding things
 
@@ -107,6 +112,9 @@ which returns what the user reads before allowing it. Without `asks` it is never
 **A setting.** One value for a user needs no new table: `getSetting` and `setSetting` in `server/db.ts` keep it under a name.
 For one of a box, add it to `Choices` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
 `web/src/box/box-settings.tsx`.
+
+**A field of something that is saved.** Add it to the table (see below), to the type and the SQL in `store.ts`, and to the check in
+`api.ts`. `npm run check` then finds the rest, but it cannot see into SQL: a field that is missing there fails when you save.
 
 **A change to the database.** Add a file to `server/migrations` with the next number. It runs once, when
 Cortex starts. Do not change a file that somebody may have run already. A table with things of a user needs `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call

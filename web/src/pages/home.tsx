@@ -11,7 +11,7 @@ import { Composer } from "../components/composer.tsx";
 import { type Mode, ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
-import { stateOf } from "../components/session-dot.tsx";
+import { needsUser, stateOf } from "../components/session-dot.tsx";
 import { SessionRow } from "../components/session-row.tsx";
 import { Tag } from "../components/tag.tsx";
 import { Empty, Loaded, Page, Problem, Rows, Section, TextLink } from "../components/ui.tsx";
@@ -34,7 +34,7 @@ export function HomePage() {
       <Loaded query={sessions}>
         {(all) => {
           const open = all.filter(({ archived }) => !archived);
-          const needs = open.filter((session) => stateOf(session).kind === "needs");
+          const needs = open.filter(needsUser);
           const working = open.filter((session) => stateOf(session).kind === "busy");
           const fresh = open.filter(
             (session) => !session.seen && !needs.includes(session) && !working.includes(session),

@@ -1,7 +1,7 @@
 ---
 
 name: quiet-design
-description: How web pages, apps, dashboards and slides should look. Use when creating or restyling anything with a visual design.
+description: How web pages, apps, dashboards and slides should look.
 ---
 
 Unless asked otherwise, give apps and dashboards a neutral look that follows light and dark mode: one sans-serif font, one
