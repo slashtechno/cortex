@@ -211,8 +211,12 @@ function inBox(run: Run, env: Record<string, string>, args: string[]) {
     (channel) => {
       child.stdin.pipe(channel);
       channel.pipe(child.stdout);
-      channel.stderr.resume();
+      let problem = "";
+      channel.stderr.on("data", (bytes: Buffer) => {
+        problem = (problem + bytes).slice(-2000);
+      });
       channel.on("close", (code?: number) => {
+        if (code && problem) console.error(`Claude Code in session ${run.sessionId}: ${problem}`);
         child.exitCode = code ?? 1;
         child.emit("exit", child.exitCode, null);
       });

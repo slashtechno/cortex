@@ -62,6 +62,7 @@ export function SignInPage() {
           The six digits in your authenticator app.
         </Text>
         <PinInput
+          key={signIn.submittedAt} // empty again after a wrong one
           length={6}
           type="number"
           oneTimeCode

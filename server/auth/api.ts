@@ -42,12 +42,12 @@ export const ways = new Hono()
     const right = await users.checkPassword(user, input.password);
     if (!right || !user) {
       countTry(input.name, false);
-      return c.json({ error: "That name and password do not match" }, 401);
+      return c.json({ error: "That name and password do not match" }, 403);
     }
     if (user.totp && !input.code) return c.json({ needsCode: true });
     if (user.totp && !codeIsRight(user, user.totp, input.code)) {
       countTry(input.name, false);
-      return c.json({ error: "That code is not right" }, 401);
+      return c.json({ error: "That code is not right" }, 403);
     }
     countTry(input.name, true);
     signIn(c, user);
@@ -56,7 +56,7 @@ export const ways = new Hono()
   .post("/passkey/start", async (c) => c.json(await passkeys.startSignIn(originOf(c))))
   .post("/passkey/finish", async (c) => {
     const user = await passkeys.finishSignIn(originOf(c), await c.req.json());
-    if (!user) return c.json({ error: "That passkey is not known here" }, 401);
+    if (!user) return c.json({ error: "That passkey is not known here" }, 403);
     signIn(c, user);
     return c.json({});
   })
@@ -94,7 +94,7 @@ export const account = new Hono<SignedIn>()
   .post("/password", body(z.object({ current: z.string(), password })), async (c) => {
     const input = c.req.valid("json");
     if (!(await users.checkPassword(c.var.user, input.current)))
-      return c.json({ error: "The current password is not right" }, 401);
+      return c.json({ error: "The current password is not right" }, 403);
     await users.setPassword(c.var.user.id, input.password);
     users.revokeTokens(c.var.user.id);
     signIn(c, c.var.user);
@@ -133,7 +133,7 @@ export const account = new Hono<SignedIn>()
   })
   .post("/totp/remove", body(z.object({ password: z.string() })), async (c) => {
     if (!(await users.checkPassword(c.var.user, c.req.valid("json").password)))
-      return c.json({ error: "The password is not right" }, 401);
+      return c.json({ error: "The password is not right" }, 403);
     users.setTotp(c.var.user.id, "");
     return c.json({});
   })

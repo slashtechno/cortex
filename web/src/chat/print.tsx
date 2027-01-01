@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,6 +14,7 @@ const style = `
 /** Opens the browser's own print window with only the chat in it, which can save it as a PDF. */
 export async function printChat(session: Session, steps: boolean) {
   const response = await fetch(`/api/sessions/${session.id}/export?format=markdown&steps=${steps}`);
+  if (!response.ok) throw new Error("The chat could not be loaded");
   const text = await response.text();
   const frame = document.createElement("iframe");
   frame.style.display = "none";
@@ -21,8 +23,7 @@ export async function printChat(session: Session, steps: boolean) {
   page.title = session.title; // the name the file gets
   page.head.append(Object.assign(page.createElement("style"), { textContent: style }));
   const root = createRoot(page.body.appendChild(page.createElement("div")));
-  root.render(<ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>);
-  await new Promise((resolve) => setTimeout(resolve, 100)); // until React has drawn it
+  flushSync(() => root.render(<ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>));
   frame.contentWindow!.addEventListener("afterprint", () => frame.remove());
   frame.contentWindow!.print();
 }

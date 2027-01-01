@@ -9,6 +9,7 @@ export type SignedIn = { Variables: { user: User } };
 /** Lets a request through only for a signed-in user, who the route then finds as c.var.user. */
 export const signedIn = createMiddleware<SignedIn>(async (c, next) => {
   const user = userForToken(getCookie(c, cookieName) ?? "", "login");
+  // Only this answers 401: the page then shows the sign-in page again. A wrong password is a 403.
   if (!user) return c.json({ error: "Sign in first" }, 401);
   c.set("user", user);
   await next();
