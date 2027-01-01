@@ -11,6 +11,8 @@ import {
   type SessionStoreEntry,
 } from "@anthropic-ai/claude-agent-sdk";
 import { accountFolder } from "../accounts/kinds.ts";
+import type { Account } from "../accounts/store.ts";
+import type { LiveBox } from "../boxes/live.ts";
 import { quote } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
@@ -24,7 +26,7 @@ import {
   type Setup,
   type Turn,
 } from "./engine.ts";
-import { programs } from "./install.ts";
+import { inAccount, programs } from "./install.ts";
 import { startAgent } from "./process.ts";
 
 /**
@@ -77,6 +79,32 @@ export const claude: Engine = {
     } satisfies Agent;
   },
 };
+
+/** Claude Code's own names for the models of a plan. */
+export async function askClaude(account: Account, box: LiveBox): Promise<string[]> {
+  const { code } = await box.run(`${inAccount(account, "claude")} ${programs.claude.path} auth status`);
+  if (code !== 0) throw new Error("Not signed in in this box yet");
+  const folder = accountFolder(account.id);
+  const place = { box, folder, sessionId: randomUUID().slice(0, 8) };
+  const nothing = new PassThrough({ objectMode: true });
+  const conversation = query({
+    prompt: nothing,
+    options: {
+      pathToClaudeCodeExecutable: "claude",
+      spawnClaudeCodeProcess: ({ args }) => inBox(place, programs.claude.env(folder), args),
+      settingSources: [],
+    },
+  });
+  const tooLong = sleep(30_000, undefined, { ref: false }).then(() => {
+    throw new Error("Claude Code does not answer");
+  });
+  try {
+    const models = await Promise.race([conversation.supportedModels(), tooLong]);
+    return models.map(({ value }) => value).filter((name) => name !== "default"); // it does not say which that is
+  } finally {
+    conversation.close();
+  }
+}
 
 /** Has Claude Code write a title. The SDK can do this but does not list it in its types, so it may go away. */
 async function nameConversation(conversation: ReturnType<typeof query>, run: Run) {
@@ -188,7 +216,7 @@ function optionsFor(run: Run): Options {
 }
 
 /** The process the SDK talks to: "claude" in the box, over the box's connection. */
-function inBox(run: Run, env: Record<string, string>, args: string[]) {
+function inBox(run: Pick<Run, "box" | "sessionId" | "folder">, env: Record<string, string>, args: string[]) {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),

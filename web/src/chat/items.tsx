@@ -276,17 +276,17 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
   const [signingIn, setSigningIn] = useState(false);
   const carryOn = useAction(() => send(api.sessions[":id"]["carry-on"].$post({ param: { id: session.id } })));
   return (
-    <Group gap="xs" c={error ? "var(--bad)" : "dimmed"} role={error ? "alert" : undefined}>
-      {error && <TriangleAlert size={16} strokeWidth={1.75} />}
+    <Group gap="xs" c={error && !signIn ? "var(--bad)" : "dimmed"} role={error ? "alert" : undefined}>
+      {error && !signIn && <TriangleAlert size={16} strokeWidth={1.75} />}
       <Text size="sm" flex="1 1 12rem" style={{ overflowWrap: "anywhere" }}>
         {text}
       </Text>
-      {signIn && (
-        <Button size="xs" onClick={() => setSigningIn(true)}>
+      {signIn && last && (
+        <Button size="xs" variant="filled" onClick={() => setSigningIn(true)}>
           Set up
         </Button>
       )}
-      {error && last && !session.working && (
+      {error && !signIn && last && !session.working && (
         <Button size="xs" onClick={() => carryOn.mutate()} loading={carryOn.isPending}>
           Try again
         </Button>

@@ -69,8 +69,10 @@ CORTEX_ADMIN=your-username-there
 ```
 
 It is then the only way in: passwords, codes and passkeys in Cortex are off. You are the admin. Add the others in Settings, People,
-by their usernames. Those have to match exactly, and people must not be able to choose or change their own at the login server, or get one that
-somebody had before.
+by their usernames, which have to match exactly. To rename somebody, do it in Cortex and at the login server.
+
+The username is how Cortex knows who it is. So this is not for a login server where people can change their own username: whoever
+took yours would be you here. The same goes for giving somebody a username that another person here still has.
 
 You can switch later, and nobody loses anything:
 

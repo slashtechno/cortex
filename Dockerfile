@@ -10,6 +10,8 @@ RUN npm run build && npm prune --omit=dev --omit=optional && mkdir /data
 FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production CORTEX_HOST=0.0.0.0 CORTEX_DATA=/data
+# What the computer is called from in here, for a model server that runs on it.
+ENV CORTEX_COMPUTER=host.docker.internal
 COPY --from=build --chown=root:root /app .
 COPY --from=build --chown=node:node /data /data
 USER node

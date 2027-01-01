@@ -9,12 +9,10 @@ You can close the page. Home shows which sessions need you and which have a new 
 
 An account is where models come from: a plan, an API key, or a server of your own. Add one in Settings, Accounts.
 
-With a Claude or ChatGPT plan you sign in once in each box. For ChatGPT, choose "Set up" in the list of
-models. For Claude, choose a model and send a message, then press "Set up" in the chat. Press Enter in the terminal that opens, and
-follow the link it shows. An API key stays in Cortex and works in every box.
+With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
+the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows. An API key stays in Cortex and works in every box.
 
-For Ollama on the machine that runs Cortex, choose Ollama, and change the address to
-`http://host.docker.internal:11434/v1` if Cortex runs in Docker. On Linux, Ollama has to listen on more than `localhost`: set
+For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on more than `localhost`: set
 `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long instructions, so give the model a context
 of at least 32,000 tokens (`OLLAMA_CONTEXT_LENGTH=32768`). Any other server that works like OpenAI's is "Another server".
 
@@ -113,7 +111,7 @@ When an agent needs a site, the Cortex button in your browser shows a number. Cl
 or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
 yourself.
 
-After an update of Cortex, download the extension again if something in it stops working.
+If something in it stops working after an update of Cortex, remove the extension and follow the steps again.
 
 ## Schedules and memory
 

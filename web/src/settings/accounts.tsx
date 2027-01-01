@@ -1,4 +1,5 @@
 import { Button, Menu, PasswordInput, Text, TextInput } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type AgentCommands, kinds, services } from "../../../server/accounts/kinds.ts";
@@ -116,6 +117,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
     command: account?.command ?? "",
     sign_in: account?.sign_in ?? "",
   });
+  const computer = useQuery({ queryKey: ["computer"], queryFn: () => send(api.computer.$get()) }).data?.host;
   const kind = account?.kind ?? service?.kind;
   const agent = kind === "agent";
   const inBox = kind && kinds[kind].inBox;
@@ -151,7 +153,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
             onChange={(name) => {
               const chosen = services.find((service) => service.name === name)!;
               setService(chosen);
-              setUrl(chosen.url);
+              setUrl(chosen.url.replace("localhost", computer ?? "localhost"));
               const { install = "", command = "", sign_in = "" } = chosen;
               setCommands({ install, command, sign_in });
               setName(chosen.name.startsWith("Another") ? "" : chosen.name);
@@ -162,8 +164,8 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
       {own && (
         <TextInput
           label="Address"
-          description="The server has to work like OpenAI's. If Cortex runs in Docker, the computer it runs on is host.docker.internal."
-          placeholder="http://localhost:8080/v1"
+          description={`The server has to work like OpenAI's. The computer that Cortex runs on is ${computer ?? "localhost"}.`}
+          placeholder={`http://${computer ?? "localhost"}:8080/v1`}
           value={url}
           onChange={(event) => setUrl(event.currentTarget.value)}
         />

@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { kinds } from "../../../server/accounts/kinds.ts";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import { SignInDialog } from "../chat/sign-in-dialog.tsx";
-import { api, send, useAccounts } from "../lib/api.ts";
+import { modelsOf, useAccounts } from "../lib/api.ts";
 import { Picker } from "./picker.tsx";
 
 /** The models of every account, in one list. Choosing one also chooses whose it is. An agent's own modes stand beside it. */
@@ -21,16 +21,7 @@ export function ModelPicker(props: {
   const accounts = useAccounts().data ?? [];
   const lists = useQueries({
     queries: accounts.map(({ id, kind }) => ({
-      queryKey: ["models", id, props.box],
-      queryFn: () =>
-        send(
-          api.accounts[":id"].models.$get({
-            param: { id },
-            query: props.box ? { box: props.box } : {},
-          } as never),
-        ),
-      staleTime: 10 * 60_000,
-      retry: false,
+      ...modelsOf(id, props.box),
       // Asking in a box starts it, and the agent too, so only when the user wants to see the list.
       enabled: open || !kinds[kind].inBox,
     })),
@@ -49,7 +40,9 @@ export function ModelPicker(props: {
   // A plan only says which models it has once it is signed in, and that is done in each box.
   const failed = accounts.flatMap(({ id, name, kind }, index) => {
     const note = lists[index]?.error?.message;
-    if (!note || (kinds[kind].inBox && !props.box)) return [];
+    if (!note) return [];
+    if (kinds[kind].inBox && !props.box)
+      return { value: `boxes ${id}`, label: "Set up, in a box", group: name, note };
     return kinds[kind].inBox
       ? { value: `sign-in ${id}`, label: `Set up, in ${props.box}`, group: name, note }
       : { value: `check ${id}`, label: "Check this account", group: name, note };
@@ -72,6 +65,7 @@ export function ModelPicker(props: {
         onChange={(choice) => {
           const space = choice.indexOf(" ");
           if (choice.startsWith("sign-in ")) setSigningIn(choice.slice(space + 1));
+          else if (choice.startsWith("boxes ")) navigate("/boxes");
           else if (choice.startsWith("check ")) navigate("/settings/accounts");
           else {
             const account_id = choice.slice(0, space);

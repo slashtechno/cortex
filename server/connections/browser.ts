@@ -171,7 +171,7 @@ export function extensionZip() {
     Object.fromEntries(
       files.map(({ parentPath, name }) => {
         const path = `${parentPath.replace(/\/$/, "")}/${name}`;
-        return [`cortex-extension/${path.slice(built.pathname.length)}`, readFileSync(path)];
+        return [path.slice(built.pathname.length), readFileSync(path)]; // not in a folder, or Chrome refuses the zip
       }),
     ),
   );

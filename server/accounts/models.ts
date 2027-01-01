@@ -1,5 +1,6 @@
 import type { LiveBox } from "../boxes/live.ts";
 import { askAgent } from "../engines/agent.ts";
+import { askClaude } from "../engines/claude.ts";
 import { inAccount, programs } from "../engines/install.ts";
 import type { Kind } from "./kinds.ts";
 import type { Account } from "./store.ts";
@@ -20,12 +21,12 @@ export async function listModels(account: Account, box: () => Promise<LiveBox>):
 async function modelsOf(account: Account, kind: Exclude<Kind, "agent">, box: () => Promise<LiveBox>) {
   switch (kind) {
     case "claude":
-      return ["opus", "sonnet", "haiku"]; // Claude Code's own names for the newest of each
+      return askClaude(account, await box());
     case "chatgpt": {
       const { code, out } = await (await box()).run(
         `${inAccount(account, "fx")} FX_PROVIDER=codex ${programs.fx.path} models ls --json`,
       );
-      if (code !== 0) throw new Error("Sign in to this account in the box to see its models");
+      if (code !== 0) throw new Error("Not signed in in this box yet");
       return JSON.parse(out).ids;
     }
     case "anthropic":

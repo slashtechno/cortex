@@ -5,6 +5,7 @@ import { home } from "../../../server/boxes/shell.ts";
 import { Dot, IconButton, PageBar } from "../components/ui.tsx";
 import { useBoxes } from "../lib/api.ts";
 import { BoxMenu } from "../pages/boxes.tsx";
+import { BoxAccounts } from "./accounts.tsx";
 import { Apps } from "./apps.tsx";
 import classes from "./box.module.css";
 import { Files } from "./files.tsx";
@@ -34,6 +35,7 @@ export function BoxPage() {
           Files: () => <Files box={name} start={home} />,
           Terminal: () => <Terminals box={name} />,
           Apps: () => <Apps box={name} />,
+          Accounts: () => <BoxAccounts box={name} />,
         }}
       />
     </div>

@@ -22,8 +22,9 @@ type Program = {
   folder: string;
   path: string;
   install: string;
-  /** What signs in to a plan. */
+  /** What signs in to a plan, and out of it. */
   signIn: string;
+  signOut: string;
   /** Has it keep its sign-in and chats in the folder of an account. */
   env(accountFolder: string): Record<string, string>;
 };
@@ -36,6 +37,7 @@ function claudeCode(version = sdk.claudeCodeVersion): Program {
     path: `${folder}/bin/claude`,
     install: `${npm} ${folder} @anthropic-ai/claude-code@${version}`,
     signIn: "auth login",
+    signOut: "auth logout",
     env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
   };
 }
@@ -49,6 +51,7 @@ function fx(version = "0.0.21"): Program {
     // Without HOME it leaves the user's shell settings alone.
     install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${folder} bash -s -- v${version}`,
     signIn: "login codex",
+    signOut: "logout codex",
     env: (folder) => ({ FX_HOME: folder, FX_NO_OPEN_BROWSER: "1" }),
   };
 }
@@ -86,6 +89,15 @@ export function installed(box: LiveBox, engine: keyof typeof programs, onStart =
     job.catch(() => known.delete(engine)); // so that the next message tries again
   }
   return job;
+}
+
+/** Signs out of a plan in a box. What was said there stays. */
+export async function signOut(account: Account, box: LiveBox) {
+  const { engine } = kinds[account.kind];
+  if (engine === "agent") throw new Error(`Sign out of ${account.name} in a terminal of the box`);
+  const { path, signOut } = programs[engine];
+  const { code, out, err } = await box.run(`${inAccount(account, engine)} ${path} ${signOut}`);
+  if (code !== 0) throw new Error((err || out).trim());
 }
 
 /** Gets an account ready in a box, on a terminal there. */

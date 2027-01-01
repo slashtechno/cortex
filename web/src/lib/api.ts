@@ -1,5 +1,5 @@
 import { notifications } from "@mantine/notifications";
-import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { MutationCache, QueryClient, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { type ClientResponse, hc, type InferResponseType } from "hono/client";
 import type { Api } from "../../../server/api.ts";
 import { startWith } from "../../../server/sessions/defaults.ts";
@@ -65,6 +65,15 @@ export const useSessions = () =>
   useQuery({ queryKey: ["sessions"], queryFn: () => send(api.sessions.$get()) });
 export const useAccounts = () =>
   useQuery({ queryKey: ["accounts"], queryFn: () => send(api.accounts.$get()) });
+/** What an account offers, asked in a box if it is signed in to there. Fails while it is not. */
+export const modelsOf = (id: string, box: string | null) =>
+  queryOptions({
+    queryKey: ["models", id, box],
+    queryFn: () =>
+      send(api.accounts[":id"].models.$get({ param: { id }, query: box ? { box } : {} } as never)),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
 /** What "Ask before …" covers. An agent that the user added decides by itself what it asks about in the box. */
 export function useAsksAbout(accountId: string | null | undefined) {
   const kind = useAccounts().data?.find(({ id }) => id === accountId)?.kind;

@@ -388,7 +388,9 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
         job.blocked = true;
         const { id, name, kind } = setup.account;
         const { inBox } = kinds[kind];
-        const text = inBox ? `Set up ${name} in this box to go on.` : `${name} did not accept the API key.`;
+        const text = inBox
+          ? `Set up ${name} in this box, and it goes on by itself.`
+          : `${name} did not accept the API key.`;
         addItem(sessionId, { type: "note", data: { text, error: true, ...(inBox && { signIn: id }) } });
       } else if (event.type === "title") nameSession(sessionId, event.title);
       else chat.write(event);
@@ -398,7 +400,8 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     if (job.stopped.signal.aborted) job.agent.stop();
     await job.agent.done;
   } catch (error) {
-    if (!job.stopped.signal.aborted) throw error; // the end of an agent we stopped is no problem
+    // The end of an agent we stopped is no problem, and the chat already says so when it was not signed in.
+    if (!job.stopped.signal.aborted && !job.blocked) throw error;
   } finally {
     job.agent = undefined;
     chat.finish();

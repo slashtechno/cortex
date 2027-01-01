@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type SignedIn, signedIn } from "../auth/guard.ts";
 import { openBox, openRunning } from "../boxes/live.ts";
 import { knownBoxes } from "../boxes/store.ts";
-import { installed, signInCommand } from "../engines/install.ts";
+import { installed, signInCommand, signOut } from "../engines/install.ts";
 import { body } from "../http.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
 import { listModels } from "./models.ts";
@@ -32,6 +32,8 @@ export const accounts = new Hono<SignedIn>()
         .map(({ key, user_id, ...account }) => ({ ...account, hasKey: Boolean(key) })),
     ),
   )
+  /** What the computer that Cortex runs on is called from here, for a model server on it. */
+  .get("/computer", (c) => c.json({ host: process.env.CORTEX_COMPUTER ?? "localhost" }))
   .post("/accounts", body(newAccount), async (c) => {
     const input = c.req.valid("json");
     if (input.kind === "anthropic") input.url ||= "https://api.anthropic.com";
@@ -67,7 +69,13 @@ export const accounts = new Hono<SignedIn>()
     const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
-    return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
+    if (box || !kinds[account.kind].inBox)
+      return c.json(await listModels(account, box ? () => openBox(c.var.user.id, box) : noBox));
+    for (const running of await openRunning(c.var.user.id)) {
+      const offer = await listModels(account, async () => running).catch(() => undefined);
+      if (offer) return c.json(offer);
+    }
+    throw new Error("No running box has this account set up");
   })
   /** What to run in a box's terminal to get an account ready there. */
   .get("/accounts/:id/sign-in/:box", async (c) => {
@@ -76,6 +84,12 @@ export const accounts = new Hono<SignedIn>()
     const { engine } = kinds[account.kind];
     if (engine !== "agent") await installed(await openBox(c.var.user.id, c.req.param("box")), engine);
     return c.json({ command: signInCommand(account) });
+  })
+  .post("/accounts/:id/sign-out/:box", async (c) => {
+    const account = store.findAccount(c.var.user.id, c.req.param("id"));
+    if (!account) return c.json({ error: "That account was removed" }, 404);
+    await signOut(account, await openBox(c.var.user.id, c.req.param("box")));
+    return c.json({});
   });
 
 const noBox = () => Promise.reject(new Error("Choose a box first"));

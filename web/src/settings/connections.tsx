@@ -230,14 +230,14 @@ function Pairing({ browser }: { browser: NonNullable<Connection["browser"]> }) {
       <Text size="sm">For Chrome, Edge, Brave and others like them, on a computer:</Text>
       <List type="ordered" size="sm" spacing={6}>
         <List.Item>
-          Download the extension and unpack it.{" "}
+          Download the extension.{" "}
           <Button component="a" href="/api/extension" size="xs" leftSection={<Download size={14} />}>
             Download
           </Button>
         </List.Item>
         <List.Item>
-          Open <Code>chrome://extensions</Code>, turn on Developer mode, and choose the folder with Load
-          unpacked.
+          Open <Code>chrome://extensions</Code>, turn on Developer mode, and drop the zip file on that page.
+          You can delete the file then.
         </List.Item>
         <List.Item>Press the Cortex button there and paste this link:</List.Item>
       </List>
