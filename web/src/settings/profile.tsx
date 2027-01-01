@@ -14,10 +14,14 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
+import { Picker } from "../components/picker.tsx";
 import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries as cache, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
 import { when } from "../lib/time.ts";
+
+const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 
 export function ProfileSettings() {
   const me = useMe().data!;
@@ -35,6 +39,9 @@ export function ProfileSettings() {
     onSuccess: reload,
   });
   const signOut = useAction(() => send(api.logout.$post()), { onSuccess: () => cache.resetQueries() });
+  const setZone = useAction((timeZone: string) => send(api["time-zone"].$put({ json: { timeZone } })), {
+    onSuccess: reload,
+  });
   const close = () => setDialog(undefined);
 
   return (
@@ -72,6 +79,26 @@ export function ProfileSettings() {
                 onChange={setColorScheme}
                 choices={{ auto: "System", light: "Light", dark: "Dark" }}
               />
+            }
+          />
+          <Row
+            title="Time zone"
+            about="For new schedules, mail and calendars, and the clock that agents see."
+            right={
+              <>
+                {me.timeZone !== here && (
+                  <Button onClick={() => setZone.mutate(here)}>Use this browser's</Button>
+                )}
+                <Picker
+                  label="Time zone"
+                  choices={[...new Set([...zones, here, me.timeZone])].map((zone) => ({
+                    value: zone,
+                    label: zone.replaceAll("_", " "),
+                  }))}
+                  value={me.timeZone}
+                  onChange={setZone.mutate}
+                />
+              </>
             }
           />
         </Rows>

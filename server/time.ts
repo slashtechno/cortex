@@ -1,8 +1,16 @@
-// Times as the user's clock shows them. A box has the time zone of its server, which says nothing about them.
+// Times as the user's clock shows them. A box is on UTC by itself.
 import { getSetting } from "./db.ts";
 
-/** Where the user last opened Cortex. */
+/** The time zone in the user's profile. */
 export const zoneOf = (userId: string) => getSetting<string>(userId, "timeZone") ?? "UTC";
+
+export const isZone = (name: string) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat("en", { timeZone: name }));
+  } catch {
+    return false;
+  }
+};
 
 /** "2027-01-31 09:00" */
 export const clock = (time: number | Date, timeZone: string) =>

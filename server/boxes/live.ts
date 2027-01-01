@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { getSetting, setSetting } from "../db.ts";
 import { ConnectionLost } from "../engines/engine.ts";
+import { zoneOf } from "../time.ts";
 import { gitEnv, lendGitKey } from "./git.ts";
 import { addSshKey, getBox, listBoxes, logout, type Pouch, PouchError } from "./pouch.ts";
 import { commandSetup } from "./scripts.ts";
@@ -57,7 +58,11 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
     tokens.set(token, { userId, name });
     await connection.run(commandSetup(port, token));
     // Kept as one object, because "closed" changes.
-    return Object.assign(connection, { name, port, env: () => gitEnv(userId, name, socket) });
+    return Object.assign(connection, {
+      name,
+      port,
+      env: () => ({ TZ: zoneOf(userId), ...gitEnv(userId, name, socket) }),
+    });
   } catch (error) {
     if (error instanceof PouchError) throw error; // pouch answered, so trying again will not help
     throw new ConnectionLost((error as Error).message);

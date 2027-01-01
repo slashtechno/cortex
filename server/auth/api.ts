@@ -8,8 +8,10 @@ import { z } from "zod";
 import { leavePouch } from "../boxes/live.ts";
 import { disconnect } from "../connections/browser.ts";
 import { listConnections } from "../connections/store.ts";
+import { setSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { stopSessionsOf } from "../sessions/runs.ts";
+import { isZone, zoneOf } from "../time.ts";
 import {
   adminOnly,
   cookieNames,
@@ -140,7 +142,11 @@ export const account = new Hono<SignedIn>()
   .use(signedIn)
   .get("/me", (c) => {
     const { id, name, admin, totp } = c.var.user;
-    return c.json({ id, name, admin: Boolean(admin), hasTotp: Boolean(totp) });
+    return c.json({ id, name, admin: Boolean(admin), hasTotp: Boolean(totp), timeZone: zoneOf(id) });
+  })
+  .put("/time-zone", body(z.object({ timeZone: z.string().refine(isZone, "Choose a time zone") })), (c) => {
+    setSetting(c.var.user.id, "timeZone", c.req.valid("json").timeZone);
+    return c.json({});
   })
   .post("/logout", (c) => {
     users.revokeToken(loginOf(c));

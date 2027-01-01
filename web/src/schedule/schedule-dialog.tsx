@@ -10,7 +10,16 @@ import { Choose } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { StartFields } from "../components/start-fields.tsx";
-import { api, type Schedule, type Session, send, useBoxes, useSessions, useStart } from "../lib/api.ts";
+import {
+  api,
+  type Schedule,
+  type Session,
+  send,
+  useBoxes,
+  useMe,
+  useSessions,
+  useStart,
+} from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { fromTiming, type Timing, toTiming } from "./timing-form.ts";
 
@@ -32,7 +41,8 @@ export function ScheduleDialog(props: { schedule?: Schedule; session?: Session; 
   const start = useStart(box);
   const model = own.model ?? start?.model;
   const folder = box === from?.box ? from.folder : usualFolder;
-  const time_zone = props.schedule?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const me = useMe().data!;
+  const time_zone = props.schedule?.time_zone ?? me.timeZone;
   const session = sessions.find(({ id }) => id === target);
 
   return (
