@@ -85,7 +85,10 @@ updateSession(prices, { seen: 0, mode: "ask", working: 1 });
 
 const schedule = (text: string, timing: string, box: string) =>
   saveSchedule(user, {
-    ...{ text, timing, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, session_id: null },
+    text,
+    timing,
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    session_id: null,
     start: { box, folder: `/home/dev/${box}` },
   });
 schedule("Sort my inbox. Draft answers to what needs one.", "0 7 * * 1-5", "inbox");

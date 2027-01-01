@@ -112,7 +112,12 @@ test("after an error, another account can be chosen and the session still be tri
     addAccount(robin.user.id, { name, kind: "openai", url: "http://localhost:1", key: "k" }),
   );
   const session = addSession({
-    ...{ user_id: robin.user.id, title: "", box: "b", folder: "/f", model: "m", mode: "auto" },
+    user_id: robin.user.id,
+    title: "",
+    box: "b",
+    folder: "/f",
+    model: "m",
+    mode: "auto",
     account_id: old!.id,
   });
   updateSession(session.id, { agent_id: "conversation" });

@@ -50,7 +50,10 @@ export async function loadTools({ user_id, id }: McpConnection) {
   refreshed.set(id, Date.now());
   update(user_id, id, {
     tools: tools.map(({ name, title, description = "", inputSchema, annotations }) => ({
-      ...{ name, title: title ?? annotations?.title, description, schema: inputSchema },
+      name,
+      title: title ?? annotations?.title,
+      description,
+      schema: inputSchema,
       reads: annotations?.readOnlyHint === true,
     })),
   });

@@ -1,4 +1,4 @@
-import { Anchor, Code, Table, Typography } from "@mantine/core";
+import { Anchor, Table, Typography } from "@mantine/core";
 import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -20,9 +20,6 @@ export const Markdown = memo(({ children }: { children: string }) => (
             {alt || String(src)}
           </Anchor>
         ),
-        pre: ({ children }) => <pre>{children}</pre>,
-        code: ({ className, children }) =>
-          className || String(children).includes("\n") ? <code>{children}</code> : <Code>{children}</Code>,
         table: ({ children }) => (
           <Table.ScrollContainer minWidth={300}>
             <Table>{children}</Table>

@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
 import { type PublicKeyCredentialCreationOptionsJSON, startRegistration } from "@simplewebauthn/browser";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Bowser from "bowser";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -19,8 +19,8 @@ import { zoneNamed, zones } from "../../../server/zones.ts";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, queries as cache, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
+import { IconButton, Loaded, LoadedRows, Row, Rows, Section } from "../components/ui.tsx";
+import { api, queries, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
 import { browserZone, when } from "../lib/time.ts";
 
@@ -36,7 +36,6 @@ const zoneChoices = zones
 export function ProfileSettings() {
   const me = useMe().data!;
   const { loginServer: server, only } = useLoginServer().data ?? {};
-  const queries = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [dialog, setDialog] = useState<"password" | "passkey" | "totp" | "no-totp">();
   const passkeys = useQuery({ queryKey: ["passkeys"], queryFn: () => send(api.passkeys.$get()) });
@@ -48,7 +47,7 @@ export function ProfileSettings() {
   const signOutDevice = useAction((id: string) => send(api.devices[":id"].$delete({ param: { id } })), {
     onSuccess: reload,
   });
-  const signOut = useAction(() => send(api.logout.$post()), { onSuccess: () => cache.resetQueries() });
+  const signOut = useAction(() => send(api.logout.$post()), { onSuccess: () => queries.resetQueries() });
   const setZone = useAction((timeZone: string) => send(api["time-zone"].$put({ json: { timeZone } })), {
     onSuccess: reload,
   });
@@ -116,34 +115,26 @@ export function ProfileSettings() {
           about="Sign in with your fingerprint, face or security key. No password or code is needed then."
           action={<Button onClick={() => setDialog("passkey")}>Add</Button>}
         >
-          <Loaded query={passkeys}>
-            {(list) =>
-              list.length === 0 ? (
-                <Empty>No passkeys yet.</Empty>
-              ) : (
-                <Rows>
-                  {list.map(({ id, name, created_at }) => (
-                    <Row
-                      key={id}
-                      title={name}
-                      about={`Added ${when(created_at)}`}
-                      right={
-                        <IconButton
-                          icon={Trash2}
-                          label={`Remove ${name}`}
-                          onClick={() =>
-                            confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
-                              removePasskey.mutate(id),
-                            )
-                          }
-                        />
-                      }
-                    />
-                  ))}
-                </Rows>
-              )
-            }
-          </Loaded>
+          <LoadedRows query={passkeys} empty="No passkeys yet.">
+            {({ id, name, created_at }) => (
+              <Row
+                key={id}
+                title={name}
+                about={`Added ${when(created_at)}`}
+                right={
+                  <IconButton
+                    icon={Trash2}
+                    label={`Remove ${name}`}
+                    onClick={() =>
+                      confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
+                        removePasskey.mutate(id),
+                      )
+                    }
+                  />
+                }
+              />
+            )}
+          </LoadedRows>
         </Section>
       )}
       <Section title="Signed in">

@@ -1,21 +1,13 @@
 // Puts the agents in a box: the versions Cortex was tested with, in a folder of its own, so the user's own
 // copies in the box stay as they are.
 
-import { readFileSync } from "node:fs";
+import sdk from "../../node_modules/@anthropic-ai/claude-agent-sdk/package.json" with { type: "json" };
 import { accountFolder, kinds } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import { home, quote } from "../boxes/shell.ts";
 
-const sdk = JSON.parse(
-  readFileSync(
-    new URL("../../node_modules/@anthropic-ai/claude-agent-sdk/package.json", import.meta.url),
-    "utf8",
-  ),
-) as { claudeCodeVersion: string };
-
 const tools = `${home}/.cortex/tools`;
-const npm = "npm install --silent --no-fund --no-audit -g --prefix";
 
 type Program = {
   name: string;
@@ -29,34 +21,31 @@ type Program = {
   env(accountFolder: string): Record<string, string>;
 };
 
-function claudeCode(version = sdk.claudeCodeVersion): Program {
-  const folder = `${tools}/claude-${version}`;
-  return {
-    name: "Claude Code",
-    folder,
-    path: `${folder}/bin/claude`,
-    install: `${npm} ${folder} @anthropic-ai/claude-code@${version}`,
-    signIn: "auth login",
-    signOut: "auth logout",
-    env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
-  };
-}
+const claudeFolder = `${tools}/claude-${sdk.claudeCodeVersion}`;
+const claude: Program = {
+  name: "Claude Code",
+  folder: claudeFolder,
+  path: `${claudeFolder}/bin/claude`,
+  install: `npm install --silent --no-fund --no-audit -g --prefix ${claudeFolder} @anthropic-ai/claude-code@${sdk.claudeCodeVersion}`,
+  signIn: "auth login",
+  signOut: "auth logout",
+  env: (folder) => ({ CLAUDE_CONFIG_DIR: folder }),
+};
 
-function fx(version = "0.0.21"): Program {
-  const folder = `${tools}/fx-${version}`;
-  return {
-    name: "fx",
-    folder,
-    path: `${folder}/fx`,
-    // Without HOME it leaves the user's shell settings alone.
-    install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${folder} bash -s -- v${version}`,
-    signIn: "login codex",
-    signOut: "logout codex",
-    env: (folder) => ({ FX_HOME: folder, FX_NO_OPEN_BROWSER: "1" }),
-  };
-}
+const fxVersion = "0.0.21";
+const fxFolder = `${tools}/fx-${fxVersion}`;
+const fx: Program = {
+  name: "fx",
+  folder: fxFolder,
+  path: `${fxFolder}/fx`,
+  // Without HOME it leaves the user's shell settings alone.
+  install: `curl -fsSL https://fx.sh/setup.sh | env -u HOME FX_INSTALL_DIR=${fxFolder} bash -s -- v${fxVersion}`,
+  signIn: "login codex",
+  signOut: "logout codex",
+  env: (folder) => ({ FX_HOME: folder, FX_NO_OPEN_BROWSER: "1" }),
+};
 
-export const programs = { claude: claudeCode(), fx: fx() };
+export const programs = { claude, fx };
 
 /** Put before a command in a box, it has an agent use this account. */
 export const inAccount = ({ id }: Account, engine: keyof typeof programs) =>

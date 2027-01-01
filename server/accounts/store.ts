@@ -32,7 +32,7 @@ export function addAccount(userId: string, account: NewAccount) {
   db.prepare(
     `INSERT INTO accounts (id, user_id, name, kind, url, key, install, command, sign_in, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, userId, name, kind, url.replace(/\/+$/, ""), key, install, command, sign_in, Date.now());
+  ).run(id, userId, name, kind, url, key, install, command, sign_in, Date.now());
   changed(userId, "accounts");
   return findAccount(userId, id)!;
 }
@@ -40,7 +40,7 @@ export function addAccount(userId: string, account: NewAccount) {
 export function changeAccount({ id, user_id, name, url, key, install, command, sign_in, reviewer }: Account) {
   db.prepare(
     "UPDATE accounts SET name = ?, url = ?, key = ?, install = ?, command = ?, sign_in = ?, reviewer = ? WHERE id = ?",
-  ).run(name, url.replace(/\/+$/, ""), key, install, command, sign_in, reviewer, id);
+  ).run(name, url, key, install, command, sign_in, reviewer, id);
   changed(user_id, "accounts");
 }
 

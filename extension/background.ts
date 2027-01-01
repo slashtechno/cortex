@@ -77,14 +77,16 @@ async function inPage(tab: number, action: string, input: object) {
   if (!url) throw new Error("The page in that tab is on a site the user has not allowed");
   await mustBeAllowed(url);
   const target = { tabId: tab };
-  // Once for each page, because it keeps the names it gave out.
-  const [there] = await chrome.scripting.executeScript({ target, func: () => Boolean(window.cortex) });
-  const [own] = await chrome.scripting.executeScript({
+  const [page] = await chrome.scripting.executeScript({
     target,
-    func: () => document.querySelector("meta[name=application-name]")?.getAttribute("content") === "Cortex",
+    func: () => ({
+      isCortex: document.querySelector("meta[name=application-name][content=Cortex]") !== null,
+      ready: Boolean(window.cortex),
+    }),
   });
-  if (own?.result) throw new Error("Agents cannot use Cortex itself"); // it can have more than one address
-  if (!there?.result) await chrome.scripting.executeScript({ target, files: ["page.js"] });
+  if (page?.result?.isCortex) throw new Error("Agents cannot use Cortex itself"); // it can have more than one address
+  // Once for each page, because it keeps the names it gave out.
+  if (!page?.result?.ready) await chrome.scripting.executeScript({ target, files: ["page.js"] });
   const [answer] = await chrome.scripting.executeScript({
     target,
     args: [action, input],

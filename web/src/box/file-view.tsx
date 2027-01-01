@@ -1,7 +1,7 @@
 import { LanguageDescription, type LanguageSupport } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Button, Group, Text, useComputedColorScheme } from "@mantine/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import CodeMirror from "@uiw/react-codemirror";
 import { ArrowLeft, Download } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -9,10 +9,9 @@ import { Choose } from "../components/choose.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
 import { Empty, IconButton, Loaded, Problem, Waiting } from "../components/ui.tsx";
-import { useAction } from "../lib/api.ts";
+import { queries, useAction } from "../lib/api.ts";
 import { Changed, fileUrl, putFile } from "../lib/files.ts";
 import classes from "./box.module.css";
-import { CannotShow } from "./files.tsx";
 
 // Loaded when such a file is opened, because they are large.
 const PdfView = lazy(() => import("./pdf-view.tsx"));
@@ -30,7 +29,6 @@ type Draft = { text: string; opened: string };
 export default function FileView({ box, path, onClose }: { box: string; path: string; onClose: () => void }) {
   const name = path.split("/").pop()!;
   const colours = useComputedColorScheme();
-  const queries = useQueryClient();
   const id = `${box}:${path}`;
   const [draft, setDraft] = useState(unsaved.get(id));
   const text = draft?.text;
@@ -103,7 +101,11 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
             Save
           </Button>
         )}
-        <IconButton icon={Download} label="Download" href={fileUrl(box, path, true)} />
+        <IconButton
+          icon={Download}
+          label="Download"
+          onClick={() => location.assign(fileUrl(box, path, true))}
+        />
       </Group>
       <Problem error={!(save.error instanceof Changed) && save.error} />
       <div className={classes.pane}>
@@ -112,7 +114,22 @@ export default function FileView({ box, path, onClose }: { box: string; path: st
             {(content) => {
               if (content.kind === "picture")
                 return <img src={fileUrl(box, path)} alt={name} className={classes.picture} />;
-              if (content.kind === "other") return <CannotShow box={box} path={path} why={content.why} />;
+              if (content.kind === "other")
+                return (
+                  <Empty
+                    action={
+                      <Button
+                        component="a"
+                        href={fileUrl(box, path, true)}
+                        leftSection={<Download size={16} />}
+                      >
+                        Download
+                      </Button>
+                    }
+                  >
+                    {content.why}
+                  </Empty>
+                );
               if (content.kind === "pdf") return <PdfView key={content.modified} file={content.file} />;
               if (content.kind === "office")
                 return <OfficeView key={content.modified} file={content.file} type={content.type} />;

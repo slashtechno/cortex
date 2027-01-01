@@ -3,11 +3,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { deleteBox, exposeApp, getBox, listBoxes, setBox } from "../server/boxes/pouch.ts";
+import { deleteBox, exposeApp, getBox, listBoxes, setBox, unexposeApp } from "../server/boxes/pouch.ts";
 
 test("an admin of pouch sees and changes only their own boxes", async (t) => {
-  const mine = { name: "mine", owner: "robin" };
-  const theirs = { name: "theirs", owner: "sam" };
+  const mine = { name: "mine", owner: "robin", apps: [{ hostname: "mine.example.com" }] };
+  const theirs = { name: "theirs", owner: "sam", apps: [{ hostname: "theirs.example.com" }] };
   const answers: Record<string, unknown> = {
     "/api/me": { user: { name: "robin", role: "admin" } },
     "/api/boxes": [mine, theirs],
@@ -29,9 +29,11 @@ test("an admin of pouch sees and changes only their own boxes", async (t) => {
     () => deleteBox(pouch, "theirs"),
     () => setBox(pouch, "theirs", "stop"),
     () => exposeApp(pouch, "app.example.com", "theirs", 80, "public"),
+    () => unexposeApp(pouch, "theirs.example.com"),
   ])
     await assert.rejects(use, { status: 404 });
   assert.deepEqual(changes, []);
+  await unexposeApp(pouch, "mine.example.com");
   await deleteBox(pouch, "mine");
-  assert.deepEqual(changes, ["DELETE /api/boxes/mine"]);
+  assert.deepEqual(changes, ["DELETE /api/apps/mine.example.com", "DELETE /api/boxes/mine"]);
 });

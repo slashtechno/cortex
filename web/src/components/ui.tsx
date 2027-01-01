@@ -1,6 +1,7 @@
 // The small parts every page is made of.
 import {
   ActionIcon,
+  type ActionIconProps,
   Alert,
   Anchor,
   Box,
@@ -28,7 +29,7 @@ import {
   Menu as MenuIcon,
   TriangleAlert,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
 import { Link } from "react-router";
 import classes from "./ui.module.css";
 
@@ -148,24 +149,14 @@ export function Row(props: {
 }
 
 /** A button that is only an icon. The label is read out, and shown on hover. */
-export const IconButton = (props: {
-  icon: LucideIcon;
-  label: string;
-  onClick?: () => void;
-  /** Makes it a link instead. */
-  href?: string;
-  loading?: boolean;
-  disabled?: boolean;
-}) => (
-  <Tooltip label={props.label}>
-    <ActionIcon
-      aria-label={props.label}
-      onClick={props.onClick}
-      loading={props.loading}
-      disabled={props.disabled}
-      {...(props.href && { component: "a", href: props.href })}
-    >
-      <props.icon size={18} strokeWidth={1.75} />
+export const IconButton = ({
+  icon: Icon,
+  label,
+  ...rest
+}: { icon: LucideIcon; label: string } & ActionIconProps & ComponentProps<"button">) => (
+  <Tooltip label={label}>
+    <ActionIcon aria-label={label} {...rest}>
+      <Icon size={18} strokeWidth={1.75} />
     </ActionIcon>
   </Tooltip>
 );
@@ -174,9 +165,7 @@ export const IconButton = (props: {
 export const More = (props: { label: string; loading?: boolean; children: ReactNode }) => (
   <Menu position="bottom-end" shadow="md">
     <Menu.Target>
-      <span>
-        <IconButton icon={EllipsisVertical} label={props.label} loading={props.loading} />
-      </span>
+      <IconButton icon={EllipsisVertical} label={props.label} loading={props.loading} />
     </Menu.Target>
     <Menu.Dropdown>{props.children}</Menu.Dropdown>
   </Menu>
@@ -238,6 +227,17 @@ export function Loaded<T>(props: { query: UseQueryResult<T>; children: (data: T)
   if (data !== undefined) return <>{props.children(data)}</>;
   return error ? <Problem error={error} onRetry={refetch} /> : <Waiting />;
 }
+
+/** Loads a list and shows a row for each thing in it, or says what would be there. */
+export const LoadedRows = <T,>(props: {
+  query: UseQueryResult<T[]>;
+  empty: string;
+  children: (item: T) => ReactNode;
+}) => (
+  <Loaded query={props.query}>
+    {(list) => (list.length > 0 ? <Rows>{list.map(props.children)}</Rows> : <Empty>{props.empty}</Empty>)}
+  </Loaded>
+);
 
 const states = {
   on: <Circle size={10} fill="var(--ok)" color="var(--ok)" />,

@@ -2,12 +2,10 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export type Db = DatabaseSync;
-
 const migrations = join(import.meta.dirname, "migrations");
 
 /** Opens the database in a data folder, making both on first use. */
-export function openDb(folder: string): Db {
+export function openDb(folder: string): DatabaseSync {
   mkdirSync(folder, { recursive: true });
   const path = join(folder, "cortex.db");
   const db = new DatabaseSync(path);
@@ -25,29 +23,17 @@ export const dataFolder = process.env.CORTEX_DATA ?? "data";
 export const db = openDb(dataFolder);
 
 /** Runs the numbered files in migrations/ that this database has not had yet. */
-function migrate(db: Db) {
+function migrate(db: DatabaseSync) {
   const { user_version: done } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   for (const file of readdirSync(migrations).sort()) {
     const number = Number.parseInt(file, 10);
     if (number <= done) continue;
-    transaction(db, () => {
-      db.exec(readFileSync(join(migrations, file), "utf8"));
-      if (db.prepare("PRAGMA foreign_key_check").get())
-        throw new Error(`${file} leaves rows that belong to nothing`);
-      db.exec(`PRAGMA user_version = ${number}`);
-    });
-  }
-}
-
-/** Makes every change in work, or none of them. */
-function transaction(db: Db, work: () => void) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    work();
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    // An error here ends Cortex, and SQLite then leaves out what was not committed.
+    db.exec("BEGIN");
+    db.exec(readFileSync(join(migrations, file), "utf8"));
+    if (db.prepare("PRAGMA foreign_key_check").get())
+      throw new Error(`${file} leaves rows that belong to nothing`);
+    db.exec(`PRAGMA user_version = ${number}; COMMIT`);
   }
 }
 

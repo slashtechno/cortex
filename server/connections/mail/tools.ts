@@ -177,7 +177,12 @@ const describeMails = (data: MailData, ids: string[]) =>
 async function write(data: MailData, input: Letter, session: Session, account: MailAccount) {
   const { to, cc, bcc, subject, body } = input;
   return compose({
-    ...{ from: { name: data.sender, address: data.address }, to, cc, bcc, subject, body },
+    from: { name: data.sender, address: data.address },
+    to,
+    cc,
+    bcc,
+    subject,
+    body,
     files: await openFiles(session, input.files),
     ...(input.answers && { answers: await account.read(input.answers) }),
     ...(input.forwards && { forwards: await account.read(input.forwards) }),

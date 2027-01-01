@@ -124,23 +124,14 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
   );
 }
 
-const icons: Record<Step["kind"], LucideIcon> = {
-  command: SquareTerminal,
-  edit: FilePen,
-  read: FileText,
-  search: Search,
-  tool: Wrench,
-  subagent: Bot,
-};
-
-/** What it says while it runs or when it failed, and once it is done. */
-const verbs: Record<Step["kind"], [string, string]> = {
-  command: ["", ""],
-  edit: ["Changing ", "Changed "],
-  read: ["Reading ", "Read "],
-  search: ["Searching for ", "Searched for "],
-  tool: ["", ""],
-  subagent: ["Subagent: ", "Subagent: "],
+/** What a step says while it runs or when it failed, once it is done, and when it asks first. */
+const kinds: Record<Step["kind"], { icon: LucideIcon; doing: string; done: string; question: string }> = {
+  command: { icon: SquareTerminal, doing: "", done: "", question: "Run this command?" },
+  edit: { icon: FilePen, doing: "Changing ", done: "Changed ", question: "Change this file?" },
+  read: { icon: FileText, doing: "Reading ", done: "Read ", question: "Read this?" },
+  search: { icon: Search, doing: "Searching for ", done: "Searched for ", question: "Search for this?" },
+  tool: { icon: Wrench, doing: "", done: "", question: "Allow this?" },
+  subagent: { icon: Bot, doing: "Subagent: ", done: "Subagent: ", question: "Start this subagent?" },
 };
 
 /** A line that opens to show the rest. */
@@ -184,8 +175,8 @@ const Thought = ({ text }: { text: string }) => (
 
 /** What went in and what came out. */
 function StepRow({ step }: { step: Step }) {
-  const Icon = icons[step.kind];
-  const title = verbs[step.kind][step.status === "done" ? 1 : 0] + step.title.split("\n")[0];
+  const { icon: Icon, doing, done } = kinds[step.kind];
+  const title = (step.status === "done" ? done : doing) + step.title.split("\n")[0];
   return (
     <Row
       icon={
@@ -233,15 +224,6 @@ const Diffs = ({ diffs }: { diffs: NonNullable<Step["diffs"]> }) => (
   </Suspense>
 );
 
-const questions: Record<Step["kind"], string> = {
-  command: "Run this command?",
-  edit: "Change this file?",
-  read: "Read this?",
-  search: "Search for this?",
-  tool: "Allow this?",
-  subagent: "Start this subagent?",
-};
-
 const answers = {
   allowed: { icon: Check, text: "You allowed" },
   refused: { icon: X, text: "You refused" },
@@ -252,11 +234,11 @@ const answers = {
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
   const { title, detail, answer, action, site, kind = "tool", diffs } = item.data;
   const reply = useAction(
-    ({ allowed, always }: { allowed: boolean; always?: boolean }) =>
+    (answer: "allow" | "always" | "refuse") =>
       send(
         api.sessions[":id"].approvals[":item"].$post({
           param: { id: session.id, item: String(item.id) },
-          json: { allowed, always },
+          json: { allowed: answer !== "refuse", always: answer === "always" },
         }),
       ),
     { shown: true },
@@ -274,7 +256,7 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
   }
   return (
     <Stack component="section" gap="sm" className={classes.approval} aria-label="Approval">
-      <Text fw={600}>{questions[kind]}</Text>
+      <Text fw={600}>{kinds[kind].question}</Text>
       {diffs ? (
         <Diffs diffs={diffs} />
       ) : (
@@ -294,23 +276,23 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
         {!site && (
           <Button
             variant="filled"
-            onClick={() => reply.mutate({ allowed: true })}
-            loading={reply.isPending && reply.variables.allowed && !reply.variables.always}
+            onClick={() => reply.mutate("allow")}
+            loading={reply.isPending && reply.variables === "allow"}
           >
             Allow
           </Button>
         )}
         {action?.rule && session.mode === "auto" && (
           <Button
-            onClick={() => reply.mutate({ allowed: true, always: true })}
-            loading={reply.isPending && reply.variables.always}
+            onClick={() => reply.mutate("always")}
+            loading={reply.isPending && reply.variables === "always"}
           >
             Always allow, in every box
           </Button>
         )}
         <Button
-          onClick={() => reply.mutate({ allowed: false })}
-          loading={reply.isPending && !reply.variables.allowed}
+          onClick={() => reply.mutate("refuse")}
+          loading={reply.isPending && reply.variables === "refuse"}
         >
           Refuse
         </Button>

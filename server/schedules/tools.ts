@@ -71,20 +71,16 @@ export const scheduleTools: Tool[] = [
     },
     run({ id, text, timing, new_session }, session) {
       const { user_id, box, folder, account_id, model, agent_mode, mode } = session;
-      const { session_id, start } =
-        id && new_session === undefined
-          ? own(session, id)
-          : new_session
-            ? {
-                session_id: null,
-                start: { box, folder, mode, ...(account_id && { model: { account_id, model, agent_mode } }) },
-              }
-            : { session_id: session.id, start: null };
-      const saved = saveSchedule(
-        user_id,
-        { text, timing, time_zone: id ? own(session, id).time_zone : zoneOf(user_id), session_id, start },
-        id,
-      );
+      const old = id ? own(session, id) : undefined;
+      let where: Pick<Schedule, "session_id" | "start"> = { session_id: session.id, start: null };
+      if (old && new_session === undefined) where = old;
+      if (new_session) {
+        const choice = account_id ? { account_id, model, agent_mode } : undefined;
+        where = { session_id: null, start: { box, folder, mode, model: choice } };
+      }
+      const time_zone = old?.time_zone ?? zoneOf(user_id);
+      const { session_id, start } = where;
+      const saved = saveSchedule(user_id, { text, timing, time_zone, session_id, start }, id);
       return `Saved. ${line(saved)}`;
     },
   }),

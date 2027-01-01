@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { describeTiming } from "../../../server/schedules/timing.ts";
 import { confirm } from "../components/dialogs.tsx";
-import { Empty, Loaded, More, Page, Row, Rows } from "../components/ui.tsx";
+import { LoadedRows, More, Page, Row } from "../components/ui.tsx";
 import { api, type Schedule, send, useAction, useSchedules, useSessions } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
@@ -21,21 +21,14 @@ export function SchedulesPage() {
         </Button>
       }
     >
-      <Loaded query={schedules}>
-        {(list) =>
-          list.length === 0 ? (
-            <Empty>
-              A schedule sends a message for you, once or regularly. You can also ask an agent to set one.
-            </Empty>
-          ) : (
-            <Rows>
-              {list.map((schedule) => (
-                <ScheduleRow key={schedule.id} schedule={schedule} onEdit={() => setEditing(schedule)} />
-              ))}
-            </Rows>
-          )
-        }
-      </Loaded>
+      <LoadedRows
+        query={schedules}
+        empty="A schedule sends a message for you, once or regularly. You can also ask an agent to set one."
+      >
+        {(schedule) => (
+          <ScheduleRow key={schedule.id} schedule={schedule} onEdit={() => setEditing(schedule)} />
+        )}
+      </LoadedRows>
       {editing && (
         <ScheduleDialog
           schedule={editing === "new" ? undefined : editing}

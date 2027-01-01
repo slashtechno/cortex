@@ -1,8 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Change } from "../../../server/changes.ts";
 import type { Item } from "../../../server/sessions/items.ts";
-import { api, send } from "./api.ts";
+import { api, queries, send } from "./api.ts";
 import { browserZone } from "./time.ts";
 
 const loading = new Set<{ session: string; arrived: Item[] }>();
@@ -21,7 +20,6 @@ export async function loadItems(session: string) {
 
 /** Keeps everything on the page up to date, and catches up after the connection was lost. Says if it is lost now. */
 export function useLiveUpdates() {
-  const queries = useQueryClient();
   const [lost, setLost] = useState(false);
   useEffect(() => {
     let source: EventSource;
@@ -67,7 +65,7 @@ export function useLiveUpdates() {
       clearTimeout(next);
       source.close();
     };
-  }, [queries]);
+  }, []);
   return lost;
 }
 

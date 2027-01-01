@@ -11,12 +11,12 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Choose } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Copyable, Loaded, Problem, Section } from "../components/ui.tsx";
-import { api, send, useAction } from "../lib/api.ts";
+import { api, queries, send, useAction } from "../lib/api.ts";
 
 const load = () => send(api.git.$get());
 
@@ -36,7 +36,6 @@ type Saved = Awaited<ReturnType<typeof load>>;
 type Use = "push" | "sign";
 
 function GitForm({ saved }: { saved: Saved }) {
-  const queries = useQueryClient();
   const [sign, setSign] = useState(saved.sign);
   const [name, setName] = useInputState(saved.name);
   const [email, setEmail] = useInputState(saved.email);

@@ -7,14 +7,14 @@ export type Timing =
   | { every: "custom"; cron: string };
 
 const pad = (number: number | string) => String(number).padStart(2, "0");
-const allDays = ["1", "2", "3", "4", "5", "6", "0"];
+export const allDays = ["1", "2", "3", "4", "5", "6", "0"];
 
 export function toTiming(form: Timing): string {
   if (form.every === "custom") return form.cron;
   const [hour, minute] = form.time.split(":").map(Number);
   if (form.every === "once") return `${form.date}T${form.time.slice(0, 5)}`;
   const days = [...form.days].sort().join(",");
-  return `${minute} ${hour} * * ${days.length === 13 ? "*" : days === "1,2,3,4,5" ? "1-5" : days}`;
+  return `${minute} ${hour} * * ${form.days.length === 7 ? "*" : days === "1,2,3,4,5" ? "1-5" : days}`;
 }
 
 export function fromTiming(timing: string): Timing {

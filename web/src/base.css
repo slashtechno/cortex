@@ -5,7 +5,6 @@ body,
 }
 body {
   overflow: hidden;
-  -webkit-font-smoothing: antialiased;
 }
 /* The accent is too soft to find the focus by. */
 :root :focus-visible {

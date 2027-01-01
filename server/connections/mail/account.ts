@@ -20,7 +20,10 @@ export type Search = {
 export async function withMail<T>(data: MailData, work: (account: MailAccount) => Promise<T>): Promise<T> {
   const { host, port } = server(data.imap, 993);
   const imap = new ImapFlow({
-    ...{ host, port, secure: port === 993, doSTARTTLS: port === 993 ? undefined : true }, // never unencrypted
+    host,
+    port,
+    secure: port === 993,
+    doSTARTTLS: port === 993 ? undefined : true, // never unencrypted
     auth: { user: data.user, pass: data.secret },
     logger: false,
     disableAutoIdle: true,
@@ -87,18 +90,16 @@ export class MailAccount {
         { envelope: true, flags: true, internalDate: true },
         { uid: true },
       );
-      const mails = [];
-      for (const { uid, envelope, flags, internalDate } of rows.sort((a, b) => b.uid - a.uid)) {
-        mails.push({
-          id: `${uid}@${folder}`,
-          from: people(envelope?.from as Parameters<typeof people>[0]),
-          subject: envelope?.subject ?? "",
-          date: new Date(internalDate ?? envelope?.date ?? 0),
-          state: [!flags?.has("\\Seen") && "unread", flags?.has("\\Flagged") && "starred"]
-            .filter(Boolean)
-            .join(", "),
-        });
-      }
+      rows.sort((a, b) => b.uid - a.uid);
+      const mails = rows.map(({ uid, envelope, flags, internalDate }) => ({
+        id: `${uid}@${folder}`,
+        from: people(envelope?.from as Parameters<typeof people>[0]),
+        subject: envelope?.subject ?? "",
+        date: new Date(internalDate ?? envelope?.date ?? 0),
+        state: [!flags?.has("\\Seen") && "unread", flags?.has("\\Flagged") && "starred"]
+          .filter(Boolean)
+          .join(", "),
+      }));
       return { mails, total: found.length };
     });
   }
@@ -149,7 +150,10 @@ export class MailAccount {
     const { address, user, secret, smtp } = this.data;
     const { host, port } = server(smtp, 587);
     const transport = nodemailer.createTransport({
-      ...{ host, port, secure: port === 465, requireTLS: true },
+      host,
+      port,
+      secure: port === 465,
+      requireTLS: true,
       auth: { user, pass: secret },
       connectionTimeout: 60_000,
       greetingTimeout: 60_000,
@@ -173,13 +177,11 @@ export class MailAccount {
   }
 }
 
-const same = (a: string, b: string) =>
-  a === b || (a.toUpperCase() === "INBOX" && b.toUpperCase() === "INBOX");
-const inFolders = ({ folders }: MailData, folder: string) =>
-  !folders || folders.some((one) => same(one, folder));
+/** INBOX is the one name that servers write in any case. */
+const plain = (folder: string) => (folder.toUpperCase() === "INBOX" ? "INBOX" : folder);
 
-export function checkFolder(data: MailData, folder: string) {
-  if (!inFolders(data, folder))
+export function checkFolder({ folders }: MailData, folder: string) {
+  if (folders && !folders.map(plain).includes(plain(folder)))
     throw new Error(
       `You may not use the folder ${folder}. The user chooses folders in Cortex, under Settings, Connections.`,
     );

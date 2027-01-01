@@ -2,6 +2,9 @@
 
 export type Item = { id: number; session_id: string; created_at: number } & ItemContent;
 
+export type UserItem = Extract<Item, { type: "user" }>;
+export type ApprovalItem = Extract<Item, { type: "approval" }>;
+
 export type ItemContent =
   | { type: "user"; data: UserMessage }
   | { type: "text"; data: { text: string; point?: string } }

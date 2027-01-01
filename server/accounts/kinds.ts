@@ -10,7 +10,11 @@ export const kinds = {
   chatgpt: { engine: "fx", inBox: true, about: `Runs in fx. ${oncePerBox}` },
   anthropic: { engine: "claude", inBox: false, about: "Runs in Claude Code." },
   openai: { engine: "fx", inBox: false, about: "Runs in fx." },
-  agent: { engine: "agent", inBox: true, about: "It decides when to ask about commands and files." },
+  agent: {
+    engine: "agent",
+    inBox: true,
+    about: "It works with its own settings in each box, and decides when to ask about commands and files.",
+  },
 } as const;
 
 export type Kind = keyof typeof kinds;

@@ -31,7 +31,11 @@ export function compose(draft: Draft): Promise<Buffer> {
   const quoted = forwards && describeForward(forwards);
   const files = [...draft.files, ...(forwards?.files ?? [])];
   return new MailComposer({
-    ...{ from, to, cc, bcc, subject },
+    from,
+    to,
+    cc,
+    bcc,
+    subject,
     text: quoted ? `${body}\n\n${quoted}` : body,
     // Someone else's text is never read as Markdown.
     html: formatted(body) + (quoted ? `<pre style="white-space:pre-wrap">${escapeHtml(quoted)}</pre>` : ""),

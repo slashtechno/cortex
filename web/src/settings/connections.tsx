@@ -21,7 +21,7 @@ import { type Kind, services } from "../../../server/connections/services.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Empty, IconButton, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
+import { IconButton, Loaded, LoadedRows, Problem, Row, Section } from "../components/ui.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
 const icons = { mail: Mail, calendar: Calendar, browser: Globe, mcp: Plug };
@@ -52,46 +52,37 @@ export function ConnectionSettings() {
       }
     >
       <Problem error={problem ? new Error(problem) : null} />
-      <Loaded query={connections}>
-        {(list) =>
-          list.length === 0 ? (
-            <Empty>
-              No connections yet. Add your mail, a calendar, your own browser or a service such as Notion.
-            </Empty>
-          ) : (
-            <Rows>
-              {list.map(({ id, name, kind, mail, mcp, browser }) => {
-                const Icon = icons[kind];
-                return (
-                  <Row
-                    key={id}
-                    icon={<Icon size={18} strokeWidth={1.75} />}
-                    title={name}
-                    about={
-                      mail?.address ?? (mcp ? aboutMcp(mcp) : browser ? aboutBrowser(browser) : "Read only")
-                    }
-                    onClick={() => setOpened(id)}
-                    right={
-                      <IconButton
-                        icon={Trash2}
-                        label={`Remove ${name}`}
-                        onClick={() =>
-                          confirm(
-                            `Remove ${name}?`,
-                            "Agents can no longer use it. Nothing in it is deleted.",
-                            "Remove",
-                            () => remove.mutate(id),
-                          )
-                        }
-                      />
-                    }
-                  />
-                );
-              })}
-            </Rows>
-          )
-        }
-      </Loaded>
+      <LoadedRows
+        query={connections}
+        empty="No connections yet. Add your mail, a calendar, your own browser or a service such as Notion."
+      >
+        {({ id, name, kind, mail, mcp, browser }) => {
+          const Icon = icons[kind];
+          return (
+            <Row
+              key={id}
+              icon={<Icon size={18} strokeWidth={1.75} />}
+              title={name}
+              about={mail?.address ?? (mcp ? aboutMcp(mcp) : browser ? aboutBrowser(browser) : "Read only")}
+              onClick={() => setOpened(id)}
+              right={
+                <IconButton
+                  icon={Trash2}
+                  label={`Remove ${name}`}
+                  onClick={() =>
+                    confirm(
+                      `Remove ${name}?`,
+                      "Agents can no longer use it. Nothing in it is deleted.",
+                      "Remove",
+                      () => remove.mutate(id),
+                    )
+                  }
+                />
+              }
+            />
+          );
+        }}
+      </LoadedRows>
       {adding && (
         <AddConnection
           onClose={() => setAdding(false)}
@@ -145,28 +136,16 @@ function AddConnection({
       setTyped((typed) => ({ ...typed, [name]: value }));
     },
   });
-  const { name, address, sender, user, secret, url, imap, smtp } = typed;
   const isMail = service?.kind === "mail";
   const isMcp = service?.kind === "mcp";
-  const isBrowser = service?.kind === "browser";
-  const missing =
-    !name.trim() ||
-    (isMcp ? !url || (service.token && !secret) : !isBrowser && !secret) ||
-    (isMail && (!address || !imap || !smtp));
   return (
     <FormDialog
       title="Add a connection"
       button="Add"
       onClose={onClose}
-      disabled={!service || missing}
+      disabled={!service || (service.token && !typed.secret)}
       onSubmit={async () => {
-        const json = isMail
-          ? { kind: "mail" as const, name, address, sender, user, secret, imap, smtp }
-          : isMcp
-            ? { kind: "mcp" as const, name, url, secret, redirect }
-            : isBrowser
-              ? { kind: "browser" as const, name }
-              : { kind: "calendar" as const, name, link: secret };
+        const json = { ...typed, kind: service!.kind, link: typed.secret, redirect };
         const { id, signIn } = await send(api.connections.$post({ json }));
         if (signIn) location.assign(signIn);
         else await onAdded(id, service?.kind);
@@ -187,7 +166,13 @@ function AddConnection({
               mcp: chosen.url ? chosen.name : "",
             };
             setTyped((typed) => ({
-              ...{ ...typed, name: short[chosen.kind], url: chosen.url ?? "", imap: "", smtp: "" },
+              ...typed,
+              name: short[chosen.kind],
+              url: chosen.url ?? "",
+              secret: "", // typed for the other service, which this one must not get
+              user: "",
+              imap: "",
+              smtp: "",
               ...chosen.servers,
             }));
           }}

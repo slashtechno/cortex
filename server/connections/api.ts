@@ -12,10 +12,11 @@ import { prefixOf, toolsOf } from "./tools.ts";
 
 const name = z.string().trim().min(1, "Give it a name").max(24);
 const secret = z.string().trim().min(1, "Enter the password");
-const host = z
-  .string()
-  .trim()
-  .regex(/^[\w.-]+(:\d+)?$/, "Enter a server such as imap.example.com");
+const host = (example: string) =>
+  z
+    .string()
+    .trim()
+    .regex(/^[\w.-]+(:\d+)?$/, `Enter a server such as ${example}`);
 
 const newConnection = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("browser"), name }),
@@ -29,7 +30,10 @@ const newConnection = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("mail"),
-    ...{ name, secret, imap: host, smtp: host },
+    name,
+    secret,
+    imap: host("imap.example.com"),
+    smtp: host("smtp.example.com"),
     address: z.email("Enter an email address"),
     sender: z.string().trim().default(""),
     user: z.string().trim().default(""),

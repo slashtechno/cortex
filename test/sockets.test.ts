@@ -35,7 +35,13 @@ test("only the user's own page of Cortex opens a terminal or watches a browser",
   const [robin, sam] = [addUser("robin").id, addUser("sam").id];
   const cookieOf = (user: string) => `cortex=${issueToken(user, "login")}`;
   const session = addSession({
-    ...{ user_id: robin, title: "", box: "b", folder: "/", account_id: null, model: "m", mode: "auto" },
+    user_id: robin,
+    title: "",
+    box: "b",
+    folder: "/",
+    account_id: null,
+    model: "m",
+    mode: "auto",
   });
   const own = { cookie: cookieOf(robin), origin: `http://${host}` };
   for (const path of ["/boxes/b/terminal", `/sessions/${session.id}/browser`]) {

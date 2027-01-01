@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Kind, services } from "../server/accounts/kinds.ts";
-import { listModels } from "../server/accounts/models.ts";
+import { askAddress, askInBox } from "../server/accounts/models.ts";
 import { addAccount } from "../server/accounts/store.ts";
 import { changeGit } from "../server/boxes/git.ts";
 import { createPushKey } from "../server/boxes/keys.ts";
@@ -56,7 +56,8 @@ for (const [agent, kind, where] of [
       const added = addAccount(user, { ...input, key: "" });
       account = added.id;
       // As on the page, where a model is chosen first.
-      const { models } = await listModels(added, () => openBox(user, box));
+      const { models } =
+        kind === "agent" ? await askInBox(added, await openBox(user, box)) : await askAddress(added);
       assert.ok(models.includes(model), models.join(", "));
     });
     /** What Cortex leaves to an agent that the user added. */

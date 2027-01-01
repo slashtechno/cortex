@@ -1,13 +1,13 @@
 import { Title } from "@mantine/core";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { home } from "../../../server/boxes/shell.ts";
 import { Dot, Empty, IconButton, PageBar, TextLink } from "../components/ui.tsx";
 import { useBoxes } from "../lib/api.ts";
-import { BoxMenu } from "../pages/boxes.tsx";
 import { BoxAccounts } from "./accounts.tsx";
 import { Apps } from "./apps.tsx";
 import classes from "./box.module.css";
+import { BoxMenu } from "./box-menu.tsx";
 import { Files } from "./files.tsx";
 import { Panes } from "./panes.tsx";
 import { Terminals } from "./terminal.tsx";
@@ -25,7 +25,6 @@ export function BoxPage() {
         actions={
           box && (
             <>
-              <IconButton icon={Plus} label="New session" onClick={() => navigate(`/?box=${name}`)} />
               <Dot kind={box.status === "running" ? "on" : "off"} label={box.status} />
               <BoxMenu box={box} onDeleted={() => navigate("/boxes")} />
             </>

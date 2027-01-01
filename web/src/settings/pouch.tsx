@@ -1,11 +1,10 @@
 import { Anchor, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
-import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
-import { api, send, useAction, usePouch } from "../lib/api.ts";
+import { api, queries, send, useAction, usePouch } from "../lib/api.ts";
 
 export function PouchSettings() {
   const pouch = usePouch();
@@ -33,7 +32,6 @@ export function PouchSettings() {
 
 /** Works with every pouch server: the user approves Cortex on its own page, however they sign in there. */
 function Connect({ suggested, onDone }: { suggested: string; onDone: () => void }) {
-  const queries = useQueryClient();
   const navigate = useNavigate();
   const [url, setUrl] = useInputState(suggested);
   const start = useAction(() => send(api.pouch.start.$post({ json: { url } })), { shown: true });
@@ -60,7 +58,7 @@ function Connect({ suggested, onDone }: { suggested: string; onDone: () => void 
     return () => {
       stopped = true;
     };
-  }, [login, queries, navigate, onDone]);
+  }, [login, navigate, onDone]);
 
   if (login)
     return (

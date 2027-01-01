@@ -1,9 +1,9 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Terminal } from "../box/terminal.tsx";
 import { Loaded, Problem } from "../components/ui.tsx";
-import { api, send, useAccounts, useAction } from "../lib/api.ts";
+import { api, queries, send, useAccounts, useAction } from "../lib/api.ts";
 import classes from "./chat.module.css";
 
 /** Gets an account ready with the agent's own sign-in, in the box. Cortex never sees it. */
@@ -18,7 +18,6 @@ export function SignInDialog({
   onClose: () => void;
   onDone?: () => void;
 }) {
-  const queries = useQueryClient();
   const used = useAccounts().data?.find(({ id }) => id === account);
   const { kind, name = "" } = used ?? {};
   const nothing = kind === "agent" && !used?.install && !used?.sign_in;

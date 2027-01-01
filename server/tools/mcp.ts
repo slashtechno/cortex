@@ -11,7 +11,9 @@ export async function answerMcp(session: Session, request: Request): Promise<Res
   const server = new Server({ name: "cortex", version: "1" }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: toolsFor(session).map(({ name, description, schema, asks }) => ({
-      ...{ name, description, inputSchema: schema as { type: "object" } },
+      name,
+      description,
+      inputSchema: schema as { type: "object" },
       annotations: { readOnlyHint: !asks },
     })),
   }));

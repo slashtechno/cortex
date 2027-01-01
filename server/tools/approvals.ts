@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { listConnections, saveConnection } from "../connections/store.ts";
 import type { Approval, Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
-import { getSession, type Session, saveItem } from "../sessions/store.ts";
+import { getSession, type Session, saveAnswer } from "../sessions/store.ts";
 import { toolsFor } from "./list.ts";
 import type { Tool } from "./tool.ts";
 
@@ -38,7 +38,7 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   if (site && allowed) throw new Error("Only a click in that browser can allow a site");
   if (!action && !site) throw new Error("The agent is no longer waiting for this");
   // Written down first: a second tap or a restart must not do it twice.
-  saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
+  saveAnswer(item, allowed ? "allowed" : "refused");
   if (allowed && always && action?.rule) {
     const { connection: id, tool } = action.rule;
     const connection = listConnections(getSession(item.session_id).user_id).find((one) => one.id === id);

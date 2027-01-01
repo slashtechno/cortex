@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed, changes } from "../changes.ts";
 import { db } from "../db.ts";
-import type { Item, ItemContent } from "./items.ts";
+import type { ApprovalItem, Item, ItemContent } from "./items.ts";
 
 export type Session = {
   id: string;
@@ -153,7 +153,7 @@ export function waitingSites(connection: string) {
        AND data ->> '$.site.connection' = ? AND session_id IN (SELECT id FROM sessions WHERE archived = 0)`,
     )
     .all(connection) as Row[];
-  return rows.map(parse) as Extract<Item, { type: "approval" }>[];
+  return rows.map(parse) as ApprovalItem[];
 }
 
 export function getItem(id: number): Item {
@@ -175,6 +175,9 @@ export function saveItem(item: Item) {
   db.prepare("UPDATE items SET data = ? WHERE id = ?").run(JSON.stringify(item.data), item.id);
   tell(item);
 }
+
+export const saveAnswer = (item: ApprovalItem, answer: ApprovalItem["data"]["answer"]) =>
+  saveItem({ ...item, data: { ...item.data, answer } });
 
 /** The session that already has the message of this name, if any. */
 export const findSent = (userId: string, key: string) =>

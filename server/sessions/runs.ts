@@ -22,7 +22,7 @@ import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
-import type { Deed, Item, Note } from "./items.ts";
+import type { ApprovalItem, Deed, Item, Note, UserItem } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -36,6 +36,7 @@ import {
   listSessions,
   moveToEnd,
   type Session,
+  saveAnswer,
   saveItem,
   titleFrom,
   unfinishedSessions,
@@ -50,9 +51,6 @@ function boxOf(sessionId: string) {
   const { user_id, box } = getSession(sessionId);
   return openBox(user_id, box);
 }
-
-type UserItem = Extract<Item, { type: "user" }>;
-type ApprovalItem = Extract<Item, { type: "approval" }>;
 
 /** A session that is working now. */
 type Job = {
@@ -114,25 +112,16 @@ export async function openInTerminal(sessionId: string): Promise<string> {
   if (jobs.has(sessionId)) throw new Error("It is working. Wait until it is done, or stop it in Cortex.");
   if (!session.agent_id)
     throw new Error("Nothing has been said in it yet. Send the first message in Cortex.");
-  const ready = Promise.withResolvers<string>();
-  startWork(sessionId, async (job) => {
-    job.seen = true;
-    try {
-      const { engine, setup } = await prepare(sessionId, job, await boxOf(sessionId));
-      if (!engine.inTerminal || !engine.history)
-        throw new Error(`${setup.account.name} cannot open it. Start the agent itself here instead.`);
-      const last = (await engine.history(setup)).at(-1)?.id ?? "";
-      const command = await engine.inTerminal(setup);
-      await stopAgent(setup.box, sessionId); // reading the history may have used its service
-      updateSession(sessionId, { terminal: last });
-      ready.resolve(terminalCommand(setup.box, sessionId, setup.folder, command));
-    } catch (error) {
-      ready.reject(error);
-      return;
-    }
-    await work(sessionId, job);
+  return workAfter(sessionId, async (job) => {
+    const { engine, setup } = await prepare(sessionId, job, await boxOf(sessionId));
+    if (!engine.inTerminal || !engine.history)
+      throw new Error(`${setup.account.name} cannot open it. Start the agent itself here instead.`);
+    const last = (await engine.history(setup)).at(-1)?.id ?? "";
+    const command = await engine.inTerminal(setup);
+    await stopAgent(setup.box, sessionId); // reading the history may have used its service
+    updateSession(sessionId, { terminal: last });
+    return terminalCommand(setup.box, sessionId, setup.folder, command);
   });
-  return ready.promise;
 }
 
 /** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
@@ -162,28 +151,17 @@ export async function editMessage(
   const { snapshot } = message.data;
   if (undoFiles && !snapshot) throw new Error("There is no copy of the files from before this message");
   await stopSession(sessionId);
-  const edited = Promise.withResolvers<void>();
-  // As work of the session, so that a message that comes meanwhile waits for it.
-  startWork(sessionId, async (job) => {
-    job.seen = true;
-    try {
-      const last = listItems(sessionId).at(-1)!.id;
-      if (undoFiles) await restoreSnapshot(await boxOf(sessionId), getSession(sessionId).folder, snapshot!);
-      goBack(sessionId, itemId);
-      const arrived = unsentIn(sessionId, last);
-      cutItems(sessionId, itemId);
-      // The files from before it are still the ones to compare with and to go back to.
-      addItem(sessionId, { type: "user", data: { text, key, snapshot, sent: false } });
-      for (const { data } of arrived) addItem(sessionId, { type: "user", data });
-      updateSession(sessionId, { archived: 0 });
-      edited.resolve();
-    } catch (error) {
-      edited.reject(error);
-      return;
-    }
-    await work(sessionId, job);
+  await workAfter(sessionId, async () => {
+    const last = listItems(sessionId).at(-1)!.id;
+    if (undoFiles) await restoreSnapshot(await boxOf(sessionId), getSession(sessionId).folder, snapshot!);
+    goBack(sessionId, itemId);
+    const arrived = unsentIn(sessionId, last);
+    cutItems(sessionId, itemId);
+    // The files from before it are still the ones to compare with and to go back to.
+    addItem(sessionId, { type: "user", data: { text, key, snapshot, sent: false } });
+    for (const { data } of arrived) addItem(sessionId, { type: "user", data });
+    updateSession(sessionId, { archived: 0 });
   });
-  await edited.promise;
 }
 
 /** Makes the agent forget a message and what followed it. */
@@ -202,7 +180,7 @@ export function answerAgent(item: ApprovalItem, allowed: boolean): boolean {
   const answer = waiting.get(item.id);
   if (!answer) return false;
   waiting.delete(item.id);
-  saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
+  saveAnswer(item, allowed ? "allowed" : "refused");
   answer(allowed);
   return true;
 }
@@ -252,6 +230,21 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
       if (exists(sessionId))
         updateSession(sessionId, { working: 0, seen: Number(job.seen), updated_at: Date.now() });
     });
+}
+
+/** Does something first that the user waits for. It is work of the session already, so a message that comes meanwhile waits. */
+function workAfter<Result>(sessionId: string, first: (job: Job) => Promise<Result>): Promise<Result> {
+  const { promise, resolve, reject } = Promise.withResolvers<Result>();
+  startWork(sessionId, async (job) => {
+    job.seen = true;
+    try {
+      resolve(await first(job));
+    } catch (error) {
+      return reject(error);
+    }
+    await work(sessionId, job);
+  });
+  return promise;
 }
 
 const exists = (id: string) => findSession(id) !== undefined;
@@ -396,7 +389,6 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     },
   });
   try {
-    if (job.stopped.signal.aborted) job.agent.stop();
     await job.agent.done;
   } catch (error) {
     if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
@@ -440,9 +432,8 @@ function markSent(item: UserItem) {
 
 function askUser(sessionId: string, { input = "", ...deed }: Deed) {
   if (jobs.get(sessionId)?.stopped.signal.aborted) return Promise.resolve(false);
-  const item = addItem(sessionId, { type: "approval", data: { ...deed, detail: input, answer: "waiting" } });
-  updateSession(sessionId, { seen: 0 });
-  return new Promise<boolean>((resolve) => waiting.set(item.id, resolve));
+  const id = askForTool(sessionId, { ...deed, detail: input });
+  return new Promise<boolean>((resolve) => waiting.set(id, resolve));
 }
 
 /** Asks for something the agent does not wait for; see tools/approvals.ts. Gives back its number. */
@@ -457,7 +448,7 @@ function closeApprovals(sessionId: string) {
   for (const item of listItems(sessionId)) {
     if (item.type !== "approval" || item.data.answer !== "waiting") continue;
     if (item.data.action || item.data.site) continue;
-    saveItem({ ...item, data: { ...item.data, answer: "gone" } });
+    saveAnswer(item, "gone");
     waiting.get(item.id)?.(false);
     waiting.delete(item.id);
   }

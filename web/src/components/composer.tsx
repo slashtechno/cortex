@@ -1,5 +1,5 @@
 // Where a message is written: on Home for a new session, and in every chat.
-import { ActionIcon, Group, Menu, Textarea, Tooltip } from "@mantine/core";
+import { Group, Menu, Textarea } from "@mantine/core";
 import { ArrowUp, Paperclip, Plus, RotateCcw, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
@@ -107,9 +107,7 @@ export function Composer(props: {
       <Group gap={4} wrap="nowrap">
         <Menu position="top-start" shadow="md">
           <Menu.Target>
-            <ActionIcon aria-label="Add to this message">
-              <Plus size={18} strokeWidth={1.75} />
-            </ActionIcon>
+            <IconButton icon={Plus} label="Add to this message" />
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item leftSection={<Paperclip size={16} />} onClick={attaching.open}>
@@ -125,25 +123,24 @@ export function Composer(props: {
           <IconButton icon={RotateCcw} label="Back to the defaults" onClick={props.onRestore} />
         )}
         {props.onStop && (
-          <Tooltip label="Stop">
-            <ActionIcon variant="default" aria-label="Stop" onClick={props.onStop} loading={props.stopping}>
-              <Square size={14} fill="currentColor" />
-            </ActionIcon>
-          </Tooltip>
+          <IconButton
+            icon={Square}
+            label="Stop"
+            variant="default"
+            onClick={props.onStop}
+            loading={props.stopping}
+          />
         )}
         {!(props.onStop && empty) && (
-          <Tooltip label="Send">
-            <ActionIcon
-              variant="filled"
-              color="indigo"
-              aria-label="Send"
-              type="submit"
-              disabled={empty}
-              loading={submit.isPending}
-            >
-              <ArrowUp size={18} />
-            </ActionIcon>
-          </Tooltip>
+          <IconButton
+            icon={ArrowUp}
+            label="Send"
+            type="submit"
+            variant="filled"
+            color="indigo"
+            disabled={empty}
+            loading={submit.isPending}
+          />
         )}
       </Group>
       <input {...attaching.getInputProps()} />

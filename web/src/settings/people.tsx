@@ -1,15 +1,14 @@
 import { Button, Modal, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { Copyable, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
+import { api, queries, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 
 /** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and could get into an account with a reset link. */
 export function PeopleSettings() {
-  const queries = useQueryClient();
   const me = useMe().data;
   const [adding, setAdding] = useState(false);
   const [link, setLink] = useState<string>();

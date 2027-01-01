@@ -1,7 +1,6 @@
 .shell {
   height: 100%;
-  display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
+  display: flex;
 }
 .side {
   display: flex;
@@ -12,6 +11,7 @@
   background: var(--side);
 }
 .beside {
+  flex: 0 0 16rem;
   min-height: 0;
   border-right: 1px solid var(--mantine-color-default-border);
 }
@@ -20,14 +20,9 @@
   min-height: 0;
 }
 .main {
+  flex: 1;
   min-width: 0;
   min-height: 0;
-}
-
-@media (width < 48em) {
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .lost {
   position: fixed;

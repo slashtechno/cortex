@@ -90,9 +90,9 @@ export const sessions = new Hono<SignedIn>()
     return c.json({});
   })
   .use("/sessions/:id/*", ownSession)
-  .get("/sessions/:id/browser", ownSession, (c) => watchBrowser(c, c.var.session))
-  .get("/sessions/:id/items", ownSession, (c) => c.json(store.listItems(c.var.session.id)))
-  .patch("/sessions/:id", ownSession, body(settings.partial()), (c) => {
+  .get("/sessions/:id/browser", (c) => watchBrowser(c, c.var.session))
+  .get("/sessions/:id/items", (c) => c.json(store.listItems(c.var.session.id)))
+  .patch("/sessions/:id", body(settings.partial()), (c) => {
     const input = c.req.valid("json");
     if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
     // Without its account nobody can leave the terminal properly, and this is the way out.
@@ -110,15 +110,15 @@ export const sessions = new Hono<SignedIn>()
     } else store.updateSession(c.var.session.id, input);
     return c.json({});
   })
-  .post("/sessions/:id/seen", ownSession, (c) => {
+  .post("/sessions/:id/seen", (c) => {
     if (!c.var.session.seen) store.updateSession(c.var.session.id, { seen: 1 });
     return c.json({});
   })
-  .post("/sessions/:id/archive", ownSession, body(z.object({ archived: z.boolean() })), (c) => {
+  .post("/sessions/:id/archive", body(z.object({ archived: z.boolean() })), (c) => {
     store.updateSession(c.var.session.id, { archived: Number(c.req.valid("json").archived), seen: 1 });
     return c.json({});
   })
-  .post("/sessions/:id/move", ownSession, body(z.object({ to: z.string() })), async (c) => {
+  .post("/sessions/:id/move", body(z.object({ to: z.string() })), async (c) => {
     const { session } = c.var;
     const { to } = c.req.valid("json");
     await checkTarget(session.user_id, session.box, to);
@@ -129,23 +129,23 @@ export const sessions = new Hono<SignedIn>()
     deleteCopies(session);
     return c.json({});
   })
-  .delete("/sessions/:id", ownSession, async (c) => {
+  .delete("/sessions/:id", async (c) => {
     const { session } = c.var;
     await runs.stopSession(session.id);
     store.deleteSession(session.id);
     deleteCopies(session);
     return c.json({});
   })
-  .post("/sessions/:id/messages", ownSession, body(z.object({ text, key })), (c) => {
+  .post("/sessions/:id/messages", body(z.object({ text, key })), (c) => {
     const { text, key } = c.req.valid("json");
     if (!store.findSent(c.var.user.id, key)) runs.sendMessage(c.var.session.id, text, { key });
     return c.json({});
   })
-  .post("/sessions/:id/carry-on", ownSession, (c) => {
+  .post("/sessions/:id/carry-on", (c) => {
     runs.carryOn(c.var.session.id);
     return c.json({});
   })
-  .post("/sessions/:id/stop", ownSession, async (c) => {
+  .post("/sessions/:id/stop", async (c) => {
     const { id, working } = c.var.session;
     await runs.stopSession(id);
     if (working) store.addItem(id, { type: "note", data: { text: "Stopped." } });
@@ -153,7 +153,6 @@ export const sessions = new Hono<SignedIn>()
   })
   .post(
     "/sessions/:id/edit",
-    ownSession,
     body(z.object({ item: z.number(), text, key, undoFiles: z.boolean() })),
     async (c) => {
       const { item, ...edited } = c.req.valid("json");
@@ -163,7 +162,6 @@ export const sessions = new Hono<SignedIn>()
   )
   .post(
     "/sessions/:id/approvals/:item",
-    ownSession,
     body(z.object({ allowed: z.boolean(), always: z.boolean().optional() })),
     async (c) => {
       const item = store.getItem(Number(c.req.param("item")));
@@ -174,7 +172,7 @@ export const sessions = new Hono<SignedIn>()
       return c.json({});
     },
   )
-  .get("/sessions/:id/changes", ownSession, async (c) => {
+  .get("/sessions/:id/changes", async (c) => {
     const { id, box, folder } = c.var.session;
     const first = store.listItems(id).find((item) => item.type === "user" && item.data.snapshot);
     const snapshot = first?.type === "user" && first.data.snapshot;
@@ -182,7 +180,7 @@ export const sessions = new Hono<SignedIn>()
     return c.json({ diff: await changesSince(await openBox(c.var.user.id, box), folder, snapshot) });
   })
   /** The chat to keep or send: Markdown, with or without the steps, or everything for finding a problem. */
-  .get("/sessions/:id/export", ownSession, (c) => {
+  .get("/sessions/:id/export", (c) => {
     const { session } = c.var;
     const items = store.listItems(session.id);
     const file = (name: string, type: string) => ({

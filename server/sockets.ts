@@ -9,7 +9,9 @@ import { userForToken } from "./auth/users.ts";
 export const listen = (app: Hono, port: number, hostname: string, ready?: () => void) =>
   serve(
     {
-      ...{ fetch: app.fetch, port, hostname },
+      fetch: app.fetch,
+      port,
+      hostname,
       websocket: { server: new WebSocketServer({ noServer: true, maxPayload: 5_000_000 }) },
     },
     ready,

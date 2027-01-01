@@ -94,16 +94,16 @@ export function overAcp(program: AcpProgram): Engine {
       const repeats: (() => void)[] = []; // one for each message added, in the order the agent takes them
 
       const done = (async () => {
-        const { read, allOf } = reader(program, run.on);
+        const { read, deedOf } = reader(program, run.on);
         let connection: Connection | undefined;
         let asked = false;
         try {
           const ask: Ask = (toolCall, onlyAlways) => {
-            const { deed, diffs } = allOf(toolCall);
-            const input = onlyAlways
-              ? `${deed.input ?? ""}\n\nOnce you allow this, the agent does not ask about it again.`.trim()
-              : deed.input;
-            return run.ask({ ...deed, input, ...(diffs && { diffs }) });
+            const deed = deedOf(toolCall);
+            if (onlyAlways)
+              deed.input =
+                `${deed.input ?? ""}\n\nOnce you allow this, the agent does not ask about it again.`.trim();
+            return run.ask(deed);
           };
           const named = Promise.withResolvers<void>();
           connection = await connect(run, await program.command(run), ask, (update) => {
@@ -284,10 +284,11 @@ function reader(program: AcpProgram, on: Run["on"]) {
   }
 
   /** An agent can ask about a call by its id alone, after it told about the call itself. */
-  function allOf(toolCall: ToolCallUpdate) {
+  function deedOf(toolCall: ToolCallUpdate): Deed {
     const known = steps.get(toolCall.toolCallId);
     const call = { ...known?.call, ...given(toolCall) } as RawCall;
-    return { deed: program.describe(callFrom(call)), diffs: diffsIn(toolCall.content) ?? known?.step.diffs };
+    const diffs = diffsIn(toolCall.content) ?? known?.step.diffs;
+    return { ...program.describe(callFrom(call)), ...(diffs && { diffs }) };
   }
 
   const read = (update: SessionUpdate) => {
@@ -330,7 +331,7 @@ function reader(program: AcpProgram, on: Run["on"]) {
       }
     }
   };
-  return { read, allOf };
+  return { read, deedOf };
 }
 
 /** An update without what it leaves out, which would hide what is known already. */

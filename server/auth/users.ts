@@ -86,22 +86,15 @@ export const userForToken = (token: string, kind: keyof typeof lifetimes) =>
     .get(hashToken(token), kind, Date.now()) as User | undefined;
 
 export const listDevices = (userId: string, current: string) =>
-  (
-    db
-      .prepare(
-        "SELECT hash, label, created_at FROM tokens WHERE user_id = ? AND kind = 'login' ORDER BY created_at",
-      )
-      .all(userId) as { hash: string; label: string; created_at: number }[]
-  ).map(({ hash, ...device }) => ({
-    id: hash.slice(0, 16),
-    current: hash === hashToken(current),
-    ...device,
-  }));
+  db
+    .prepare(
+      `SELECT hash AS id, hash = ? AS current, label, created_at FROM tokens
+       WHERE user_id = ? AND kind = 'login' ORDER BY created_at`,
+    )
+    .all(hashToken(current), userId) as { id: string; current: number; label: string; created_at: number }[];
 
 export const signOutDevice = (userId: string, id: string) =>
-  db
-    .prepare("DELETE FROM tokens WHERE user_id = ? AND kind = 'login' AND substr(hash, 1, 16) = ?")
-    .run(userId, id);
+  db.prepare("DELETE FROM tokens WHERE user_id = ? AND kind = 'login' AND hash = ?").run(userId, id);
 
 export const revokeToken = (token: string) =>
   db.prepare("DELETE FROM tokens WHERE hash = ?").run(hashToken(token));

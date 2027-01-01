@@ -122,8 +122,12 @@ export async function exposeApp(
   return call<App>(pouch, "PUT", `/apps/${encodeURIComponent(hostname)}`, { box, port, visibility });
 }
 
-export const unexposeApp = (pouch: Pouch, hostname: string) =>
-  call<void>(pouch, "DELETE", `/apps/${encodeURIComponent(hostname)}`);
+export async function unexposeApp(pouch: Pouch, hostname: string) {
+  const boxes = await listBoxes(pouch);
+  const mine = boxes.some(({ apps }) => apps.some((app) => app.hostname === hostname));
+  if (!mine) throw new PouchError(404, `You have no app at ${hostname}`);
+  await call<void>(pouch, "DELETE", `/apps/${encodeURIComponent(hostname)}`);
+}
 
 /** Creates a box. If the connection drops, look at listBoxes: pouch may still have created it. */
 export async function createBox(pouch: Pouch, name: string): Promise<void> {

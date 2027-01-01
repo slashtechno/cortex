@@ -1,6 +1,6 @@
-import { Anchor, Breadcrumbs, Button, Group, Menu, Text } from "@mantine/core";
+import { Anchor, Breadcrumbs, Group, Menu } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Download,
   Eye,
@@ -18,7 +18,7 @@ import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { Empty, IconButton, Loaded, More, Row, Rows, Waiting } from "../components/ui.tsx";
-import { api, send, useAction } from "../lib/api.ts";
+import { api, queries, send, useAction } from "../lib/api.ts";
 import { fileUrl, putFile } from "../lib/files.ts";
 import { when } from "../lib/time.ts";
 import classes from "./box.module.css";
@@ -28,7 +28,6 @@ const FileView = lazy(() => import("./file-view.tsx"));
 /** Look at, change, add and remove the files of a box. The open place is in the address. */
 export function Files({ box, start }: { box: string; start: string }) {
   const [search, setSearch] = useSearchParams();
-  const queries = useQueryClient();
   const [asking, setAsking] = useState<"file" | "folder" | { rename: string }>();
   const [showHidden, setShowHidden] = useState(false);
   const folder = search.get("folder") ?? start;
@@ -200,17 +199,3 @@ export function Files({ box, start }: { box: string; start: string }) {
     </div>
   );
 }
-
-export const CannotShow = ({ box, path, why }: { box: string; path: string; why: string }) => (
-  <Empty
-    action={
-      <Button component="a" href={fileUrl(box, path, true)} leftSection={<Download size={16} />}>
-        Download
-      </Button>
-    }
-  >
-    <Text span inherit>
-      {why}
-    </Text>
-  </Empty>
-);

@@ -24,7 +24,13 @@ test("a slow pouch is not asked again before it answers, and Stop does not wait 
   setSetting(user, "pouch", { url: `http://127.0.0.1:${(pouch.address() as AddressInfo).port}`, token: "" });
   setSetting(user, "sshKey", { secret: "" });
   const { id } = addSession({
-    ...{ user_id: user, title: "", box: "b", folder: "/", account_id: null, model: "m", mode: "auto" },
+    user_id: user,
+    title: "",
+    box: "b",
+    folder: "/",
+    account_id: null,
+    model: "m",
+    mode: "auto",
   });
   t.mock.timers.enable({ apis: ["setInterval"] });
   startCommand();

@@ -1,6 +1,6 @@
 // An agent goes on while a question waits for the user, so what it asked for can get out of date.
 import { z } from "zod";
-import { listItems, saveItem } from "../sessions/store.ts";
+import { listItems, saveAnswer } from "../sessions/store.ts";
 import { tool } from "./tool.ts";
 
 export const withdrawRequest = tool({
@@ -14,7 +14,7 @@ export const withdrawRequest = tool({
       throw new Error(`There is no request ${request} in this session`);
     const { answer } = item.data;
     if (answer !== "waiting") throw new Error(`Too late: it was already ${answer}`);
-    saveItem({ ...item, data: { ...item.data, answer: "withdrawn" } });
+    saveAnswer(item, "withdrawn");
     return "Withdrawn. The user is no longer asked.";
   },
 });

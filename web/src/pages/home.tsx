@@ -28,7 +28,6 @@ import {
 export function HomePage() {
   const sessions = useSessions();
   const [words, setWords] = useInputState("");
-  const box = useSearchParams()[0].get("box") ?? undefined;
   return (
     <Page title="Home">
       <Loaded query={sessions}>
@@ -49,7 +48,7 @@ export function HomePage() {
           );
           return (
             <>
-              <Start key={box} box={box} />
+              <Start />
               {all.length > 0 && (
                 <TextInput
                   mt="lg"
@@ -101,28 +100,29 @@ const List = ({ title, sessions }: { title: string; sessions: Session[] }) =>
     </Section>
   );
 
-/** Starts a session, with the defaults of its box until something else is chosen. The address can name the box. */
-function Start(props: { box?: string }) {
+type Choice = { box: string | null; folder: string; model?: ModelChoice; mode?: Mode };
+
+/** Starts a session, with the defaults of its box until something else is chosen. The address names the box. */
+function Start() {
   const navigate = useNavigate();
   const pouch = usePouch();
   const boxes = useBoxes();
   const accounts = useAccounts();
-  const [chosenBox, setBox] = useState(props.box);
-  const [chosenModel, setModel] = useState<ModelChoice>();
-  const [chosenMode, setMode] = useState<Mode>();
-  const [folder, setFolder] = useState(usualFolder);
+  const [search, setSearch] = useSearchParams();
+  const setBox = (box: string) => setSearch({ box }, { replace: true });
+  const [last, setLast] = useState<Choice>();
   const [choosingFolder, setChoosingFolder] = useState(false);
   const [making, setMaking] = useState<string>();
 
   const names = boxes.data?.map(({ name }) => name) ?? [];
-  const box = chosenBox ?? names[0] ?? null;
+  const box = search.get("box") ?? names[0] ?? null;
+  const choice = last?.box === box ? last : { box, folder: usualFolder }; // made for another box, it does not count
+  const choose = (change: Partial<Choice>) => setLast({ ...choice, ...change });
+  const { folder } = choice;
   const start = useStart(box);
-  const mode = chosenMode ?? start?.mode ?? "auto";
-  const model = chosenModel ?? start?.model ?? null;
-  const restore = () => {
-    setModel(undefined);
-    setMode(undefined);
-  };
+  const mode = choice.mode ?? start?.mode ?? "auto";
+  const model = choice.model ?? start?.model ?? null;
+  const restore = () => choose({ model: undefined, mode: undefined });
 
   if (pouch.data?.url === null)
     return (
@@ -143,13 +143,13 @@ function Start(props: { box?: string }) {
         draft="new"
         placeholder="What should be done?"
         box={box}
-        onRestore={chosenModel || chosenMode ? restore : undefined}
+        onRestore={choice.model || choice.mode ? restore : undefined}
         tags={
           folder !== usualFolder && (
             <Tag
               icon={<Folder size={14} />}
               name={`In ${shortPath(folder)}`}
-              onRemove={() => setFolder(usualFolder)}
+              onRemove={() => choose({ folder: usualFolder })}
             />
           )
         }
@@ -176,17 +176,13 @@ function Start(props: { box?: string }) {
           label="Choose a box"
           choices={names.map((name) => ({ value: name, label: name }))}
           value={box}
-          onChange={(name) => {
-            setBox(name);
-            setFolder(usualFolder);
-            restore();
-          }}
+          onChange={setBox}
           onCreate={{ label: (typed) => `New box called “${typed}”`, run: setMaking }}
           footer={{ label: "New box", run: () => setMaking("") }}
           empty="No boxes yet"
         />
-        <ModePicker account={model?.account_id} value={mode} onChange={setMode} />
-        <ModelPicker box={box} value={model} onChange={setModel} />
+        <ModePicker account={model?.account_id} value={mode} onChange={(mode) => choose({ mode })} />
+        <ModelPicker box={box} value={model} onChange={(model) => choose({ model })} />
       </Composer>
       <Problem error={boxes.error} onRetry={boxes.refetch} />
       {choosingFolder && box && (
@@ -194,7 +190,7 @@ function Start(props: { box?: string }) {
           box={box}
           folder={folder}
           onClose={() => setChoosingFolder(false)}
-          onChoose={setFolder}
+          onChoose={(folder) => choose({ folder })}
         />
       )}
       {making !== undefined && <NewBox name={making} onClose={() => setMaking(undefined)} onMade={setBox} />}

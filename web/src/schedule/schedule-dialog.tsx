@@ -23,7 +23,7 @@ import {
   useStart,
 } from "../lib/api.ts";
 import { browserZone, fullTime } from "../lib/time.ts";
-import { fromTiming, type Timing, toTiming } from "./timing-form.ts";
+import { allDays, fromTiming, type Timing, toTiming } from "./timing-form.ts";
 
 const newSession = "new";
 
@@ -142,7 +142,7 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
   const time = "time" in timing ? timing.time : "09:00";
   const starts: Record<Timing["every"], Timing> = {
     once: { every: "once", date: dayjs().add(1, "day").format("YYYY-MM-DD"), time },
-    week: { every: "week", days: days.map(([day]) => day), time },
+    week: { every: "week", days: allDays, time },
     custom: { every: "custom", cron: toTiming(timing).includes("T") ? "0 9 * * *" : toTiming(timing) },
   };
   return (

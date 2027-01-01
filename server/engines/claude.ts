@@ -35,10 +35,7 @@ import { startAgent, stopAgent } from "./process.ts";
  * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
  * own CronCreate ends with the process, and AskUserQuestion waits for its own terminal.
  */
-const builtIn = [
-  ...["Bash", "Read", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"],
-  ...["Task", "TaskStop", "Skill", "ToolSearch"],
-];
+const builtIn = "Bash,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,TaskStop,Skill,ToolSearch";
 
 export const claude: Engine = {
   inTerminal,
@@ -155,7 +152,7 @@ function setupFor(setup: Setup) {
       ...(mode === "ask" && { permissions: { ask: ["Bash"] } }),
     }),
     "setting-sources": "user,project",
-    tools: builtIn.join(","),
+    tools: builtIn,
     "mcp-config": JSON.stringify({ mcpServers: { cortex } }),
     // Cortex asks about its own tools itself, the same way for every agent.
     allowedTools: "mcp__cortex",

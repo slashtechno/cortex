@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
-import { api, send, useAction } from "./api.ts";
+import { api, queries, send, useAction } from "./api.ts";
 
 /** Safari on a phone only has these for an app on the home screen. */
 export const canNotify = "serviceWorker" in navigator && "PushManager" in window;
@@ -10,7 +10,6 @@ const worker = () => navigator.serviceWorker.register("/sw.js").then(() => navig
 
 /** Whether this browser gets notifications, and a way to change it. */
 export function usePush() {
-  const queries = useQueryClient();
   const state = useQuery({
     queryKey: ["push"],
     queryFn: async () => {

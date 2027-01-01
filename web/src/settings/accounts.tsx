@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type AgentCommands, kinds, services } from "../../../server/accounts/kinds.ts";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Empty, Loaded, More, Row, Rows, Section } from "../components/ui.tsx";
+import { LoadedRows, More, Row, Section } from "../components/ui.tsx";
 import { type Account, api, modelsOf, send, useAccounts, useAction } from "../lib/api.ts";
 
 const ownServer = "Your own server";
@@ -24,19 +24,9 @@ export function AccountSettings() {
         </Button>
       }
     >
-      <Loaded query={accounts}>
-        {(list) =>
-          list.length === 0 ? (
-            <Empty>No accounts yet.</Empty>
-          ) : (
-            <Rows>
-              {list.map((account) => (
-                <AccountRow key={account.id} account={account} />
-              ))}
-            </Rows>
-          )
-        }
-      </Loaded>
+      <LoadedRows query={accounts} empty="No accounts yet.">
+        {(account) => <AccountRow key={account.id} account={account} />}
+      </LoadedRows>
       {adding && <AccountForm onClose={() => setAdding(false)} />}
     </Section>
   );
@@ -223,12 +213,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
         />
       )}
       {account?.kind === "openai" && <Reviewer account={account} value={reviewer} onChange={setReviewer} />}
-      {agent && !account && (
-        <Text size="sm" c="dimmed">
-          It works with its own settings in each box, and decides when to ask about commands and files.
-        </Text>
-      )}
-      {kind && !agent && !account && (
+      {kind && !account && (
         <Text size="sm" c="dimmed">
           {kinds[kind].about} {inBox && "Programs in that box can read the sign-in."}
         </Text>

@@ -6,7 +6,7 @@ import { knownBoxes } from "../boxes/store.ts";
 import { installed, signInCommand, signOut } from "../engines/install.ts";
 import { body } from "../http.ts";
 import { accountFolder, type Kind, kinds } from "./kinds.ts";
-import { listModels, type Offer } from "./models.ts";
+import { askAddress, askInBox, type Offer } from "./models.ts";
 import * as store from "./store.ts";
 
 const newAccount = z.object({
@@ -15,6 +15,7 @@ const newAccount = z.object({
   url: z
     .union([z.literal(""), z.url("Enter a full address, starting with http")])
     .refine((url) => !/[?#]/.test(url), "Enter the address without ? or #")
+    .transform((url) => url.replace(/\/+$/, ""))
     .default(""),
   key: z.string().trim().default(""),
   install: z.string().trim().default(""),
@@ -40,7 +41,7 @@ export const accounts = new Hono<SignedIn>()
     if (input.kind === "agent" && !input.command) return c.json({ error: "Enter what starts it" }, 400);
     if (!kinds[input.kind].inBox) {
       if (!input.url) return c.json({ error: "Enter an address" }, 400);
-      await listModels({ ...input, id: "", user_id: "", created_at: 0, offer: null, reviewer: "" }, noBox); // fails if the key or address is wrong
+      await askAddress(input);
     }
     const { id } = store.addAccount(c.var.user.id, input);
     return c.json({ id });
@@ -53,7 +54,7 @@ export const accounts = new Hono<SignedIn>()
       const account = store.findAccount(c.var.user.id, c.req.param("id"));
       if (!account) return c.json({ error: "That account was removed" }, 404);
       const changed = { ...account, ...rest, url: url || account.url, key: key || account.key };
-      if (changed.url !== account.url || key) await listModels(changed, noBox); // fails if one is wrong
+      if (changed.url !== account.url || key) await askAddress(changed);
       store.changeAccount(changed);
       return c.json({});
     },
@@ -73,9 +74,9 @@ export const accounts = new Hono<SignedIn>()
     const account = store.findAccount(c.var.user.id, c.req.param("id"));
     if (!account) return c.json({ error: "That account was removed" }, 404);
     const box = c.req.query("box");
-    if (!kinds[account.kind].inBox) return c.json(await listModels(account, noBox));
+    if (!kinds[account.kind].inBox) return c.json(await askAddress(account));
     if (box) {
-      const offer = await listModels(account, () => openBox(c.var.user.id, box));
+      const offer = await askInBox(account, await openBox(c.var.user.id, box));
       store.saveOffer(account.id, offer);
       return c.json(offer);
     }
@@ -96,5 +97,3 @@ export const accounts = new Hono<SignedIn>()
     await signOut(account, await openBox(c.var.user.id, c.req.param("box")));
     return c.json({});
   });
-
-const noBox = () => Promise.reject(new Error("Choose a box first"));

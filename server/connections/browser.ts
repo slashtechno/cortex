@@ -9,7 +9,7 @@ import type { WebSocket } from "ws";
 import { z } from "zod";
 import { changed } from "../changes.ts";
 import { askForTool, sendMessage } from "../sessions/runs.ts";
-import { saveItem, waitingSites } from "../sessions/store.ts";
+import { saveAnswer, waitingSites } from "../sessions/store.ts";
 import { onJson, openSocket } from "../sockets.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { type Connection, findBrowser } from "./store.ts";
@@ -68,7 +68,7 @@ export const extension = new Hono().get("/browser/:token", (c) => {
 function allowSite(connection: string, name: string, host: string) {
   for (const item of waitingSites(connection)) {
     if (item.data.site?.host !== host) continue;
-    saveItem({ ...item, data: { ...item.data, answer: "allowed" } });
+    saveAnswer(item, "allowed");
     sendMessage(item.session_id, `${host} is now allowed in ${name}.`, { from: "Cortex" });
     showQuestions(connection);
   }

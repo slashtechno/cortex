@@ -1,11 +1,11 @@
 import { Button, Group } from "@mantine/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { kinds } from "../../../server/accounts/kinds.ts";
 import { SignInDialog } from "../chat/sign-in-dialog.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Empty, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, modelsOf, send, useAccounts, useAction } from "../lib/api.ts";
+import { api, modelsOf, queries, send, useAccounts, useAction } from "../lib/api.ts";
 import classes from "./box.module.css";
 
 /** The accounts that are signed in to in each box, and whether they are in this one. */
@@ -43,7 +43,6 @@ function BoxAccount({
   name: string;
   kind: keyof typeof kinds;
 }) {
-  const queries = useQueryClient();
   const [settingUp, setSettingUp] = useState(false);
   // Only an account that is ready says which models it has.
   const models = useQuery({ ...modelsOf(id, box), staleTime: 0 });

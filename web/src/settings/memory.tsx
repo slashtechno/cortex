@@ -3,7 +3,7 @@ import { useInputState } from "@mantine/hooks";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
-import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { IconButton, LoadedRows, Row, Section } from "../components/ui.tsx";
 import { api, type Memory, send, useAction, useMemories } from "../lib/api.ts";
 
 export function MemorySettings() {
@@ -20,35 +20,30 @@ export function MemorySettings() {
         </Button>
       }
     >
-      <Loaded query={memories}>
-        {(list) =>
-          list.length === 0 ? (
-            <Empty>Nothing yet. Write down a preference, or how you want something done.</Empty>
-          ) : (
-            <Rows>
-              {list.map((memory) => (
-                <Row
-                  key={memory.id}
-                  title={memory.title}
-                  about={memory.always ? "In every session" : "Read when needed"}
-                  onClick={() => setOpen(memory)}
-                  right={
-                    <IconButton
-                      icon={Trash2}
-                      label={`Delete ${memory.title}`}
-                      onClick={() =>
-                        confirm(`Delete ${memory.title}?`, "Agents no longer know it.", "Delete", () =>
-                          remove.mutate(memory.id),
-                        )
-                      }
-                    />
-                  }
-                />
-              ))}
-            </Rows>
-          )
-        }
-      </Loaded>
+      <LoadedRows
+        query={memories}
+        empty="Nothing yet. Write down a preference, or how you want something done."
+      >
+        {(memory) => (
+          <Row
+            key={memory.id}
+            title={memory.title}
+            about={memory.always ? "In every session" : "Read when needed"}
+            onClick={() => setOpen(memory)}
+            right={
+              <IconButton
+                icon={Trash2}
+                label={`Delete ${memory.title}`}
+                onClick={() =>
+                  confirm(`Delete ${memory.title}?`, "Agents no longer know it.", "Delete", () =>
+                    remove.mutate(memory.id),
+                  )
+                }
+              />
+            }
+          />
+        )}
+      </LoadedRows>
       {open && <EditMemory memory={open === "new" ? undefined : open} onClose={() => setOpen(undefined)} />}
     </Section>
   );
