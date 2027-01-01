@@ -1,9 +1,11 @@
-// What surrounds every page: the list of sessions beside it, or a bar of tabs below it on a phone.
-import { Badge, Button, Group, NavLink, Text, Title, UnstyledButton } from "@mantine/core";
+// What surrounds every page: the sidebar, which a phone opens with the button at the top left.
+import { Badge, Box, Button, Drawer, NavLink, Text, Title } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { NavLink as RouterLink, useLocation, useNavigate } from "react-router";
 import { SessionDot } from "./components/session-dot.tsx";
+import { SideButton } from "./components/ui.tsx";
 import { useSessions } from "./lib/api.ts";
 import classes from "./shell.module.css";
 
@@ -15,85 +17,96 @@ const places: { to: string; label: string; icon: LucideIcon }[] = [
 ];
 
 export function Shell({ children, lost }: { children: ReactNode; lost: boolean }) {
-  const sessions = useSessions();
-  const navigate = useNavigate();
-  const deep = /^\/(session|boxes)\/./.test(useLocation().pathname); // a phone needs the room there
-  const open = sessions.data?.filter(({ archived }) => !archived) ?? [];
+  const open = useSessions().data?.filter(({ archived }) => !archived) ?? [];
   const needs = open.filter(({ waiting }) => waiting).length;
+  const [opened, { open: openSide, close }] = useDisclosure();
+  const { key } = useLocation();
+  useEffect(close, [key]); // whenever another page is opened
 
   return (
-    <div className={classes.shell} data-deep={deep || undefined}>
-      <nav className={classes.side} aria-label="Main">
-        <Button
-          justify="flex-start"
-          flex="none"
-          leftSection={<Plus size={17} />}
-          onClick={() => navigate("/")}
-          mb="xs"
+    <SideButton value={{ open: openSide, needs }}>
+      <div className={classes.shell}>
+        <Box className={classes.beside} visibleFrom="sm">
+          <Side needs={needs} />
+        </Box>
+        <Drawer
+          opened={opened}
+          onClose={close}
+          size="18rem"
+          padding={0}
+          withCloseButton={false}
+          styles={{ body: { height: "100%" } }}
+          attributes={{ content: { "aria-label": "Menu" } }}
         >
-          New session
-        </Button>
-        {places.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            component={RouterLink}
-            to={to}
-            end={to === "/"}
-            label={label}
-            leftSection={<Icon size={17} strokeWidth={1.75} />}
-            rightSection={to === "/" && <Count>{needs}</Count>}
-          />
-        ))}
-        <div className={classes.sessions}>
-          {[...Map.groupBy(open, ({ box }) => box)].map(([box, sessions]) => (
-            <section key={box}>
-              <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} mx="sm" lineClamp={1}>
-                {box}
-              </Title>
-              {sessions.map((session) => (
-                <NavLink
-                  key={session.id}
-                  component={RouterLink}
-                  to={`/session/${session.id}`}
-                  label={session.title}
-                  fw={session.seen ? undefined : 600}
-                  leftSection={<SessionDot session={session} />}
-                />
-              ))}
-            </section>
-          ))}
-          {sessions.data && sessions.data.length > open.length && (
-            <NavLink
-              component={RouterLink}
-              to="/settings/archive"
-              label="Archived"
-              leftSection={<Archive size={16} strokeWidth={1.75} />}
-            />
-          )}
-        </div>
-      </nav>
-      <main className={classes.main}>
-        {lost && (
-          <Text className={classes.lost} size="sm" role="status">
-            Reconnecting to Cortex
-          </Text>
-        )}
-        {children}
-      </main>
-      <nav className={classes.tabs} aria-label="Main">
-        {places.map(({ to, label, icon: Icon }) => (
-          <UnstyledButton key={to} component={RouterLink} to={to} end={to === "/"} className={classes.tab}>
-            <Group gap={4}>
-              <Icon size={20} strokeWidth={1.75} />
-              {to === "/" && <Count>{needs}</Count>}
-            </Group>
-            <Text size="xs" truncate maw="100%">
-              {label}
+          <Side needs={needs} />
+        </Drawer>
+        <main className={classes.main}>
+          {lost && (
+            <Text className={classes.lost} size="sm" role="status">
+              Reconnecting to Cortex
             </Text>
-          </UnstyledButton>
+          )}
+          {children}
+        </main>
+      </div>
+    </SideButton>
+  );
+}
+
+function Side({ needs }: { needs: number }) {
+  const sessions = useSessions();
+  const navigate = useNavigate();
+  const open = sessions.data?.filter(({ archived }) => !archived) ?? [];
+  return (
+    <nav className={classes.side} aria-label="Main">
+      <Button
+        justify="flex-start"
+        flex="none"
+        leftSection={<Plus size={17} />}
+        onClick={() => navigate("/")}
+        mb="xs"
+      >
+        New session
+      </Button>
+      {places.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          component={RouterLink}
+          to={to}
+          end={to === "/"}
+          label={label}
+          leftSection={<Icon size={17} strokeWidth={1.75} />}
+          rightSection={to === "/" && <Count>{needs}</Count>}
+        />
+      ))}
+      <div className={classes.sessions}>
+        {[...Map.groupBy(open, ({ box }) => box)].map(([box, sessions]) => (
+          <section key={box}>
+            <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} mx="sm" lineClamp={1}>
+              {box}
+            </Title>
+            {sessions.map((session) => (
+              <NavLink
+                key={session.id}
+                component={RouterLink}
+                to={`/session/${session.id}`}
+                label={session.title}
+                fw={session.seen ? undefined : 600}
+                leftSection={<SessionDot session={session} />}
+              />
+            ))}
+          </section>
         ))}
-      </nav>
-    </div>
+        {sessions.data && sessions.data.length > open.length && (
+          <NavLink
+            component={RouterLink}
+            to="/settings/archive"
+            label="Archived"
+            leftSection={<Archive size={16} strokeWidth={1.75} />}
+          />
+        )}
+      </div>
+    </nav>
   );
 }
 

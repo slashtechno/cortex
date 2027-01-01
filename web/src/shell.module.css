@@ -6,9 +6,13 @@
 .side {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  height: 100%;
   padding: var(--mantine-spacing-xs);
+  padding-bottom: max(var(--mantine-spacing-xs), env(safe-area-inset-bottom));
   background: var(--side);
+}
+.beside {
+  min-height: 0;
   border-right: 1px solid var(--mantine-color-default-border);
 }
 .sessions {
@@ -19,38 +23,10 @@
   min-width: 0;
   min-height: 0;
 }
-.tabs {
-  display: none;
-}
 
 @media (width < 48em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .side {
-    display: none;
-  }
-  .tabs {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    background: var(--side);
-    border-top: 1px solid var(--mantine-color-default-border);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .shell[data-deep] .tabs {
-    display: none;
-  }
-  .tab {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: var(--mantine-spacing-xs) 2px;
-    color: var(--mantine-color-dimmed);
-  }
-  .tab[aria-current="page"] {
-    color: var(--mantine-color-text);
   }
 }
 .lost {

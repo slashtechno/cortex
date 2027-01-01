@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { zipSync } from "fflate";
+import { strToU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import type { WebSocket } from "ws";
 import { z } from "zod";
@@ -28,7 +28,7 @@ const asked = new Map<string, Set<string>>();
 
 let lastId = 0;
 
-/** Where the extension connects, with the token that the user pasted into it. */
+/** Where the extension connects, with the token that was in its download. */
 export const extension = new Hono().get("/browser/:token", (c) => {
   const connection = findBrowser(c.req.param("token"));
   if (!connection) return c.json({ error: "That browser was removed" }, 404);
@@ -93,7 +93,7 @@ async function ask<T = string>(connection: Connection, session: string, action: 
     const key = `${connection.id} ${site}`;
     asked.set(key, (asked.get(key) ?? new Set()).add(session));
     throw new Error(
-      `The user has not allowed ${site} in this browser. The Cortex button in it now asks them. Tell them so and end your reply: you get a message once it is allowed.`,
+      `The user has not allowed ${site} in this browser. The Cortex button in it, which can be behind the puzzle piece beside the address bar, now asks them. Tell them so and end your reply: you get a message once it is allowed.`,
     );
   } finally {
     clearTimeout(timer);
@@ -165,15 +165,19 @@ export function browserTools(connection: Connection): Tool[] {
 
 const built = fileURLToPath(new URL("../../extension/dist/", import.meta.url));
 
-/** The extension as a file to download. Chrome's own store would have to approve each version. */
-export function extensionZip() {
+/**
+ * The extension as a file to download, with the link it connects to. Chrome's own store would have to approve each
+ * version.
+ */
+export function extensionZip(link: string) {
   const files = readdirSync(built, { recursive: true, withFileTypes: true }).filter((file) => file.isFile());
-  return zipSync(
-    Object.fromEntries(
+  return zipSync({
+    ...Object.fromEntries(
       files.map(({ parentPath, name }) => {
         const path = join(parentPath, name);
         return [relative(built, path), readFileSync(path)]; // not in a folder, or Chrome refuses the zip
       }),
     ),
-  );
+    "cortex.json": strToU8(JSON.stringify({ link })),
+  });
 }

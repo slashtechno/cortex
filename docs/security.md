@@ -89,6 +89,9 @@ run its own. Look at that folder before you start an agent in somebody else's pr
 An agent there acts as you. The extension can only touch sites you allowed in it, and Chrome itself enforces that. Cortex can ask for
 a site but cannot allow one. It never opens Cortex itself, and it does not fill in passwords.
 
+The file you download holds the key to that connection, so delete it once it is installed. If somebody else got it, remove the
+connection and add it again.
+
 On a site you allowed, an agent can read everything you can and open any address, without asking. A page can name its buttons
 as it likes, so read the address in the question too.
 

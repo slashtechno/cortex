@@ -32,7 +32,6 @@ div {
 div p {
   flex: 1;
 }
-input,
 button {
   font: inherit;
   padding: 5px 10px;

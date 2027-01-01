@@ -5,6 +5,7 @@ import {
   Group,
   Input,
   List,
+  Modal,
   PasswordInput,
   ScrollArea,
   Stack,
@@ -16,11 +17,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Calendar, Download, Globe, Mail, Plug, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { services } from "../../../server/connections/services.ts";
+import { type Kind, services } from "../../../server/connections/services.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Copyable, Empty, IconButton, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
+import { Empty, IconButton, Loaded, Problem, Row, Rows, Section } from "../components/ui.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
 const icons = { mail: Mail, calendar: Calendar, browser: Globe, mcp: Plug };
@@ -31,6 +32,7 @@ const redirect = `${location.origin}/api/connections/signed-in`;
 export function ConnectionSettings() {
   const connections = useConnections();
   const [adding, setAdding] = useState(false);
+  const [pairing, setPairing] = useState<string>();
   // A server that signed the user in on its own page leads back here with one of these.
   const [params, setParams] = useSearchParams();
   const opened = params.get("open");
@@ -38,6 +40,7 @@ export function ConnectionSettings() {
   const setOpened = (id?: string) => setParams(id ? { open: id } : {}, { replace: true });
   const remove = useAction((id: string) => send(api.connections[":id"].$delete({ param: { id } })));
   const connection = connections.data?.find(({ id }) => id === opened);
+  const paired = connections.data?.find(({ id }) => id === pairing);
   return (
     <Section
       title="Connections"
@@ -52,7 +55,9 @@ export function ConnectionSettings() {
       <Loaded query={connections}>
         {(list) =>
           list.length === 0 ? (
-            <Empty>No connections yet. Add your mail, a calendar or a service such as Notion.</Empty>
+            <Empty>
+              No connections yet. Add your mail, a calendar, your own browser or a service such as Notion.
+            </Empty>
           ) : (
             <Rows>
               {list.map(({ id, name, kind, mail, mcp, browser }) => {
@@ -90,11 +95,17 @@ export function ConnectionSettings() {
       {adding && (
         <AddConnection
           onClose={() => setAdding(false)}
-          onAdded={async (id) => {
+          onAdded={async (id, kind) => {
             await queries.invalidateQueries({ queryKey: ["connections"] });
-            setOpened(id);
+            if (kind === "browser") setPairing(id);
+            else setOpened(id);
           }}
         />
+      )}
+      {paired && (
+        <Modal opened title="Connect your browser" onClose={() => setPairing(undefined)}>
+          <Pairing connection={paired} />
+        </Modal>
       )}
       {connection && (
         <EditConnection key={connection.id} connection={connection} onClose={() => setOpened(undefined)} />
@@ -109,7 +120,13 @@ const aboutMcp = ({ url, signsIn, signedIn }: NonNullable<Connection["mcp"]>) =>
 const aboutBrowser = ({ connected }: NonNullable<Connection["browser"]>) =>
   connected ? "Connected" : "Not connected";
 
-function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => unknown }) {
+function AddConnection({
+  onClose,
+  onAdded,
+}: {
+  onClose: () => void;
+  onAdded: (id: string, kind?: Kind) => unknown;
+}) {
   const [service, setService] = useState<(typeof services)[number]>();
   const [typed, setTyped] = useState({
     name: "",
@@ -152,7 +169,7 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
               : { kind: "calendar" as const, name, link: secret };
         const { id, signIn } = await send(api.connections.$post({ json }));
         if (signIn) location.assign(signIn);
-        else await onAdded(id);
+        else await onAdded(id, service?.kind);
       }}
     >
       <div>
@@ -217,32 +234,37 @@ function AddConnection({ onClose, onAdded }: { onClose: () => void; onAdded: (id
   );
 }
 
-/** How to connect the extension. */
-function Pairing({ browser }: { browser: NonNullable<Connection["browser"]> }) {
-  const link = `${location.origin}/api/browser/${browser.secret}`;
-  if (browser.connected)
+/** How to connect the extension, and then how to use it. */
+function Pairing({ connection }: { connection: Connection }) {
+  if (connection.browser?.connected)
     return (
       <Text size="sm">
-        Connected. Agents can use the sites you allow with the Cortex button in that browser.
+        Connected. Now ask an agent for something on a site where you are signed in. The Cortex button in that
+        browser then asks you whether agents can use the site.
       </Text>
     );
+  const download = `/api/connections/${connection.id}/extension?${new URLSearchParams({ cortex: location.origin })}`;
   return (
     <Stack gap="xs">
-      <Text size="sm">For Chrome, Edge, Brave and others like them, on a computer:</Text>
+      <Text size="sm">In Chrome, Edge, Brave or a browser like them, on a computer:</Text>
       <List type="ordered" size="sm" spacing={6}>
         <List.Item>
           Download the extension.{" "}
-          <Button component="a" href="/api/extension" size="xs" leftSection={<Download size={14} />}>
+          <Button component="a" href={download} size="xs" leftSection={<Download size={14} />}>
             Download
           </Button>
         </List.Item>
         <List.Item>
           Open <Code>chrome://extensions</Code>, turn on Developer mode, and drop the zip file on that page.
-          You can delete the file then.
+          Then delete the file: it is the key to this connection.
         </List.Item>
-        <List.Item>Press the Cortex button there and paste this link:</List.Item>
+        <List.Item>
+          Click the puzzle piece beside the address bar and pin Cortex, so that you see its button.
+        </List.Item>
       </List>
-      <Copyable label="Link" value={link} />
+      <Text size="sm" c="dimmed">
+        Waiting for the browser. Once set up, it connects whenever it is open.
+      </Text>
     </Stack>
   );
 }
@@ -315,7 +337,7 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           </Stack>
         </Input.Wrapper>
       )}
-      {browser && <Pairing browser={browser} />}
+      {browser && <Pairing connection={connection} />}
       {mcp?.signsIn && (
         <Group justify="space-between">
           <Text size="sm">{mcp.signedIn ? `Signed in at ${new URL(mcp.url).host}` : aboutMcp(mcp)}</Text>

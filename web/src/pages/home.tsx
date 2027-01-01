@@ -1,4 +1,4 @@
-import { Box, Menu, Stack, TextInput } from "@mantine/core";
+import { Menu, Stack, TextInput } from "@mantine/core";
 import { useDebouncedValue, useInputState } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Box as BoxIcon, Folder, Search } from "lucide-react";
@@ -41,17 +41,8 @@ export function HomePage() {
               <List title="Needs you" sessions={needs} />
               <List title="New results" sessions={fresh} />
               <List title="Working" sessions={working} />
-              {/* Wider screens have them in the sidebar. */}
-              <Box hiddenFrom="sm">
-                <List
-                  title="Earlier"
-                  sessions={open.filter(({ waiting, working, seen }) => !waiting && !working && seen)}
-                />
-              </Box>
               {needs.length + fresh.length + working.length === 0 && open.length > 0 && (
-                <Box visibleFrom="sm">
-                  <Empty>Nothing is waiting for you.</Empty>
-                </Box>
+                <Empty>Nothing is waiting for you.</Empty>
               )}
             </>
           );

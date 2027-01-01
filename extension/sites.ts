@@ -2,13 +2,17 @@
 // extension cannot see or touch a page there, whatever Cortex asks for.
 
 export type Saved = {
-  /** Where Cortex is, with the token that says which browser this is. */
-  link?: string;
   /** Sites an agent asked for that are not allowed yet. */
   asked?: string[];
   /** Sites allowed until the browser closes. */
   temporary?: string[];
 };
+
+/** Where Cortex is, with the token that says which browser this is. Cortex put it in the download. */
+export async function findLink(): Promise<string> {
+  const file = await fetch(chrome.runtime.getURL("cortex.json"));
+  return (await file.json()).link;
+}
 
 export const load = () => chrome.storage.local.get() as Promise<Saved>;
 export const save = (changes: Saved) => chrome.storage.local.set(changes);

@@ -60,7 +60,7 @@ function shown(connection: store.Connection) {
           signedIn: Boolean(data.oauth.tokens),
         }
       : null;
-  const browser = kind === "browser" ? { secret: data.secret, connected: isConnected(id) } : null;
+  const browser = kind === "browser" ? { connected: isConnected(id) } : null;
   return { id, name, kind, tools, mail, mcp, browser };
 }
 
@@ -158,12 +158,21 @@ export const connections = new Hono<SignedIn>()
     if (connection.kind !== "mail") return c.json([]);
     return c.json(await withMail(connection.data, (account) => account.folders()));
   })
-  .get("/extension", (c) =>
-    c.body(extensionZip(), 200, {
+  /** The extension, ready for one connection. The page says at which address it reaches Cortex. */
+  .get("/connections/:id/extension", (c) => {
+    const connection = store.getConnection(c.var.user.id, c.req.param("id"));
+    const cortex = c.req.query("cortex") ?? "";
+    if (
+      connection.kind !== "browser" ||
+      !URL.canParse(cortex) ||
+      new URL(cortex).host !== c.req.header("host")
+    )
+      return c.json({ error: "Download it from Settings, Connections" }, 400);
+    return c.body(extensionZip(`${new URL(cortex).origin}/api/browser/${connection.data.secret}`), 200, {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="cortex-extension.zip"',
-    }),
-  )
+    });
+  })
   .delete("/connections/:id", (c) => {
     disconnect(store.getConnection(c.var.user.id, c.req.param("id")).id);
     store.removeConnection(c.var.user.id, c.req.param("id"));

@@ -110,8 +110,9 @@ Cortex starts. Do not change a file that somebody may have run already. A table 
 `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE`. When you save to it, call `changed(userId, "labels")`: every open
 page then loads what it keeps under the key `["labels"]` again.
 
-**The extension.** `npm run build`, then load the folder `extension/dist` in `chrome://extensions` with "Load unpacked". Press
-its reload button there after each build.
+**The extension.** Add a browser for this in Settings, Connections, download the extension there, and put the `cortex.json` from that zip in `extension/public`: it has the
+link to your Cortex, and git ignores it. Then `npm run build`, and load the folder `extension/dist` in `chrome://extensions` with
+"Load unpacked". Press its reload button there after each build.
 
 ## Tests
 

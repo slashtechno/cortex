@@ -1,4 +1,4 @@
-import { allow, allowedSites, disallow, load, save } from "./sites.ts";
+import { allow, allowedSites, disallow, load } from "./sites.ts";
 
 const main = document.querySelector("main")!;
 
@@ -14,7 +14,6 @@ const button = (textContent: string, onclick: () => unknown) =>
 
 async function show() {
   const saved = await load();
-  if (!saved.link) return main.replaceChildren(...pairing());
   const sites = await allowedSites();
   const { asked = [] } = saved;
   const ask = (site: string) => [
@@ -29,7 +28,13 @@ async function show() {
   main.replaceChildren(
     ...(asked.length > 0 ? [heading("An agent asks to use"), ...asked.flatMap(ask)] : []),
     heading("Agents can use"),
-    ...(sites.length === 0 ? [text("No sites yet. When an agent needs one, it asks here.")] : []),
+    ...(sites.length === 0
+      ? [
+          text(
+            "No sites yet. Ask an agent in Cortex for something on a site. It then asks for the site here.",
+          ),
+        ]
+      : []),
     ...sites.map((site) =>
       element(
         "div",
@@ -38,33 +43,7 @@ async function show() {
         button("Remove", () => disallow(site)),
       ),
     ),
-    heading("Cortex"),
-    element(
-      "div",
-      {},
-      text(new URL(saved.link).host),
-      button("Disconnect", () => save({ link: "" })),
-    ),
   );
-}
-
-function pairing() {
-  const link = element("input", { type: "url", placeholder: "https://" }) as HTMLInputElement;
-  const problem = text("");
-  const connect = async () => {
-    if (!/^https?:\/\/.+\/api\/browser\/.+/.test(link.value.trim())) {
-      problem.textContent = "That is not the link Cortex shows.";
-      return;
-    }
-    await save({ link: link.value.trim() });
-    show();
-  };
-  return [
-    text("Paste the link from Settings, Connections in Cortex."),
-    link,
-    element("button", { textContent: "Connect", onclick: connect }),
-    problem,
-  ];
 }
 
 show();

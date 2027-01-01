@@ -23,7 +23,9 @@ cortex browser snapshot, click @e1, fill @e2 <text>, screenshot <file>, or --hel
 nowhere, and the user can watch it.
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
-and the result comes later as a message. Do not call it again.${git}
+and the result comes later as a message. Do not call it again. If they want you to use their own browser, mail,
+calendar or another service, and no tool is there for it, tell them to add it in Cortex under Settings, Connections,
+or to turn it on in the settings of this box.${git}
 
 ${memories}`.trim();
 }

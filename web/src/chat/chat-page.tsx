@@ -1,11 +1,10 @@
-import { Anchor, Box, Button, CopyButton, Menu, Text, Title } from "@mantine/core";
+import { Anchor, Button, CopyButton, Menu, Text, Title } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   ArrowDown,
-  ArrowLeft,
   ArrowRightLeft,
   CalendarClock,
   Download,
@@ -239,11 +238,6 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
   return (
     <>
       <PageBar
-        before={
-          <Box hiddenFrom="sm">
-            <IconButton icon={ArrowLeft} label="Back" onClick={() => navigate("/")} />
-          </Box>
-        }
         title={
           <>
             <Title order={1} lineClamp={1}>

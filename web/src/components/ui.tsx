@@ -8,6 +8,7 @@ import {
   Center,
   CopyButton,
   Group,
+  Indicator,
   Loader,
   Menu,
   Stack,
@@ -24,9 +25,10 @@ import {
   CircleQuestionMark,
   EllipsisVertical,
   type LucideIcon,
+  Menu as MenuIcon,
   TriangleAlert,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { Link } from "react-router";
 import classes from "./ui.module.css";
 
@@ -50,17 +52,32 @@ export function Page(props: {
   );
 }
 
-export const PageBar = (props: { before?: ReactNode; title: ReactNode; actions?: ReactNode }) => (
-  <header className={classes.bar}>
-    {props.before}
-    <Box flex={1} miw={0}>
-      {props.title}
-    </Box>
-    <Group gap="xs" wrap="nowrap">
-      {props.actions}
-    </Group>
-  </header>
-);
+/** Opens the sidebar where there is no room for it. Shell gives this to every page. */
+export const SideButton = createContext({ open() {}, needs: 0 });
+
+export const PageBar = (props: { before?: ReactNode; title: ReactNode; actions?: ReactNode }) => {
+  const side = useContext(SideButton);
+  return (
+    <header className={classes.bar}>
+      <Box hiddenFrom="sm">
+        <Indicator disabled={side.needs === 0} color="var(--warn)" offset={6}>
+          <IconButton
+            icon={MenuIcon}
+            label={side.needs > 0 ? "Open the menu. A session needs you." : "Open the menu"}
+            onClick={side.open}
+          />
+        </Indicator>
+      </Box>
+      {props.before}
+      <Box flex={1} miw={0}>
+        {props.title}
+      </Box>
+      <Group gap="xs" wrap="nowrap">
+        {props.actions}
+      </Group>
+    </header>
+  );
+};
 
 /** A heading with what belongs to it. */
 export const Section = (props: {

@@ -108,7 +108,8 @@ An agent has a browser in its box, signed in nowhere. To let it use a site as yo
 Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or a similar browser on a
 computer, and works while that browser is open.
 
-When an agent needs a site, the Cortex button in your browser shows a number. Click it and choose "Until the browser closes"
+Then ask an agent for something on a site. When it needs the site, the Cortex button in your browser shows a number. Chrome keeps that
+button behind the puzzle piece until you pin it. Click it and choose "Until the browser closes"
 or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
 yourself.
 
