@@ -60,6 +60,16 @@ Then `server/sessions/runs.ts`, with the next part beside it.
 5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait. It is told
    to go on, and Cortex does the thing itself once the user allows it: `askForTool`.
 
+In the box, each agent is a systemd service named after its session, so stopping it also stops everything it started.
+`server/engines/process.ts` is all of that. To look at it from a terminal of the box:
+
+```sh
+systemctl --user status 'cortex-*'             # the agents that run, and their programs
+systemctl --user stop cortex-<session id>      # ends one
+```
+
+What an agent says goes to its chat, not to the log of systemd. Apps that should go on running are kept by pouch's `box keep`.
+
 Agents reach Cortex's tools and models through the same SSH connection. `server/tools/gateway.ts` answers them.
 
 ## Adding things

@@ -11,7 +11,7 @@ const browser = read("./browser.sh");
  * and the command. The folders that sessions worked in are the user's and stay, and so does Chromium.
  */
 export const cleanUp = `
-  systemctl --user stop 'cortex-????????.service' 'cortex-????????.scope' 2>/dev/null
+  systemctl --user stop 'cortex-????????.service' 2>/dev/null
   rm -rf ~/.cortex /tmp/cortex-git-*.sock
   if [ "$(readlink ~/.local/bin/cortex)" = ~/.cortex/cortex ]; then rm ~/.local/bin/cortex; fi`;
 

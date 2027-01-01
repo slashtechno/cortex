@@ -5,20 +5,21 @@ import type { OpenBox } from "../boxes/ssh.ts";
 import { type Agent, type Command, ConnectionLost } from "./engine.ts";
 
 /**
- * Each session's agent is a systemd unit named after it: a service when Cortex talks to it, or a scope,
- * which is the same around a program on the user's own terminal. It ends with everything the agent started,
- * also what left the agent's process group. That is why it is not Pitchfork, which also has no standard input.
+ * Each session's agent is a systemd service named after it, whether Cortex talks to it or the user does in a
+ * terminal. It ends with everything the agent started, also what left the agent's process group. That is why it
+ * is not Pitchfork, which also has no standard input.
  */
-const service = (sessionId: string) => `cortex-${sessionId}.service`;
-const scope = (sessionId: string) => `cortex-${sessionId}.scope`;
+const unit = (sessionId: string) => `cortex-${sessionId}.service`;
 
-function asUnit(box: LiveBox, folder: string, agent: Command, options: string) {
+function asService(box: LiveBox, sessionId: string, folder: string, agent: Command, options: string) {
   const settings = Object.entries({ ...box.env(), ...agent.env }).map(
     ([name, value]) => `--setenv=${quote(`${name}=${value}`)}`,
   );
   return [
     `mkdir -p ${quote(folder)}; cd ${quote(folder)};`,
-    `exec systemd-run --user --quiet --collect ${options} --setenv=PATH="$PATH"`,
+    `exec systemd-run --user --quiet --collect --wait --same-dir --unit=${unit(sessionId)}`,
+    // Without a description, the whole command goes into the box's log, with the agent's token in it.
+    `--description="Cortex session ${sessionId}" --property=TimeoutStopSec=5 ${options} --setenv=PATH="$PATH"`,
     ...settings,
     ...agent.command.map(quote),
   ].join(" ");
@@ -35,18 +36,18 @@ export function startAgent(
   agent: Command,
 ): Promise<ClientChannel> {
   return box.start(
-    `systemctl --user stop ${service(sessionId)} 2>/dev/null;
-    ${asUnit(box, folder, agent, `--pipe --wait --same-dir --unit=${service(sessionId)}`)}`,
+    `systemctl --user stop ${unit(sessionId)} 2>/dev/null;
+    ${asService(box, sessionId, folder, agent, "--pipe")}`,
   );
 }
 
 /** The command for a terminal in the box. */
 export const terminalCommand = (box: LiveBox, sessionId: string, folder: string, agent: Command) =>
-  asUnit(box, folder, agent, `--scope --unit=${scope(sessionId)}`);
+  asService(box, sessionId, folder, agent, "--pty --setenv=COLORTERM");
 
 /** An agent that the user talks to in a terminal. It is done when they leave it. */
 export function watchTerminal(box: LiveBox, sessionId: string): Agent {
-  const active = `systemctl --user --quiet is-active ${scope(sessionId)}`;
+  const active = `systemctl --user --quiet is-active ${unit(sessionId)}`;
   // The user's terminal starts it a moment after it gets the command.
   const wait = `for i in $(seq 60); do ${active} && break; sleep .25; done; while ${active}; do sleep .5; done`;
   return {
@@ -64,4 +65,4 @@ export function watchTerminal(box: LiveBox, sessionId: string): Agent {
 }
 
 export const stopAgent = (box: OpenBox, sessionId: string) =>
-  box.run(`systemctl --user stop ${service(sessionId)} ${scope(sessionId)} 2>/dev/null`);
+  box.run(`systemctl --user stop ${unit(sessionId)} 2>/dev/null`);

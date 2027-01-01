@@ -117,6 +117,7 @@ export async function openInTerminal(sessionId: string): Promise<string> {
         throw new Error(`${setup.account.name} cannot open it. Start the agent itself here instead.`);
       const last = (await engine.history(setup)).at(-1)?.id ?? "";
       const command = await engine.inTerminal(setup);
+      await stopAgent(setup.box, sessionId); // reading the history may have used its service
       updateSession(sessionId, { terminal: last });
       ready.resolve(terminalCommand(setup.box, sessionId, setup.folder, command));
     } catch (error) {
