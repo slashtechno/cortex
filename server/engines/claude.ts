@@ -165,9 +165,16 @@ function setupFor(setup: Setup) {
 
 async function inTerminal(setup: Setup): Promise<Command> {
   const { env, flags } = setupFor(setup);
+  await shareSkills(setup.box, env);
   await skipQuestions(setup);
   const args = Object.entries(flags).map(([name, value]) => `--${name}=${value}`);
   return { env, command: [programs.claude.path, `--resume=${setup.agentId}`, ...args] };
+}
+
+/** Has Claude Code read the skills in ~/.agents/skills, as fx and others do. It looks in the folder of its account. */
+function shareSkills(box: LiveBox, env: Record<string, string>) {
+  const folder = quote(env.CLAUDE_CONFIG_DIR!);
+  return box.run(`mkdir -p ${folder}; test -e ${folder}/skills || ln -sfn ~/.agents/skills ${folder}/skills`);
 }
 
 /** Answers what Claude Code asks in a terminal the first time: a theme, and whether to trust the folder. */
@@ -240,22 +247,26 @@ function inBox(run: Pick<Run, "box" | "sessionId" | "folder">, env: Record<strin
     },
   });
   const flags = args.slice(args.findIndex((arg) => arg.startsWith("--")));
-  startAgent(run.box, run.sessionId, run.folder, { env, command: [programs.claude.path, ...flags] }).then(
-    (channel) => {
-      child.stdin.pipe(channel);
-      channel.pipe(child.stdout);
-      let problem = "";
-      channel.stderr.on("data", (bytes: Buffer) => {
-        problem = (problem + bytes).slice(-2000);
-      });
-      channel.on("close", (code?: number) => {
-        if (code && problem) console.error(`Claude Code in session ${run.sessionId}: ${problem}`);
-        child.exitCode = code ?? 1;
-        child.emit("exit", child.exitCode, null);
-      });
-    },
-    (error) => child.emit("error", error),
-  );
+  const start = () =>
+    startAgent(run.box, run.sessionId, run.folder, { env, command: [programs.claude.path, ...flags] });
+  shareSkills(run.box, env)
+    .then(start)
+    .then(
+      (channel) => {
+        child.stdin.pipe(channel);
+        channel.pipe(child.stdout);
+        let problem = "";
+        channel.stderr.on("data", (bytes: Buffer) => {
+          problem = (problem + bytes).slice(-2000);
+        });
+        channel.on("close", (code?: number) => {
+          if (code && problem) console.error(`Claude Code in session ${run.sessionId}: ${problem}`);
+          child.exitCode = code ?? 1;
+          child.emit("exit", child.exitCode, null);
+        });
+      },
+      (error) => child.emit("error", error),
+    );
   return child;
 }
 

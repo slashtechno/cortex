@@ -1,7 +1,13 @@
 // Keeps a line open to Cortex and does what it asks, on sites the user allowed.
-import { disallow, findLink, isAllowed, load, save, siteIn } from "./sites.ts";
+import { allowedSites, disallow, findLink, isAllowed, load, save } from "./sites.ts";
 
-type Request = { id: number; action: string; input: { tab: number; url: string } & Record<string, unknown> };
+type Request = {
+  id: number;
+  /** Sites that sessions wait for. */
+  asked?: string[];
+  action: string;
+  input: { tab: number; url: string } & Record<string, unknown>;
+};
 
 const link = findLink();
 let socket: WebSocket | undefined;
@@ -12,8 +18,10 @@ async function connect() {
   const opened = new WebSocket(address.replace(/^http/, "ws"));
   socket = opened;
   // Cortex says something every 20 seconds. Chrome lets this program sleep after 30 seconds without a message.
+  opened.onopen = tellAllowed; // some may have been allowed while Cortex was away
   opened.onmessage = async ({ data }) => {
     const request: Request = JSON.parse(data);
+    if (request.asked) return save({ asked: request.asked });
     if (!request.id) return;
     const answer = await act(request).then(
       (result) => ({ result }),
@@ -21,6 +29,12 @@ async function connect() {
     );
     opened.send(JSON.stringify({ id: request.id, ...answer }));
   };
+}
+
+/** Tells Cortex which sites are allowed, for the sessions that wait for one. */
+async function tellAllowed() {
+  for (const site of await allowedSites())
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ allowed: site }));
 }
 
 async function act({ action, input }: Request): Promise<unknown> {
@@ -45,12 +59,10 @@ async function act({ action, input }: Request): Promise<unknown> {
 
 async function mustBeAllowed(address: string) {
   const { host, hostname, protocol } = new URL(address);
-  const { asked = [] } = await load();
   if (!/^https?:$/.test(protocol)) throw new Error("Only http and https addresses can be opened");
   // There an agent could answer its own questions to the user.
   if (host === new URL(await link).host) throw new Error("Agents cannot use Cortex itself");
   if (await isAllowed(hostname)) return;
-  if (!asked.includes(hostname)) await save({ asked: [...asked, hostname] });
   throw new Error(`NOT ALLOWED ${hostname}`);
 }
 
@@ -101,18 +113,15 @@ async function showAsked() {
   await chrome.action.setBadgeText({ text: asked.length > 0 ? String(asked.length) : "" });
 }
 
-chrome.permissions.onAdded.addListener(async ({ origins = [] }) => {
-  const { asked = [] } = await load();
-  const sites = origins.map(siteIn);
-  await save({ asked: asked.filter((site) => !sites.includes(site)) });
+chrome.permissions.onAdded.addListener(async () => {
   await connect();
-  for (const site of sites) if (asked.includes(site)) socket?.send(JSON.stringify({ allowed: site }));
+  await tellAllowed();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   const { temporary = [] } = await load();
   await Promise.all(temporary.map(disallow));
-  await save({ temporary: [], asked: [] });
+  await save({ temporary: [] });
 });
 
 chrome.storage.onChanged.addListener((changes) => {

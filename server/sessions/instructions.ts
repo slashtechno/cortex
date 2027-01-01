@@ -1,10 +1,19 @@
 import { keysFor } from "../boxes/git.ts";
 import { choicesOf } from "../boxes/store.ts";
+import { listConnections } from "../connections/store.ts";
 import { describeMemories } from "../memories/tools.ts";
 import type { Session } from "./store.ts";
 
 /** What an agent is told besides its own instructions. Each tool explains itself. */
 export function instructionsFor(session: Session): string {
+  const { without } = choicesOf(session.user_id, session.box);
+  const browsers = listConnections(session.user_id).filter(
+    ({ id, kind }) => kind === "browser" && !without.includes(id),
+  );
+  const browser =
+    browsers.length > 0
+      ? `\n\nFor sites where the user is signed in, use their own browser (${browsers.map(({ name }) => name).join(", ")}) with the\ncortex tools named after it. They are asked about each new site.`
+      : "";
   const git = keysFor(session.user_id, session.box).push
     ? "\n\nGit can push as the user, over SSH only: use remotes like git@host:owner/repo.git, not https."
     : "";
@@ -20,7 +29,9 @@ box rm <name> to end it.
 
 For web pages that need a browser, such as to try one you made: cortex browser open <address>, then
 cortex browser snapshot, click @e1, fill @e2 <text>, screenshot <file>, or --help. It is signed in
-nowhere, and the user can watch it.
+nowhere, and the user can watch it.${browser}
+
+Skills for every session in this box are folders in ~/.agents/skills.
 
 The cortex tools reach the user's own things. Some wait for the user's permission: the call then says so,
 and the result comes later as a message. Do not call it again. If they want you to use their own browser, mail,

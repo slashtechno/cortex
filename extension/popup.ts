@@ -15,7 +15,7 @@ const button = (textContent: string, onclick: () => unknown) =>
 async function show() {
   const saved = await load();
   const sites = await allowedSites();
-  const { asked = [] } = saved;
+  const asked = (saved.asked ?? []).filter((site) => !sites.includes(site));
   const ask = (site: string) => [
     text(site),
     element(

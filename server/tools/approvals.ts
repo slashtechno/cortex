@@ -1,4 +1,5 @@
 // Runs a tool of Cortex or asks the user first, the same way for every agent. A tool itself says what it asks about.
+import { showQuestions } from "../connections/browser.ts";
 import { listConnections, saveConnection } from "../connections/store.ts";
 import type { Item } from "../sessions/items.ts";
 import { answerAgent, askForTool, sendMessage } from "../sessions/runs.ts";
@@ -31,16 +32,18 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   if (item.type !== "approval" || item.data.answer !== "waiting")
     throw new Error("That was already answered");
   if (answerAgent(item, allowed)) return;
-  const { action, title } = item.data;
-  if (!action) throw new Error("The agent is no longer waiting for this");
+  const { action, site, title } = item.data;
+  if (site && allowed) throw new Error("Only a click in that browser can allow a site");
+  if (!action && !site) throw new Error("The agent is no longer waiting for this");
   // Written down first: a second tap or a restart must not do it twice.
   saveItem({ ...item, data: { ...item.data, answer: allowed ? "allowed" : "refused" } });
-  if (allowed && always && action.rule) {
+  if (site) showQuestions(site.connection);
+  if (allowed && always && action?.rule) {
     const { connection: id, tool } = action.rule;
     const connection = listConnections(getSession(item.session_id).user_id).find((one) => one.id === id);
     if (connection) saveConnection({ ...connection, rules: { ...connection.rules, [tool]: "allow" } });
   }
-  const result = allowed ? await perform(item.session_id, action) : "The user refused this.";
+  const result = allowed ? await perform(item.session_id, action!) : "The user refused this.";
   sendMessage(item.session_id, `${title}\n\n${result}`, { from: "Cortex" });
 }
 

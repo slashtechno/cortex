@@ -25,10 +25,10 @@ test("an admin of pouch sees and changes only their own boxes", async (t) => {
 
   assert.deepEqual(await listBoxes(pouch), [mine]);
   for (const use of [
-    getBox(pouch, "theirs"),
-    deleteBox(pouch, "theirs"),
-    setBox(pouch, "theirs", "stop"),
-    exposeApp(pouch, "app.example.com", "theirs", 80, "public"),
+    () => getBox(pouch, "theirs"),
+    () => deleteBox(pouch, "theirs"),
+    () => setBox(pouch, "theirs", "stop"),
+    () => exposeApp(pouch, "app.example.com", "theirs", 80, "public"),
   ])
     await assert.rejects(use, { status: 404 });
   assert.deepEqual(changes, []);

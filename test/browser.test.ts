@@ -8,7 +8,7 @@ import { extension as route } from "../server/connections/browser.ts";
 import { addConnection } from "../server/connections/store.ts";
 import { addSession, listItems } from "../server/sessions/store.ts";
 import { listen } from "../server/sockets.ts";
-import { useTool } from "../server/tools/approvals.ts";
+import { answerApproval, useTool } from "../server/tools/approvals.ts";
 
 test("a site waits for the user's own browser, and only the session that asked hears of it", async () => {
   const server = listen(route, 0, "127.0.0.1");
@@ -29,11 +29,12 @@ test("a site waits for the user's own browser, and only the session that asked h
   await once(extension, "open");
   const opening = useTool(session, "my_browser_open", { url: "https://shop.example.com" });
   await assert.rejects(opening, /has not allowed shop\.example\.com/);
-  assert.equal(listItems(session.id).length, 0);
+  const [question] = listItems(session.id);
+  await assert.rejects(answerApproval(question!, true), /Only a click in that browser/);
 
   extension.send(JSON.stringify({ allowed: "shop.example.com" }));
-  while (listItems(session.id).length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.match(JSON.stringify(listItems(session.id)[0]), /shop\.example\.com is now allowed/);
+  while (listItems(session.id).length === 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.match(JSON.stringify(listItems(session.id)[1]), /shop\.example\.com is now allowed/);
   assert.equal(listItems(other.id).length, 0);
   extension.terminate();
   server.close();

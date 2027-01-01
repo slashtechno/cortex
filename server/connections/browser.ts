@@ -8,8 +8,8 @@ import { Hono } from "hono";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import { changed } from "../changes.ts";
-import { sendMessage } from "../sessions/runs.ts";
-import { findSession } from "../sessions/store.ts";
+import { askForTool, sendMessage } from "../sessions/runs.ts";
+import { saveItem, waitingSites } from "../sessions/store.ts";
 import { onJson, openSocket } from "../sockets.ts";
 import { type Tool, tool } from "../tools/tool.ts";
 import { type Connection, findBrowser } from "./store.ts";
@@ -23,9 +23,6 @@ type Answer = { id: number; allowed?: string; result?: unknown; error?: string }
 const browsers = new Map<string, Browser>();
 export const isConnected = (id: string) => browsers.has(id);
 
-/** Sessions to tell when the user allows a site, by connection and site. */
-const asked = new Map<string, Set<string>>();
-
 let lastId = 0;
 
 /** Where the extension connects, with the token that was in its download. */
@@ -37,6 +34,7 @@ export const extension = new Hono().get("/browser/:token", (c) => {
     browsers.get(id)?.socket.close();
     const browser: Browser = { socket: page, waiting: new Map() };
     browsers.set(id, browser);
+    showQuestions(id);
     changed(user_id, "connections");
     // Keeps the extension awake, and notices a computer that went to sleep.
     let alive = true;
@@ -50,7 +48,7 @@ export const extension = new Hono().get("/browser/:token", (c) => {
       page.send("{}");
     }, 20_000);
     onJson<Answer>(page, ({ id: answered, allowed, result, error }) => {
-      if (allowed) return tellAllowed(id, connection.name, allowed);
+      if (allowed) return allowSite(id, connection.name, allowed);
       const waiting = browser.waiting.get(answered);
       browser.waiting.delete(answered);
       if (error) waiting?.reject(new Error(error));
@@ -66,11 +64,20 @@ export const extension = new Hono().get("/browser/:token", (c) => {
   });
 });
 
-function tellAllowed(connection: string, name: string, site: string) {
-  const key = `${connection} ${site}`;
-  for (const session of asked.get(key) ?? [])
-    if (findSession(session)) sendMessage(session, `${site} is now allowed in ${name}.`, { from: "Cortex" });
-  asked.delete(key);
+/** The extension says which sites are allowed. Those that sessions asked for are answered with that. */
+function allowSite(connection: string, name: string, host: string) {
+  for (const item of waitingSites(connection)) {
+    if (item.data.site?.host !== host) continue;
+    saveItem({ ...item, data: { ...item.data, answer: "allowed" } });
+    sendMessage(item.session_id, `${host} is now allowed in ${name}.`, { from: "Cortex" });
+  }
+  showQuestions(connection);
+}
+
+/** Has the extension show the sites that sessions wait for. The chats are the only list of them. */
+export function showQuestions(connection: string) {
+  const asked = new Set(waitingSites(connection).map(({ data }) => data.site!.host));
+  browsers.get(connection)?.socket.send(JSON.stringify({ asked: [...asked] }));
 }
 
 export const disconnect = (id: string) => browsers.get(id)?.socket.close();
@@ -88,12 +95,15 @@ async function ask<T = string>(connection: Connection, session: string, action: 
   try {
     return (await answer.promise) as T;
   } catch (error) {
-    const site = /^NOT ALLOWED (.+)/.exec((error as Error).message)?.[1];
-    if (!site) throw error;
-    const key = `${connection.id} ${site}`;
-    asked.set(key, (asked.get(key) ?? new Set()).add(session));
+    const host = /^NOT ALLOWED (.+)/.exec((error as Error).message)?.[1];
+    if (!host) throw error;
+    const site = { connection: connection.id, host };
+    const waits = waitingSites(connection.id).filter((item) => item.session_id === session);
+    if (!waits.some(({ data }) => data.site?.host === host))
+      askForTool(session, { title: `Use ${host} in ${connection.name}`, detail: "", site });
+    showQuestions(connection.id);
     throw new Error(
-      `The user has not allowed ${site} in this browser. The Cortex button in it, which can be behind the puzzle piece beside the address bar, now asks them. Tell them so and end your reply: you get a message once it is allowed.`,
+      `The user has not allowed ${host} in this browser yet, and has been asked. You get a message once they answer, so end your reply, unless the rest of your work does not need it.`,
     );
   } finally {
     clearTimeout(timer);

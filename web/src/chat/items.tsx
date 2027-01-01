@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { lazy, memo, type ReactNode, Suspense, useMemo, useState } from "react";
+import { useStickToBottomContext } from "use-stick-to-bottom";
 import type { Item, Step } from "../../../server/sessions/items.ts";
 import { shortPath } from "../box/choose-folder.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
@@ -143,11 +144,16 @@ const verbs: Record<Step["kind"], [string, string]> = {
 };
 
 /** A line that opens to show the rest. */
-function Row({ icon, line, children }: { icon: ReactNode; line: ReactNode; children: ReactNode }) {
+export function Row({ icon, line, children }: { icon: ReactNode; line: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { stopScroll } = useStickToBottomContext();
+  const toggle = () => {
+    stopScroll(); // or the chat goes to its end, away from what was opened
+    setOpen(!open);
+  };
   return (
     <div>
-      <UnstyledButton className={classes.step} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <UnstyledButton className={classes.step} aria-expanded={open} onClick={toggle}>
         {icon}
         {line}
       </UnstyledButton>
@@ -243,7 +249,7 @@ const answers = {
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
-  const { title, detail, answer, action, kind = "tool", diffs } = item.data;
+  const { title, detail, answer, action, site, kind = "tool", diffs } = item.data;
   const reply = useAction(
     ({ allowed, always }: { allowed: boolean; always?: boolean }) =>
       send(
@@ -277,14 +283,22 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
         </Code>
       )}
       <Problem error={reply.error} />
+      {site && (
+        <Text size="sm">
+          To allow it, click the Cortex button in that browser. It can be behind the puzzle piece beside the
+          address bar.
+        </Text>
+      )}
       <Group gap="xs">
-        <Button
-          variant="filled"
-          onClick={() => reply.mutate({ allowed: true })}
-          loading={reply.isPending && reply.variables.allowed && !reply.variables.always}
-        >
-          Allow
-        </Button>
+        {!site && (
+          <Button
+            variant="filled"
+            onClick={() => reply.mutate({ allowed: true })}
+            loading={reply.isPending && reply.variables.allowed && !reply.variables.always}
+          >
+            Allow
+          </Button>
+        )}
         {action?.rule && (
           <Button
             onClick={() => reply.mutate({ allowed: true, always: true })}

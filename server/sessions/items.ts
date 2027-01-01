@@ -48,6 +48,8 @@ export type Approval = {
   answer: "waiting" | "allowed" | "refused" | "gone";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
   action?: { tool: string; input: unknown; rule?: { connection: string; tool: string } };
+  /** Set when it is about a site in the user's own browser, and only a click there can allow it. */
+  site?: { connection: string; host: string };
 };
 
 export type Note = {

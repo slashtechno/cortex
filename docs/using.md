@@ -108,9 +108,9 @@ An agent has a browser in its box, signed in nowhere. To let it use a site as yo
 Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or a similar browser on a
 computer, and works while that browser is open.
 
-Then ask an agent for something on a site. When it needs the site, the Cortex button in your browser shows a number. Chrome keeps that
-button behind the puzzle piece until you pin it. Click it and choose "Until the browser closes"
-or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
+Then ask an agent for something on a site. When it needs the site, the chat says so and the Cortex button
+in your browser shows a number. Chrome keeps that button behind the puzzle piece until you pin it. Click it and choose
+"Until the browser closes" or "Always". The same place lists the sites agents can use, and removes them. Agents do not fill in passwords: sign in
 yourself.
 
 If something in it stops working after an update of Cortex, remove the extension and follow the steps again.
@@ -125,6 +125,9 @@ A memory is something agents should know in every box, such as how you like your
 "In every session" on, agents get the whole text. With it off, they see the title and read the rest when they need it. Claude
 Code sees a change at its next reply, and other agents in their next session. What is only about one project belongs in an `AGENTS.md` in its folder.
 
+To add a skill, put its folder in `~/.agents/skills` in the box, or run `npx skills add <owner>/<repo> -g` there. Claude Code and fx
+then have it in every session of that box. Read it first: it can let Claude Code do things without asking, also in Ask.
+
 To keep your memories from the agents in a box, turn them off in its settings, like Git keys and connections.
 
 Agents can suggest schedules and memories. Nothing is saved until you allow it.
@@ -132,6 +135,9 @@ Agents can suggest schedules and memories. Nothing is saved until you allow it.
 ## Changing your mind
 
 Write while the agent works, and it gets the message between two steps. Stop ends its work.
+
+Steps stay in sight while the agent is at them. Once it writes something or stops, two or more become a line such as "8 steps".
+Click it to see them and the reasoning between them.
 
 "Edit" under an earlier message goes back to it: everything after it leaves the chat. Tick "Also undo file changes made since" to
 put the session's folder back as it was. That also undoes changes by you or another session, but leaves what Git ignores,

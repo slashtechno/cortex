@@ -1,7 +1,7 @@
 import { Text, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
 import { FormDialog } from "../components/dialogs.tsx";
-import { api, send } from "../lib/api.ts";
+import { api, queries, send } from "../lib/api.ts";
 
 export function NewBox(props: { name: string; onClose: () => void; onMade: (name: string) => void }) {
   const [name, setName] = useInputState(props.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
@@ -13,6 +13,7 @@ export function NewBox(props: { name: string; onClose: () => void; onMade: (name
       onClose={props.onClose}
       onSubmit={async () => {
         await send(api.boxes.$post({ json: { name } }));
+        await queries.invalidateQueries({ queryKey: ["boxes"] }); // or its page does not find it
         props.onMade(name);
       }}
     >

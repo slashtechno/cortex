@@ -445,7 +445,7 @@ function askUser(sessionId: string, { input = "", ...deed }: Deed) {
   return new Promise<boolean>((resolve) => waiting.set(item.id, resolve));
 }
 
-/** Asks for something that Cortex does itself once it is allowed; see tools/approvals.ts. */
+/** Asks for something the agent does not wait for; see tools/approvals.ts. */
 export function askForTool(sessionId: string, approval: Omit<ApprovalItem["data"], "answer">) {
   addItem(sessionId, { type: "approval", data: { ...approval, answer: "waiting" } });
   updateSession(sessionId, { seen: 0 });
@@ -454,7 +454,8 @@ export function askForTool(sessionId: string, approval: Omit<ApprovalItem["data"
 /** Ends the approvals whose agent is no longer there to do what it asked about. */
 function closeApprovals(sessionId: string) {
   for (const item of listItems(sessionId)) {
-    if (item.type !== "approval" || item.data.answer !== "waiting" || item.data.action) continue;
+    if (item.type !== "approval" || item.data.answer !== "waiting") continue;
+    if (item.data.action || item.data.site) continue;
     saveItem({ ...item, data: { ...item.data, answer: "gone" } });
     waiting.get(item.id)?.(false);
     waiting.delete(item.id);

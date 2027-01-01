@@ -139,6 +139,17 @@ const parse = (row: Row) => ({ ...row, data: JSON.parse(row.data) }) as Item;
 export const listItems = (sessionId: string) =>
   (db.prepare("SELECT * FROM items WHERE session_id = ? ORDER BY id").all(sessionId) as Row[]).map(parse);
 
+/** The questions about sites in a user's own browser that wait for an answer. An archived session is left in peace. */
+export function waitingSites(connection: string) {
+  const rows = db
+    .prepare(
+      `SELECT * FROM items WHERE type = 'approval' AND data ->> 'answer' = 'waiting'
+       AND data ->> '$.site.connection' = ? AND session_id IN (SELECT id FROM sessions WHERE archived = 0)`,
+    )
+    .all(connection) as Row[];
+  return rows.map(parse) as Extract<Item, { type: "approval" }>[];
+}
+
 export function getItem(id: number): Item {
   const row = db.prepare("SELECT * FROM items WHERE id = ?").get(id) as Row | undefined;
   if (!row) throw new Error("That is no longer in the chat");

@@ -1,5 +1,5 @@
 // What surrounds every page: the sidebar, which a phone opens with the button at the top left.
-import { Badge, Box, Button, Drawer, NavLink, Text, Title } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Drawer, NavLink, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -83,7 +83,15 @@ function Side({ needs }: { needs: number }) {
         {[...Map.groupBy(open, ({ box }) => box)].map(([box, sessions]) => (
           <section key={box}>
             <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} mx="sm" lineClamp={1}>
-              {box}
+              <Anchor
+                component={RouterLink}
+                to={`/boxes/${encodeURIComponent(box)}`}
+                inherit
+                c="dimmed"
+                underline="hover"
+              >
+                {box}
+              </Anchor>
             </Title>
             {sessions.map((session) => (
               <NavLink

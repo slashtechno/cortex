@@ -3,7 +3,7 @@ import { useDebouncedValue, useInputState } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Box as BoxIcon, Folder, Search } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import { ChooseFolder, shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { NewBox } from "../box/new-box.tsx";
@@ -28,6 +28,7 @@ import {
 export function HomePage() {
   const sessions = useSessions();
   const [words, setWords] = useInputState("");
+  const box = useSearchParams()[0].get("box") ?? undefined;
   return (
     <Page title="Home">
       <Loaded query={sessions}>
@@ -48,7 +49,7 @@ export function HomePage() {
           );
           return (
             <>
-              <Start />
+              <Start key={box} box={box} />
               {all.length > 0 && (
                 <TextInput
                   mt="lg"
@@ -100,13 +101,13 @@ const List = ({ title, sessions }: { title: string; sessions: Session[] }) =>
     </Section>
   );
 
-/** Starts a session, with the defaults of its box until something else is chosen. */
-function Start() {
+/** Starts a session, with the defaults of its box until something else is chosen. The address can name the box. */
+function Start(props: { box?: string }) {
   const navigate = useNavigate();
   const pouch = usePouch();
   const boxes = useBoxes();
   const accounts = useAccounts();
-  const [chosenBox, setBox] = useState<string>();
+  const [chosenBox, setBox] = useState(props.box);
   const [chosenModel, setModel] = useState<ModelChoice>();
   const [chosenMode, setMode] = useState<Mode>();
   const [folder, setFolder] = useState(usualFolder);

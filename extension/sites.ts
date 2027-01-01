@@ -2,7 +2,7 @@
 // extension cannot see or touch a page there, whatever Cortex asks for.
 
 export type Saved = {
-  /** Sites an agent asked for that are not allowed yet. */
+  /** Sites that sessions wait for, as Cortex last said. */
   asked?: string[];
   /** Sites allowed until the browser closes. */
   temporary?: string[];
