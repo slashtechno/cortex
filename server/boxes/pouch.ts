@@ -104,8 +104,11 @@ export async function createBox(pouch: Pouch, name: string): Promise<void> {
 }
 
 /** Opens a connection to a box's SSH server. This also starts the box if it is stopped. */
-export const openSsh = async (pouch: Pouch, name: string): Promise<Duplex> =>
-  createWebSocketStream(await openSocket(pouch, `${boxPath(name)}/ssh`));
+export async function openSsh(pouch: Pouch, name: string): Promise<Duplex> {
+  const stream = createWebSocketStream(await openSocket(pouch, `${boxPath(name)}/ssh`));
+  // When pouch hangs up, this only ends, and the SSH library waits for "close" to give up the connection.
+  return stream.on("end", () => stream.destroy());
+}
 
 async function openSocket(pouch: Pouch, path: string): Promise<WebSocket> {
   const address = `${pouch.url.replace(/^http/, "ws")}/api${path}`;
