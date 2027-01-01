@@ -21,6 +21,7 @@ import {
   ConnectionLost,
   ConversationGone,
   type Engine,
+  interrupted,
   isForChat,
   NotSignedIn,
   type Run,
@@ -37,12 +38,10 @@ export type AcpProgram = {
   newConversation?(run: Run): Record<string, unknown>;
   /** Runs before each prompt, with what the agent lets its user choose. */
   opened?(agent: Client, sessionId: string, options: SessionConfigOption[], run: Run): Promise<void>;
-  /** The prompt that carries on with what was cut off. */
-  carryOn: Prompt;
   /** Adds a message while it works. True once the agent has it. An agent may say so by repeating it. */
   steer(agent: Client, sessionId: string, text: string, repeated: Promise<void>): Promise<boolean>;
-  /** Says in Cortex's own words what one of its tools is about to do. */
-  describe(call: Call): Deed;
+  /** Says in Cortex's own words what one of its tools is about to do, where the protocol tells too little. */
+  describe?(call: Call): Deed | undefined;
   /** The part of a tool's output that is for the user. */
   output?(text: string, kind: Step["kind"]): string;
   /** Whether that is only the start of it. */
@@ -64,7 +63,6 @@ export type Call = {
 };
 
 export const notSignedIn = -32000;
-const invalid = -32602;
 
 export const textPrompt = (text: string): Prompt => ({ prompt: [{ type: "text", text }] });
 
@@ -96,7 +94,6 @@ export function overAcp(program: AcpProgram): Engine {
       const done = (async () => {
         const { read, deedOf } = reader(program, run.on);
         let connection: Connection | undefined;
-        let asked = false;
         try {
           const ask: Ask = (toolCall, onlyAlways) => {
             const deed = deedOf(toolCall);
@@ -124,11 +121,9 @@ export function overAcp(program: AcpProgram): Engine {
               () => {}, // it was too late, so the message is sent next
             );
           };
-          asked = true;
-          const prompt = run.prompt === null ? program.carryOn : textPrompt(run.prompt);
           const { stopReason } = (await agent.request(methods.agent.session.prompt, {
             sessionId,
-            ...prompt,
+            ...textPrompt(run.prompt ?? interrupted),
           })) as PromptResponse;
           steer = () => {}; // too late from here on
           run.on({ type: "accepted" });
@@ -138,8 +133,6 @@ export function overAcp(program: AcpProgram): Engine {
           if (!run.agentId && stopReason === "end_turn") await Promise.race([named.promise, sleep(3000)]);
         } catch (error) {
           if (run.box.closed) throw new ConnectionLost();
-          // The line broke after the agent had finished, so there is nothing left to carry on with.
-          if (asked && run.prompt === null && error instanceof RequestError && error.code === invalid) return;
           const problem = inWords(error);
           if (error instanceof RequestError && error.code === notSignedIn)
             throw new NotSignedIn(problem.message);
@@ -288,7 +281,7 @@ function reader(program: AcpProgram, on: Run["on"]) {
     const known = steps.get(toolCall.toolCallId);
     const call = { ...known?.call, ...given(toolCall) } as RawCall;
     const diffs = diffsIn(toolCall.content) ?? known?.step.diffs;
-    return { ...program.describe(callFrom(call)), ...(diffs && { diffs }) };
+    return { ...inWordsOf(program, call), ...(diffs && { diffs }) };
   }
 
   const read = (update: SessionUpdate) => {
@@ -313,7 +306,7 @@ function reader(program: AcpProgram, on: Run["on"]) {
         const step: Step = {
           key: update.toolCallId,
           status: "running",
-          ...program.describe(callFrom(call)),
+          ...inWordsOf(program, call),
         };
         steps.set(step.key, { call, step });
         put(update, step);
@@ -324,8 +317,7 @@ function reader(program: AcpProgram, on: Run["on"]) {
         if (!known) break; // what a subagent does shows as the result of its own step
         const { call, step } = known;
         // Some agents tell of a call before they know all of its input.
-        if (update.rawInput)
-          Object.assign(step, program.describe(callFrom(Object.assign(call, given(update)))));
+        if (update.rawInput) Object.assign(step, inWordsOf(program, Object.assign(call, given(update))));
         put(update, step);
         break;
       }
@@ -359,8 +351,31 @@ function diffsIn(content: ToolCallContent[] | null | undefined): Step["diffs"] {
     return diffs.map(({ path, oldText, newText }) => ({ path, before: oldText ?? "", after: newText }));
 }
 
-/** How a tool is described that an agent's file has no words for, such as one of Cortex's own. */
-export function describeOther({ name, title, kind, input, inputs }: Call): Deed {
+const inWordsOf = (program: AcpProgram, raw: RawCall) => {
+  const call = callFrom(raw);
+  return program.describe?.(call) ?? describe(call);
+};
+
+/** The protocol has a few kinds of tools, whatever an agent calls its own. */
+function describe(call: Call): Deed {
+  const { input, path, title } = call;
+  switch (call.kind) {
+    case "execute":
+      return { kind: "command", title: input("command") || title, input: input("command") };
+    case "edit":
+    case "delete":
+    case "move":
+      return { kind: "edit", title: path || title };
+    case "read":
+    case "fetch":
+      return { kind: "read", title: path || input("url") || input("pattern") || title };
+    default:
+      return describeOther(call);
+  }
+}
+
+/** A tool of no such kind, such as one of Cortex's own. */
+function describeOther({ name, title, kind, input, inputs }: Call): Deed {
   const search = kind === "search";
   return {
     kind: search ? "search" : "tool",

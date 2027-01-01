@@ -148,7 +148,7 @@ export const sessions = new Hono<SignedIn>()
   .post("/sessions/:id/stop", async (c) => {
     const { id, working } = c.var.session;
     await runs.stopSession(id);
-    if (working) store.addItem(id, { type: "note", data: { text: "Stopped." } });
+    if (working) store.addItem(id, { type: "note", data: { text: "Stopped.", stopped: true } });
     return c.json({});
   })
   .post(

@@ -2,10 +2,10 @@
 import { methods } from "@agentclientprotocol/sdk";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import { quote } from "../boxes/shell.ts";
+import { quote, writeTo } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import { modelsInUse } from "../sessions/store.ts";
-import { type Call, describeOther, overAcp, textPrompt, toolsFor } from "./acp.ts";
+import { type Call, overAcp, textPrompt, toolsFor } from "./acp.ts";
 import type { Setup } from "./engine.ts";
 import { programs } from "./install.ts";
 
@@ -14,19 +14,21 @@ export const fx = overAcp({
     const { env, flags } = await setupFor(setup);
     return { env, command: [programs.fx.path, "acp", ...flags] };
   },
-  async inTerminal(setup) {
+  async inTerminal(setup, message) {
     const { env, flags } = await setupFor(setup);
     const [{ name, type, url }] = toolsFor(setup); // over the protocol they are sent
     const server = { type, url, bearer_token_env: "CORTEX_TOKEN" };
     await writeJson(setup.box, `${accountFolder(setup.account.id)}/mcp.json`, {
       mcpServers: { [name]: server },
     });
-    return { env, command: [programs.fx.path, "--resume", setup.agentId!, ...flags] };
+    return {
+      env,
+      command: [programs.fx.path, "--resume", setup.agentId!, ...(message ? [message] : []), ...flags],
+    };
   },
   newConversation: ({ instructions }) => ({
     _meta: { fx: { systemPrompt: [{ type: "text", text: instructions }] } },
   }),
-  carryOn: { prompt: [], _meta: { fx: { continueRecovery: true } } },
   async steer(agent, sessionId, text, repeated) {
     const _meta = { fx: { steer: true } };
     // It answers after the whole turn, when nobody listens any more.
@@ -76,7 +78,7 @@ async function setupFor({ account, box, mode, model, token }: Setup) {
 }
 
 const writeJson = (box: LiveBox, path: string, value: object) =>
-  box.run(`cat > ${quote(path)}`, JSON.stringify(value, null, 2));
+  box.run(writeTo(path), JSON.stringify(value, null, 2));
 
 /** fx puts what a subagent or a tool said inside JSON of its own. The user wants only what it said. */
 function unwrapped(output: string, kind: Step["kind"]): string {
@@ -90,30 +92,16 @@ function unwrapped(output: string, kind: Step["kind"]): string {
   }
 }
 
-function describe(call: Call): Deed {
-  const { input, path } = call;
-  switch (call.name) {
-    case "shell": // without a command, it acts on one that still runs
-      return {
-        kind: "command",
-        title: input("command") || call.title,
-        input: input("command") || input("chars"),
-      };
-    case "write_file":
-      return { kind: "edit", title: path, diffs: [{ path, before: "", after: input("content") }] };
-    case "edit_file":
-      return {
-        kind: "edit",
-        title: path,
-        diffs: [{ path, before: input("old_string"), after: input("new_string") }],
-      };
-    case "read_file":
-      return { kind: "read", title: path };
-    case "web_fetch":
-      return { kind: "read", title: input("url") };
-    case "subagent":
-      return { kind: "subagent", title: call.title || input("agent"), input: input("message") };
-    default:
-      return describeOther(call);
-  }
+/** It sends no changes to files, only what its tools were given. */
+function describe({ name, title, path, input }: Call): Deed | undefined {
+  if (name === "write_file")
+    return { kind: "edit", title: path, diffs: [{ path, before: "", after: input("content") }] };
+  if (name === "edit_file")
+    return {
+      kind: "edit",
+      title: path,
+      diffs: [{ path, before: input("old_string"), after: input("new_string") }],
+    };
+  if (name === "subagent")
+    return { kind: "subagent", title: title || input("agent"), input: input("message") };
 }

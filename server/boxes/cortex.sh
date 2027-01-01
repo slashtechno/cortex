@@ -40,5 +40,10 @@ if [ -z "$id" ]; then
   id=${rows[REPLY - 1]%%$'\t'*}
 fi
 
-command=$(ask --request POST "$url/sessions/$id")
+busy=$(ask "$url/sessions/$id")
+if [ -n "$busy" ]; then
+  read -rp "$busy Stop it and go on here? [y/N] " answer
+  if [[ "$answer" != [yY]* ]]; then exit; fi
+fi
+command=$(ask --request POST "$url/sessions/$id${busy:+?stop}")
 exec bash -c "$command"

@@ -161,8 +161,9 @@ The button at the top right of a chat shows what changed, the box's browser, its
 
 Terminals there end when you leave the page. To work in the agent's own screen, run `cortex` in any terminal of the box,
 also one from `pouch ssh`, and choose a session. "Copy terminal command" in the session's menu gives the command for that
-one. It works once the session has a first message and the agent is not busy. When you quit the agent there, what was said
-appears in the chat. What you send from the web meanwhile waits until then.
+one. It works once the session has a first message. If the agent is working, `cortex` offers to stop it, and it goes on
+there. When you quit the agent, or press Stop in the web, what was said appears in the chat. What you send from the web
+meanwhile waits until then.
 
 Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.
 An HTML file is shown by itself, without other files or anything from the internet. Its scripts run only if you open

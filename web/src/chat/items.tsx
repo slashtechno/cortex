@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { lazy, memo, type ReactNode, Suspense, useMemo, useState } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
-import type { Item, Step } from "../../../server/sessions/items.ts";
+import { goOn, type Item, type Step } from "../../../server/sessions/items.ts";
 import { shortPath } from "../box/choose-folder.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
@@ -302,9 +302,14 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
 }
 
 function Note({ item, session, last }: { item: Of<"note">; session: Session; last: boolean }) {
-  const { text, error, signIn } = item.data;
+  const { text, error, signIn, stopped } = item.data;
   const [signingIn, setSigningIn] = useState(false);
   const carryOn = useAction(() => send(api.sessions[":id"]["carry-on"].$post({ param: { id: session.id } })));
+  const sayGoOn = useAction(() =>
+    send(
+      api.sessions[":id"].messages.$post({ param: { id: session.id }, json: { text: goOn, key: newKey() } }),
+    ),
+  );
   return (
     <Group gap="xs" c={error && !signIn ? "var(--bad)" : "dimmed"} role={error ? "alert" : undefined}>
       {error && !signIn && <TriangleAlert size={16} strokeWidth={1.75} />}
@@ -319,6 +324,11 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
       {error && last && !session.working && (
         <Button size="xs" onClick={() => carryOn.mutate()} loading={carryOn.isPending}>
           Try again
+        </Button>
+      )}
+      {stopped && last && !session.working && (
+        <Button size="xs" onClick={() => sayGoOn.mutate()} loading={sayGoOn.isPending}>
+          Go on
         </Button>
       )}
       {signingIn && (

@@ -51,16 +51,22 @@ export function watchTerminal(box: LiveBox, sessionId: string): Agent {
   const active = `systemctl --user --quiet is-active ${unit(sessionId)}`;
   // The user's terminal starts it a moment after it gets the command.
   const wait = `for i in $(seq 240); do ${active} && break; sleep .25; done; while ${active}; do sleep .5; done`;
+  const left = box.run(wait).then(
+    () => {
+      if (box.closed) throw new ConnectionLost();
+    },
+    () => {
+      throw new ConnectionLost();
+    },
+  );
+  const stopped = Promise.withResolvers<void>(); // or a terminal that never started it would be waited for
   return {
-    done: box.run(wait).then(
-      () => {
-        if (box.closed) throw new ConnectionLost();
-      },
-      () => {
-        throw new ConnectionLost();
-      },
-    ),
-    stop: () => void stopAgent(box, sessionId).catch(() => {}),
+    done: Promise.race([left, stopped.promise]),
+    stop: () =>
+      void stopAgent(box, sessionId).then(
+        () => stopped.resolve(),
+        () => {},
+      ),
     steer() {},
   };
 }

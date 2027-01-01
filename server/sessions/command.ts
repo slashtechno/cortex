@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { keysFor } from "../boxes/git.ts";
 import { signWithGpg } from "../boxes/gpg.ts";
 import { boxForToken, isOpen, openRunning } from "../boxes/live.ts";
-import { openInTerminal } from "./runs.ts";
+import { busyWith, openInTerminal } from "./runs.ts";
 import { boxesInUse, findSession, listSessions } from "./store.ts";
 
 /** Plain text, because shell scripts read it. */
@@ -21,13 +21,17 @@ export const commandApi = new Hono<{ Variables: { box: { userId: string; name: s
     // A title must not be able to steer the terminal.
     return c.text(sessions.map(({ id, title }) => `${id}\t${title.replace(/\p{Cc}/gu, " ")}`).join("\n"));
   })
-  .post("/sessions/:id", async (c) => {
+  .use("/sessions/:id", async (c, next) => {
     const { userId, name } = c.var.box;
     const session = findSession(c.req.param("id"));
     if (session?.user_id !== userId || session.box !== name)
       return c.text("This box has no such session.", 404);
-    return c.text(await openInTerminal(session.id));
+    await next();
   })
+  .get("/sessions/:id", (c) => c.text(busyWith(c.req.param("id"))))
+  .post("/sessions/:id", async (c) =>
+    c.text(await openInTerminal(c.req.param("id"), c.req.query("stop") !== undefined)),
+  )
   .post("/sign", async (c) => {
     const key = keysFor(c.var.box.userId, c.var.box.name).signer;
     if (key?.type !== "gpg") return c.text("Signing with GPG is off in Cortex.", 403);

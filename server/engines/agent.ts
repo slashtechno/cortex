@@ -6,23 +6,12 @@ import { methods, RequestError, type SessionConfigOption } from "@agentclientpro
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import type { Deed } from "../sessions/items.ts";
-import {
-  type Call,
-  connect,
-  describeOther,
-  hello,
-  inWords,
-  notSignedIn,
-  overAcp,
-  textPrompt,
-} from "./acp.ts";
-import { type Command, type Engine, interrupted } from "./engine.ts";
+import { connect, hello, inWords, notSignedIn, overAcp, textPrompt } from "./acp.ts";
+import type { Command, Engine } from "./engine.ts";
 import { stopAgent } from "./process.ts";
 
 const acp = overAcp({
   command: ({ account, box }) => commandOf(account, box),
-  carryOn: textPrompt(interrupted),
   async opened(agent, sessionId, options, { account, model, agentMode }) {
     for (const [category, value] of [
       ["model", model],
@@ -37,10 +26,11 @@ const acp = overAcp({
   },
   // Not in the protocol yet, but several agents have it. From another, the error means that the message waits.
   async steer(agent, sessionId, text) {
-    const reply = await agent.request("_session/steering", { sessionId, ...textPrompt(text) });
+    // When it is done already, Cortex sends the message next itself. Without this, both would.
+    const _meta = { steering: { idleBehavior: "promptRequired" } };
+    const reply = await agent.request("_session/steering", { sessionId, ...textPrompt(text), _meta });
     return (reply as { outcome: string }).outcome === "injected";
   },
-  describe,
 });
 
 export const agent: Engine = {
@@ -114,22 +104,4 @@ function valuesOf(option: SessionConfigOption | undefined) {
   return option.options
     .flatMap((entry) => ("options" in entry ? entry.options : [entry]))
     .map(({ value, name }) => ({ value, name }));
-}
-
-/** The protocol has a few kinds of tools, whatever an agent calls its own. */
-function describe(call: Call): Deed {
-  const { input, path, title } = call;
-  switch (call.kind) {
-    case "execute":
-      return { kind: "command", title: input("command") || title, input: input("command") };
-    case "edit":
-    case "delete":
-    case "move":
-      return { kind: "edit", title: path || title };
-    case "read":
-    case "fetch":
-      return { kind: "read", title: path || input("url") || title };
-    default:
-      return describeOther(call);
-  }
 }

@@ -5,8 +5,9 @@ import type { Deed, Step } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
-  /** The same agent set up the same way, but as its own interface on a terminal. Left out if it cannot be. */
-  inTerminal?(setup: Setup): Promise<Command>;
+  /** The same agent set up the same way, but as its own interface on a terminal. Left out if it cannot be.
+   * It starts with the message, if there is one. */
+  inTerminal?(setup: Setup, message?: string): Promise<Command>;
   /** Every message of the saved conversation with what followed it, oldest first. */
   history?(setup: Setup): Promise<Turn[]>;
 };

@@ -13,7 +13,7 @@ import {
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import { quote } from "../boxes/shell.ts";
+import { quote, writeTo } from "../boxes/shell.ts";
 import type { Deed, Step } from "../sessions/items.ts";
 import {
   type Agent,
@@ -44,6 +44,7 @@ export const claude: Engine = {
     const messages = inbox(run.prompt ?? interrupted);
     const conversation = query({ prompt: messages.stream, options: optionsFor(run) });
     let working = true;
+    let inBackground = 0;
     const steered = new Map<string, number>();
 
     const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
@@ -63,7 +64,15 @@ export const claude: Engine = {
           throw new Error(message.errors.join("\n") || "Claude Code stopped early.");
         }
         read(message);
-        if (message.type === "result" && messages.waiting === 0) {
+        if (message.type === "system" && message.subtype === "background_tasks_changed")
+          inBackground = message.tasks.filter(({ ambient }) => !ambient).length;
+        // A reply is not the end: Claude goes on by itself when something in the background is done. Until then it
+        // must be able to hear from the user.
+        const idle =
+          message.type === "system" &&
+          message.subtype === "session_state_changed" &&
+          message.state === "idle";
+        if (idle && messages.waiting === 0 && inBackground === 0) {
           working = false;
           // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
           Promise.race([naming, sleep(10_000)]).then(messages.close);
@@ -128,6 +137,7 @@ function setupFor(setup: Setup) {
   const env: Record<string, string> = {
     ...programs.claude.env(accountFolder(account.id)),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1", // or it never says that it is idle
   };
   if (account.kind === "anthropic") {
     env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${box.port}/models`;
@@ -161,12 +171,15 @@ function setupFor(setup: Setup) {
   return { env, flags };
 }
 
-async function inTerminal(setup: Setup): Promise<Command> {
+async function inTerminal(setup: Setup, message?: string): Promise<Command> {
   const { env, flags } = setupFor(setup);
   await shareSkills(setup.box, env);
   await skipQuestions(setup);
   const args = Object.entries(flags).map(([name, value]) => `--${name}=${value}`);
-  return { env, command: [programs.claude.path, `--resume=${setup.agentId}`, ...args] };
+  return {
+    env,
+    command: [programs.claude.path, `--resume=${setup.agentId}`, ...(message ? [message] : []), ...args],
+  };
 }
 
 /** Has Claude Code read the skills in ~/.agents/skills, as fx and others do. It looks in the folder of its account. */
@@ -177,13 +190,13 @@ function shareSkills(box: LiveBox, env: Record<string, string>) {
 
 /** Answers what Claude Code asks in a terminal the first time: a theme, and whether to trust the folder. */
 async function skipQuestions({ box, account, folder }: Setup) {
-  const file = quote(`${accountFolder(account.id)}/.claude.json`);
-  const { out } = await box.run(`cat ${file}`);
+  const file = `${accountFolder(account.id)}/.claude.json`;
+  const { out } = await box.run(`cat ${quote(file)}`);
   const settings = JSON.parse(out || "{}");
   settings.hasCompletedOnboarding = true;
   settings.projects ??= {};
   settings.projects[folder] = { ...settings.projects[folder], hasTrustDialogAccepted: true };
-  await box.run(`cat > ${file}`, JSON.stringify(settings, null, 2));
+  await box.run(writeTo(file), JSON.stringify(settings, null, 2));
 }
 
 /**
@@ -198,8 +211,9 @@ async function history(setup: Setup): Promise<Turn[]> {
   for (const line of out.split("\n").filter(Boolean)) {
     const entry = JSON.parse(line) as SessionStoreEntry;
     if (entry.isSidechain) continue; // a subagent's
-    // Only what somebody asked has a source. Summaries and the output of commands like /model do not.
-    if (entry.promptSource) turns.push({ id: entry.uuid!, text: promptIn(entry.message), events: [] });
+    // Only a message has a source. Summaries and the output of commands like /model do not. Claude Code's own is "system".
+    if (entry.promptSource && entry.promptSource !== "system")
+      turns.push({ id: entry.uuid!, text: promptIn(entry.message), events: [] });
     else if (entry.type === "assistant" || entry.type === "user") read(entry as unknown as SDKMessage);
   }
   return turns;
@@ -350,12 +364,27 @@ function reader(on: Run["on"]) {
       for (const block of message.message.content) {
         const step = block.type === "tool_result" && steps.get(block.tool_use_id);
         if (!step) continue;
-        step.status = block.is_error ? "failed" : "done";
+        step.status = block.is_error ? "failed" : goesOn(message.tool_use_result) ? "running" : "done";
         step.output = plainText(block.content);
         on({ type: "step", step });
       }
     }
+
+    if (message.type === "system" && message.subtype === "task_notification") {
+      const step = steps.get(message.tool_use_id ?? "");
+      // One that the agent waited for says the same just before its result.
+      if (step?.status !== "running" || step.output === undefined) return;
+      step.status = message.status === "failed" ? "failed" : "done";
+      step.output += `\n\n${message.status === "stopped" ? "Stopped." : message.summary}`;
+      on({ type: "step", step });
+    }
   };
+}
+
+/** If a command or a subagent goes on in the background. Claude Code moves a command there when it takes long. */
+function goesOn(result: unknown) {
+  const { backgroundTaskId, status } = Object(result) as { backgroundTaskId?: string; status?: string };
+  return Boolean(backgroundTaskId) || status === "async_launched";
 }
 
 function plainText(content: unknown): string {

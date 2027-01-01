@@ -60,9 +60,14 @@ export type Approval = {
   site?: { connection: string; host: string };
 };
 
+/** What an agent is told after the user stopped it, or took it to a terminal, in the middle of its work. */
+export const goOn = "Go on.";
+
 export type Note = {
   text: string;
   error?: boolean;
+  /** Set when the user stopped it, so that it can be told to go on. */
+  stopped?: boolean;
   /** Set when an account has to be signed in to in this box. */
   signIn?: string;
 };

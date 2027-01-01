@@ -22,7 +22,7 @@ import { fx } from "../engines/fx.ts";
 import { installed, programs } from "../engines/install.ts";
 import { stopAgent, terminalCommand, watchTerminal } from "../engines/process.ts";
 import { instructionsFor } from "./instructions.ts";
-import type { ApprovalItem, Deed, Item, Note, UserItem } from "./items.ts";
+import { type ApprovalItem, type Deed, goOn, type Item, type Note, type UserItem } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -105,21 +105,35 @@ export async function stopSession(sessionId: string) {
   await job.finished;
 }
 
+/** What a session is busy with, or nothing. */
+export function busyWith(sessionId: string): string {
+  if (!jobs.has(sessionId)) return "";
+  return getSession(sessionId).terminal === null ? "It is working." : "It is open in another terminal.";
+}
+
 /** Gets a session ready for a terminal in its box, and returns the command that opens it there. */
-export async function openInTerminal(sessionId: string): Promise<string> {
+export async function openInTerminal(sessionId: string, stopFirst = false): Promise<string> {
   const session = getSession(sessionId);
-  if (session.terminal !== null && jobs.has(sessionId)) throw new Error("It is already open in a terminal.");
-  if (jobs.has(sessionId)) throw new Error("It is working. Wait until it is done, or stop it in Cortex.");
+  const account = accountOf(session);
+  const { inTerminal, history } = engines[kinds[account.kind].engine];
+  // All of this before stopping it, or its work would be cut off for nothing.
+  if (!inTerminal || !history)
+    throw new Error(`${account.name} cannot open it. Start the agent itself here instead.`);
   if (!session.agent_id)
     throw new Error("Nothing has been said in it yet. Send the first message in Cortex.");
+  const message = jobs.has(sessionId) && session.terminal === null ? goOn : undefined;
+  if (stopFirst) await stopSession(sessionId);
+  if (stopFirst && message)
+    addItem(sessionId, { type: "note", data: { text: "Stopped, to go on in a terminal.", stopped: true } });
+  if (jobs.has(sessionId))
+    throw new Error(`${busyWith(sessionId)} Run cortex again to stop it and go on here.`);
   return workAfter(sessionId, async (job) => {
-    const { engine, setup } = await prepare(sessionId, job, await boxOf(sessionId));
-    if (!engine.inTerminal || !engine.history)
-      throw new Error(`${setup.account.name} cannot open it. Start the agent itself here instead.`);
-    const last = (await engine.history(setup)).at(-1)?.id ?? "";
-    const command = await engine.inTerminal(setup);
+    const { setup } = await prepare(sessionId, job, await boxOf(sessionId));
+    const last = (await history(setup)).at(-1)?.id ?? "";
+    const command = await inTerminal(setup, message);
     await stopAgent(setup.box, sessionId); // reading the history may have used its service
-    updateSession(sessionId, { terminal: last });
+    // What was said in an earlier terminal may not have been read yet.
+    updateSession(sessionId, { terminal: getSession(sessionId).terminal ?? last });
     return terminalCommand(setup.box, sessionId, setup.folder, command);
   });
 }
@@ -301,11 +315,16 @@ const unsentIn = (sessionId: string, after = 0) =>
     (item) => item.id > after && item.type === "user" && !item.data.sent,
   ) as UserItem[];
 
+function accountOf({ user_id, account_id }: Session) {
+  const account = findAccount(user_id, account_id);
+  if (!account) throw new Error("The account this session used was removed. Choose another model.");
+  return account;
+}
+
 /** What the session's agent needs, with the agent itself installed. */
 async function prepare(sessionId: string, job: Job, box: LiveBox) {
   const session = getSession(sessionId);
-  const account = findAccount(session.user_id, session.account_id);
-  if (!account) throw new Error("The account this session used was removed. Choose another model.");
+  const account = accountOf(session);
   job.accountId = account.id;
   const { engine } = kinds[account.kind];
   if (engine !== "agent") {
