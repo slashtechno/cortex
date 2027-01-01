@@ -12,7 +12,7 @@ async function join(name: string, admin = false) {
   const answer = await api.request(`/invite/${issueToken(user.id, "invite")}`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: "http://localhost" },
-    body: JSON.stringify({ password: "a long password" }),
+    body: JSON.stringify({ name, password: "a long password" }),
   });
   assert.equal(answer.status, 200, await answer.text());
   const cookie = answer.headers.get("set-cookie")!.split(";")[0]!;

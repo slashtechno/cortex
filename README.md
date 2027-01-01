@@ -1,4 +1,35 @@
 # Cortex
 
-A self-hosted home for AI agents. This branch is a rewrite in progress and does not run yet.
-[AGENTS.md](AGENTS.md) says what it is meant to be.
+Give work to coding agents from any browser, and come back to it when it is done. Claude Code or
+[fx](https://github.com/vercel-labs/fx) works in a small Linux machine of yours, made by
+[pouch](https://github.com/slashtechno/pouch). It keeps going with your laptop closed.
+
+- **Any model.** A Claude or ChatGPT plan, an API key, Ollama Cloud, or a model on your own machine.
+- **You see what happens.** Every step is in the chat, with the files it changed, pictures of the pages it
+  tried, and a terminal. Edit a message to go back, and the files go back too.
+- **It asks first.** Choose in each session whether the agent asks before every change, or only when it is unsure.
+- **It reaches what you connect.** Mail, a calendar, Notion and other MCP servers, and your own browser on the
+  sites you allow. Your passwords stay in Cortex.
+- **It works while you are away.** A schedule starts a session, or continues one. Your phone tells you about the result.
+
+## Start
+
+You need a pouch server and Docker.
+
+```sh
+git clone https://github.com/slashtechno/cortex && cd cortex
+docker compose up -d --build
+docker compose logs cortex    # has a link in it: open it and choose a password
+```
+
+Cortex then asks for the address of your pouch server and an account for models.
+[Installing](docs/install.md) has other ways: both on one computer, HTTPS, and your phone.
+
+## More
+
+- [Installing](docs/install.md), updating and backups
+- [Security](docs/security.md): what is protected from what, and what is not
+- [AGENTS.md](AGENTS.md): how the code is arranged, for people too
+- [Roadmap](ROADMAP.md)
+
+[MIT](LICENSE)

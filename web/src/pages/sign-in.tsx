@@ -120,23 +120,28 @@ export function SignInPage() {
 export function InvitePage() {
   const { token = "" } = useParams();
   const navigate = useNavigate();
+  const [chosenName, setName] = useState<string>();
   const [password, setPassword] = useState("");
   const invite = useQuery({
     queryKey: ["invite", token],
     queryFn: () => send(api.invite[":token"].$get({ param: { token } })),
     retry: false,
   });
-  const accept = useAction(() => send(api.invite[":token"].$post({ param: { token }, json: { password } })), {
-    onSuccess: async () => {
-      navigate("/", { replace: true });
-      await enter();
+  const name = chosenName ?? invite.data?.name ?? "";
+  const accept = useAction(
+    () => send(api.invite[":token"].$post({ param: { token }, json: { name, password } })),
+    {
+      onSuccess: async () => {
+        navigate("/", { replace: true });
+        await enter();
+      },
+      shown: true,
     },
-    shown: true,
-  });
+  );
   return (
     <Card title="Welcome to Cortex">
       <Loaded query={invite}>
-        {({ name }) => (
+        {() => (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -147,7 +152,7 @@ export function InvitePage() {
               <TextInput
                 label="Name"
                 value={name}
-                readOnly
+                onChange={(event) => setName(event.currentTarget.value)}
                 autoComplete="username"
                 description="You sign in with this."
               />
@@ -164,7 +169,7 @@ export function InvitePage() {
                 type="submit"
                 variant="filled"
                 loading={accept.isPending}
-                disabled={password.length < 10}
+                disabled={!name.trim() || password.length < 10}
               >
                 Continue
               </Button>

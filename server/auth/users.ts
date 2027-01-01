@@ -35,6 +35,9 @@ export function addUser(name: string, admin = false): User {
 
 export const deleteUser = (id: string) => db.prepare("DELETE FROM users WHERE id = ?").run(id);
 
+export const setName = (id: string, name: string) =>
+  db.prepare("UPDATE users SET name = ? WHERE id = ?").run(name, id);
+
 export const setTotp = (id: string, secret: string) =>
   db.prepare("UPDATE users SET totp = ? WHERE id = ?").run(secret, id);
 

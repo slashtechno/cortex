@@ -124,7 +124,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
       {own && (
         <TextInput
           label="Address"
-          description="As Cortex reaches it. It has to work like OpenAI's."
+          description="It has to work like OpenAI's. From Docker, this computer is host.docker.internal."
           placeholder="http://localhost:8080/v1"
           value={url}
           onChange={(event) => setUrl(event.currentTarget.value)}

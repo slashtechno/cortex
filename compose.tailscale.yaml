@@ -1,0 +1,21 @@
+# Adds HTTPS on your tailnet, as a machine of its own there.
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.84.0
+    hostname: ${TS_NAME:-cortex}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /serve.json
+    volumes: [tailscale:/var/lib/tailscale]
+    configs: [{ source: serve, target: /serve.json }]
+
+configs:
+  serve:
+    content: |
+      {"TCP": {"443": {"HTTPS": true}},
+       "Web": {"$${TS_CERT_DOMAIN}:443": {"Handlers": {"/": {"Proxy": "http://cortex:8792"}}}}}
+
+volumes:
+  tailscale:

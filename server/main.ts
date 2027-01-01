@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
+import { startBackups } from "./backup.ts";
 import { answerTerminal } from "./boxes/terminal.ts";
 import { answerBrowser } from "./connections/browser.ts";
 import { startPush } from "./push/send.ts";
@@ -20,6 +21,20 @@ const address = process.env.CORTEX_URL ?? `http://localhost:${port}`;
 const app = new Hono()
   .use(secureHeaders())
   .route("/api", api)
+  // For the page only: files from boxes come with a stricter one. Pictures from elsewhere are refused, because
+  // an agent that was tricked could put what it knows in the address of one.
+  .use(
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "blob:"],
+        fontSrc: ["'self'", "data:"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    }),
+  )
   .use("/*", serveStatic({ root: "web/dist" }))
   .get("/*", serveStatic({ path: "web/dist/index.html" })); // the page itself decides what to show
 
@@ -30,6 +45,7 @@ server.on("upgrade", (request, socket, head) =>
 server.listen(port, host, () => console.log(`Cortex is at ${address}`));
 
 answerBoxes();
+startBackups();
 startPush();
 resumeSessions();
 startSchedules();

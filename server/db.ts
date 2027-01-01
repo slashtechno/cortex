@@ -18,8 +18,10 @@ export function openDb(folder: string): Db {
   return db;
 }
 
+export const dataFolder = process.env.CORTEX_DATA ?? "data";
+
 /** The one database of this Cortex. */
-export const db = openDb(process.env.CORTEX_DATA ?? "data");
+export const db = openDb(dataFolder);
 
 /** Runs the numbered files in migrations/ that this database has not had yet. */
 function migrate(db: Db) {

@@ -65,10 +65,14 @@ export const ways = new Hono()
     if (!user) return c.json({ error: "This link was used or is too old. Ask for a new one." }, 404);
     return c.json({ name: user.name });
   })
-  .post("/invite/:token", body(z.object({ password })), async (c) => {
+  .post("/invite/:token", body(z.object({ name, password })), async (c) => {
     const user = users.userForToken(c.req.param("token"), "invite");
     if (!user) return c.json({ error: "This link was used or is too old. Ask for a new one." }, 404);
-    await users.setPassword(user.id, c.req.valid("json").password);
+    const { name, password } = c.req.valid("json");
+    const other = users.userByName(name);
+    if (other && other.id !== user.id) return c.json({ error: "Somebody already has that name" }, 409);
+    users.setName(user.id, name);
+    await users.setPassword(user.id, password);
     users.setTotp(user.id, ""); // a reset is also for a lost phone
     users.revokeTokens(user.id);
     signIn(c, user);

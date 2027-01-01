@@ -1,0 +1,35 @@
+# Adds a pouch server, for trying everything on one computer. Boxes and their apps are then only
+# reachable from this computer. For more, run pouch by itself, as its own guide describes.
+services:
+  cortex:
+    # Both have to find pouch at the same address: Cortex, and your browser when you connect the two.
+    # So Cortex shares pouch's network, and its port is opened below.
+    network_mode: service:pouch
+    ports: !reset []
+    extra_hosts: !reset []
+    environment:
+      CORTEX_POUCH_URL: http://localhost:8080
+
+  pouch:
+    build: https://github.com/slashtechno/pouch.git
+    init: true
+    restart: unless-stopped
+    environment:
+      POUCH_URL: http://localhost:8080
+      POUCH_APP_DOMAIN: localhost
+      POUCH_ADDR: 0.0.0.0:8080
+      POUCH_DATA: /data
+      POUCH_VM: podman
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8792:8792"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # Pouch runs the boxes inside this container, which takes rights on the machine. The boxes do not get them.
+    privileged: true
+    cgroup: host
+    tmpfs: /run
+    stop_grace_period: 5m
+    volumes: [pouch:/data, boxes:/boxes, podman:/var/lib/containers, /dev:/dev]
+
+volumes:
+  pouch:
+  boxes:
+  podman:

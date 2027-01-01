@@ -1,0 +1,20 @@
+# Cortex on its own, for when you have a pouch server. docs/install.md has the other ways.
+# Settings go in the file .env beside this one, a line each.
+name: cortex
+
+services:
+  cortex:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      CORTEX_URL: ${CORTEX_URL:-http://localhost:8792}
+      CORTEX_POUCH_URL: ${CORTEX_POUCH_URL:-}
+      TZ: ${TZ:-}
+    ports: ["${CORTEX_BIND:-127.0.0.1}:8792:8792"]
+    # A model server on this machine is at host.docker.internal.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [data:/data]
+
+volumes:
+  data:
