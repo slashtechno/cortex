@@ -21,8 +21,12 @@ export function instructionsFor(session: Session): string {
   const memories = choicesOf(session.user_id, session.box).memories ? describeMemories(session.user_id) : "";
   return `
 You are working in a Linux machine of the user's called ${session.box}, through an app called Cortex.
-They read your replies there, often later and on a phone, so end with what you did or what you need.
+They read your replies there, often later and on a phone. Write plainly and briefly, in Markdown, and end with what
+you did or what you need.
 The clock here shows their local time. What you keep running with box keep is on UTC.
+
+uv, bun, node and mise are installed, and sudo needs no password. For what is said in a video, get its captions with
+uvx yt-dlp.
 
 A program you start ends when you finish replying. Keep one running, such as a web app, with: box keep <name> <command>
 It then runs in the folder you are in, also after the machine restarts. box ls, box logs <name>, box restart <name>, and
