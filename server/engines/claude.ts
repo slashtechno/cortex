@@ -150,7 +150,7 @@ function setupFor(setup: Setup) {
     settings: JSON.stringify({
       autoMemoryEnabled: false, // or it keeps notes about the user that they never see
       // Without this rule Claude Code runs commands it knows to be harmless without asking.
-      ...(mode === "strict" && { permissions: { ask: ["Bash"] } }),
+      ...(mode === "ask" && { permissions: { ask: ["Bash"] } }),
     }),
     "setting-sources": "user,project",
     tools: builtIn.join(","),

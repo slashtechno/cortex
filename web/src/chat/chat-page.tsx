@@ -26,18 +26,10 @@ import { Panes } from "../box/panes.tsx";
 import { Terminals } from "../box/terminal.tsx";
 import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
+import { ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
-import {
-  api,
-  type Session,
-  send,
-  useAction,
-  useAsksAbout,
-  useSchedules,
-  useSessions,
-  useStart,
-} from "../lib/api.ts";
+import { api, type Session, send, useAction, useSchedules, useSessions, useStart } from "../lib/api.ts";
 import { loadItems } from "../lib/live.ts";
 import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Browser } from "./browser.tsx";
@@ -82,7 +74,6 @@ function Chat({ session }: { session: Session }) {
     session.model === start.model?.model &&
     session.account_id === start.model.account_id &&
     session.agent_mode === (start.model.agent_mode ?? null);
-  const asksAbout = useAsksAbout(session.account_id);
   const change = useAction(
     (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
     {
@@ -147,9 +138,6 @@ function Chat({ session }: { session: Session }) {
                     : "Reply"
               }
               box={box}
-              mode={session.mode}
-              onMode={(mode) => change.mutate({ mode })}
-              asksAbout={asksAbout}
               onSend={async (text, key) => {
                 await send(api.sessions[":id"].messages.$post({ param, json: { text, key } }));
                 log.current?.scrollToBottom();
@@ -167,6 +155,11 @@ function Chat({ session }: { session: Session }) {
                   : undefined
               }
             >
+              <ModePicker
+                account={session.account_id}
+                value={session.mode}
+                onChange={(mode) => change.mutate({ mode })}
+              />
               <ModelPicker
                 box={box}
                 value={

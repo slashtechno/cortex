@@ -48,9 +48,9 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 ## What asks first
 
-"Ask before every change" is on or off for each session. Off is called Auto here. This is how both work with Claude Code and fx:
+Each session is set to Ask or Auto, beside its model. This is how both work with Claude Code and fx:
 
-|                                      | On                                            | Off: Auto                                 |
+|                                      | Ask                                           | Auto                                      |
 | ------------------------------------ | --------------------------------------------- | ----------------------------------------- |
 | Commands, and changes to files       | asks                                          | the agent's own reviewer decides, below   |
 | Reading files in the box             | Claude Code asks outside the session's folder | does not ask                              |
@@ -68,8 +68,8 @@ In Auto, a mail to your own address is sent without asking.
 "Auto" is a filter, not a wall. The reviewer is a model and can be wrong. For fx with an API key or your own server it is the session's own model, unless you choose another in the account. A tool you turned off is not there in either mode.
 
 Another agent decides by itself when to ask about commands and files, so the first two rows are not true for it. OpenCode
-asks nothing in its box unless you set it up to. The switch is called "Ask before every change outside the box" there, and
-decides about the rest of the table, which Cortex does itself.
+asks nothing in its box unless you set it up to. Ask and Auto
+decide about the rest of the table, which Cortex does itself.
 
 A message to a session in the same box is sent without asking in Auto. For a session in another box, the
 stricter of the two boxes' settings decides. Nothing

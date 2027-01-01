@@ -1,6 +1,6 @@
 // Where a message is written: on Home for a new session, and in every chat.
 import { ActionIcon, Group, Menu, Textarea, Tooltip } from "@mantine/core";
-import { ArrowUp, Paperclip, Plus, RotateCcw, ShieldQuestion, Square } from "lucide-react";
+import { ArrowUp, Paperclip, Plus, RotateCcw, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { newKey, useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
@@ -9,17 +9,11 @@ import classes from "./composer.module.css";
 import { Tag } from "./tag.tsx";
 import { IconButton, Problem } from "./ui.tsx";
 
-export type Mode = "strict" | "auto";
-
 export function Composer(props: {
   draft: string;
   placeholder: string;
   /** The key is the same when the same text is sent again after a problem. */
   onSend: (text: string, key: string) => Promise<unknown>;
-  mode: Mode;
-  onMode: (mode: Mode) => void;
-  /** What it asks before, such as "every change". */
-  asksAbout: string;
   /** Where files go that are attached. Null when there is no box to put them in yet. */
   box: string | null;
   /** The choices for this message, such as the model. */
@@ -100,7 +94,7 @@ export function Composer(props: {
           sendNow();
         }}
       />
-      {(files.length > 0 || props.mode === "strict" || props.tags) && (
+      {(files.length > 0 || props.tags) && (
         <Group gap={6} pb={6}>
           {files.map((file) => (
             <Tag
@@ -110,13 +104,6 @@ export function Composer(props: {
               onRemove={() => setFiles(files.filter((other) => other !== file))}
             />
           ))}
-          {props.mode === "strict" && (
-            <Tag
-              icon={<ShieldQuestion size={14} />}
-              name={`Asks before ${props.asksAbout}`}
-              onRemove={() => props.onMode("auto")}
-            />
-          )}
           {props.tags}
         </Group>
       )}
@@ -132,11 +119,6 @@ export function Composer(props: {
             <Menu.Item leftSection={<Paperclip size={16} />} onClick={() => picker.current?.click()}>
               Attach files
             </Menu.Item>
-            {props.mode === "auto" && (
-              <Menu.Item leftSection={<ShieldQuestion size={16} />} onClick={() => props.onMode("strict")}>
-                Ask before {props.asksAbout}
-              </Menu.Item>
-            )}
             {props.menu}
           </Menu.Dropdown>
         </Menu>

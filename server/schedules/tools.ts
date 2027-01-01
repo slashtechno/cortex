@@ -62,7 +62,7 @@ export const scheduleTools: Tool[] = [
       const where = stays
         ? "Where it runs stays the same."
         : new_session
-          ? `In a new session each time, in ${session.folder}, with ${session.model}${session.mode === "strict" ? ", asking before every change" : ""}.`
+          ? `In a new session each time, in ${session.folder}, with ${session.model}${session.mode === "ask" ? ", asking before every change" : ""}.`
           : "In this session.";
       return {
         title: `${id ? "Change a schedule" : "Create a schedule"}: ${describeTiming(timing)}`,

@@ -88,8 +88,8 @@ for (const [agent, kind, where] of [
       assert.match(lastText(items), /finished/i);
     });
 
-    test("in Strict, asks before each command and change, and no means no", own, async () => {
-      const session = start("strict");
+    test("in Ask, asks before each command and change, and no means no", own, async () => {
+      const session = start("ask");
       // One at a time, because OpenCode waits for the user after a no.
       for (const task of [
         "Run `ls`",
@@ -118,7 +118,7 @@ for (const [agent, kind, where] of [
     test("signs a commit with a key that is not in the box", async () => {
       createPushKey(user);
       changeGit(user, { sign: "push", name: "Robin Example", email: "robin@example.com" });
-      const session = start("strict");
+      const session = start("ask");
       sendMessage(
         session.id,
         "Run exactly this and nothing else: `git init -q . && echo hi > a && git add a && git commit -qm first`. Then say done.",

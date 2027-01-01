@@ -20,7 +20,7 @@ export type Setup = {
   sessionId: string;
   account: Account;
   model: string;
-  mode: "strict" | "auto";
+  mode: "ask" | "auto";
   /** One of the modes that an agent of the user's has of its own. Null for its usual one. */
   agentMode: string | null;
   folder: string;

@@ -13,7 +13,7 @@ Use Claude Code with a Claude plan or key. Use [fx](https://github.com/vercel-la
 or a model on your own machine. Or add another agent, such as [OpenCode](https://opencode.ai) with its free models.
 
 You see every step, the files that changed, and the box's browser live. Edit a message to go back, and the files can go
-back too. Turn on "Ask before every change" when you want to look at each one first.
+back too. Choose Ask instead of Auto when you want to look at each change first.
 
 A schedule gives agents work while you are away, and your phone tells you about the result.
 

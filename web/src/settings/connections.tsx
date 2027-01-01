@@ -331,7 +331,7 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
       )}
       <Input.Wrapper
         label="Tools"
-        description="A session that asks before every change does so whatever you choose here."
+        description="A session set to Ask asks before every change, whatever you choose here."
       >
         <Stack gap="xs" mt="xs">
           {tools.map(({ name, reads, usual, exception }) => (

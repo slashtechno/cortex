@@ -34,17 +34,17 @@ const waiting = (session: Session) =>
     ({ type, data }) => type === "approval" && "answer" in data && data.answer === "waiting",
   );
 
-test("a tool the user allowed runs unasked in Auto, but never in Strict, and one that is off is gone", async () => {
+test("a tool the user allowed runs unasked in Auto, but never in Ask, and one that is off is gone", async () => {
   // Nothing listens there, so a tool that runs fails, and one that asks does not.
   const data = { url: "http://127.0.0.1:1/mcp", secret: "x", oauth: {}, tools: [] as object[] };
   data.tools = [{ name: "write", description: "", schema: { type: "object" }, reads: false }];
   const id = addConnection(user, { name: "Notes", kind: "mcp", data: data as never });
-  const [strict, auto] = [start("strict"), start("auto")];
+  const [ask, auto] = [start("ask"), start("auto")];
   assert.match(await useTool(auto, "notes_write", {}), /Waiting for the user/);
   await answerApproval(waiting(auto)[0]!, true, true);
   assert.deepEqual(getConnection(user, id).rules, { write: "allow" });
   await assert.rejects(useTool(auto, "notes_write", {}));
-  assert.match(await useTool(strict, "notes_write", {}), /Waiting for the user/);
+  assert.match(await useTool(ask, "notes_write", {}), /Waiting for the user/);
 
   saveConnection({ ...getConnection(user, id), rules: { write: "off" } });
   await assert.rejects(useTool(auto, "notes_write", {}), /no tool notes_write/);

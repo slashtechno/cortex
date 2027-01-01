@@ -6,7 +6,7 @@ export type ModelChoice = { account_id: string; model: string; agent_mode?: stri
 
 export type Defaults = {
   model?: ModelChoice;
-  mode?: "strict" | "auto";
+  mode?: "ask" | "auto";
 };
 
 /** What holds when each level can change what the ones before it say. */

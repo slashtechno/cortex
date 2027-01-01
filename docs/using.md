@@ -49,7 +49,7 @@ Some things are different from Claude Code and fx:
 
 - The agent decides when to ask before commands and file changes, and OpenCode normally never does. If it has modes of its own,
   you can choose one beside the model. Mail, your browser and everything else Cortex does still follows
-  "Ask before every change outside the box".
+  Auto or Ask.
 - If the agent can take a message while it works, it gets yours right away. If not, Cortex sends it when the agent is done.
 - `cortex` in a terminal cannot open its sessions. Start the agent itself there.
 

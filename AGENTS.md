@@ -90,23 +90,23 @@ When two conflict, the earlier one wins.
 
 One word for each thing, in the UI, the code and the docs.
 
-| Word              | Means                                                         | Not                   |
-| ----------------- | ------------------------------------------------------------- | --------------------- |
-| session           | a conversation with an agent, working in a folder of a box    | task, thread, run     |
-| chat              | what is on the screen of a session                            | conversation, log     |
-| message           | what the user or another session sends                        | prompt                |
-| memory            | what the user wants agents to know, in every box              | skill, note, rule     |
-| connection        | what agents can use besides their box: mail, a calendar, MCP  | integration, plugin   |
-| step              | one thing an agent did: a command, a change, a tool call      | action, tool use      |
-| box               | a machine of the pouch server                                 | sandbox, container    |
-| account           | where models come from: a plan, a key or an address           | provider              |
-| allow, refuse     | the two answers to an approval                                | approve, deny, reject |
-| create            | a new thing that did not exist                                | make, add             |
-| add               | something that exists already, such as an account or a person | create                |
-| delete            | gone for good                                                 | remove                |
-| remove            | Cortex lets go of it, and it may live on elsewhere            | delete                |
-| Auto              | "Ask before every change" is off. The UI says only On and Off | mode                  |
-| sign in, sign out |                                                               | log in, authenticate  |
+| Word              | Means                                                          | Not                     |
+| ----------------- | -------------------------------------------------------------- | ----------------------- |
+| session           | a conversation with an agent, working in a folder of a box     | task, thread, run       |
+| chat              | what is on the screen of a session                             | conversation, log       |
+| message           | what the user or another session sends                         | prompt                  |
+| memory            | what the user wants agents to know, in every box               | skill, note, rule       |
+| connection        | what agents can use besides their box: mail, a calendar, MCP   | integration, plugin     |
+| step              | one thing an agent did: a command, a change, a tool call       | action, tool use        |
+| box               | a machine of the pouch server                                  | sandbox, container      |
+| account           | where models come from: a plan, a key or an address            | provider                |
+| allow, refuse     | the two answers to an approval                                 | approve, deny, reject   |
+| create            | a new thing that did not exist                                 | make, add               |
+| add               | something that exists already, such as an account or a person  | create                  |
+| delete            | gone for good                                                  | remove                  |
+| remove            | Cortex lets go of it, and it may live on elsewhere             | delete                  |
+| Auto, Ask         | a model checks what the agent does, or the user is asked first | strict, permission mode |
+| sign in, sign out |                                                                | log in, authenticate    |
 
 ## Polish through simplicity
 

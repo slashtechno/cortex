@@ -74,11 +74,6 @@ export const modelsOf = (id: string, box: string | null) =>
     staleTime: box ? 10 * 60_000 : 0,
     retry: false,
   });
-/** What "Ask before …" covers. An agent that the user added decides by itself what it asks about in the box. */
-export function useAsksAbout(accountId: string | null | undefined) {
-  const kind = useAccounts().data?.find(({ id }) => id === accountId)?.kind;
-  return kind === "agent" ? "every change outside the box" : "every change";
-}
 export const useConnections = () =>
   useQuery({ queryKey: ["connections"], queryFn: () => send(api.connections.$get()) });
 export const useMemories = () =>

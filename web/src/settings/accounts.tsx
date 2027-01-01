@@ -114,11 +114,7 @@ function Reviewer(props: { account: Account; value: string; onChange: (model: st
   if (props.value && !data?.models.includes(props.value))
     choices.unshift({ value: props.value, label: props.value });
   return (
-    <Input.Wrapper
-      label="Model that checks commands"
-      description={'Used when "Ask before every change" is off.'}
-      error={error?.message}
-    >
+    <Input.Wrapper label="Model that checks commands" description="Used in Auto." error={error?.message}>
       <Box my={6}>
         <Picker
           label="Model that checks commands"

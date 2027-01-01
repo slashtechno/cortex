@@ -7,7 +7,8 @@ import { useNavigate } from "react-router";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import { ChooseFolder, shortPath, usualFolder } from "../box/choose-folder.tsx";
 import { NewBox } from "../box/new-box.tsx";
-import { Composer, type Mode } from "../components/composer.tsx";
+import { Composer } from "../components/composer.tsx";
+import { type Mode, ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
 import { SessionRow } from "../components/session-row.tsx";
@@ -18,7 +19,6 @@ import {
   type Session,
   send,
   useAccounts,
-  useAsksAbout,
   useBoxes,
   usePouch,
   useSessions,
@@ -127,7 +127,6 @@ function Start() {
   const start = useStart(box);
   const mode = chosenMode ?? start?.mode ?? "auto";
   const model = chosenModel ?? start?.model ?? null;
-  const asksAbout = useAsksAbout(model?.account_id);
   const restore = () => {
     setModel(undefined);
     setMode(undefined);
@@ -152,10 +151,7 @@ function Start() {
         draft="new"
         placeholder="What should be done?"
         box={box}
-        mode={mode}
         onRestore={chosenModel || chosenMode ? restore : undefined}
-        onMode={setMode}
-        asksAbout={asksAbout}
         tags={
           folder !== usualFolder && (
             <Tag
@@ -197,6 +193,7 @@ function Start() {
           footer={{ label: "New box", run: () => setMaking("") }}
           empty="No boxes yet"
         />
+        <ModePicker account={model?.account_id} value={mode} onChange={setMode} />
         <ModelPicker box={box} value={model} onChange={setModel} />
       </Composer>
       <Problem error={boxes.error} onRetry={boxes.refetch} />

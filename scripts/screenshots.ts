@@ -81,7 +81,7 @@ addItem(prices, {
     ],
   },
 });
-updateSession(prices, { seen: 0, mode: "strict", working: 1 });
+updateSession(prices, { seen: 0, mode: "ask", working: 1 });
 
 const schedule = (text: string, timing: string, box: string) =>
   saveSchedule(user, {

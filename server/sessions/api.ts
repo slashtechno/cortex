@@ -22,7 +22,7 @@ const settings = z.object({
   model: z.string().min(1, "Choose a model"),
   account_id: z.string().min(1, "Choose a model"),
   agent_mode: z.string().nullish(),
-  mode: z.enum(["strict", "auto"]),
+  mode: z.enum(["ask", "auto"]),
 });
 
 /** Where a new session works. */
@@ -33,7 +33,7 @@ export const place = {
 
 export const defaults = z.object({
   model: z.object({ account_id: z.string(), model: z.string(), agent_mode: z.string().nullish() }).optional(),
-  mode: z.enum(["strict", "auto"]).optional(),
+  mode: z.enum(["ask", "auto"]).optional(),
 });
 
 const noAccount = { error: "That account was removed. Choose another model." };

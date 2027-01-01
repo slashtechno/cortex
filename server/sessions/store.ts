@@ -13,7 +13,7 @@ export type Session = {
   model: string;
   /** Which of its own modes the agent works in, if it is one that the user added. Null for its usual one. */
   agent_mode: string | null;
-  mode: "strict" | "auto";
+  mode: "ask" | "auto";
   working: number;
   /** 1 while an approval waits for the user. */
   waiting: number;
