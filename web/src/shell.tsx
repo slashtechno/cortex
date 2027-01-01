@@ -45,12 +45,12 @@ export function Shell({ children, lost }: { children: ReactNode; lost: boolean }
           />
         ))}
         <div className={classes.sessions}>
-          {Object.entries(Object.groupBy(open, ({ box }) => `in ${box}`)).map(([place, sessions]) => (
-            <section key={place}>
+          {[...Map.groupBy(open, ({ box }) => box)].map(([box, sessions]) => (
+            <section key={box}>
               <Title order={2} size="xs" fw={500} c="dimmed" mt="md" mb={4} mx="sm" lineClamp={1}>
-                {sessions![0]!.box}
+                {box}
               </Title>
-              {sessions!.map((session) => (
+              {sessions.map((session) => (
                 <NavLink
                   key={session.id}
                   component={RouterLink}

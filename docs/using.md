@@ -11,11 +11,8 @@ An account is where models come from: a plan, an API key, or a server of your ow
 
 With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
 the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows. An API key stays in Cortex and works in every box.
-Settings has no box to ask, so it shows the models that a plan or agent had when a box was last asked.
 
-Claude Code and fx in Cortex are separate from your own in the same box. If you run `claude` there yourself, it has its own version,
-sign-in, settings and chats, in `~/.claude`. Cortex keeps its own in `~/.cortex` and uses nothing from `~/.claude`, such as your skills. Both
-read what is in the project: `CLAUDE.md` and `.claude`. To open a session of Cortex in a terminal, run `cortex`.
+Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To open a session of Cortex, run `cortex`.
 
 For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on more than `localhost`: set
 `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long instructions, so give the model a context
@@ -40,8 +37,7 @@ fill in the fields:
 Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and
 goes on to the sign-in. OpenCode's free models need none: press Done after the install. They are free for a limited time, and
 [its list](https://opencode.ai/docs/zen) says which of them may be trained on what you send. Use those in a new box without private files, and turn
-off memories, Git keys and your connections in the settings of that box. A working
-OpenCode takes about 600 MB of memory.
+off memories, Git keys and your connections in the settings of that box.
 
 The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in it. So
 if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on your laptop is not in the

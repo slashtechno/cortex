@@ -75,7 +75,7 @@ export const accounts = new Hono<SignedIn>()
       store.saveOffer(account.id, offer);
       return c.json(offer);
     }
-    if (!account.offer) return c.json({ error: "Set it up in a box to see its models" }, 404);
+    if (!account.offer) return c.json({ error: "Open its models in a box once" }, 404);
     return c.json(JSON.parse(account.offer) as Offer);
   })
   /** What to run in a box's terminal to get an account ready there. */

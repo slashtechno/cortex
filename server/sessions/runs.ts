@@ -230,15 +230,6 @@ export async function stopSessionsOf(userId: string, box?: string) {
 
 // ---- the work itself ----
 
-/** Ends the work with a note that says more than an error can. */
-class Problem extends Error {
-  readonly note: Note;
-  constructor(note: Note) {
-    super(note.text);
-    this.note = note;
-  }
-}
-
 function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
   const job: Job = {
     token: randomUUID(),
@@ -249,11 +240,11 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
   jobs.set(sessionId, job);
   updateSession(sessionId, { working: 1 });
   job.finished = run(job)
-    .catch((error: Error) => {
+    .catch((error: Error & Pick<Note, "signIn">) => {
       console.error(`Session ${sessionId}:`, error);
       if (!exists(sessionId)) return;
-      const note = error instanceof Problem ? error.note : { text: error.message };
-      addItem(sessionId, { type: "note", data: { ...note, error: true } });
+      const { message: text, signIn } = error;
+      addItem(sessionId, { type: "note", data: { text, error: true, ...(signIn && { signIn }) } });
     })
     .finally(() => {
       jobs.delete(sessionId);
@@ -404,9 +395,8 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox, unsent: UserIt
     if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
     if (!(error instanceof NotSignedIn)) throw error;
     const { id, name, kind } = setup.account;
-    const { inBox } = kinds[kind];
-    const text = inBox ? `Set up ${name} in this box to go on.` : `${name} did not accept the API key.`;
-    throw new Problem({ text: `${text} It says: ${error.message}`, ...(inBox && { signIn: id }) });
+    if (!kinds[kind].inBox) throw new Error(`${name} did not accept the API key.`);
+    throw Object.assign(new Error(`Set up ${name} in this box to go on. (${error.message})`), { signIn: id });
   } finally {
     job.agent = undefined;
     chat.finish();

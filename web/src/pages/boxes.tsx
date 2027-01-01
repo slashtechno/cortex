@@ -7,17 +7,7 @@ import { MoveSessions } from "../box/move-sessions.tsx";
 import { NewBox } from "../box/new-box.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Dot, Empty, Loaded, More, Page, Row, Rows, TextLink } from "../components/ui.tsx";
-import {
-  api,
-  type Box,
-  send,
-  useAction,
-  useBoxes,
-  useGoneBoxes,
-  usePouch,
-  useSchedules,
-  useSessions,
-} from "../lib/api.ts";
+import { api, type Box, send, useAction, useBoxes, useGoneBoxes, usePouch, useSessions } from "../lib/api.ts";
 
 export function BoxesPage() {
   const boxes = useBoxes();
@@ -176,11 +166,6 @@ function DeleteBox({ name, gone, onDeleted }: { name: string; gone?: boolean; on
   const remove = useAction(() => send(api.boxes[":box"].$delete({ param: { box: name } })), {
     onSuccess: onDeleted,
   });
-  const sessions = (useSessions().data ?? []).filter(({ box }) => box === name);
-  const schedules = (useSchedules().data ?? []).filter(
-    ({ start, session_id }) => start?.box === name || sessions.some(({ id }) => id === session_id),
-  );
-  const counts = `${count(sessions.length, "session")} and ${count(schedules.length, "schedule")}`;
   return (
     <Menu.Item
       color="red"
@@ -189,7 +174,7 @@ function DeleteBox({ name, gone, onDeleted }: { name: string; gone?: boolean; on
       onClick={() =>
         confirm(
           `Delete ${name}?`,
-          `${gone ? "What Cortex keeps of it is" : "Its files and settings are"} deleted for good, with ${counts}. That includes archived sessions.`,
+          `${gone ? "What Cortex keeps of it is" : "Its files and settings are"} deleted for good, with its schedules and all its sessions, also archived ones.`,
           "Delete box",
           () => remove.mutate(),
         )

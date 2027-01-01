@@ -117,7 +117,8 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
     command: account?.command ?? "",
     sign_in: account?.sign_in ?? "",
   });
-  const computer = useQuery({ queryKey: ["computer"], queryFn: () => send(api.computer.$get()) }).data?.host;
+  const computer =
+    useQuery({ queryKey: ["computer"], queryFn: () => send(api.computer.$get()) }).data?.host ?? "localhost";
   const kind = account?.kind ?? service?.kind;
   const agent = kind === "agent";
   const inBox = kind && kinds[kind].inBox;
@@ -153,7 +154,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
             onChange={(name) => {
               const chosen = services.find((service) => service.name === name)!;
               setService(chosen);
-              setUrl(chosen.url.replace("localhost", computer ?? "localhost"));
+              setUrl(chosen.url.replace("localhost", computer));
               const { install = "", command = "", sign_in = "" } = chosen;
               setCommands({ install, command, sign_in });
               setName(chosen.name.startsWith("Another") ? "" : chosen.name);
@@ -164,8 +165,8 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
       {own && (
         <TextInput
           label="Address"
-          description={`The server has to work like OpenAI's. The computer that Cortex runs on is ${computer ?? "localhost"}.`}
-          placeholder={`http://${computer ?? "localhost"}:8080/v1`}
+          description={`The server has to work like OpenAI's. The computer that Cortex runs on is ${computer}.`}
+          placeholder={`http://${computer}:8080/v1`}
           value={url}
           onChange={(event) => setUrl(event.currentTarget.value)}
         />

@@ -59,6 +59,12 @@ export const claude: Engine = {
           if (id !== undefined) run.on({ type: "steered", id });
           steered.delete(uuid);
         }
+        if (message.type === "assistant" && message.error === "authentication_failed")
+          throw new NotSignedIn(plainText(message.message.content));
+        if (message.type === "result" && message.subtype !== "success") {
+          if (message.startup_failure_reason === "resume_target_not_found") throw new ConversationGone();
+          throw new Error(message.errors.join("\n") || "Claude Code stopped early.");
+        }
         read(message);
         if (message.type === "result" && messages.waiting === 0) {
           working = false;
@@ -279,7 +285,6 @@ function reader(on: Run["on"]) {
   let messageId = "";
   let key = "";
   let text = "";
-  let refused: string | undefined;
 
   return (message: SDKMessage) => {
     // What subagents do shows as the result of their own step.
@@ -310,8 +315,6 @@ function reader(on: Run["on"]) {
     }
 
     if (message.type === "assistant") {
-      refused = message.error === "authentication_failed" ? plainText(message.message.content) : undefined;
-      if (refused !== undefined) return;
       for (const block of message.message.content) {
         if (block.type === "text" && block.text)
           on({ type: "text", key: key || message.uuid, text: block.text, point: message.uuid });
@@ -336,12 +339,6 @@ function reader(on: Run["on"]) {
         on({ type: "step", step });
       }
     }
-
-    if (message.type !== "result") return;
-    if (refused !== undefined) throw new NotSignedIn(refused);
-    if (message.subtype === "success") return;
-    if (message.startup_failure_reason === "resume_target_not_found") throw new ConversationGone();
-    on({ type: "note", text: message.errors.join("\n") || "Claude Code stopped early.", error: true });
   };
 }
 

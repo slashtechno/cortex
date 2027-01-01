@@ -112,7 +112,10 @@ export async function openSsh(pouch: Pouch, name: string): Promise<Duplex> {
 
 async function openSocket(pouch: Pouch, path: string): Promise<WebSocket> {
   const address = `${pouch.url.replace(/^http/, "ws")}/api${path}`;
-  const socket = new WebSocket(address, { headers: { authorization: `Bearer ${pouch.token}` } });
+  const socket = new WebSocket(address, {
+    headers: { authorization: `Bearer ${pouch.token}` },
+    handshakeTimeout: 30_000, // everything that wants the box waits for this one
+  });
   await once(socket, "open").catch((cause) => {
     throw new Error(`Cortex cannot connect to pouch at ${pouch.url}`, { cause });
   });
