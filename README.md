@@ -14,9 +14,16 @@ or a model on your own machine. Or add another agent, such as [OpenCode](https:/
 You see every step, the files that changed, and the box's browser live. Edit a message to go back, and the files can go
 back too. Turn on "Ask before every change" when you want to look at each one first.
 
-Agents can push to your Git server and sign commits, read and send mail, look in your calendar, use Notion and other
-MCP servers, and use your own browser on the sites you allow. Your passwords and Git keys stay in Cortex. A schedule
-gives them work while you are away, and your phone tells you about the result.
+A schedule gives agents work while you are away, and your phone tells you about the result.
+
+You can also let agents use things of yours. Each is off until you add it, and you can turn it off again for any box:
+
+- **[Your own browser](docs/using.md#your-own-browser)**, signed in as you, only on the sites you allow
+- **[Your mail and calendar](docs/using.md#mail-calendars-and-other-services)**, to read, sort and answer mail and to see what is planned
+- **Notion and other services**, through MCP
+- **[Your Git server](docs/using.md#pushing-and-signing-with-git)**, to push and sign commits
+
+Passwords and Git keys stay in Cortex, out of the boxes.
 
 <table><tr>
   <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home: one session needs you, one has a new result, one is working" src="docs/images/home-light.png"></picture></td>
