@@ -30,8 +30,8 @@ reads, and your time zone.
 These settings only cover what goes through Cortex. Every box has the internet, and two boxes that can both use your mail or the same Notion
 can still leave something there for each other. A box that reads web pages is the one to give least.
 
-Files you open here are kept apart from Cortex. An HTML file runs its scripts only inside the Files panel, where it can neither
-reach Cortex nor go to another site. Do not type a password into one.
+Files you open here are kept apart from Cortex. An HTML file runs its scripts only inside the Files panel, where it cannot
+reach Cortex. It can still send what is in it, and what you type into it, to somebody else. Do not type a password into one.
 
 Cortex is trusted. It can connect to every box you can, and holds your keys. So is anybody who can read its data folder.
 

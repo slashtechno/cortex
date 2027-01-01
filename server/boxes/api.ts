@@ -185,8 +185,8 @@ export const boxes = new Hono<SignedIn>()
     const path = files.fullPath(c.req.query("path") ?? "");
     const { size, modified } = await files.fileStats(box, path);
     const disposition = c.req.query("download") === undefined ? "inline" : "attachment";
-    // A page from a box must not act as Cortex or reach other sites. Its scripts run only inside Cortex's own page,
-    // which keeps it from leaving: in a tab, it could ask for a password and take it elsewhere.
+    // A page from a box must not act as Cortex. Its scripts run only inside Cortex's own page: in a tab, it could pose
+    // as Cortex and ask for a password. They can still send out what the page holds, because no rule here stops WebRTC.
     const scripts = c.req.header("sec-fetch-dest") === "iframe" ? " allow-scripts" : "";
     return c.body(Readable.toWeb(await files.readFile(box, path)) as ReadableStream, 200, {
       "content-type": mime.contentType(posix.basename(path)) || "application/octet-stream",
