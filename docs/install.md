@@ -109,8 +109,8 @@ git pull && docker compose pull && docker compose up -d
 
 Work that was going on continues by itself.
 
-The image follows the newest code. To stay on one version, put `sha-` and the full id of a commit in place of `main` in
-`compose.yaml`. To run your own changes instead, use `docker compose up -d --build`.
+The image follows the newest code. To stay on one version, or to run your own changes, check out the commit
+you want and use `docker compose up -d --build`.
 
 Cortex copies its database once a day and keeps a week of copies. Put one somewhere safe now and then:
 

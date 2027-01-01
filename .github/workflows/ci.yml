@@ -27,7 +27,7 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Publishes ghcr.io/slashtechno/cortex, as main and as sha-<commit>. A pull request only builds it.
+  # Publishes ghcr.io/slashtechno/cortex, as main. A pull request only builds it.
   image:
     needs: check
     runs-on: ubuntu-24.04
@@ -47,6 +47,16 @@ jobs:
         with:
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
-          tags: |
-            ghcr.io/${{ github.repository }}:main
-            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}:main
+          provenance: false # would add two more entries each time
+
+      # A push adds three entries: an image for each kind of computer, and a list of the two. This keeps the last two pushes: 6 must never be less than what one push adds.
+      - name: Delete old images
+        if: github.event_name == 'push'
+        shell: bash # also fails when the list cannot be read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONS: /users/${{ github.repository_owner }}/packages/container/${{ github.event.repository.name }}/versions
+        run: |
+          gh api "$VERSIONS?per_page=100" --jq 'sort_by(.created_at) | reverse | .[6:][].id' |
+            xargs -I{} gh api --method DELETE "$VERSIONS/{}"
