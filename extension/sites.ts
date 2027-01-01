@@ -17,6 +17,7 @@ export async function findLink(): Promise<string> {
 export const load = () => chrome.storage.local.get() as Promise<Saved>;
 export const save = (changes: Saved) => chrome.storage.local.set(changes);
 
+/** Must fit within one entry of optional_host_permissions in the manifest, or Chrome refuses it. */
 const pattern = (site: string) => `*://${site}/*`;
 
 export const isAllowed = (site: string) => chrome.permissions.contains({ origins: [pattern(site)] });

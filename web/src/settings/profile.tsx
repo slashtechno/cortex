@@ -1,6 +1,7 @@
 import {
   Button,
   Group,
+  Menu,
   PasswordInput,
   QRCode,
   Stack,
@@ -19,7 +20,7 @@ import { zoneNamed, zones } from "../../../server/zones.ts";
 import { Choose } from "../components/choose.tsx";
 import { AskText, confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { IconButton, Loaded, LoadedRows, Row, Rows, Section } from "../components/ui.tsx";
+import { Loaded, LoadedRows, More, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 import { canNotify, usePush } from "../lib/push.ts";
 import { browserZone, when } from "../lib/time.ts";
@@ -122,15 +123,19 @@ export function ProfileSettings() {
                 title={name}
                 about={`Added ${when(created_at)}`}
                 right={
-                  <IconButton
-                    icon={Trash2}
-                    label={`Remove ${name}`}
-                    onClick={() =>
-                      confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
-                        removePasskey.mutate(id),
-                      )
-                    }
-                  />
+                  <More label={`Options for ${name}`}>
+                    <Menu.Item
+                      color="red"
+                      leftSection={<Trash2 size={16} />}
+                      onClick={() =>
+                        confirm(`Remove ${name}?`, "It no longer signs you in.", "Remove", () =>
+                          removePasskey.mutate(id),
+                        )
+                      }
+                    >
+                      Remove
+                    </Menu.Item>
+                  </More>
                 }
               />
             )}

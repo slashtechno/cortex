@@ -1,15 +1,18 @@
-import { Button } from "@mantine/core";
+import { Button, Text } from "@mantine/core";
 import { SessionRow } from "../components/session-row.tsx";
-import { Empty, Loaded, Rows, Section } from "../components/ui.tsx";
+import { Empty, Loaded, Page, Rows } from "../components/ui.tsx";
 import { api, send, useAction, useSessions } from "../lib/api.ts";
 
-export function ArchiveSettings() {
+export function ArchivePage() {
   const sessions = useSessions();
   const restore = useAction((id: string) =>
     send(api.sessions[":id"].archive.$post({ param: { id }, json: { archived: false } })),
   );
   return (
-    <Section title="Archived sessions" about="Writing in one brings it back.">
+    <Page title="Archive">
+      <Text size="sm" c="dimmed">
+        Writing in a session brings it back.
+      </Text>
       <Loaded query={sessions}>
         {(all) => {
           const archived = all.filter((session) => session.archived);
@@ -27,6 +30,6 @@ export function ArchiveSettings() {
           );
         }}
       </Loaded>
-    </Section>
+    </Page>
   );
 }

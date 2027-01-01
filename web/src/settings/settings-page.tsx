@@ -1,6 +1,5 @@
 import { Box, Flex, NavLink } from "@mantine/core";
 import {
-  Archive,
   ArrowLeft,
   Boxes,
   GitBranch,
@@ -15,7 +14,6 @@ import { Link, useNavigate, useParams } from "react-router";
 import { IconButton, Page } from "../components/ui.tsx";
 import { useMe } from "../lib/api.ts";
 import { AccountSettings } from "./accounts.tsx";
-import { ArchiveSettings } from "./archive.tsx";
 import { ConnectionSettings } from "./connections.tsx";
 import { DefaultSettings } from "./defaults.tsx";
 import { GitSettings } from "./git.tsx";
@@ -33,7 +31,6 @@ const sections = [
   { id: "git", name: "Git", icon: GitBranch, show: GitSettings },
   { id: "profile", name: "Profile", icon: UserRound, show: ProfileSettings },
   { id: "people", name: "People", icon: Users, show: PeopleSettings, admin: true },
-  { id: "archive", name: "Archive", icon: Archive, show: ArchiveSettings },
 ];
 
 /** What all sessions share. A setting of one session, box or schedule is found there instead. */

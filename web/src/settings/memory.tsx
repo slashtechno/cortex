@@ -1,11 +1,11 @@
-import { Button, Stack, Switch, Textarea, TextInput } from "@mantine/core";
+import { Button, Menu, Stack, Switch, Textarea, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
-import { Plus, Trash2 } from "lucide-react";
+import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
-import { Empty, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { Empty, Loaded, More, Row, Rows, Section } from "../components/ui.tsx";
 import { api, type Memory, send, useAction, useMemories, useSkills } from "../lib/api.ts";
 
 /** "quiet-design" is a name for a folder. */
@@ -87,13 +87,20 @@ function OwnRow({ memory: { id, title }, onOpen }: { memory: Memory; onOpen: () 
       title={title}
       onClick={onOpen}
       right={
-        <IconButton
-          icon={Trash2}
-          label={`Delete ${title}`}
-          onClick={() =>
-            confirm(`Delete ${title}?`, "Agents no longer know it.", "Delete", () => remove.mutate())
-          }
-        />
+        <More label={`Options for ${title}`}>
+          <Menu.Item leftSection={<PencilLine size={16} />} onClick={onOpen}>
+            Edit
+          </Menu.Item>
+          <Menu.Item
+            color="red"
+            leftSection={<Trash2 size={16} />}
+            onClick={() =>
+              confirm(`Delete ${title}?`, "Agents no longer know it.", "Delete", () => remove.mutate())
+            }
+          >
+            Delete
+          </Menu.Item>
+        </More>
       }
     />
   );

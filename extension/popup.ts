@@ -10,7 +10,15 @@ function element(name: string, about: object, ...children: Node[]) {
 const text = (textContent: string) => element("p", { textContent });
 const heading = (textContent: string) => element("h2", { textContent });
 const button = (textContent: string, onclick: () => unknown) =>
-  element("button", { textContent, onclick: () => Promise.resolve(onclick()).then(show) });
+  element("button", {
+    textContent,
+    onclick: () => Promise.resolve(onclick()).then(show, showProblem),
+  });
+
+async function showProblem({ message }: Error) {
+  await show();
+  main.prepend(element("p", { textContent: message, role: "alert" }));
+}
 
 async function show() {
   const saved = await load();

@@ -4,7 +4,7 @@ export type Kind = "mail" | "calendar" | "browser" | "mcp";
 /** Where a mail account lives, as host or host:port. */
 type Servers = { imap: string; smtp: string };
 
-type Service = {
+export type Service = {
   name: string;
   kind: Kind;
   help: string;

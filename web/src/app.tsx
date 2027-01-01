@@ -6,6 +6,7 @@ import { Problem, Waiting } from "./components/ui.tsx";
 import { useMe } from "./lib/api.ts";
 import { useLiveUpdates } from "./lib/live.ts";
 import { useOpenedNotification } from "./lib/push.ts";
+import { ArchivePage } from "./pages/archive.tsx";
 import { BoxesPage } from "./pages/boxes.tsx";
 import { HomePage } from "./pages/home.tsx";
 import { SchedulesPage } from "./pages/schedules.tsx";
@@ -52,6 +53,7 @@ function Pages() {
         <Route path="/schedules" element={<SchedulesPage />} />
         <Route path="/boxes" element={<BoxesPage />} />
         <Route path="/boxes/:box" element={<BoxPage />} />
+        <Route path="/archive" element={<ArchivePage />} />
         <Route path="/settings/:section?" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

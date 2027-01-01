@@ -1,34 +1,22 @@
-import {
-  Anchor,
-  Button,
-  Checkbox,
-  Code,
-  Group,
-  Input,
-  List,
-  Modal,
-  PasswordInput,
-  ScrollArea,
-  Stack,
-  Text,
-  TextInput,
-} from "@mantine/core";
+import { Button, Input, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useInputState } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
-import { Calendar, Download, Globe, Mail, Plug, Plus, Trash2 } from "lucide-react";
+import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { type Kind, services } from "../../../server/connections/services.ts";
+import { type Kind, type Service, services } from "../../../server/connections/services.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
-import { Copyable, IconButton, Loaded, LoadedRows, Problem, Row, Section } from "../components/ui.tsx";
+import { LoadedRows, More, Problem, Row, Section } from "../components/ui.tsx";
+import { browser, Pairing } from "../connections/browser.tsx";
+import { calendar } from "../connections/calendar.tsx";
+import { type Changes, type ConnectionKind, nothingTyped } from "../connections/fields.tsx";
+import { mail } from "../connections/mail.tsx";
+import { mcp, redirect } from "../connections/mcp.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
-const icons = { mail: Mail, calendar: Calendar, browser: Globe, mcp: Plug };
-
-/** Where an MCP server sends the user back to. */
-const redirect = `${location.origin}/api/connections/signed-in`;
+/** What differs between kinds is in the file of each. */
+const kinds: Record<Kind, ConnectionKind> = { mail, calendar, browser, mcp };
 
 export function ConnectionSettings() {
   const connections = useConnections();
@@ -57,28 +45,36 @@ export function ConnectionSettings() {
         query={connections}
         empty="No connections yet. Add your mail, a calendar, your own browser or a service such as Notion."
       >
-        {({ id, name, kind, mail, mcp, browser }) => {
-          const Icon = icons[kind];
+        {(connection) => {
+          const { id, name } = connection;
+          const { icon: Icon, about } = kinds[connection.kind];
           return (
             <Row
               key={id}
               icon={<Icon size={18} strokeWidth={1.75} />}
               title={name}
-              about={mail?.address ?? (mcp ? aboutMcp(mcp) : browser ? aboutBrowser(browser) : "Read only")}
+              about={about(connection)}
               onClick={() => setOpened(id)}
               right={
-                <IconButton
-                  icon={Trash2}
-                  label={`Remove ${name}`}
-                  onClick={() =>
-                    confirm(
-                      `Remove ${name}?`,
-                      "Agents can no longer use it. Nothing in it is deleted.",
-                      "Remove",
-                      () => remove.mutate(id),
-                    )
-                  }
-                />
+                <More label={`Options for ${name}`}>
+                  <Menu.Item leftSection={<PencilLine size={16} />} onClick={() => setOpened(id)}>
+                    Edit
+                  </Menu.Item>
+                  <Menu.Item
+                    color="red"
+                    leftSection={<Trash2 size={16} />}
+                    onClick={() =>
+                      confirm(
+                        `Remove ${name}?`,
+                        "Agents can no longer use it. Nothing in it is deleted.",
+                        "Remove",
+                        () => remove.mutate(id),
+                      )
+                    }
+                  >
+                    Remove
+                  </Menu.Item>
+                </More>
               }
             />
           );
@@ -106,33 +102,15 @@ export function ConnectionSettings() {
   );
 }
 
-const aboutMcp = ({ url, signsIn, signedIn }: NonNullable<Connection["mcp"]>) =>
-  signsIn && !signedIn ? "Not signed in" : new URL(url).host;
-
-const aboutBrowser = ({ connected }: NonNullable<Connection["browser"]>) =>
-  connected ? "Connected" : "Not connected";
-
 function AddConnection({
   onClose,
   onAdded,
 }: {
   onClose: () => void;
-  onAdded: (id: string, kind?: Kind) => unknown;
+  onAdded: (id: string, kind: Kind) => unknown;
 }) {
-  const [service, setService] = useState<(typeof services)[number]>();
-  const [typed, setTyped] = useState({
-    name: "",
-    address: "",
-    sender: "",
-    user: "",
-    secret: "",
-    url: "",
-    imap: "",
-    smtp: "",
-    client_id: "",
-    client_secret: "",
-  });
-  const [ownClient, setOwnClient] = useState(false);
+  const [service, setService] = useState<Service>();
+  const [typed, setTyped] = useState(nothingTyped);
   const field = (name: keyof typeof typed) => ({
     value: typed[name],
     onChange: (event: { currentTarget: { value: string } }) => {
@@ -140,8 +118,20 @@ function AddConnection({
       setTyped((typed) => ({ ...typed, [name]: value }));
     },
   });
-  const isMail = service?.kind === "mail";
-  const isMcp = service?.kind === "mcp";
+  const choose = (name: string) => {
+    const chosen = services.find((service) => service.name === name)!;
+    setService(chosen);
+    // A password typed for one service must not go to another.
+    setTyped(({ address, sender }) => ({
+      ...nothingTyped,
+      address,
+      sender,
+      name: kinds[chosen.kind].name ?? (chosen.url ? chosen.name : ""),
+      url: chosen.url ?? "",
+      ...chosen.servers,
+    }));
+  };
+  const kind = service && kinds[service.kind];
   return (
     <FormDialog
       title="Add a connection"
@@ -149,10 +139,10 @@ function AddConnection({
       onClose={onClose}
       disabled={!service || (service.token && !typed.secret)}
       onSubmit={async () => {
-        const json = { ...typed, kind: service!.kind, link: typed.secret, redirect };
+        const json = { ...typed, kind: service!.kind, redirect };
         const { id, signIn } = await send(api.connections.$post({ json }));
         if (signIn) location.assign(signIn);
-        else await onAdded(id, service?.kind);
+        else await onAdded(id, service!.kind);
       }}
     >
       <div>
@@ -160,78 +150,12 @@ function AddConnection({
           label="Choose a service"
           choices={services.map(({ name }) => ({ value: name, label: name }))}
           value={service?.name ?? null}
-          onChange={(name) => {
-            const chosen = services.find((service) => service.name === name)!;
-            setService(chosen);
-            const short = {
-              mail: "Mail",
-              calendar: "Calendar",
-              browser: "My browser",
-              mcp: chosen.url ? chosen.name : "",
-            };
-            setTyped((typed) => ({
-              ...typed,
-              name: short[chosen.kind],
-              url: chosen.url ?? "",
-              secret: "", // typed for the other service, which this one must not get
-              user: "",
-              client_id: "",
-              client_secret: "",
-              imap: "",
-              smtp: "",
-              ...chosen.servers,
-            }));
-          }}
+          onChange={choose}
         />
       </div>
-      {isMail && (
+      {service && kind && (
         <>
-          <TextInput label="Email address" type="email" {...field("address")} />
-          <TextInput label="Your name, as others see it" {...field("sender")} />
-        </>
-      )}
-      {isMcp && !service.url && (
-        <TextInput label="Address" placeholder="https://mcp.example.com/mcp" {...field("url")} />
-      )}
-      {service?.help && (
-        <PasswordInput
-          label={{ mail: "App password", calendar: "Link", mcp: "Token", browser: "" }[service.kind]}
-          description={service.help}
-          autoComplete="off"
-          {...field("secret")}
-        />
-      )}
-      {isMcp && !service.help && (
-        <Text size="sm" c="dimmed">
-          If it needs a sign-in, its own page opens next.
-        </Text>
-      )}
-      {isMcp && !service.url && !ownClient && (
-        <Anchor component="button" type="button" size="sm" ta="left" onClick={() => setOwnClient(true)}>
-          It needs a client ID
-        </Anchor>
-      )}
-      {isMcp && !service.url && ownClient && (
-        <>
-          <Text size="sm">Create an app at the service, and give it this address to send you back to:</Text>
-          <Copyable label="Address" value={redirect} />
-          <TextInput label="Client ID" autoComplete="off" {...field("client_id")} />
-          <PasswordInput
-            label="Client secret, if it has one"
-            autoComplete="off"
-            {...field("client_secret")}
-          />
-        </>
-      )}
-      {isMail && !service.servers && (
-        <>
-          <TextInput label="Incoming server (IMAP)" placeholder="imap.example.com" {...field("imap")} />
-          <TextInput label="Outgoing server (SMTP)" placeholder="smtp.example.com" {...field("smtp")} />
-          <TextInput label="User name, if it is not the address" {...field("user")} />
-        </>
-      )}
-      {service && (
-        <>
+          <kind.Add service={service} field={field} />
           <TextInput label="Name" description="What you and agents call it." {...field("name")} />
           <Text size="sm" c="dimmed">
             Agents in every box can use it. Turn it off for a box in the settings of that box.
@@ -242,64 +166,15 @@ function AddConnection({
   );
 }
 
-/** How to connect the extension, and then how to use it. */
-function Pairing({ connection }: { connection: Connection }) {
-  const address = `/api/connections/${connection.id}/extension?${new URLSearchParams({ cortex: location.origin })}`;
-  const download = (
-    <Button component="a" href={address} size="xs" leftSection={<Download size={14} />}>
-      Download
-    </Button>
-  );
-  if (connection.browser?.connected)
-    return (
-      <Stack gap="xs">
-        <Text size="sm">
-          Connected. Now ask an agent for something on a site where you are signed in. If the chat asks for
-          the site, allow it with the Cortex button in that browser.
-        </Text>
-        <Text size="sm">To install the extension again: {download}</Text>
-      </Stack>
-    );
-  return (
-    <Stack gap="xs">
-      <Text size="sm">In Chrome, Edge, Brave or a browser like them, on a computer:</Text>
-      <List type="ordered" size="sm" spacing={6}>
-        <List.Item>Download the extension. {download}</List.Item>
-        <List.Item>
-          Open <Code>chrome://extensions</Code>, turn on Developer mode, and drop the zip file on that page.
-          Then delete the file: it is the key to this connection.
-        </List.Item>
-        <List.Item>
-          Click the puzzle piece beside the address bar and pin Cortex, so that you see its button.
-        </List.Item>
-      </List>
-      <Text size="sm" c="dimmed">
-        Waiting for the browser. Once set up, it connects whenever it is open.
-      </Text>
-    </Stack>
-  );
-}
-
 function EditConnection({ connection, onClose }: { connection: Connection; onClose: () => void }) {
-  const { id, mail, mcp, browser, tools } = connection;
-  const param = { id };
+  const { id, tools } = connection;
+  const { Edit } = kinds[connection.kind];
   const [name, setName] = useInputState(connection.name);
-  const [secret, setSecret] = useInputState("");
-  const [sender, setSender] = useInputState(mail?.sender ?? "");
-  const [folders, setFolders] = useState(mail?.folders ?? null);
+  const [changes, setChanges] = useState<Changes>({});
   const [rules, setRules] = useState(Object.fromEntries(tools.map(({ name, rule }) => [name, rule])));
   const changedRules = Object.fromEntries(
     tools.flatMap(({ name, usual }) => (rules[name] && rules[name] !== usual ? [[name, rules[name]]] : [])),
   );
-  const signIn = useAction(
-    () => send(api.connections[":id"]["sign-in"].$post({ param, json: { redirect } })),
-    { onSuccess: ({ signIn }) => signIn && location.assign(signIn) },
-  );
-  const available = useQuery({
-    queryKey: ["folders", id],
-    queryFn: () => send(api.connections[":id"].folders.$get({ param })),
-    enabled: Boolean(mail),
-  });
   return (
     <FormDialog
       title={connection.name}
@@ -308,55 +183,16 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
       disabled={!name.trim()}
       onSubmit={() =>
         send(
-          api.connections[":id"].$patch({
-            param,
-            json: {
-              name,
-              rules: changedRules,
-              ...(mail && { sender, folders }),
-              ...(secret && { secret }),
-            },
-          }),
+          api.connections[":id"].$patch({ param: { id }, json: { name, rules: changedRules, ...changes } }),
         )
       }
     >
       <TextInput label="Name" value={name} onChange={setName} />
-      {mail && <TextInput label="Your name, as others see it" value={sender} onChange={setSender} />}
-      {mail && (
-        <Input.Wrapper label="Folders agents may use">
-          <Stack gap="xs" mt="xs">
-            <Checkbox
-              label="All folders"
-              checked={folders === null}
-              onChange={(event) => setFolders(event.currentTarget.checked ? null : ["INBOX"])}
-            />
-            {folders && (
-              <Loaded query={available}>
-                {(list) => (
-                  <ScrollArea.Autosize mah={180} type="auto">
-                    <Checkbox.Group value={folders} onChange={setFolders}>
-                      <Stack gap="xs" pl="lg">
-                        {list.map((folder) => (
-                          <Checkbox key={folder} value={folder} label={folder} />
-                        ))}
-                      </Stack>
-                    </Checkbox.Group>
-                  </ScrollArea.Autosize>
-                )}
-              </Loaded>
-            )}
-          </Stack>
-        </Input.Wrapper>
-      )}
-      {browser && <Pairing connection={connection} />}
-      {mcp?.signsIn && (
-        <Group justify="space-between">
-          <Text size="sm">{mcp.signedIn ? `Signed in at ${new URL(mcp.url).host}` : aboutMcp(mcp)}</Text>
-          <Button onClick={() => signIn.mutate()} loading={signIn.isPending}>
-            {mcp.signedIn ? "Sign in again" : "Sign in"}
-          </Button>
-        </Group>
-      )}
+      <Edit
+        connection={connection}
+        changes={changes}
+        onChange={(more) => setChanges((changes) => ({ ...changes, ...more }))}
+      />
       <Input.Wrapper
         label="Tools"
         description="Off is off for every session. One set to Ask also asks before changes you allow here."
@@ -375,17 +211,6 @@ function EditConnection({ connection, onClose }: { connection: Connection; onClo
           ))}
         </Stack>
       </Input.Wrapper>
-      {!mcp?.signsIn && !browser && (
-        <PasswordInput
-          label={
-            { mail: "New password", calendar: "New link", mcp: "New token", browser: "" }[connection.kind]
-          }
-          placeholder="Unchanged"
-          autoComplete="off"
-          value={secret}
-          onChange={setSecret}
-        />
-      )}
     </FormDialog>
   );
 }

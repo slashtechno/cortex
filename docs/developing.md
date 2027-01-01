@@ -92,7 +92,8 @@ all, on top of `acp.ts`, which fx uses too.
 2. In `services.ts`, its name in the list.
 3. In `api.ts`, the fields of its form, and a check that they are right.
 4. A file with its tools, as `calendar.ts` has, and a line in `toolsOf` in `tools.ts`.
-5. In `web/src/settings/connections.tsx`, its icon and fields.
+5. A file in `web/src/connections/` with its icon and fields, as `calendar.tsx` has, and its name in `kinds` in
+   `web/src/settings/connections.tsx`. A field no other kind has also goes in the lists in `fields.tsx`.
 
 **A tool for agents.** Write it in the `tools.ts` of its feature, in the list that is there:
 

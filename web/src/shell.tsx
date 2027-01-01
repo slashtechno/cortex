@@ -118,8 +118,8 @@ function Side({ needs }: { needs: number }) {
         {sessions.data && sessions.data.length > open.length && (
           <NavLink
             component={RouterLink}
-            to="/settings/archive"
-            label="Archived"
+            to="/archive"
+            label="Archive"
             leftSection={<Archive size={16} strokeWidth={1.75} />}
           />
         )}

@@ -1,10 +1,10 @@
-import { Button, Modal, Stack, Text } from "@mantine/core";
+import { Button, Menu, Modal, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Link, LogOut, PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AskText, confirm } from "../components/dialogs.tsx";
-import { Copyable, IconButton, Loaded, Row, Rows, Section } from "../components/ui.tsx";
+import { Copyable, Loaded, More, Row, Rows, Section } from "../components/ui.tsx";
 import { api, queries, send, useAction, useLoginServer, useMe } from "../lib/api.ts";
 
 /** Everybody has their own sessions, accounts and boxes. An admin adds and removes people, and could get into an account with a reset link. */
@@ -45,24 +45,27 @@ export function PeopleSettings() {
                 title={id === me?.id ? `${name} (you)` : name}
                 about={admin ? "Admin" : joined || server ? "Member" : "Has not joined yet"}
                 right={
-                  <>
-                    {id !== me?.id && server && (
-                      <Button onClick={() => signOut.mutate(id)}>Sign out everywhere</Button>
-                    )}
-                    {id !== me?.id && !only && (
-                      <Button onClick={() => invite.mutate(id)}>
-                        {joined ? "Reset password" : "New link"}
-                      </Button>
-                    )}
-                    <IconButton
-                      icon={Pencil}
-                      label={`Rename ${name}`}
+                  <More label={`Options for ${name}`}>
+                    <Menu.Item
+                      leftSection={<PencilLine size={16} />}
                       onClick={() => setRenaming({ id, name })}
-                    />
+                    >
+                      Rename
+                    </Menu.Item>
+                    {id !== me?.id && !only && (
+                      <Menu.Item leftSection={<Link size={16} />} onClick={() => invite.mutate(id)}>
+                        {joined ? "Reset password" : "New link"}
+                      </Menu.Item>
+                    )}
+                    {id !== me?.id && server && (
+                      <Menu.Item leftSection={<LogOut size={16} />} onClick={() => signOut.mutate(id)}>
+                        Sign out everywhere
+                      </Menu.Item>
+                    )}
                     {id !== me?.id && (
-                      <IconButton
-                        icon={Trash2}
-                        label={`Remove ${name}`}
+                      <Menu.Item
+                        color="red"
+                        leftSection={<Trash2 size={16} />}
                         onClick={() =>
                           confirm(
                             `Remove ${name}?`,
@@ -71,9 +74,11 @@ export function PeopleSettings() {
                             () => remove.mutate(id),
                           )
                         }
-                      />
+                      >
+                        Remove
+                      </Menu.Item>
                     )}
-                  </>
+                  </More>
                 }
               />
             ))}
