@@ -1,4 +1,4 @@
-import { Chip, Group, NumberInput, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Chip, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { DateInput, TimePicker } from "@mantine/dates";
 import dayjs from "dayjs";
 import { Box as BoxIcon, MessageSquare } from "lucide-react";
@@ -131,8 +131,6 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
   const starts: Record<Timing["every"], Timing> = {
     once: { every: "once", date: dayjs().add(1, "day").format("YYYY-MM-DD"), time },
     week: { every: "week", days: days.map(([day]) => day), time },
-    month: { every: "month", day: 1, time },
-    hour: { every: "hour", minute: 0 },
     custom: { every: "custom", cron: toTiming(timing).includes("T") ? "0 9 * * *" : toTiming(timing) },
   };
   return (
@@ -141,7 +139,7 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
         label="When"
         value={timing.every}
         onChange={(every) => onChange(starts[every])}
-        choices={{ once: "Once", hour: "Hourly", week: "Days", month: "Monthly", custom: "Cron" }}
+        choices={{ once: "Once", week: "Days", custom: "Cron" }}
       />
       {timing.every === "week" && (
         <Chip.Group
@@ -167,15 +165,6 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
             onChange={(date) => date && onChange({ ...timing, date })}
           />
         )}
-        {timing.every === "month" && (
-          <NumberInput
-            label="Day of the month"
-            min={1}
-            max={31}
-            value={timing.day}
-            onChange={(day) => onChange({ ...timing, day: Number(day) || 1 })}
-          />
-        )}
         {"time" in timing && (
           <TimePicker
             label="Time"
@@ -184,19 +173,10 @@ function TimingFields({ timing, onChange }: { timing: Timing; onChange: (timing:
             withDropdown
           />
         )}
-        {timing.every === "hour" && (
-          <NumberInput
-            label="Minutes past the hour"
-            min={0}
-            max={59}
-            value={timing.minute}
-            onChange={(minute) => onChange({ ...timing, minute: Number(minute) || 0 })}
-          />
-        )}
         {timing.every === "custom" && (
           <TextInput
             label="Cron"
-            description="Minute, hour, day, month and weekday."
+            description="Minute, hour, day, month and weekday. 0 * * * * is every hour."
             value={timing.cron}
             onChange={(event) => onChange({ ...timing, cron: event.currentTarget.value })}
           />
