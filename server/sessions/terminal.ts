@@ -45,8 +45,8 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
   .post("/sessions", body(z.object({ text, key, folder: z.string().startsWith("/") })), (c) => {
     const { userId, name } = c.var.box;
     const { text, key, folder } = c.req.valid("json");
-    const sent = findSent(userId, key);
-    if (sent) return c.json(getSession(sent));
+    const sent = ownSession(c.var.box, findSent(userId, key) ?? "");
+    if (sent) return c.json(sent);
     const settings = getSetting<Defaults>(userId, "defaults") ?? {};
     const { model, mode } = startWith(settings, choicesOf(userId, name).start);
     if (!model) return c.text(`First choose what new sessions start with: ${address}/settings`, 409);
