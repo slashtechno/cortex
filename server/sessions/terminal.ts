@@ -16,7 +16,6 @@ import {
   addSession,
   findSent,
   findSession,
-  getSession,
   listItems,
   listSessions,
   type Session,
