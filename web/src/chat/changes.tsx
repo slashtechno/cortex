@@ -19,7 +19,7 @@ export function Changes({ session }: { session: Session }) {
   // Looks again when the agent starts or stops.
   useEffect(() => {
     refetch();
-  }, [session.working, refetch]);
+  }, [session.state, refetch]);
   return (
     <div className={boxClasses.padded}>
       <Section

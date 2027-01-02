@@ -11,6 +11,6 @@ What may come next. Small: at most ten entries, each saying what you would get. 
 ## Watching
 
 - **Signing with SSH keys only**, without the code for GPG, once GitHub and the other big Git servers accept post-quantum SSH signing keys. GitLab.com does already.
-- **Without version 1 of the Agent Client Protocol.** To be dropped as soon as OpenCode ([#44877](https://github.com/anomalyco/opencode/pull/44877)) and Antigravity have version 2, which says what still runs in the background. Then these go: `acp-v1.ts`, staying open after a reply (`stayOpen` and `speaksAgain` in `agent.ts`, `sessions.open`, `closeAll`, `closeIfOpen`), the setting "Close a quiet agent after", and `before` and `after` in `reader.ts`.
+- **Without version 1 of the Agent Client Protocol.** To be dropped as soon as OpenCode ([#44877](https://github.com/anomalyco/opencode/pull/44877)) and Antigravity have version 2, which says what still runs in the background. Then these go: `acp-v1.ts`, staying open after a reply (`stayOpen` and `speaksAgain` in `agent.ts`, the state `open`, `closeAll`, `closeIfOpen`), the setting "Close a quiet agent after", and `before` and `after` in `reader.ts`.
 - **OpenCode's own Auto.** Cortex installs a plugin that checks commands. Delete it once OpenCode has this built in ([#37564](https://github.com/anomalyco/opencode/issues/37564)).
 - **Claude Code over the Agent Client Protocol**, like the other agents, once its stable version can go back to an earlier message and confirm that a message sent mid-task arrived.

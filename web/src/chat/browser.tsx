@@ -1,5 +1,6 @@
 import { Text } from "@mantine/core";
 import { useEffect, useState } from "react";
+import { isBusy } from "../components/session-dot.tsx";
 import { Empty } from "../components/ui.tsx";
 import type { Session } from "../lib/api.ts";
 import classes from "./chat.module.css";
@@ -7,7 +8,7 @@ import classes from "./chat.module.css";
 /** The box's browser, live while the agent uses it. After that the last picture stays until the page is left. */
 export function Browser({ session }: { session: Session }) {
   const { id } = session;
-  const working = Boolean(session.working);
+  const working = isBusy(session);
   const [picture, setPicture] = useState<string>();
   const [address, setAddress] = useState("");
   const [round, setRound] = useState(0);

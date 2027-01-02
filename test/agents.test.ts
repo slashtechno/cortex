@@ -99,7 +99,7 @@ mock.module("../server/sessions/snapshots.ts", {
 const { addAccount } = await import("../server/accounts/store.ts");
 const { addUser } = await import("../server/auth/users.ts");
 const { addSession, getSession, listItems, updateSession } = await import("../server/sessions/store.ts");
-const { sendMessage, stopForUser } = await import("../server/sessions/runs.ts");
+const { sendMessage, stopForUser, stopSession } = await import("../server/sessions/runs.ts");
 
 const user_id = addUser("user", false).id;
 const modes = { ask_mode: "ask", auto_mode: "auto" };
@@ -164,7 +164,7 @@ test("the end of a subagent is not the end of the reply", async () => {
       end();
     },
   });
-  await until(() => !getSession(id).working);
+  await until(() => getSession(id).state === "idle");
   assert.equal(textOf(id), "Asked a helper. The helper is done.");
 });
 
@@ -172,12 +172,12 @@ test("a change to Ask while the agent works holds for the next message", async (
   const id = start(first);
   await until(() => asked.length === 1);
   updateSession(id, { mode: "ask" });
-  await until(() => getSession(id).open);
+  await until(() => getSession(id).state === "open");
   sendMessage(id, "two");
   await until(() => asked.length === 2);
   assert.equal(asked.at(-1)!.mode, "ask");
   assert.equal(asked.at(-1)!.text, "two");
-  assert.equal(getSession(id).working, 1);
+  assert.equal(getSession(id).state, "working");
   await stopForUser(id);
 });
 
@@ -198,16 +198,16 @@ test("a message that waits for another mode is sent, also after a change back", 
 
 test("another account gets the chat as text, and one that was only looked at changes nothing", async () => {
   const id = start(first);
-  await until(() => getSession(id).open);
+  await until(() => getSession(id).state === "open");
   updateSession(id, { account_id: other });
   updateSession(id, { account_id });
   sendMessage(id, "two");
-  await until(() => getSession(id).open && asked.length === 2);
+  await until(() => getSession(id).state === "open" && asked.length === 2);
   assert.doesNotMatch(asked[1]!.whole, /Done\./);
   updateSession(id, { account_id: other });
   sendMessage(id, "three");
-  assert.equal(getSession(id).working, 1);
-  await until(() => getSession(id).open && asked.length === 3);
+  assert.equal(getSession(id).state, "working");
+  await until(() => getSession(id).state === "open" && asked.length === 3);
   assert.match(asked[2]!.whole, /one.*Done\..*two.*three/s);
   await stopForUser(id);
 });
@@ -243,10 +243,33 @@ test("a message that comes while the files are copied is sent", async () => {
   await stopForUser(id);
 });
 
+test("a message sent while it stops is worked on after that", async () => {
+  const id = start(first);
+  await until(() => asked.length === 1);
+  const stopped = stopForUser(id);
+  sendMessage(id, "two");
+  await stopped;
+  await until(() => asked.length === 2);
+  assert.equal(asked[1]!.text, "two");
+  sendMessage(id, "three");
+  await stopSession(id);
+  assert.equal(getSession(id).state, "idle");
+});
+
+test("stop pressed again also counts for a message sent in between", async () => {
+  const id = start(first);
+  await until(() => asked.length === 1);
+  const stopped = stopForUser(id);
+  sendMessage(id, "two");
+  await Promise.all([stopped, stopForUser(id)]);
+  assert.equal(getSession(id).state, "idle");
+  assert.equal(asked.length, 1);
+});
+
 test("stop can be pressed twice", async () => {
   const id = start({ version: 2, turn: ({ tell }) => tell(words("Working")) });
   await until(() => textOf(id));
   await Promise.all([stopForUser(id), sleep(20).then(() => stopForUser(id))]);
-  assert.equal(getSession(id).working, 0);
+  assert.equal(getSession(id).state, "idle");
   assert.equal(listItems(id).filter(({ type }) => type === "note").length, 1);
 });

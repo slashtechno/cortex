@@ -43,7 +43,7 @@ export const claude: Engine = {
     const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
 
     const done = (async () => {
-      const read = reader(run.on);
+      const read = readerOf(run.on);
       for await (const message of conversation) {
         for (const uuid of ("user_message_uuids" in message && message.user_message_uuids) || []) {
           const id = steered.get(uuid);
@@ -63,7 +63,7 @@ export const claude: Engine = {
         // must be able to hear from the user.
         if (message.type !== "system" || message.subtype !== "session_state_changed") continue;
         const idle = message.state === "idle";
-        run.on({ type: "background", only: idle && inBackground > 0 });
+        run.on({ type: "state", state: idle && inBackground > 0 ? "background" : "working" });
         if (idle && messages.waiting === 0 && inBackground === 0) {
           working = false;
           // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
@@ -247,7 +247,7 @@ function inbox(first: string) {
 }
 
 /** Turns what Claude Code reports into rows of the chat. */
-function reader(on: Run["on"]) {
+function readerOf(on: Run["on"]) {
   const steps = new Map<string, Step>();
   let accepted = false;
   let messageId = "";

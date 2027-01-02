@@ -15,10 +15,11 @@ export type Session = {
   /** Which of its own modes the agent works in, if it is one that the user added. Null for its usual one. */
   agent_mode: string | null;
   mode: "ask" | "auto";
-  /** 1 while it works, 2 once it has replied and only something it started runs on. */
-  working: number;
-  /** 1 while it is done but its agent stays open, because that cannot say whether something still runs. */
-  open: number;
+  /**
+   * background: the agent has replied, and something it started runs on. open: it has replied and stays, because it
+   * cannot say whether something still runs.
+   */
+  state: "idle" | "working" | "background" | "open";
   /** 1 while an approval waits for the user. */
   waiting: number;
   /** 1 when the last thing in the chat is a problem. */
@@ -58,10 +59,11 @@ export const searchSessions = (userId: string, words: string) =>
     )
     .all({ userId, words }) as Session[];
 
-export const unfinishedSessions = () => db.prepare(`${select} WHERE working > 0`).all() as Session[];
+export const unfinishedSessions = () =>
+  db.prepare(`${select} WHERE state IN ('working', 'background')`).all() as Session[];
 
 /** After a restart no agent is open. */
-export const closeAll = () => db.exec("UPDATE sessions SET open = 0");
+export const closeAll = () => db.exec("UPDATE sessions SET state = 'idle' WHERE state = 'open'");
 
 export const findSession = (id: string) =>
   db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;

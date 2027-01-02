@@ -1,12 +1,12 @@
 // What can be connected. The web app shows this list.
-export type Kind = "mail" | "calendar" | "browser" | "mcp";
+export type PresetKind = "mail" | "calendar" | "browser" | "mcp";
 
 /** Where a mail account lives, as host or host:port. */
 type Servers = { imap: string; smtp: string };
 
-export type Service = {
+export type Preset = {
   name: string;
-  kind: Kind;
+  kind: PresetKind;
   help: string;
   servers?: Servers;
   /** The address of an MCP server, and whether it takes a token instead of a sign-in on its own page. */
@@ -14,7 +14,7 @@ export type Service = {
   token?: boolean;
 };
 
-export const services: Service[] = [
+export const presets: Preset[] = [
   {
     name: "Gmail",
     kind: "mail",

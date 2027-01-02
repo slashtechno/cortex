@@ -2,7 +2,7 @@
 import { PasswordInput } from "@mantine/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Service } from "../../../server/connections/services.ts";
+import type { Preset } from "../../../server/connections/presets.ts";
 import type { Connection } from "../lib/api.ts";
 
 /** Everything that can be typed for a new connection. The server takes what its kind needs. */
@@ -29,7 +29,7 @@ type Field = (name: keyof typeof nothingTyped) => {
 /** What was changed in a connection. What is missing stays as it is. */
 export type Changes = { secret?: string; sender?: string; folders?: string[] | null };
 
-export type AddProps = { service: Service; field: Field };
+export type AddProps = { preset: Preset; field: Field };
 export type EditProps = {
   connection: Connection;
   changes: Changes;

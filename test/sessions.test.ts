@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { accountFolder, type Kind, services } from "../server/accounts/kinds.ts";
+import { accountFolder, type Kind } from "../server/accounts/kinds.ts";
 import { askAddress, askInBox } from "../server/accounts/models.ts";
 import { addAccount } from "../server/accounts/store.ts";
 import { changeGit } from "../server/boxes/git.ts";
@@ -57,7 +57,6 @@ for (const [agent, kind, where] of [
     const [address = "", model = ""] = (where ?? "").split(" ");
     let account: string;
     before(async () => {
-      const codex = services.find(({ name }) => name === "ChatGPT")!;
       const service = { openai: "Another server", anthropic: "Anthropic" }[kind as string] ?? "ChatGPT";
       const added = addAccount(user, { name: agent, service, url: kind === "agent" ? "" : address, key: "" });
       account = added.id;
@@ -67,8 +66,8 @@ for (const [agent, kind, where] of [
         const config = `model = "${model}"\nmodel_provider = "test"\n[model_providers.test]\nname = "Test"\nbase_url = "${address}"\nwire_api = "responses"\n`;
         const folder = accountFolder(account);
         await live.run(`mkdir -p ${folder} && printf %s ${quote(config)} > ${folder}/config.toml`);
-        await live.run(codex.install!);
-      } else await installed(added, live);
+      }
+      await installed(added, live);
       // As on the page, where a model is chosen first.
       const { models } = kind === "agent" ? await askInBox(added, live) : await askAddress(added);
       assert.ok(models.includes(model), models.join(", "));
@@ -190,7 +189,7 @@ for (const [agent, kind, where] of [
       await firstStep(session);
       await sleep(1500);
       await stopSession(session.id);
-      assert.equal(getSession(session.id).working, 0);
+      assert.equal(getSession(session.id).state, "idle");
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
@@ -266,12 +265,14 @@ async function until(check: () => boolean, limit = 45_000) {
   }
 }
 
+const isBusy = (id: string) => ["working", "background"].includes(getSession(id).state);
+
 const firstStep = ({ id }: Session) =>
-  until(() => !getSession(id).working || listItems(id).some((item) => item.type === "step"));
+  until(() => !isBusy(id) || listItems(id).some((item) => item.type === "step"));
 
 /** Waits for the end of the work, and fails with what the chat says went wrong. */
 async function idle({ id }: Session) {
-  await until(() => !getSession(id).working).catch((error: Error) => {
+  await until(() => !isBusy(id)).catch((error: Error) => {
     throw new Error(`${error.message}: ${chat({ id })}`);
   });
   for (const item of listItems(id))
@@ -281,7 +282,7 @@ async function idle({ id }: Session) {
 /** Answers everything the agent asks until it is done. Returns what it asked. */
 async function answerAll(session: Session, allowed: boolean) {
   const asked: string[] = [];
-  while (getSession(session.id).working) {
+  while (isBusy(session.id)) {
     for (const item of listItems(session.id))
       if (item.type === "approval" && item.data.answer === "waiting" && answerAgent(item, allowed))
         asked.push(item.data.title);

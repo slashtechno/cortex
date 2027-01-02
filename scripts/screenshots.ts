@@ -48,7 +48,7 @@ const mail = session("Morning mail", "inbox");
 addItem(mail, { type: "text", data: { text: "Two mails need an answer." } });
 updateSession(mail, { seen: 0, updated_at: minutesAgo(55) });
 const feed = session("Add an RSS feed to the blog", "bakery");
-updateSession(feed, { working: 1, updated_at: minutesAgo(3) });
+updateSession(feed, { state: "working", updated_at: minutesAgo(3) });
 
 const prices = session("Fix the rounding in the order total", "bakery");
 addItem(prices, {
@@ -87,7 +87,7 @@ addItem(prices, {
     ],
   },
 });
-updateSession(prices, { seen: 0, mode: "ask", working: 1 });
+updateSession(prices, { seen: 0, mode: "ask", state: "working" });
 
 const schedule = (text: string, timing: string, box: string) =>
   saveSchedule(user, {

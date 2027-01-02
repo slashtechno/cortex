@@ -57,16 +57,12 @@ export type ChatEvent =
 /** For an agent that only goes on when it is told something. */
 export const interrupted = "You were interrupted. Check what was already done, then carry on.";
 
-export const isForChat = (event: AgentEvent): event is ChatEvent =>
-  ["text", "thinking", "step", "note"].includes(event.type);
-
 export type AgentEvent =
   | ChatEvent
   | { type: "started"; agentId: string }
   | { type: "accepted" } // the agent has the prompt
   | { type: "steered"; id: number } // it has this message, which came while it worked
-  | { type: "background"; only: boolean } // it has replied, and waits for something it started
-  | { type: "open" } // it has replied, and cannot say whether something still runs
+  | { type: "state"; state: "working" | "background" | "open" } // see sessions/store.ts
   | { type: "told"; instructions: string } // it got what untold() gave
   | { type: "commands"; commands: SlashCommand[] }
   | { type: "title"; title: string }; // what the agent calls the conversation

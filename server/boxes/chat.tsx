@@ -36,7 +36,7 @@ function App({ sessions, id: given }: { sessions: Session[]; id: string }) {
   if (id) return <Chat id={id} />;
   const items = sessions.map((session) => ({
     value: session.id,
-    label: [stateOf(session), plain(session.title)].filter(Boolean).join(": "),
+    label: [labelOf(session), plain(session.title)].filter(Boolean).join(": "),
   }));
   return (
     <Box flexDirection="column">
@@ -57,8 +57,10 @@ const OneLine = ({ label, isSelected }: { label: string; isSelected?: boolean })
   </Text>
 );
 
-const stateOf = ({ waiting, working, seen }: Session) =>
-  waiting ? "Needs you" : working ? "Working" : seen ? "" : "New";
+const isBusy = (session?: Session) => session?.state === "working" || session?.state === "background";
+
+const labelOf = (session: Session) =>
+  session.waiting ? "Needs you" : isBusy(session) ? "Working" : session.seen ? "" : "New";
 
 function NewSession({ onStart }: { onStart(id: string): void }) {
   const start = async (text: string, key: string) => {
@@ -71,15 +73,15 @@ function NewSession({ onStart }: { onStart(id: string): void }) {
 function Chat({ id }: { id: string }) {
   const { session, link, items, shown, lost } = useChat(id);
   useInput((_input, key) => {
-    if (key.escape && session?.working) ask(`/sessions/${id}/stop`, {}).catch(() => {});
+    if (key.escape && isBusy(session)) ask(`/sessions/${id}/stop`, {}).catch(() => {});
   });
   const hint = lost
     ? "Lost Cortex. Trying again. Ctrl+C leaves."
     : session?.waiting
       ? `Answer in Cortex: ${link}`
-      : session?.working === 1
+      : session?.state === "working"
         ? "Working. Esc stops it, Ctrl+C leaves."
-        : session?.working
+        : session?.state === "background"
           ? "Running in the background. Esc stops it, Ctrl+C leaves."
           : session?.failed
             ? `Ctrl+C leaves. On the page: ${link}`
@@ -167,7 +169,7 @@ function settle(told: Told, chat: LiveChat): LiveChat {
   }
   // What a working agent wrote last can still grow. What came after it, such as a message, waits behind it.
   const last = items.findLastIndex(({ type }) => type === "text" || type === "thinking" || type === "step");
-  const growing = session?.working === 1 && items[last]?.type === "text" ? last : items.length;
+  const growing = session?.state === "working" && items[last]?.type === "text" ? last : items.length;
   const waits = (item: Item, index: number) => {
     if (item.type === "step") return item.data.status === "running";
     if (item.type === "approval" && item.data.answer === "waiting") return true;

@@ -21,6 +21,7 @@ import { goOn, type Item, type Step } from "../../../server/sessions/items.ts";
 import { shortPath } from "../box/choose-folder.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { Markdown } from "../components/markdown.tsx";
+import { isBusy } from "../components/session-dot.tsx";
 import { Problem } from "../components/ui.tsx";
 import { api, newKey, type Session, send, useAction } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
@@ -65,7 +66,7 @@ function Message({ item, session }: { item: Of<"user">; session: Session }) {
       <Group gap={4} justify="flex-end">
         {!sent && (
           <Text size="xs" c="dimmed">
-            {session.working ? "Waits for the agent" : "Not sent"}
+            {isBusy(session) ? "Waits for the agent" : "Not sent"}
           </Text>
         )}
         {!from && (
@@ -111,7 +112,7 @@ function EditDialog({ item, session, onClose }: { item: Of<"user">; session: Ses
         data-autofocus
       />
       <Text size="sm" c="dimmed">
-        Everything after this message leaves the chat{session.working ? ", and the agent stops" : ""}.
+        Everything after this message leaves the chat{isBusy(session) ? ", and the agent stops" : ""}.
       </Text>
       {item.data.snapshot && (
         <Checkbox
@@ -321,17 +322,17 @@ function Note({ item, session, last }: { item: Of<"note">; session: Session; las
       <Text size="sm" flex="1 1 12rem" style={{ overflowWrap: "anywhere" }}>
         {text}
       </Text>
-      {signIn && last && !session.working && (
+      {signIn && last && !isBusy(session) && (
         <Button size="xs" variant="filled" onClick={() => setSigningIn(true)}>
           Set up
         </Button>
       )}
-      {error && last && !session.working && (
+      {error && last && !isBusy(session) && (
         <Button size="xs" onClick={() => carryOn.mutate()} loading={carryOn.isPending}>
           Try again
         </Button>
       )}
-      {stopped && last && !session.working && (
+      {stopped && last && !isBusy(session) && (
         <Button size="xs" onClick={() => sayGoOn.mutate()} loading={sayGoOn.isPending}>
           Go on
         </Button>

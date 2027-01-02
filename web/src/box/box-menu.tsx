@@ -3,6 +3,7 @@ import { Menu } from "@mantine/core";
 import { ArrowRightLeft, Eraser, Play, RotateCw, Settings, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm } from "../components/dialogs.tsx";
+import { isBusy } from "../components/session-dot.tsx";
 import { More } from "../components/ui.tsx";
 import { api, type Box, send, useAction, useSessions } from "../lib/api.ts";
 import { BoxSettings } from "./box-settings.tsx";
@@ -33,7 +34,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
   const act = useAction((action: "start" | "stop" | "restart") =>
     send(api.boxes[":box"][":action{start|stop|restart}"].$post({ param: { box: box.name, action } })),
   );
-  const working = (useSessions().data ?? []).filter((session) => session.box === box.name && session.working);
+  const working = (useSessions().data ?? []).filter((session) => session.box === box.name && isBusy(session));
   const titles = working.map(({ title }) => title).join(", ");
   const unlessWorking = (action: "stop" | "restart", title: string, about: string) =>
     working.length === 0

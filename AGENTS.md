@@ -37,12 +37,13 @@ When two conflict, the earlier one wins.
 
 - **No hidden limits.** A limit that can stop work says so in the chat, by name, with a way to
   change it there.
-- **A setting lives on what it changes,** and in one place, with one exception. A box decides what Cortex lets
-  in and out of it (`server/boxes/store.ts`), because its sessions share all they have. A session decides how it works: model, mode,
-  folder. Settings holds what is shared by all.
-  The exception is what a new session starts with, model and mode: the one in Settings, unless the box has its own, unless the user
-  picks another, for a session or a schedule (`startWith` in `server/sessions/defaults.ts`). Each level can go back to the one above. What a box forbids is not
-  layered: a session that could lift it would make it worthless.
+- **A setting lives on what it changes,** and in one place:
+  - Settings has what all boxes share.
+  - A box has what Cortex lets in and out of it (`server/boxes/store.ts`). Its sessions share all they have, so none of them can lift that.
+  - A session has how it works: model, mode, folder.
+
+  Only the model and mode of a new session have more than one place, and the last one that is set counts: Settings, the box, what the
+  user picks for that session or schedule (`startWith` in `server/sessions/defaults.ts`).
 - **Nothing happens by a rule the user cannot see.** No choice is copied from what was used last, or guessed.
 - **Plan sign-ins belong to the agent.** The user signs in to it inside a box, in the agent's own way.
   Cortex never reads, stores or passes on such a sign-in. API keys stay in Cortex: agents reach their model through Cortex,

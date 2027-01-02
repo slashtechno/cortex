@@ -43,5 +43,5 @@ test("a slow pouch is not asked again before it answers, and Stop does not wait 
   assert.equal(asked, 2); // it waits for the box
   const stopped = stopSession(id).then(() => "stopped");
   assert.equal(await Promise.race([stopped, sleep(2000, "still waiting")]), "stopped");
-  assert.equal(getSession(id).working, 0);
+  assert.equal(getSession(id).state, "idle");
 });

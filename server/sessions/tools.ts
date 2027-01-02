@@ -28,8 +28,14 @@ export const sessionTools: Tool[] = [
         const lines = searchSessions(user_id, search)
           .filter((one) => one.id !== session.id && contact(user_id, session.box, one.box) !== "off")
           .slice(skip, skip + 30)
-          .map(({ id, title, box, folder, working, updated_at }) =>
-            [id, clock(updated_at, zone), title, `${box}:${folder}`, working && "working"]
+          .map(({ id, title, box, folder, state, updated_at }) =>
+            [
+              id,
+              clock(updated_at, zone),
+              title,
+              `${box}:${folder}`,
+              (state === "working" || state === "background") && "working",
+            ]
               .filter(Boolean)
               .join(" | "),
           );

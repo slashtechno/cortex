@@ -27,6 +27,7 @@ import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
+import { isBusy } from "../components/session-dot.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
 import {
   api,
@@ -91,8 +92,8 @@ function Chat({ session }: { session: Session }) {
     {
       onSuccess: (_data, { account_id }) => {
         const messages = [
-          session.working === 1 && "This applies from the agent's next reply.",
-          session.working === 2 &&
+          session.state === "working" && "This applies from the agent's next reply.",
+          session.state === "background" &&
             "This applies from your next message, which also ends what runs in the background.",
           account_id &&
             account_id !== (session.agent_account ?? account_id) &&
@@ -136,16 +137,16 @@ function Chat({ session }: { session: Session }) {
               <StickToBottom contextRef={log} className={classes.log} resize="instant" initial="instant">
                 <StickToBottom.Content className={classes.rows}>
                   <Rows items={visible(items)} session={session} />
-                  {Boolean(session.working) && !session.waiting && (
+                  {isBusy(session) && !session.waiting && (
                     <Text size="sm" c="dimmed" role="status">
                       {stop.isPending
                         ? "Stopping…"
-                        : session.working === 2
+                        : session.state === "background"
                           ? "Running in the background…"
                           : "Working…"}
                     </Text>
                   )}
-                  {Boolean(session.open) && (
+                  {session.state === "open" && (
                     <Text size="sm" c="dimmed">
                       Done. What it may still run ends after {choices.data?.quiet ?? "some"} minutes without
                       news, as set for this box.{" "}
@@ -163,7 +164,7 @@ function Chat({ session }: { session: Session }) {
             <Composer
               draft={id}
               commands={commands.data}
-              placeholder={session.working ? "Add something while it works" : "Reply"}
+              placeholder={isBusy(session) ? "Add something while it works" : "Reply"}
               box={box}
               onSend={async (text, key) => {
                 await send(api.sessions[":id"].messages.$post({ param, json: { text, key } }));
@@ -174,7 +175,7 @@ function Chat({ session }: { session: Session }) {
                   Run on a schedule
                 </Menu.Item>
               }
-              onStop={session.working ? () => stop.mutate() : undefined}
+              onStop={isBusy(session) ? () => stop.mutate() : undefined}
               stopping={stop.isPending}
               onRestore={
                 start?.model && !asDefault
@@ -227,12 +228,7 @@ function Rows({ items, session }: { items: Item[]; session: Session }) {
   const current = currentOf(groups);
   return groups.map((group, index) =>
     Array.isArray(group) ? (
-      <Steps
-        key={group[0]!.id}
-        items={group}
-        session={session}
-        live={Boolean(session.working) && index === current}
-      />
+      <Steps key={group[0]!.id} items={group} session={session} live={isBusy(session) && index === current} />
     ) : (
       <ChatItem key={group.id} item={group} session={session} last={index === groups.length - 1} />
     ),

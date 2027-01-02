@@ -37,7 +37,7 @@ export const agent: Engine = {
     // starting: it opens its conversation. sent: it got a message, and has not reacted. working: it has.
     // replied: it is done with that. It ends then, or goes on while something runs, or is "open": nobody can tell.
     // A message takes it from "replied" back to "sent", and words of its own to "working".
-    let state: "starting" | "sent" | "working" | "replied" = "starting";
+    let phase: "starting" | "sent" | "working" | "replied" = "starting";
     let taken: (() => void) | undefined; // runs once the agent shows that it has the message
     let stopped = false;
     let hadBackground = false;
@@ -47,7 +47,7 @@ export const agent: Engine = {
     async function send(text: string, onTaken: () => void) {
       clearTimeout(timer);
       nextReply();
-      state = "sent";
+      phase = "sent";
       open = false;
       // A command has to come first in a message, so then the instructions wait for the next one.
       const instructions = talk!.takesInstructions || text.startsWith("/") ? "" : run.untold();
@@ -58,7 +58,7 @@ export const agent: Engine = {
       };
       try {
         await talk!.prompt({ sessionId: conversation, prompt: [{ type: "text", text: whole }] });
-        if (state === "sent") state = "working";
+        if (phase === "sent") phase = "working";
       } catch (error) {
         ended.reject(error);
       }
@@ -66,9 +66,9 @@ export const agent: Engine = {
 
     async function sendLater(id: number, text: string) {
       clearTimeout(timer);
-      state = "sent";
+      phase = "sent";
       open = false;
-      run.on({ type: "background", only: false });
+      run.on({ type: "state", state: "working" });
       await run.before(id);
       if (stopped) return ended.resolve();
       await send(text, () => run.on({ type: "steered", id }));
@@ -80,14 +80,14 @@ export const agent: Engine = {
         return offers.set(update.configOptions as SessionConfigOption[]);
       if (update.sessionUpdate === "available_commands_update")
         return run.on({ type: "commands", commands: update.availableCommands as SlashCommand[] });
-      if (state === "starting") return; // about what was before this message
+      if (phase === "starting") return; // about what was before this message
       if (update.sessionUpdate === "state_update") return onState(update as State);
       const reacts = /^(agent_|tool_call)/.test(update.sessionUpdate);
       if (reacts) {
         taken?.();
         taken = undefined;
-        if (state === "sent") state = "working";
-        if (state === "replied" && !hadBackground) speaksAgain();
+        if (phase === "sent") phase = "working";
+        if (phase === "replied" && !hadBackground) speaksAgain();
       }
       read(update);
     }
@@ -96,26 +96,26 @@ export const agent: Engine = {
       if (background?.length) hadBackground = true;
       if (now === "running") {
         clearTimeout(timer);
-        if (state === "replied") {
+        if (phase === "replied") {
           nextReply();
-          run.on({ type: "background", only: false });
+          run.on({ type: "state", state: "working" });
         }
-        state = "working";
+        phase = "working";
         open = false;
       }
-      if (now !== "idle" || state === "sent") return; // or it is about what was before the message
+      if (now !== "idle" || phase === "sent") return; // or it is about what was before the message
       taken?.();
       taken = undefined;
       clearTimeout(timer);
       if (stopped) return ended.resolve();
       if (stopReason === "error") return ended.reject(new Error(error?.message ?? "The agent stopped"));
       const early = stopReason && stoppedEarly[stopReason];
-      if (early && state === "working") run.on({ type: "note", text: early, error: true });
-      state = "replied";
+      if (early && phase === "working") run.on({ type: "note", text: early, error: true });
+      phase = "replied";
       const next = run.outdated() ? undefined : waiting.shift();
       if (next) return void sendLater(next.id, next.text).catch(ended.reject);
       if (!background) return stayOpen();
-      if (background.length > 0) return run.on({ type: "background", only: true });
+      if (background.length > 0) return run.on({ type: "state", state: "background" });
       if (!hadBackground) return ended.resolve();
       timer = setTimeout(ended.resolve, lastWords);
     }
@@ -123,7 +123,7 @@ export const agent: Engine = {
     /** It may still have something running. Nobody can tell, so it stays until it has been quiet for long. */
     function stayOpen() {
       open = true;
-      run.on({ type: "open" });
+      run.on({ type: "state", state: "open" });
       clearTimeout(timer);
       timer = setTimeout(ended.resolve, Math.min(run.quiet * 60_000, 2 ** 31 - 1)); // the longest a timer can be
     }
@@ -132,7 +132,7 @@ export const agent: Engine = {
     function speaksAgain() {
       if (open) {
         nextReply();
-        run.on({ type: "background", only: false });
+        run.on({ type: "state", state: "working" });
       }
       open = false;
       clearTimeout(timer);
@@ -185,11 +185,11 @@ export const agent: Engine = {
       done,
       stop() {
         stopped = true;
-        if (state === "sent" || state === "working") void talk!.cancel(conversation);
+        if (phase === "sent" || phase === "working") void talk!.cancel(conversation);
         else ended.resolve();
       },
       steer(id, text) {
-        if (state === "replied") return void sendLater(id, text).catch(ended.reject);
+        if (phase === "replied") return void sendLater(id, text).catch(ended.reject);
         if (!talk?.steers) return void waiting.push({ id, text });
         // Not in the protocol yet, but several agents have it. Too late means that the message starts new work.
         talk
@@ -202,7 +202,7 @@ export const agent: Engine = {
           .catch(() => false)
           .then((arrived) => {
             if (arrived) run.on({ type: "steered", id });
-            else if (state === "replied") return sendLater(id, text);
+            else if (phase === "replied") return sendLater(id, text);
             else waiting.push({ id, text });
           })
           .catch(ended.reject);

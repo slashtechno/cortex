@@ -102,10 +102,10 @@ commands. The comment above `AgentCommands` there says what each is for. The age
 **What `cortex` shows in a terminal.** `server/boxes/chat.tsx` is a React page for the terminal, made with
 [Ink](https://github.com/vadimdemedes/ink). Cortex copies it to each box, where Bun runs it and fetches Ink.
 
-**A connection.** Another mail provider or MCP server is an entry in `server/connections/services.ts`. A new kind takes more:
+**A connection.** Another mail provider or MCP server is an entry in `server/connections/presets.ts`. A new kind takes more:
 
 1. In `store.ts`, what it has to remember.
-2. In `services.ts`, its name in the list.
+2. In `presets.ts`, its name in the list.
 3. In `api.ts`, the fields of its form, and a check that they are right.
 4. A file with its tools, as `calendar.ts` has, and a line in `toolsOf` in `tools.ts`.
 5. A file in `web/src/connections/` with its icon and fields, as `calendar.tsx` has, and its name in `kinds` in

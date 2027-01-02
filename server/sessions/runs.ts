@@ -13,7 +13,6 @@ import {
   ConnectionLost,
   ConversationGone,
   type Engine,
-  isForChat,
   NotSignedIn,
   type Setup,
 } from "../engines/engine.ts";
@@ -50,7 +49,7 @@ function boxOf(sessionId: string) {
   return openBox(user_id, box);
 }
 
-/** A session that is working now. */
+/** The work on a session, until its agent has ended. */
 type Job = {
   token: string;
   stopped: AbortController;
@@ -60,6 +59,8 @@ type Job = {
   finished: Promise<void>;
   /** A message waits for a new agent, also if the user goes back to the old model or mode meanwhile. */
   heldBack?: boolean;
+  /** A message came while it was being stopped, so work begins again after that. */
+  again?: boolean;
 };
 const jobs = new Map<string, Job>();
 
@@ -69,7 +70,7 @@ export function sessionForToken(token: string) {
     if (known === token) return { ...getSession(id), account_id: startedWith?.account_id ?? null };
 }
 
-/** Sends a message. If the agent is working, it gets the message between two steps. */
+/** Sends a message. If the agent is working, it gets the message as soon as it can take one. */
 export function sendMessage(
   sessionId: string,
   text: string,
@@ -78,24 +79,21 @@ export function sendMessage(
   const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false } });
   updateSession(sessionId, { updated_at: Date.now(), archived: 0 });
   const job = jobs.get(sessionId);
-  if (!job) {
-    startWork(sessionId, (job) => work(sessionId, job));
-    return;
-  }
-  passOn(sessionId, job, item as UserItem);
+  if (!job) startWork(sessionId, (job) => work(sessionId, job));
+  else if (job.stopped.signal.aborted) job.again = true;
+  else passOn(sessionId, job, item as UserItem);
 }
 
 /** Gives a message to the agent at work. When this is too late, it is still unsent, and work() sends it next. */
 function passOn(sessionId: string, job: Job, item: UserItem) {
   if (!isOutdated(sessionId, job)) return job.agent?.steer(item.id, asPrompt(item.data));
-  const { open, working } = getSession(sessionId);
   job.heldBack = true;
-  if (open || working === 2) replaceAgent(sessionId, job);
+  if (getSession(sessionId).state !== "working") replaceAgent(sessionId, job);
 }
 
 /** Ends an agent that has replied. work() then starts a new one for what is unsent. */
 function replaceAgent(sessionId: string, job: Job) {
-  updateSession(sessionId, { working: 1, open: 0 });
+  updateSession(sessionId, { state: "working" });
   closeApprovals(sessionId); // it can wait for an answer before it ends
   job.agent?.stop();
 }
@@ -108,9 +106,12 @@ function isOutdated(sessionId: string, { startedWith, heldBack }: Job) {
   return startedWith !== undefined && names.some((name) => now[name] !== startedWith[name]);
 }
 
+/** Stops a session for good: also what began again because of a message that came meanwhile. */
 export async function stopSession(sessionId: string) {
-  const job = jobs.get(sessionId);
-  if (!job) return;
+  for (let job = jobs.get(sessionId); job; job = jobs.get(sessionId)) await stopJob(sessionId, job);
+}
+
+async function stopJob(sessionId: string, job: Job) {
   job.stopped.abort();
   job.agent?.stop();
   // An agent that does not listen is ended by its service, along with everything it started.
@@ -122,17 +123,22 @@ export async function stopSession(sessionId: string) {
   await job.finished;
 }
 
-/** The same when the user asks for it, who can then tell it to go on. */
+/** Stops what the agent does now, when the user asks for it, who can then tell it to go on. */
 export async function stopForUser(sessionId: string) {
-  if (jobs.get(sessionId)?.stopped.signal.aborted) return stopSession(sessionId); // pressed twice
-  const { working } = getSession(sessionId);
-  await stopSession(sessionId);
-  if (working) addItem(sessionId, { type: "note", data: { text: "Stopped.", stopped: true } });
+  const job = jobs.get(sessionId);
+  if (!job) return;
+  if (job.stopped.signal.aborted) {
+    job.again = false; // pressed again, so also not what came since
+    return job.finished;
+  }
+  const { state } = getSession(sessionId);
+  await stopJob(sessionId, job);
+  if (state !== "open") addItem(sessionId, { type: "note", data: { text: "Stopped.", stopped: true } });
 }
 
 /** Closes an agent that only stays open. */
 export async function closeIfOpen(sessionId: string) {
-  if (getSession(sessionId).open) await stopSession(sessionId);
+  if (getSession(sessionId).state === "open") await stopSession(sessionId);
 }
 
 /** Goes back to an earlier message, changes it, and continues from there. */
@@ -208,7 +214,7 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
     finished: Promise.resolve(),
   };
   jobs.set(sessionId, job);
-  updateSession(sessionId, { working: 1 });
+  updateSession(sessionId, { state: "working" });
   job.finished = run(job)
     .catch((error: Error & Pick<Note, "signIn">) => {
       console.error(`Session ${sessionId}:`, error);
@@ -220,8 +226,13 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
     .finally(() => {
       jobs.delete(sessionId);
       const session = findSession(sessionId);
-      if (session)
-        updateSession(sessionId, { working: 0, open: 0, ...(!session.open && { updated_at: Date.now() }) });
+      if (!session) return;
+      // That it replied was news when it did, and not once more when it is closed.
+      updateSession(sessionId, {
+        state: "idle",
+        ...(session.state !== "open" && { updated_at: Date.now() }),
+      });
+      if (job.again) startWork(sessionId, (job) => work(sessionId, job));
     });
 }
 
@@ -276,7 +287,7 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       // Whatever fails while the line to the box is broken, failed because of that.
       if (!(error instanceof ConnectionLost || box?.closed)) throw error;
       if (signal.aborted) return;
-      updateSession(sessionId, { working: 1 }); // no longer only in the background, or a schedule would send more
+      updateSession(sessionId, { state: "working" }); // no longer only in the background, or a schedule would send more
       cutOff = true;
       outage ??= addItem(sessionId, {
         type: "note",
@@ -366,35 +377,46 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox) {
     },
     ask: async (deed) => !job.stopped.signal.aborted && askUser(sessionId, deed),
     on(event) {
-      // Whoever hears that it is done has its last words before that.
-      if (event.type === "open" || event.type === "background") chat.save();
-      if (event.type === "started") agentId = event.agentId;
-      else if (event.type === "accepted") {
-        updateSession(sessionId, { agent_id: agentId, agent_account: setup.account.id, agent_point: null });
-        if (next) markSent(next);
-      } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
-      else if (event.type === "background" && !job.stopped.signal.aborted)
-        updateSession(
-          sessionId,
-          event.only ? { working: 2, open: 0, seen: 0, updated_at: Date.now() } : { working: 1, open: 0 },
-        );
-      else if (event.type === "open" && !job.stopped.signal.aborted)
-        updateSession(sessionId, { working: 0, open: 1, seen: 0, updated_at: Date.now() });
-      else if (event.type === "told") updateSession(sessionId, { told: hashOf(event.instructions) });
-      else if (event.type === "commands") {
-        if (exists(sessionId)) saveSlashCommands(sessionId, event.commands);
-      } else if (event.type === "title") nameSession(sessionId, event.title);
-      else if (isForChat(event)) chat.write(event);
-      const replied = event.type === "open" || (event.type === "background" && event.only);
-      if (replied && isOutdated(sessionId, job) && unsentIn(sessionId).length > 0)
-        replaceAgent(sessionId, job);
+      switch (event.type) {
+        case "started":
+          agentId = event.agentId;
+          break;
+        case "accepted":
+          updateSession(sessionId, { agent_id: agentId, agent_account: setup.account.id, agent_point: null });
+          if (next) markSent(next);
+          break;
+        case "steered":
+          markSent(getItem(event.id) as UserItem);
+          break;
+        case "state": {
+          chat.save(); // whoever hears that it is done has its last words before that
+          if (job.stopped.signal.aborted) break;
+          const { state } = event;
+          const replied = state !== "working";
+          updateSession(sessionId, { state, ...(replied && { seen: 0, updated_at: Date.now() }) });
+          if (replied && isOutdated(sessionId, job) && unsentIn(sessionId).length > 0)
+            replaceAgent(sessionId, job);
+          break;
+        }
+        case "told":
+          updateSession(sessionId, { told: hashOf(event.instructions) });
+          break;
+        case "commands":
+          if (exists(sessionId)) saveSlashCommands(sessionId, event.commands);
+          break;
+        case "title":
+          nameSession(sessionId, event.title);
+          break;
+        default:
+          chat.write(event);
+      }
     },
   });
   for (const item of unsentIn(sessionId)) if (item.id !== next?.id) passOn(sessionId, job, item);
   try {
     await job.agent.done;
-    // That it replied was news when it did, and not once more when it is closed.
-    if (!job.stopped.signal.aborted && !getSession(sessionId).open) updateSession(sessionId, { seen: 0 });
+    if (!job.stopped.signal.aborted && getSession(sessionId).state !== "open")
+      updateSession(sessionId, { seen: 0 });
   } catch (error) {
     if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
     if (!(error instanceof NotSignedIn)) throw error;

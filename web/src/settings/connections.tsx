@@ -3,7 +3,7 @@ import { useInputState } from "@mantine/hooks";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { type Kind, type Service, services } from "../../../server/connections/services.ts";
+import { type Preset, type PresetKind, presets } from "../../../server/connections/presets.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
@@ -16,7 +16,7 @@ import { mcp, redirect } from "../connections/mcp.tsx";
 import { api, type Connection, queries, send, useAction, useConnections } from "../lib/api.ts";
 
 /** What differs between kinds is in the file of each. */
-const kinds: Record<Kind, ConnectionKind> = { mail, calendar, browser, mcp };
+const kinds: Record<PresetKind, ConnectionKind> = { mail, calendar, browser, mcp };
 
 export function ConnectionSettings() {
   const connections = useConnections();
@@ -107,9 +107,9 @@ function AddConnection({
   onAdded,
 }: {
   onClose: () => void;
-  onAdded: (id: string, kind: Kind) => unknown;
+  onAdded: (id: string, kind: PresetKind) => unknown;
 }) {
-  const [service, setService] = useState<Service>();
+  const [preset, setPreset] = useState<Preset>();
   const [typed, setTyped] = useState(nothingTyped);
   const field = (name: keyof typeof typed) => ({
     value: typed[name],
@@ -119,8 +119,8 @@ function AddConnection({
     },
   });
   const choose = (name: string) => {
-    const chosen = services.find((service) => service.name === name)!;
-    setService(chosen);
+    const chosen = presets.find((preset) => preset.name === name)!;
+    setPreset(chosen);
     // A password typed for one service must not go to another.
     setTyped(({ address, sender }) => ({
       ...nothingTyped,
@@ -131,31 +131,31 @@ function AddConnection({
       ...chosen.servers,
     }));
   };
-  const kind = service && kinds[service.kind];
+  const kind = preset && kinds[preset.kind];
   return (
     <FormDialog
       title="Add a connection"
       button="Add"
       onClose={onClose}
-      disabled={!service || (service.token && !typed.secret)}
+      disabled={!preset || (preset.token && !typed.secret)}
       onSubmit={async () => {
-        const json = { ...typed, kind: service!.kind, redirect };
+        const json = { ...typed, kind: preset!.kind, redirect };
         const { id, signIn } = await send(api.connections.$post({ json }));
         if (signIn) location.assign(signIn);
-        else await onAdded(id, service!.kind);
+        else await onAdded(id, preset!.kind);
       }}
     >
       <div>
         <Picker
           label="Choose a service"
-          choices={services.map(({ name }) => ({ value: name, label: name }))}
-          value={service?.name ?? null}
+          choices={presets.map(({ name }) => ({ value: name, label: name }))}
+          value={preset?.name ?? null}
           onChange={choose}
         />
       </div>
-      {service && kind && (
+      {preset && kind && (
         <>
-          <kind.Add service={service} field={field} />
+          <kind.Add preset={preset} field={field} />
           <TextInput label="Name" description="What you and agents call it." {...field("name")} />
           <Text size="sm" c="dimmed">
             Agents in every box can use it. Turn it off for a box in the settings of that box.

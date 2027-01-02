@@ -6,8 +6,8 @@ export const calendar: ConnectionKind = {
   icon: Calendar,
   name: "Calendar",
   about: () => "Read only",
-  Add: ({ service, field }) => (
-    <PasswordInput label="Link" description={service.help} autoComplete="off" {...field("link")} />
+  Add: ({ preset, field }) => (
+    <PasswordInput label="Link" description={preset.help} autoComplete="off" {...field("link")} />
   ),
   Edit: (props) => <NewSecret label="New link" {...props} />,
 };

@@ -13,20 +13,20 @@ const about = ({ mcp }: Connection) =>
 
 export const mcp: ConnectionKind = { icon: Plug, about, Add: AddMcp, Edit: EditMcp };
 
-function AddMcp({ service, field }: AddProps) {
+function AddMcp({ preset, field }: AddProps) {
   return (
     <>
-      {!service.url && (
+      {!preset.url && (
         <TextInput label="Address" placeholder="https://mcp.example.com/mcp" {...field("url")} />
       )}
-      {service.help ? (
-        <PasswordInput label="Token" description={service.help} autoComplete="off" {...field("secret")} />
+      {preset.help ? (
+        <PasswordInput label="Token" description={preset.help} autoComplete="off" {...field("secret")} />
       ) : (
         <Text size="sm" c="dimmed">
           If it needs a sign-in, its own page opens next.
         </Text>
       )}
-      {!service.url && <OwnClient field={field} />}
+      {!preset.url && <OwnClient field={field} />}
     </>
   );
 }

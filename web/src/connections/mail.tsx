@@ -13,18 +13,13 @@ export const mail: ConnectionKind = {
   Edit: EditMail,
 };
 
-function AddMail({ service, field }: AddProps) {
+function AddMail({ preset, field }: AddProps) {
   return (
     <>
       <TextInput label="Email address" type="email" {...field("address")} />
       <TextInput label="Your name, as others see it" {...field("sender")} />
-      <PasswordInput
-        label="App password"
-        description={service.help}
-        autoComplete="off"
-        {...field("secret")}
-      />
-      {!service.servers && (
+      <PasswordInput label="App password" description={preset.help} autoComplete="off" {...field("secret")} />
+      {!preset.servers && (
         <>
           <TextInput label="Incoming server (IMAP)" placeholder="imap.example.com" {...field("imap")} />
           <TextInput label="Outgoing server (SMTP)" placeholder="smtp.example.com" {...field("smtp")} />
