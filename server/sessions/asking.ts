@@ -1,13 +1,13 @@
 // Questions to the user that stand in a chat. An agent waits for the answer to those about its own commands and edits.
 // For those about Cortex's tools nobody waits; see tools/approvals.ts.
-import type { ApprovalItem, Deed } from "./items.ts";
+import type { ApprovalItem, Ask } from "./items.ts";
 import { addItem, listItems, saveAnswer, updateSession } from "./store.ts";
 
 /** Approvals an agent is waiting on. The answer goes straight to it. */
 const waiting = new Map<number, (allowed: boolean) => void>();
 
 /** Asks about something the agent waits for. False means no. */
-export function askUser(sessionId: string, { input = "", ...deed }: Deed) {
+export function askUser(sessionId: string, { input = "", ...deed }: Ask) {
   const id = askForTool(sessionId, { ...deed, detail: input });
   return new Promise<boolean>((resolve) => waiting.set(id, resolve));
 }

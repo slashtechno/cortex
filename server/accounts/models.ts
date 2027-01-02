@@ -1,12 +1,11 @@
 import type { LiveBox } from "../boxes/live.ts";
 import { askAgent } from "../engines/agent.ts";
 import { askClaude } from "../engines/claude.ts";
-import { askFx } from "../engines/fx.ts";
 import { installed } from "../engines/install.ts";
 import { accountFolder, kinds } from "./kinds.ts";
 import type { Account } from "./store.ts";
 
-/** What an account lets the user choose. modes are an agent's own, which only an agent the user added has. */
+/** What an account lets the user choose. modes are an agent's own, if Cortex's Ask and Auto are not among them. */
 export type Offer = {
   models: string[];
   modes: { value: string; name: string }[];
@@ -19,9 +18,8 @@ export async function askInBox(account: Account, box: LiveBox): Promise<Offer> {
   if (engine === "agent") return askAgent(account, box);
   const { code } = await box.run(`test -d ${accountFolder(account.id)}`);
   if (code !== 0) throw new Error("Not set up in this box yet");
-  await installed(box, engine); // an update of Cortex can have brought another version
-  const models = engine === "claude" ? await askClaude(account, box) : await askFx(account, box);
-  return { models, modes: [], usualMode: null };
+  await installed(account, box); // an update of Cortex can have brought another version
+  return { models: await askClaude(account, box), modes: [], usualMode: null };
 }
 
 type Address = Pick<Account, "kind" | "url" | "key">;

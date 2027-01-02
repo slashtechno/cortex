@@ -12,8 +12,10 @@ export function chatWriter(sessionId: string) {
   };
   const timer = setInterval(save, 100);
   return {
+    save,
     write(event: ChatEvent) {
       if (event.type === "note") {
+        save(); // what came before it, so that nobody sees them in another order
         addItem(sessionId, { type: "note", data: { text: event.text, error: event.error } });
         return;
       }
@@ -24,7 +26,10 @@ export function chatWriter(sessionId: string) {
       if (row) {
         row.data = data;
         unsaved.add(row);
-      } else rows.set(key, addItem(sessionId, { type, data } as Item));
+      } else {
+        save();
+        rows.set(key, addItem(sessionId, { type, data } as Item));
+      }
     },
     finish() {
       clearInterval(timer);

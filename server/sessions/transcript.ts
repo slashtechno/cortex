@@ -1,7 +1,10 @@
-import type { Item } from "./items.ts";
+import type { Item, Step } from "./items.ts";
 
-/** A chat as Markdown: for the user to keep or send, and for an agent that has to continue it. */
-export function transcript(items: Item[], options = { steps: true }): string {
+/**
+ * A chat as Markdown: for the user to keep or send, and for an agent that has to continue it. That one goes without
+ * the output of steps, which can be more than its model can read.
+ */
+export function transcript(items: Item[], steps: "full" | "short" | "none" = "full"): string {
   return items
     .map((item) => {
       switch (item.type) {
@@ -10,7 +13,7 @@ export function transcript(items: Item[], options = { steps: true }): string {
         case "text":
           return item.data.text;
         case "step":
-          return options.steps ? step(item.data) : "";
+          return steps === "none" ? "" : step(item.data, steps === "full");
         default:
           return "";
       }
@@ -19,9 +22,9 @@ export function transcript(items: Item[], options = { steps: true }): string {
     .join("\n\n");
 }
 
-function step({ kind, title, status, output }: Extract<Item, { type: "step" }>["data"]) {
+function step({ kind, title, status, output }: Step, withOutput: boolean) {
   const heading = `*${kind}: ${title.split("\n")[0]}${status === "failed" ? " (failed)" : ""}*`;
-  if (!output) return heading;
+  if (!output || !withOutput) return heading;
   const fence = "`".repeat(Math.max(3, ...(output.match(/`+/g) ?? []).map((run) => run.length + 1)));
   return `${heading}\n\n${fence}\n${output}\n${fence}`;
 }

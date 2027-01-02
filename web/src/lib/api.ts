@@ -74,6 +74,11 @@ export const modelsOf = (id: string, box: string | null) =>
     staleTime: box ? 10 * 60_000 : 0,
     retry: false,
   });
+export const useCommands = (id: string) =>
+  useQuery({
+    queryKey: ["commands", id],
+    queryFn: () => send(api.sessions[":id"].commands.$get({ param: { id } })),
+  });
 export const useConnections = () =>
   useQuery({ queryKey: ["connections"], queryFn: () => send(api.connections.$get()) });
 export const useSkills = () => useQuery({ queryKey: ["skills"], queryFn: () => send(api.skills.$get()) });

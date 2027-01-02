@@ -9,8 +9,10 @@ going with your laptop closed.
   <img alt="A session in which the agent asks before it changes a file, with the change shown" src="docs/images/session-light.png">
 </picture>
 
-Use Claude Code with a Claude plan or key. Use [fx](https://github.com/vercel-labs/fx) with a ChatGPT plan, an API key
-or a model on your own machine. Or add another agent, such as [OpenCode](https://opencode.ai) with its free models.
+Use the agent you like: Claude Code with a Claude plan, Codex with a ChatGPT plan, or
+[OpenCode](https://opencode.ai) with an API key or a model on your own machine. Any other agent that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com) can be added. Memories, skills and schedules are in Cortex, so
+they stay when you change agents.
 
 You see every step, the files that changed, and the box's browser live. Edit a message to go back, and the files can go
 back too. Choose Ask instead of Auto when you want to look at each change first.

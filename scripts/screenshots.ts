@@ -35,7 +35,7 @@ const { saveSchedule } = await import("../server/schedules/store.ts");
 
 const user = listUsers()[0]!.id;
 setSetting(user, "pouch", { url, token: "none" });
-addAccount(user, { name: "Ollama", kind: "openai", url, key: "" });
+addAccount(user, { name: "Ollama", service: "Ollama", url, key: "" });
 const start = { account_id: listAccounts(user)[0]!.id, model: "qwen3-coder", mode: "auto" as const };
 setSetting(user, "defaults", { model: { account_id: start.account_id, model: start.model } });
 const session = (title: string, box: string) =>

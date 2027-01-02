@@ -14,7 +14,6 @@ import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { checkTarget, currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
-import { quote } from "./shell.ts";
 import { choicesOf, forgetBox, knownBoxes, moveSessions, recognize, saveChoices, setAside } from "./store.ts";
 import { openTerminal } from "./terminal.ts";
 
@@ -153,6 +152,7 @@ export const boxes = new Hono<SignedIn>()
         memories: z.boolean(),
         others: z.enum(["off", "ask", "allow"]),
         without: z.array(z.string()),
+        quiet: z.number().int().positive(),
         start: defaults,
       }),
     ),
@@ -222,21 +222,6 @@ export const boxes = new Hono<SignedIn>()
   .delete("/boxes/:box/file", async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));
     await files.deletePath(box, files.fullPath(c.req.query("path") || "/nothing-was-named"));
-    return c.json({});
-  })
-
-  /**
-   * Some sign-ins end by sending the browser to "localhost", meaning the computer that asked, which is
-   * the box. The user pastes that address here and it is opened in the box.
-   */
-  .post("/boxes/:box/callback", body(z.object({ address: z.url("Paste the whole address") })), async (c) => {
-    const address = new URL(c.req.valid("json").address);
-    if (address.hostname !== "localhost" && address.hostname !== "127.0.0.1")
-      return c.json({ error: "The address should start with http://localhost" }, 400);
-    const box = await openBox(c.var.user.id, c.req.param("box"));
-    const { code } = await box.run(`curl -sSf -o /dev/null --max-time 20 -- ${quote(address.href)}`);
-    if (code !== 0)
-      return c.json({ error: "Nothing in the box is waiting for this. Start signing in again." }, 400);
     return c.json({});
   })
 

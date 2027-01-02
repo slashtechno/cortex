@@ -8,7 +8,7 @@
     "dev": "vite web & CORTEX_URL=${CORTEX_URL:-http://localhost:5173} node --watch server/main.ts",
     "build": "vite build web && vite build extension",
     "start": "node server/main.ts",
-    "test": "node --import ./test/setup.ts --test",
+    "test": "node --import ./test/setup.ts --experimental-test-module-mocks --test",
     "screenshots": "npm run build && node scripts/screenshots.ts",
     "check": "biome check && tsc --noEmit",
     "format": "biome check --write"
@@ -77,6 +77,9 @@
     "bowser": "2.15.1",
     "dayjs": "1.11.23",
     "dom-accessibility-api": "0.7.1",
+    "ink": "8.0.0",
+    "ink-select-input": "6.2.0",
+    "ink-text-input": "6.0.0",
     "lucide-react": "1.96.0",
     "playwright-core": "1.66.0",
     "react": "19.3.1",

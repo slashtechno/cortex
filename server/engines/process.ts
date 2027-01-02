@@ -27,6 +27,8 @@ export function startAgent(
   return box.start(
     [
       `systemctl --user stop ${unit(sessionId)} 2>/dev/null;`,
+      // Its name is taken until whoever waited for it is gone too.
+      `for try in $(seq 100); do [ "$(systemctl --user show -P LoadState ${unit(sessionId)})" = not-found ] && break; sleep 0.05; done;`,
       `mkdir -p ${quote(folder)}; cd ${quote(folder)};`,
       // Or it takes things like ${NAME} out of what an agent is told.
       `exec systemd-run --expand-environment=no --user --quiet --collect --wait --same-dir --unit=${unit(sessionId)}`,

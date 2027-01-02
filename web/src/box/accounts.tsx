@@ -1,11 +1,11 @@
 import { Button, Group } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { kinds } from "../../../server/accounts/kinds.ts";
+import { commandsOf, kinds } from "../../../server/accounts/kinds.ts";
 import { SignInDialog } from "../chat/sign-in-dialog.tsx";
 import { confirm } from "../components/dialogs.tsx";
 import { Empty, Loaded, Row, Rows, Section } from "../components/ui.tsx";
-import { api, modelsOf, queries, send, useAccounts, useAction } from "../lib/api.ts";
+import { type Account, api, modelsOf, queries, send, useAccounts, useAction } from "../lib/api.ts";
 import classes from "./box.module.css";
 
 /** The accounts that are signed in to in each box, and whether they are in this one. */
@@ -21,7 +21,7 @@ export function BoxAccounts({ box }: { box: string }) {
             return (
               <Rows>
                 {list.map((account) => (
-                  <BoxAccount key={account.id} box={box} {...account} />
+                  <BoxAccount key={account.id} box={box} account={account} />
                 ))}
               </Rows>
             );
@@ -32,17 +32,9 @@ export function BoxAccounts({ box }: { box: string }) {
   );
 }
 
-function BoxAccount({
-  box,
-  id,
-  name,
-  kind,
-}: {
-  box: string;
-  id: string;
-  name: string;
-  kind: keyof typeof kinds;
-}) {
+function BoxAccount({ box, account }: { box: string; account: Account }) {
+  const { id, name, kind } = account;
+  const canSignOut = kind === "claude" || Boolean(commandsOf(account).sign_out);
   const [settingUp, setSettingUp] = useState(false);
   // Only an account that is ready says which models it has.
   const models = useQuery({ ...modelsOf(id, box), staleTime: 0 });
@@ -65,7 +57,7 @@ function BoxAccount({
         }
         right={
           <Group gap="xs">
-            {models.isSuccess && kind !== "agent" && (
+            {models.isSuccess && canSignOut && (
               <Button
                 loading={signOut.isPending}
                 onClick={() =>

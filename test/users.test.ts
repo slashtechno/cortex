@@ -35,7 +35,7 @@ before(async () => {
 test("nobody reaches a session or account of somebody else, not even an admin", async () => {
   const account = addAccount(sam.user.id, {
     name: "Mine",
-    kind: "openai",
+    service: "Another server",
     url: "http://localhost:1",
     key: "k",
   });
@@ -74,7 +74,12 @@ test("nobody reaches a session or account of somebody else, not even an admin", 
     mode: "auto",
   };
   assert.equal((await robin.ask("/sessions", "POST", borrowed)).status, 404);
-  const own = addAccount(robin.user.id, { name: "Own", kind: "openai", url: "http://localhost:1", key: "k" });
+  const own = addAccount(robin.user.id, {
+    name: "Own",
+    service: "Another server",
+    url: "http://localhost:1",
+    key: "k",
+  });
   const { id: ownId } = addSession({
     ...borrowed,
     account_id: own.id,
@@ -109,7 +114,7 @@ test("many guesses at once get no further than one after the other", async () =>
 
 test("after an error, another account can be chosen and the session still be tried again", async () => {
   const [old, other] = ["Old", "Other"].map((name) =>
-    addAccount(robin.user.id, { name, kind: "openai", url: "http://localhost:1", key: "k" }),
+    addAccount(robin.user.id, { name, service: "Another server", url: "http://localhost:1", key: "k" }),
   );
   const session = addSession({
     user_id: robin.user.id,
@@ -120,7 +125,7 @@ test("after an error, another account can be chosen and the session still be tri
     mode: "auto",
     account_id: old!.id,
   });
-  updateSession(session.id, { agent_id: "conversation" });
+  updateSession(session.id, { agent_id: "conversation", agent_account: old!.id });
   addItem(session.id, { type: "note", data: { text: "Usage limit reached", error: true } });
   const answer = await robin.ask(`/sessions/${session.id}`, "PATCH", { account_id: other!.id, model: "m" });
   assert.equal(answer.status, 200);

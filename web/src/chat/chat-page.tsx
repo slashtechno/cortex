@@ -16,7 +16,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { StickToBottom, type StickToBottomContext, useStickToBottomContext } from "use-stick-to-bottom";
-import { resumeCommand } from "../../../server/engines/install.ts";
 import type { ModelChoice } from "../../../server/sessions/defaults.ts";
 import type { Item } from "../../../server/sessions/items.ts";
 import { Apps } from "../box/apps.tsx";
@@ -33,8 +32,9 @@ import {
   api,
   type Session,
   send,
-  useAccounts,
   useAction,
+  useChoices,
+  useCommands,
   useSchedules,
   useSessions,
   useStart,
@@ -77,17 +77,10 @@ function Chat({ session }: { session: Session }) {
     queryKey: ["items", id],
     queryFn: () => loadItems(id),
   });
-  // What was said in a terminal meanwhile.
-  useQuery({
-    queryKey: ["catch-up", id],
-    queryFn: () => send(api.sessions[":id"]["catch-up"].$post({ param })),
-    enabled: !session.working,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: 30_000,
-  });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
   const start = useStart(box);
+  const commands = useCommands(id);
+  const choices = useChoices(box);
   const asDefault =
     session.mode === start?.mode &&
     session.model === start.model?.model &&
@@ -96,14 +89,17 @@ function Chat({ session }: { session: Session }) {
   const change = useAction(
     (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
     {
-      onSuccess: () =>
-        session.working &&
-        notifications.show({
-          message:
-            session.working === 2
-              ? "This applies once nothing runs in the background, or after Stop."
-              : "This applies from the agent's next reply.",
-        }),
+      onSuccess: (_data, { account_id }) => {
+        const messages = [
+          session.working === 1 && "This applies from the agent's next reply.",
+          session.working === 2 &&
+            "This applies from your next message, which also ends what runs in the background.",
+          account_id &&
+            account_id !== (session.agent_account ?? account_id) &&
+            "With your next message, its agent gets this chat as text.",
+        ].filter(Boolean);
+        if (messages.length > 0) notifications.show({ message: messages.join(" ") });
+      },
     },
   );
 
@@ -149,6 +145,15 @@ function Chat({ session }: { session: Session }) {
                           : "Working…"}
                     </Text>
                   )}
+                  {Boolean(session.open) && (
+                    <Text size="sm" c="dimmed">
+                      Done. What it may still run ends after {choices.data?.quiet ?? "some"} minutes without
+                      news, as set for this box.{" "}
+                      <Anchor component="button" size="sm" onClick={() => stop.mutate()}>
+                        End it now
+                      </Anchor>
+                    </Text>
+                  )}
                 </StickToBottom.Content>
                 <ToNewest waiting={Boolean(session.waiting)} />
               </StickToBottom>
@@ -157,6 +162,7 @@ function Chat({ session }: { session: Session }) {
           <div className={classes.composer}>
             <Composer
               draft={id}
+              commands={commands.data}
               placeholder={session.working ? "Add something while it works" : "Reply"}
               box={box}
               onSend={async (text, key) => {
@@ -264,8 +270,6 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
   const navigate = useNavigate();
   const param = { id: session.id };
   const [dialog, setDialog] = useState<"rename" | "move" | "export">();
-  const account = useAccounts().data?.find(({ id }) => id === session.account_id);
-  const command = account && resumeCommand(account, session);
   const schedules = (useSchedules().data ?? []).filter(({ session_id }) => session_id === session.id);
   const archive = useAction(
     () => send(api.sessions[":id"].archive.$post({ param, json: { archived: !session.archived } })),
@@ -304,20 +308,17 @@ function Header({ session, beside, onToggle }: { session: Session; beside: boole
               <Menu.Item leftSection={<Download size={16} />} onClick={() => setDialog("export")}>
                 Export
               </Menu.Item>
-              {command && (
-                <CopyButton value={command}>
-                  {({ copied, copy }) => (
-                    <Menu.Item
-                      leftSection={<SquareTerminal size={16} />}
-                      onClick={copy}
-                      closeMenuOnClick={false}
-                      disabled={Boolean(session.working)}
-                    >
-                      {copied ? "Copied. Run it in the box." : "Copy terminal command"}
-                    </Menu.Item>
-                  )}
-                </CopyButton>
-              )}
+              <CopyButton value={`cortex ${session.id}`}>
+                {({ copied, copy }) => (
+                  <Menu.Item
+                    leftSection={<SquareTerminal size={16} />}
+                    onClick={copy}
+                    closeMenuOnClick={false}
+                  >
+                    {copied ? "Copied. Run it in the box." : "Copy terminal command"}
+                  </Menu.Item>
+                )}
+              </CopyButton>
               <Menu.Item leftSection={<Archive size={16} />} onClick={() => archive.mutate()}>
                 {session.archived ? "Restore" : "Archive"}
               </Menu.Item>

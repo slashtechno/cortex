@@ -36,7 +36,7 @@ export const sessionTools: Tool[] = [
         const more = lines.length === 30 ? `\n(For older ones: skip ${skip + 30})` : "";
         return lines.join("\n") + more || "There are none.";
       }
-      const text = transcript(listItems(reachable(session, id).id), { steps: false });
+      const text = transcript(listItems(reachable(session, id).id), "none");
       const end = text.length - skip;
       const more =
         end > page ? `(${end - page} letters before this. For those: skip ${skip + page})\n\n` : "";

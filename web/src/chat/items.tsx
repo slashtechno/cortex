@@ -28,6 +28,7 @@ import classes from "./chat.module.css";
 import { SignInDialog } from "./sign-in-dialog.tsx";
 
 const FileDiff = lazy(() => import("./file-diff.tsx"));
+const PatchView = lazy(() => import("./patch-view.tsx"));
 
 type Of<Type extends Item["type"]> = Extract<Item, { type: Type }>;
 
@@ -206,11 +207,6 @@ function StepRow({ step }: { step: Step }) {
           {step.output}
         </Code>
       )}
-      {step.cut && step.kind !== "edit" && (
-        <Text size="sm" c="dimmed">
-          Only the start is shown here. The agent got more.
-        </Text>
-      )}
       {!step.input && !step.output && !step.diffs && <Text size="sm">Nothing to show.</Text>}
     </Row>
   );
@@ -218,9 +214,13 @@ function StepRow({ step }: { step: Step }) {
 
 const Diffs = ({ diffs }: { diffs: NonNullable<Step["diffs"]> }) => (
   <Suspense fallback={<Loader size="xs" />}>
-    {diffs.map((diff) => (
-      <FileDiff key={diff.path + diff.before} {...diff} />
-    ))}
+    {diffs.map((diff) =>
+      "patch" in diff ? (
+        <PatchView key={diff.patch} patch={diff.patch} />
+      ) : (
+        <FileDiff key={diff.path + diff.before} {...diff} />
+      ),
+    )}
   </Suspense>
 );
 
@@ -232,7 +232,7 @@ const answers = {
 };
 
 function Approval({ item, session }: { item: Of<"approval">; session: Session }) {
-  const { title, detail, answer, action, site, kind = "tool", diffs } = item.data;
+  const { title, detail, reason, answer, action, site, kind = "tool", diffs } = item.data;
   const reply = useAction(
     (answer: "allow" | "always" | "refuse") =>
       send(
@@ -264,6 +264,11 @@ function Approval({ item, session }: { item: Of<"approval">; session: Session })
           {title}
           {detail && detail !== title && `\n\n${detail}`}
         </Code>
+      )}
+      {reason && (
+        <Text size="sm" style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+          {reason}
+        </Text>
       )}
       <Problem error={reply.error} />
       {site && (

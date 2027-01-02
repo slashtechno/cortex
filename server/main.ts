@@ -1,6 +1,7 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { address, port } from "./address.ts";
 import { api } from "./api.ts";
 import { checkAdmin, usesOidc } from "./auth/oidc.ts";
 import { addUser, issueToken, listUsers } from "./auth/users.ts";
@@ -12,9 +13,7 @@ import { resumeSessions } from "./sessions/runs.ts";
 import { listen } from "./sockets.ts";
 import { answerBoxes } from "./tools/gateway.ts";
 
-const port = Number(process.env.CORTEX_PORT ?? 8792);
 const host = process.env.CORTEX_HOST ?? "127.0.0.1";
-const address = process.env.CORTEX_URL ?? `http://localhost:${port}`;
 
 const app = new Hono()
   .use(secureHeaders())

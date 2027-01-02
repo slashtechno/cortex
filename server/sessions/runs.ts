@@ -1,12 +1,12 @@
 // Runs sessions: sends messages to their agents, writes down what happens, and carries on after a break.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { kinds } from "../accounts/kinds.ts";
-import { findAccount } from "../accounts/store.ts";
-import { isOpen, type LiveBox, openBox } from "../boxes/live.ts";
+import { kinds, serviceOf } from "../accounts/kinds.ts";
+import { type Account, findAccount, offHere } from "../accounts/store.ts";
+import { type LiveBox, openBox } from "../boxes/live.ts";
 import { cleanUp } from "../boxes/scripts.ts";
-import { pauseSchedulesOf } from "../boxes/store.ts";
+import { choicesOf, pauseSchedulesOf } from "../boxes/store.ts";
 import { agent } from "../engines/agent.ts";
 import { claude } from "../engines/claude.ts";
 import {
@@ -19,8 +19,7 @@ import {
   NotSignedIn,
   type Setup,
 } from "../engines/engine.ts";
-import { fx } from "../engines/fx.ts";
-import { installed, programs } from "../engines/install.ts";
+import { installed } from "../engines/install.ts";
 import { stopAgent } from "../engines/process.ts";
 import { askUser, closeApprovals } from "./asking.ts";
 import { instructionsFor } from "./instructions.ts";
@@ -28,6 +27,7 @@ import type { Item, Note, UserItem } from "./items.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
+  closeAll,
   cutItems,
   findSession,
   forgetConversation,
@@ -36,9 +36,9 @@ import {
   getSession,
   listItems,
   listSessions,
-  moveToEnd,
   type Session,
   saveItem,
+  saveSlashCommands,
   titleFrom,
   unfinishedSessions,
   updateSession,
@@ -46,7 +46,7 @@ import {
 import { transcript } from "./transcript.ts";
 import { chatWriter } from "./writer.ts";
 
-const engines: Record<"claude" | "fx" | "agent", Engine> = { claude, fx, agent };
+const engines: Record<"claude" | "agent", Engine> = { claude, agent };
 
 function boxOf(sessionId: string) {
   const { user_id, box } = getSession(sessionId);
@@ -58,16 +58,18 @@ type Job = {
   token: string;
   stopped: AbortController;
   agent?: Agent;
-  /** The account it works with, which the user can have changed for the next reply. */
-  accountId?: string;
+  /** What its agent was started with, which the user can have changed for the next message. */
+  startedWith?: Pick<Session, "account_id" | "model" | "mode" | "agent_mode">;
   finished: Promise<void>;
+  /** A message waits for a new agent, also if the user goes back to the old model or mode meanwhile. */
+  heldBack?: boolean;
 };
 const jobs = new Map<string, Job>();
 
 /** Finds the session that a program in a box speaks for, with the account it works with now. */
 export function sessionForToken(token: string) {
-  for (const [id, { token: known, accountId = null }] of jobs)
-    if (known === token) return { ...getSession(id), account_id: accountId };
+  for (const [id, { token: known, startedWith }] of jobs)
+    if (known === token) return { ...getSession(id), account_id: startedWith?.account_id ?? null };
 }
 
 /** Sends a message. If the agent is working, it gets the message between two steps. */
@@ -76,16 +78,37 @@ export function sendMessage(
   text: string,
   more: Omit<UserItem["data"], "text" | "sent"> = {},
 ) {
-  const point = randomUUID(); // for an agent that gets it while it works
-  const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false, point } });
+  const item = addItem(sessionId, { type: "user", data: { ...more, text, sent: false } });
   updateSession(sessionId, { updated_at: Date.now(), archived: 0 });
   const job = jobs.get(sessionId);
   if (!job) {
     startWork(sessionId, (job) => work(sessionId, job));
     return;
   }
-  // When this is too late, the message is still unsent, and work() sends it next.
-  job.agent?.steer(item.id, asPrompt(item.data), point);
+  passOn(sessionId, job, item as UserItem);
+}
+
+/** Gives a message to the agent at work. When this is too late, it is still unsent, and work() sends it next. */
+function passOn(sessionId: string, job: Job, item: UserItem) {
+  if (!isOutdated(sessionId, job)) return job.agent?.steer(item.id, asPrompt(item.data));
+  const { open, working } = getSession(sessionId);
+  job.heldBack = true;
+  if (open || working === 2) replaceAgent(sessionId, job);
+}
+
+/** Ends an agent that has replied. work() then starts a new one for what is unsent. */
+function replaceAgent(sessionId: string, job: Job) {
+  updateSession(sessionId, { working: 1, open: 0 });
+  closeApprovals(sessionId); // it can wait for an answer before it ends
+  job.agent?.stop();
+}
+
+/** Another model or mode needs a new agent. */
+function isOutdated(sessionId: string, { startedWith, heldBack }: Job) {
+  if (heldBack) return true;
+  const now = getSession(sessionId);
+  const names = ["account_id", "model", "mode", "agent_mode"] as const;
+  return startedWith !== undefined && names.some((name) => now[name] !== startedWith[name]);
 }
 
 export async function stopSession(sessionId: string) {
@@ -100,6 +123,19 @@ export async function stopSession(sessionId: string) {
       .then((box) => stopAgent(box, sessionId))
       .catch((error) => console.error(`Stopping session ${sessionId}:`, error.message));
   await job.finished;
+}
+
+/** The same when the user asks for it, who can then tell it to go on. */
+export async function stopForUser(sessionId: string) {
+  if (jobs.get(sessionId)?.stopped.signal.aborted) return stopSession(sessionId); // pressed twice
+  const { working } = getSession(sessionId);
+  await stopSession(sessionId);
+  if (working) addItem(sessionId, { type: "note", data: { text: "Stopped.", stopped: true } });
+}
+
+/** Closes an agent that only stays open. */
+export async function closeIfOpen(sessionId: string) {
+  if (getSession(sessionId).open) await stopSession(sessionId);
 }
 
 /** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
@@ -150,18 +186,15 @@ function goBack(sessionId: string, itemId: number) {
     .filter((item) => item.id < itemId && item.type === "text")
     .map((item) => (item.data as { point?: string }).point)
     .findLast(Boolean);
-  updateSession(sessionId, point ? { agent_point: point } : { agent_id: null, agent_point: null });
-}
-
-/** Catches up for a page that shows the chat. Not if that would start the box, or put messages after one to try again. */
-export async function catchUpIdle(sessionId: string) {
-  const { user_id, box } = getSession(sessionId);
-  if (jobs.has(sessionId) || unsentIn(sessionId).length > 0 || !isOpen(user_id, box)) return;
-  await catchUp(sessionId, await openBox(user_id, box)).catch(() => {}); // the next message says what is wrong
+  updateSession(
+    sessionId,
+    point ? { agent_point: point } : { agent_id: null, agent_point: null, told: null },
+  );
 }
 
 /** Carries on with every session that was working when Cortex last stopped. */
 export function resumeSessions() {
+  closeAll();
   for (const { id } of unfinishedSessions()) {
     closeApprovals(id);
     carryOn(id);
@@ -201,8 +234,9 @@ function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
     })
     .finally(() => {
       jobs.delete(sessionId);
-      closeApprovals(sessionId);
-      if (exists(sessionId)) updateSession(sessionId, { working: 0, updated_at: Date.now() });
+      const session = findSession(sessionId);
+      if (session)
+        updateSession(sessionId, { working: 0, open: 0, ...(!session.open && { updated_at: Date.now() }) });
     });
 }
 
@@ -247,7 +281,8 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       failures = 0;
     } catch (error) {
       if (error instanceof ConversationGone) {
-        const text = "The agent no longer had this conversation, so it gets the text of this chat instead.";
+        const text =
+          "The agent no longer had its side of this chat, so it gets the text of this chat instead.";
         addItem(sessionId, { type: "note", data: { text } });
         forgetConversation(sessionId);
         cutOff = true;
@@ -256,7 +291,6 @@ async function work(sessionId: string, job: Job, cutOff = false) {
       // Whatever fails while the line to the box is broken, failed because of that.
       if (!(error instanceof ConnectionLost || box?.closed)) throw error;
       if (signal.aborted) return;
-      closeApprovals(sessionId);
       updateSession(sessionId, { working: 1 }); // no longer only in the background, or a schedule would send more
       cutOff = true;
       outage ??= addItem(sessionId, {
@@ -274,27 +308,42 @@ const unsentIn = (sessionId: string, after = 0) =>
     (item) => item.id > after && item.type === "user" && !item.data.sent,
   ) as UserItem[];
 
-function accountOf({ user_id, account_id }: Session) {
+function accountOf({ user_id, account_id, box }: Session) {
   const account = findAccount(user_id, account_id);
   if (!account) throw new Error("The account this session used was removed. Choose another model.");
+  if (!serviceOf(account)) throw new Error(`Cortex no longer has ${account.service}. Choose another model.`);
+  if (choicesOf(user_id, box).without.includes(account.id)) throw new Error(offHere(account));
   return account;
+}
+
+/** The agent of another account cannot open the conversation of the one before, so it gets the chat as text. */
+function handOver(sessionId: string, account: Account) {
+  const { agent_id, agent_account } = getSession(sessionId);
+  if (!agent_id || agent_account === account.id) return;
+  forgetConversation(sessionId);
+  saveSlashCommands(sessionId, []); // those were of the agent before
+  const text = `${account.name} goes on from here. It was given the chat so far as text.`;
+  addItem(sessionId, { type: "note", data: { text } });
 }
 
 /** What the session's agent needs, with the agent itself installed. */
 async function prepare(sessionId: string, job: Job, box: LiveBox) {
+  const account = accountOf(getSession(sessionId));
+  handOver(sessionId, account);
   const session = getSession(sessionId);
-  const account = accountOf(session);
-  job.accountId = account.id;
-  const { engine } = kinds[account.kind];
-  if (engine !== "agent") {
-    let note: Item | undefined;
-    await installed(box, engine, () => {
-      const text = `Installing ${programs[engine].name} in this box. This happens once.`;
-      note = addItem(sessionId, { type: "note", data: { text } });
+  const { account_id, model, mode, agent_mode } = session;
+  job.heldBack = false;
+  job.startedWith = { account_id, model, mode, agent_mode };
+  let note: Item | undefined;
+  let installing = "";
+  await installed(account, box, (name) => {
+    installing = name;
+    note = addItem(sessionId, {
+      type: "note",
+      data: { text: `Installing ${name} in this box. It can take a minute, and happens once.` },
     });
-    if (note)
-      saveItem({ ...note, data: { text: `Installed ${programs[engine].name} in this box.` } } as Item);
-  }
+  });
+  if (note) saveItem({ ...note, data: { text: `Installed ${installing} in this box.` } } as Item);
   const setup: Setup = {
     sessionId,
     account,
@@ -305,91 +354,62 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
     agentMode: session.agent_mode,
     folder: session.folder,
     agentId: session.agent_id,
+    quiet: choicesOf(session.user_id, session.box).quiet,
     instructions: instructionsFor(session),
   };
-  return { engine: engines[engine], setup };
-}
-
-/** Adds to the chat what was said to the agent in a terminal. */
-async function catchUp(sessionId: string, box: LiveBox) {
-  const { user_id, account_id, agent_id, agent_point } = getSession(sessionId);
-  const account = findAccount(user_id, account_id);
-  const history = account && engines[kinds[account.kind].engine].history;
-  const messages = () => listItems(sessionId).filter((item) => item.type === "user") as UserItem[];
-  const from = messages().findLast(({ data }) => data.sent && data.point)?.data.point;
-  // After an edit, the agent's record still has what the edit took away.
-  if (!history || !agent_id || agent_point || !from) return;
-  const job = jobs.get(sessionId);
-  const turns = await history(box, account, agent_id, from);
-  if (jobs.get(sessionId) !== job) return; // a message was sent meanwhile, and its work catches up itself
-  // An agent that was cut off can have a message without having said so. It must not get it twice.
-  for (const item of unsentIn(sessionId))
-    if (turns.some(({ point }) => point === item.data.point)) markSent(item);
-  // Looked up only now, because a second open page can have caught up meanwhile.
-  const known = new Set(messages().map(({ data }) => data.point));
-  const newest = turns.findLastIndex(({ point }) => known.has(point));
-  const added = newest < 0 ? [] : turns.slice(newest + 1);
-  if (added.length === 0) return;
-  const unsent = unsentIn(sessionId);
-  addItem(sessionId, { type: "note", data: { text: "Continued in a terminal." } });
-  for (const { point, text, events } of added) {
-    addItem(sessionId, { type: "user", data: { text, sent: true, point } });
-    const chat = chatWriter(sessionId);
-    for (const event of events) chat.write(event);
-    chat.finish();
-  }
-  for (const item of unsent) moveToEnd(item);
+  return { engine: engines[kinds[account.kind].engine], setup };
 }
 
 async function runOnce(sessionId: string, job: Job, box: LiveBox) {
   const { engine, setup } = await prepare(sessionId, job, box);
-  await catchUp(sessionId, box);
   const session = getSession(sessionId);
-  const unsent = unsentIn(sessionId);
-  if (unsent[0] && !unsent[0].data.snapshot) {
-    try {
-      unsent[0].data.snapshot = await takeSnapshot(box, sessionId, session.folder);
-      saveItem(unsent[0]);
-    } catch (error) {
-      if (box.closed) throw error;
-      const text = `The files could not be copied before this message, so they cannot be put back to this point. ${(error as Error).message}`;
-      addItem(sessionId, { type: "note", data: { text } });
-    }
-  }
+  const [next] = unsentIn(sessionId);
+  if (next) await copyFiles(next, box);
   if (job.stopped.signal.aborted) return;
-  const point = randomUUID(); // a new one each time, or the record could have two of that name
-  for (const item of unsent) {
-    item.data.point = point;
-    saveItem(item);
-  }
+  if (next && isOutdated(sessionId, job)) return; // changed during the above, so work() begins again
   const chat = chatWriter(sessionId);
   let agentId = "";
   job.agent = engine.start({
     ...setup,
     agentPoint: session.agent_point,
-    prompt: promptFor(session, unsent),
-    point,
+    prompt: promptFor(session, next),
+    before: (id) => copyFiles(getItem(id) as UserItem, box),
+    outdated: () => isOutdated(sessionId, job),
+    untold() {
+      const now = instructionsFor(getSession(sessionId));
+      return hashOf(now) === getSession(sessionId).told ? "" : now;
+    },
     ask: async (deed) => !job.stopped.signal.aborted && askUser(sessionId, deed),
     on(event) {
+      // Whoever hears that it is done has its last words before that.
+      if (event.type === "open" || event.type === "background") chat.save();
       if (event.type === "started") agentId = event.agentId;
       else if (event.type === "accepted") {
-        // The user can have changed the account meanwhile. Its agent cannot open this one's conversation.
-        if (getSession(sessionId).account_id === setup.account.id)
-          updateSession(sessionId, { agent_id: agentId, agent_point: null });
-        for (const item of unsent) markSent(item);
+        updateSession(sessionId, { agent_id: agentId, agent_account: setup.account.id, agent_point: null });
+        if (next) markSent(next);
       } else if (event.type === "steered") markSent(getItem(event.id) as UserItem);
       else if (event.type === "background" && !job.stopped.signal.aborted)
         updateSession(
           sessionId,
-          event.only ? { working: 2, seen: 0, updated_at: Date.now() } : { working: 1 },
+          event.only ? { working: 2, open: 0, seen: 0, updated_at: Date.now() } : { working: 1, open: 0 },
         );
-      else if (event.type === "title") nameSession(sessionId, event.title);
+      else if (event.type === "open" && !job.stopped.signal.aborted)
+        updateSession(sessionId, { working: 0, open: 1, seen: 0, updated_at: Date.now() });
+      else if (event.type === "told") updateSession(sessionId, { told: hashOf(event.instructions) });
+      else if (event.type === "commands") {
+        if (exists(sessionId)) saveSlashCommands(sessionId, event.commands);
+      } else if (event.type === "title") nameSession(sessionId, event.title);
       else if (isForChat(event)) chat.write(event);
+      const replied = event.type === "open" || (event.type === "background" && event.only);
+      if (replied && isOutdated(sessionId, job) && unsentIn(sessionId).length > 0)
+        replaceAgent(sessionId, job);
     },
   });
+  for (const item of unsentIn(sessionId)) if (item.id !== next?.id) passOn(sessionId, job, item);
   try {
     await job.agent.done;
-    if (!job.stopped.signal.aborted) updateSession(sessionId, { seen: 0 });
+    // That it replied was news when it did, and not once more when it is closed.
+    if (!job.stopped.signal.aborted && !getSession(sessionId).open) updateSession(sessionId, { seen: 0 });
   } catch (error) {
     if (job.stopped.signal.aborted) return; // the end of an agent we stopped is no problem
     if (!(error instanceof NotSignedIn)) throw error;
@@ -399,6 +419,23 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox) {
   } finally {
     job.agent = undefined;
     chat.finish();
+    closeApprovals(sessionId);
+  }
+}
+
+const hashOf = (text: string) => createHash("sha256").update(text).digest("base64url");
+
+/** Copies the files before a message, so that what follows can be undone. */
+async function copyFiles(message: UserItem, box: LiveBox) {
+  if (message.data.snapshot) return;
+  const { session_id } = message;
+  try {
+    message.data.snapshot = await takeSnapshot(box, session_id, getSession(session_id).folder);
+    saveItem(message);
+  } catch (error) {
+    if (box.closed) throw error;
+    const text = `The files could not be copied before this message, so they cannot be put back to this point. ${(error as Error).message}`;
+    addItem(session_id, { type: "note", data: { text } });
   }
 }
 
@@ -412,18 +449,24 @@ function nameSession(sessionId: string, title: string) {
 }
 
 /** The text for the agent, or null when there is nothing new and it should carry on. */
-function promptFor({ id, agent_id }: Session, unsent: UserItem[]): string | null {
-  const first = unsent[0];
+function promptFor({ id, agent_id }: Session, first?: UserItem): string | null {
   if (!first && agent_id) return null;
-  const text = first ? unsent.map(({ data }) => asPrompt(data)).join("\n\n") : interrupted;
+  const text = first ? asPrompt(first.data) : interrupted;
   if (agent_id) return text;
-  const earlier = listItems(id).filter((item) => !first || item.id < first.id);
+  // Also what the agent before did after this message came. What is unsent follows by itself.
+  const earlier = listItems(id).filter((item) => item.type !== "user" || item.data.sent);
   if (earlier.length === 0) return text;
-  return `This continues an earlier conversation:\n\n${transcript(earlier)}\n\n---\n\nThe next message:\n\n${text}`;
+  return `This continues an earlier conversation, without what its steps gave back:\n\n${transcript(earlier, "short")}\n\n---\n\nThe next message:\n\n${text}`;
 }
 
-/** Says who a message is from, so that an agent does not take another one's word for the user's. */
-const asPrompt = ({ text, from }: UserItem["data"]) => (from ? `From ${from}:\n\n${text}` : text);
+/**
+ * Says who a message is from, so that an agent does not take another one's word for the user's. A command, such as
+ * "/compact", has to come first.
+ */
+function asPrompt({ text, from }: UserItem["data"]) {
+  if (!from) return text;
+  return text.startsWith("/") ? `${text}\n\n(From ${from})` : `From ${from}:\n\n${text}`;
+}
 
 function markSent(item: UserItem) {
   item.data.sent = true;

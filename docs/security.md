@@ -19,7 +19,7 @@ Each box has its own settings, in the menu beside its name:
 - **Sessions in other boxes.** Off, unless you change it: agents do not see that other boxes have sessions. With Ask, they
   read those chats freely and ask before they write to one. With Allow, a session in Auto writes without asking too. The
   stricter of the two boxes decides.
-- **Git keys and each connection** can be off for a box. Cortex does that work itself, so off means off. A connection you add
+- **Git keys, API keys and each connection** can be off for a box. Cortex does that work itself, so off means off. A connection you add
   later, or remove and add again, is on in every box until you turn it off there.
 - **Memory and skills** can be off too. Agents there are then told none of them, and cannot read or suggest any. A
   session that began before still has what it was told and what its tools read, and a new model you choose in it gets that
@@ -38,13 +38,14 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 
 ## What is not in a box
 
-- **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key.
+- **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key. What runs in a box
+  can use the model this way while a session works there, but cannot read the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
 - **Git keys.** The box asks Cortex for each signature. Cortex stays connected to a box while the box runs
   and has sessions that are not archived. During that time any program in the box can push and sign as you wherever the key is
   accepted, even when no agent is working. You can turn that off in the settings of the box.
 
-A Claude or ChatGPT plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
+A plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
 of MCP servers you set up in the agent itself are in the box. Connect an MCP server in Cortex instead to keep its sign-in out.
 
@@ -52,7 +53,7 @@ What an agent reads can leave the box. It has the internet, and its model's prov
 
 ## What asks first
 
-Each session is set to Ask or Auto, beside its model. This is how both work with Claude Code and fx:
+Each session is set to Ask or Auto, beside its model. This is how both work:
 
 |                                      | Ask                                           | Auto                                      |
 | ------------------------------------ | --------------------------------------------- | ----------------------------------------- |
@@ -67,14 +68,21 @@ Each session is set to Ask or Auto, beside its model. This is how both work with
 | Your browser: filling in a field     | asks                                          | does not ask, unless you chose Ask for it |
 | Saving a memory or skill, a schedule | asks                                          | asks                                      |
 
+Codex in Ask runs a command without asking where it can change nothing and has no internet, and asks for what needs more.
+
 In Auto, a mail to your own address is sent without asking.
 
-"Auto" is a filter, not a wall. The reviewer is a model and can be wrong. What it refuses does not run, and the agent is told
-why and goes on. Claude Code starts to ask you after several refusals. For fx with an API key or your own server it is
-the session's own model, unless you choose another in the account. A tool you turned off is not there in either mode.
+"Auto" is a filter, not a wall. A model checks each command and change, and can be wrong. What it refuses does not run, and the
+agent is told why and goes on. When it is unsure, it asks you. Claude Code and Codex have their own check. Antigravity says it has one, which is not tested here.
+OpenCode has none, so Cortex adds one: [a short plugin](../server/engines/opencode/index.js). It asks the session's own model,
+unless you choose another in the account, where you can also turn the check off. A tool you turned off is not there in
+either mode.
 
-Another agent decides by itself when to ask about commands and files, so the first two rows are not true for it. OpenCode
-asks nothing in its box unless you set it up to. Ask and Auto decide about the rest of the table, which Cortex does itself.
+When a chat goes on with another account, its agent gets the chat so far in one message. Its check can then take what the
+agent before wrote for your words. OpenCode's is told not to.
+
+Another agent without modes for Ask and Auto decides by itself when to ask about commands and files, so the first two
+rows are not true for it. Ask and Auto decide about the rest of the table, which Cortex does itself.
 
 In Auto, a message to another session in the same box is sent without asking. In Ask, every message asks. Nothing stops
 two agents from writing to each other for long: you see it in their chats, and can stop either.

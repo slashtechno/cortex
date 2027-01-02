@@ -1,7 +1,7 @@
 # Working on Cortex
 
-Cortex is a self-hosted home for AI agents, for one person. Each session is Claude Code, fx or
-another agent working in a box, a small Linux machine made by [pouch](https://github.com/slashtechno/pouch).
+Cortex is a self-hosted home for AI agents, for one person. Each session is Claude Code, Codex,
+OpenCode or another agent working in a box, a small Linux machine made by [pouch](https://github.com/slashtechno/pouch).
 Cortex starts sessions, shows them, runs them on a schedule, and gives them mail, calendar,
 memory and the user's own browser. It never runs a model itself.
 
@@ -23,8 +23,8 @@ When two conflict, the earlier one wins.
    edited, exported and deleted.
 4. **Real boundaries.** Agents work inside boxes. Mail, calendar and browser control stay in
    Cortex, which asks before they change anything. What is not protected is said plainly.
-5. **Any model, agent, account or computer.** What is special about Claude Code or fx stays in its
-   engine's file. Any other agent is an entry in a list, without code. No sizes, names or time limits that fit one machine.
+5. **Any model, agent, account or computer.** What is special about Claude Code stays in its
+   engine's file. Every other agent is an entry in a list, without code, and none of them is the favourite. No sizes, names or time limits that fit one machine.
 6. **Few features, all finished.** Ask what breaks without it. Another product having it is not a reason.
 7. **Use maintained libraries, but do not build around them.** Each is used in one place and can
    be replaced there.
@@ -44,20 +44,26 @@ When two conflict, the earlier one wins.
   picks another, for a session or a schedule (`startWith` in `server/sessions/defaults.ts`). Each level can go back to the one above. What a box forbids is not
   layered: a session that could lift it would make it worthless.
 - **Nothing happens by a rule the user cannot see.** No choice is copied from what was used last, or guessed.
-- **Plan sign-ins belong to the agent.** The user signs in to it inside a box.
-  Cortex never reads, stores or passes on a Claude or ChatGPT sign-in. API keys stay in
-  Cortex: Claude Code and fx reach their model through Cortex, which adds the key, so no key enters a box. Another agent
-  keeps its own keys, in the box.
+- **Plan sign-ins belong to the agent.** The user signs in to it inside a box, in the agent's own way.
+  Cortex never reads, stores or passes on such a sign-in. API keys stay in Cortex: agents reach their model through Cortex,
+  which adds the key, so no key enters a box, and each box can have it off.
+- **Each account has a folder of its own in a box,** `~/.cortex/accounts/<id>`, and all are equal. Changing accounts means starting the
+  agent with another folder. The user's own `claude`, `codex` and so on are never touched, and their chats are not in Cortex.
+- **What should outlive an agent is in Cortex:** memories, skills, connections, schedules, approvals and chats. An agent's own
+  memory and schedules are off in Cortex's sessions, where it has a setting for that.
 - **Everything belongs to one user,** and a request for somebody else's thing gets "not found".
   Each user connects to pouch themselves, so pouch keeps their boxes apart. The only role is admin,
   who adds and removes people.
-- **Cortex installs Claude Code and fx itself,** in fixed versions and its own folder of the box. Another agent is installed by
-  the command in its account, and is the user's own: it uses the settings and sign-in it has in the box.
+- **Cortex installs the agents that need no sign-in by itself,** in fixed versions and its own folder of the box. The others are installed
+  by the command in their entry when the user sets them up.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
-  command, sockets in `/tmp`, Chromium for the box's browser, and files the user asked for:
-  attachments in `~/uploads`, and those of mail. Something new outside it must be added to `server/boxes/scripts.ts`.
-- **Claude Code is for Claude models,** and fx for all others. From February 16, 2027 Claude Code's Auto
-  mode no longer checks what other models do. Every other agent goes through the Agent Client Protocol, in `engines/agent.ts`.
+  command, sockets in `/tmp`, Bun's cache of what that command needs, Chromium for the box's browser, agents that only install elsewhere, and
+  files the user asked for: attachments in `~/uploads`, and those of mail. Something new outside it must be added to
+  `server/boxes/scripts.ts`.
+- **One way for every agent:** the Agent Client Protocol, version 2 where the agent has it. Claude Code is the exception, through its Agent
+  SDK, until it has the protocol itself. What one agent needs is data in its entry in `accounts/kinds.ts`, and an
+  account only keeps the name of its entry. A plan runs in its maker's own agent, and an API key in OpenCode, or in Claude Code if it is from Anthropic.
+- **Cortex does not do the agent's work:** compacting, commands after a `/`, tools for files. It passes on what the agent offers.
 - **Every engine looks the same in the chat.** An engine turns what its agent reports into
   Cortex's own events, and the UI never asks which engine it is. What agents do differently,
   Cortex does itself (undoing file changes, with a copy of the folder for each message), or every session goes without. A difference that
@@ -65,9 +71,8 @@ When two conflict, the earlier one wins.
 - **Keys that act as the user stay in Cortex.** A box asks for each Git signature, over SSH's own agent protocol
   to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so
   Cortex does not do it.
-- **A terminal is the agent's own.** Cortex starts no sessions there. With a Claude plan the user can resume a
-  session by Claude Code's own command, and the chat catches up from its record (`catchUp` in `server/sessions/runs.ts`).
-  Two programs in one conversation lose messages, so Cortex does not send while it is open there.
+- **`cortex` in a terminal is another view of the same session,** live beside the page. The agent runs once, in Cortex's care, so nothing is
+  handed over and nothing has to catch up. Approvals are answered on the page only.
 - **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and is
   agent-browser, which sends out live pictures by itself. To change it: that file, `boxes/watch.ts`, which passes the
   pictures on, and the two lines about it in `sessions/instructions.ts`. The

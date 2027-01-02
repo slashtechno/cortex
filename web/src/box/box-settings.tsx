@@ -1,11 +1,12 @@
-import { Box, Input, Stack } from "@mantine/core";
+import { Box, Input, NumberInput, Stack } from "@mantine/core";
 import { useState } from "react";
+import { kinds } from "../../../server/accounts/kinds.ts";
 import type { Defaults } from "../../../server/sessions/defaults.ts";
 import { ChooseRow } from "../components/choose.tsx";
 import { FormDialog } from "../components/dialogs.tsx";
 import { StartFields } from "../components/start-fields.tsx";
 import { Loaded } from "../components/ui.tsx";
-import { api, type Choices, send, useChoices, useConnections, useDefaults } from "../lib/api.ts";
+import { api, type Choices, send, useAccounts, useChoices, useConnections, useDefaults } from "../lib/api.ts";
 
 /** What new sessions in a box start with, and what Cortex lets in and out of it. */
 export function BoxSettings({ box, onClose }: { box: string; onClose: () => void }) {
@@ -54,7 +55,20 @@ function Fields(props: {
   onChange: (change: Partial<Choices>) => void;
 }) {
   const { choices, connections, onChange } = props;
-  const { git, memories, others, without, start } = choices;
+  const { git, memories, others, without, quiet, start } = choices;
+  const keys = (useAccounts().data ?? []).filter(({ kind }) => !kinds[kind].inBox);
+  const switchFor = ({ id, name }: { id: string; name: string }) => (
+    <ChooseRow
+      key={id}
+      label={name}
+      choices={onOff}
+      usual="on"
+      value={without.includes(id) ? "off" : "on"}
+      onChange={(value) =>
+        onChange({ without: value === "on" ? without.filter((other) => other !== id) : [...without, id] })
+      }
+    />
+  );
   return (
     <>
       <Input.Wrapper label="New sessions start with">
@@ -91,26 +105,18 @@ function Fields(props: {
             value={memories ? "on" : "off"}
             onChange={(value) => onChange({ memories: value === "on" })}
           />
-          <Loaded query={connections}>
-            {(list) =>
-              list.map(({ id, name }) => (
-                <ChooseRow
-                  key={id}
-                  label={name}
-                  choices={onOff}
-                  usual="on"
-                  value={without.includes(id) ? "off" : "on"}
-                  onChange={(value) =>
-                    onChange({
-                      without: value === "on" ? without.filter((other) => other !== id) : [...without, id],
-                    })
-                  }
-                />
-              ))
-            }
-          </Loaded>
+          <Loaded query={connections}>{(list) => list.map(switchFor)}</Loaded>
+          {keys.map(switchFor)}
         </Stack>
       </Input.Wrapper>
+      <NumberInput
+        label="Close a quiet agent after"
+        description="Some agents cannot say whether something still runs after their reply, such as a long test. They stay open this long."
+        suffix=" minutes"
+        min={1}
+        value={quiet}
+        onChange={(value) => onChange({ quiet: Number(value) || 1 })}
+      />
     </>
   );
 }

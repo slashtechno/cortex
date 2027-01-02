@@ -80,7 +80,7 @@ export async function openRunning(userId: string, names: string[]): Promise<Live
   return opened.filter((result) => result.status === "fulfilled").map(({ value }) => value);
 }
 
-/** Keeps Cortex connected to the boxes that have sessions, so that whenever the box runs, git can sign and a chat can catch up. */
+/** Keeps Cortex connected to the boxes that have sessions, so that git can sign and "cortex" works whenever the box runs. */
 export function stayConnected() {
   const asking = new Set<string>(); // users whose pouch has not answered yet: asking again would make it slower
   const connect = () => {

@@ -9,12 +9,27 @@ You can close the page. Home shows which sessions need you and which have a new 
 
 An account is where models come from: a plan, an API key, or a server of your own. Add one in Settings, Accounts.
 
-With a Claude or ChatGPT plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts on
-the page of the box, where you can also sign out. Press Enter in the terminal that opens, and follow the link it shows.
-An API key stays in Cortex and works in every box.
+With a Claude, ChatGPT or Google plan you sign in once in each box. Choose "Set up" in the list of models, or under Accounts
+on the page of the box. Press Enter in the terminal that opens, and follow what it shows. An API key stays in Cortex and
+works in every box where its settings leave it on.
 
-Running `claude` or `fx` yourself in a box is separate: it has its own sign-in, settings and chats. To go on with a
-session of Cortex there, see [the terminal](#the-terminal-files-and-apps).
+Each account runs in an agent made for it:
+
+| Account                                    | Agent       |
+| ------------------------------------------ | ----------- |
+| A Claude plan, or a key from Anthropic     | Claude Code |
+| A ChatGPT plan                             | Codex       |
+| A Google plan                              | Antigravity |
+| Any other API key, or a server of your own | OpenCode    |
+
+You can add several accounts of one kind, such as a plan for work and one of your own, and switch between them beside the
+model. Each has its own sign-in. Antigravity is the exception: it has one sign-in in each box, and is not tested with Cortex yet.
+
+Before you let schedules use a plan, look up what its terms say about that. OpenAI recommends an API key for
+automatic work, and Google's terms do not mention it.
+
+Running `claude`, `codex` or `opencode` yourself in a box is separate: it has its own sign-in, settings and chats, which Cortex
+does not touch. To use a session of Cortex there, see [the terminal](#the-terminal-files-and-apps).
 
 For Ollama on the machine that runs Cortex, choose Ollama. The address is filled in. On Linux, Ollama has to listen on
 more than `localhost`: set `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to the outside. Agents send long
@@ -22,42 +37,42 @@ instructions, so give the model a context of at least 32,000 tokens (`OLLAMA_CON
 works like OpenAI's is "Another server".
 
 You can change the model in the middle of a session. If the new one is from another account, its agent gets the chat so far as
-text. What new sessions start with is in Settings, Defaults.
+text with your next message, and so does the company behind it. What commands printed is left out, as it can be too long. What new sessions start with is in Settings, Defaults.
 
 ## Another agent
 
-Claude plans and Anthropic API keys use Claude Code. All other plans, keys and servers use fx. To use a different agent,
-it has to speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). That is a common language between
-agents and the programs that show them. The site has [a list of
+You can use any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), a common language
+between agents and the programs that show them. The site has [a list of
 agents](https://agentclientprotocol.com/get-started/agents).
 
-In Settings, Accounts, Add, look under "Another agent". OpenCode is filled in already. For others choose "Another agent" and
-fill in the fields:
+In Settings, Accounts, Add, look under "Another agent". OpenCode is there with a sign-in of its own, also for its free
+models. For others choose "Another agent" and fill in the fields:
 
-- **Start**, such as `opencode acp`. It has to start the agent with ACP, and not with its usual screen.
-- **Install**, such as `mise use -g opencode`. Boxes have [mise](https://mise.jdx.dev), and `mise registry` lists what it knows.
-- **Sign in**, such as `opencode auth login`. Leave it empty if the agent needs none.
+- **Start**, such as `fx acp` or `gemini --acp`. It has to start the agent with ACP, and not with its usual screen.
+- **Install**, such as `mise use -g <name>`. Boxes have [mise](https://mise.jdx.dev), and `mise registry` lists what it knows.
+- **Sign in** and **Sign out**, such as `<agent> login` and `<agent> logout`. Leave them empty if the agent needs none.
+- **Its modes for Ask and Auto**, if it has modes for that. Without them, the agent decides when to ask about commands and
+  files, and you choose among its own modes beside the model. Everything Cortex does still follows Ask or Auto.
 
-Then choose "Set up" in the list of models, once for each box that should have it. A terminal installs the agent and goes
-on to the sign-in. If a model is free, look up whether it is trained on what you send. [Security](security.md) says how to
-set up a box for a model you do not trust.
+In these fields, `$CORTEX_ACCOUNT` is a folder for this account alone. If the agent can keep its files there, give it that,
+as the entry of ChatGPT does with `CODEX_HOME`. Otherwise it uses the settings and sign-in it has in the box.
 
-The agent uses its own settings in the box, as if you had started it there yourself, with the MCP servers you set up in
-it. So if you add `fx acp` here, you get the fx you set up in that box, not the one Cortex installs. What you set up on
-your laptop is not in the box until you copy it there. Your connections in Cortex reach every agent, unless its box has
-them off, and their passwords stay out of the box.
+Then choose "Set up" in the list of models, once for each box that should have it. If a model is free, look up whether it
+is trained on what you send. [Security](security.md) says how to set up a box for a model you do not trust.
 
-If an agent does not tell Cortex which models it has, the list has one entry for it, "its own choice".
+An agent has to be able to go on with a chat after it was closed, and to use MCP servers over HTTP. Cortex tells you if it cannot. Claude
+Code, Codex and OpenCode are tested.
 
-Some things are different from Claude Code and fx:
+## What differs between agents
 
-- The agent decides when to ask before commands and file changes, and OpenCode normally never does. If it has modes of its own,
-  you can choose one beside the model. Mail, your browser and everything else Cortex does still follows
-  Auto or Ask.
-- If the agent can take a message while it works, it gets yours right away. If not, Cortex sends it when the agent is done.
+- **After its reply**, Claude Code and Codex say what they still run, such as a long test, and stay until it is done. Others
+  cannot say that, so they stay open for an hour after their last word. Change that time in the settings of the box, or
+  close one earlier in its chat. Restarting Cortex ends what runs in the background.
+- **Writing while it works**: if the agent can take a message then, it gets yours right away. If not, it gets it after its reply.
+- **Titles**: Codex gives its chats none, so they are called by their first words.
+- **Going back** to an earlier message: Claude Code goes back to that exact point. Others get the chat up to there as text.
 
-An agent has to be able to resume a conversation, and to use MCP servers over HTTP. Cortex tells you if it cannot. Only
-OpenCode is tested.
+Type `/` in a chat for what its agent can do by name, such as `/compact` to make room in a long chat.
 
 ## Pushing and signing with Git
 
@@ -93,7 +108,7 @@ Add them in Settings, Connections.
 - **Notion, Linear, Todoist, GitHub and Exa** are in the list. For the rest choose "Other MCP server" and enter its address.
   The server's own sign-in page opens if it has one. If Cortex cannot register itself there, create an app at the
   service and enter its client ID.
-- **Web search** is part of Claude Code, and of an Ollama Cloud account. With another account in fx, add Exa.
+- **Web search** is part of Claude Code, and of an Ollama Cloud account. For other accounts, add Exa.
 
 Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, in every box", under a question in a chat,
 sets that tool to Allow. A session in Ask asks anyway.
@@ -133,12 +148,12 @@ In Settings, Memory and skills, you write what agents in every box should know:
 - **A skill** says how to do something, such as your invoices. Agents see its title, and read it when a task needs it. Some
   come with Cortex, such as how apps and pages should look, and you can turn those off.
 
-What is only about one project belongs in an `AGENTS.md` in its folder. Claude Code sees a change at its next reply, and
-other agents in their next session. A box can have all of this off, in its settings.
+What is only about one project belongs in an `AGENTS.md` in its folder. A change to a memory reaches a session with your next
+message. Agents' own memories are off in Cortex, so that what is remembered is in one place, for all of them. A box can have all of this off, in its settings.
 
 A skill you write here is only text, and every agent in every box can read it. For one with scripts or other files, or one
 from elsewhere, put its folder in `~/.agents/skills` of a box, or run `npx skills add <owner>/<repo> -g` in a terminal
-there. Claude Code and fx then have it in every session of that box. Read it first: it can let Claude Code do things
+there. Every agent then has it in every session of that box. Read it first: it can let Claude Code do things
 without asking, also in Ask. To turn it off, delete the folder.
 
 Agents can suggest schedules, memories and skills. Nothing is saved until you allow it.
@@ -149,8 +164,7 @@ Write while the agent works, and it gets the message between two steps. Stop end
 
 "Edit" under an earlier message goes back to it: everything after it leaves the chat. Tick "Also undo file changes made
 since" to put the session's folder back as it was. That also undoes changes by you or another session, and deletes files
-created since. What a `.gitignore` lists stays as it is, and so do folders such as `node_modules`. Claude Code goes back to that
-exact point. Other agents start a new conversation and get the chat up to there as text.
+created since. What a `.gitignore` lists stays as it is, and so do folders such as `node_modules`.
 
 ## The terminal, files and apps
 
@@ -158,13 +172,10 @@ The button at the top right of a chat shows what changed, the box's browser, its
 
 Terminals there end when you leave the page.
 
-A session that uses a Claude plan can also go on in Claude Code's own screen. Choose "Copy terminal command" in the session's menu while
-it is not working, and run it in any terminal of the box, also one from `pouch ssh`. When you quit Claude Code there, what was
-said appears in the chat within half a minute. Quit it before you write here again. There, Claude Code has your sign-in
-and its own settings, but not Cortex's tools, memory or approvals. `/clear` starts a conversation that Cortex does not
-know.
-
-What you say to any other agent in a terminal is not shown in the chat.
+Sessions also work in any terminal of their box, such as one from `pouch ssh`. `cortex` lists the sessions of that box and starts
+new ones, and `cortex <id>`, which is "Copy terminal command" in a session's menu, opens one. It shows the same chat as the
+page, live, so you can write in either. Questions are answered on the page. Esc stops the agent, and Ctrl+C leaves the
+chat while the agent goes on.
 
 Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.
 An HTML file is shown by itself, without other files or anything from the internet. Its scripts run only if you open
@@ -176,7 +187,7 @@ and the admins of the pouch server can, until you turn on "Anyone with the addre
 ## A box's settings
 
 They are in the menu of the box, on the Boxes page. There you choose what new sessions in it start with, whether its
-agents can use your Git keys, your memory and skills, and each connection, and whether they can read and write to sessions
+agents can use your Git keys, your memory and skills, each connection and each API key, and whether they can read and write to sessions
 in other boxes.
 
 Deleting a box here also deletes its chats, schedules and settings. If you delete one in pouch itself, they stay until you
@@ -191,5 +202,5 @@ To rename a box, stop its agents, copy it with `pouch cp old new`, choose "Move 
 old one, and delete that. Set up the new box as the old one was: its settings in Cortex are not copied.
 
 "Remove Cortex from it", in the same menu, ends its sessions, moves them to the archive, pauses its schedules, and deletes
-what Cortex installed, with its sign-ins and the copies for undoing. Your files stay, and so does an agent you set up
-under "Another agent", with its own sign-in, and Chromium if an agent used the box's browser.
+what Cortex installed, with its sign-ins and the copies for undoing. Your files stay, and so does an agent
+that keeps its files elsewhere, such as Antigravity, with its sign-in, and Chromium if an agent used the box's browser.

@@ -1,21 +1,13 @@
-// What Cortex needs from an agent. Each has one file that knows it: claude.ts, fx.ts, and agent.ts for any other.
+// What Cortex needs from an agent. claude.ts knows Claude Code, and agent.ts any other.
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import type { Deed, Step } from "../sessions/items.ts";
+import type { Ask, Step } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
-  /**
-   * What the agent's own record says from this message on, to find what was said to it in a terminal.
-   * Fails while it is open there. Left out if the agent's messages cannot be recognized.
-   */
-  history?(box: LiveBox, account: Account, agentId: string, from: string): Promise<Turn[]>;
 };
 
 export type Command = { env: Record<string, string>; command: string[] };
-
-/** A message with what followed it. Its point is what the agent's record calls it. */
-export type Turn = { point: string; text: string; events: ChatEvent[] };
 
 /** What an agent needs to know, whoever talks to it. */
 export type Setup = {
@@ -27,6 +19,8 @@ export type Setup = {
   agentMode: string | null;
   folder: string;
   box: LiveBox;
+  /** How long an agent that does not say what still runs stays open after its last word, in minutes. */
+  quiet: number;
   /** Lets the agent use Cortex's tools and models, and says which session is asking. */
   token: string;
   /** The conversation to go on with, or null to start one. */
@@ -35,16 +29,23 @@ export type Setup = {
   instructions: string;
 };
 
+/** What an agent does when a message starts with "/" and this name. */
+export type SlashCommand = { name: string; description: string };
+
 export type Run = Setup & {
   /** After an edit: the last thing in that conversation to keep. */
   agentPoint: string | null;
   /** The message to send, or null to carry on with what was cut off. */
   prompt: string | null;
-  /** What to call that message, for an agent that lets Cortex choose. */
-  point: string;
   on(event: AgentEvent): void;
+  /** The instructions as they are now, unless the agent was told exactly these. For one that has no place for them. */
+  untold(): string;
+  /** The user chose another model or mode meanwhile, so messages that wait are for a new agent. */
+  outdated(): boolean;
+  /** Runs before a later message starts new work, so that its changes to files can be undone. */
+  before(id: number): Promise<void>;
   /** Asks the user. False means no. */
-  ask(deed: Deed): Promise<boolean>;
+  ask(deed: Ask): Promise<boolean>;
 };
 
 /** What becomes a row of the chat. */
@@ -65,11 +66,14 @@ export type AgentEvent =
   | { type: "accepted" } // the agent has the prompt
   | { type: "steered"; id: number } // it has this message, which came while it worked
   | { type: "background"; only: boolean } // it has replied, and waits for something it started
+  | { type: "open" } // it has replied, and cannot say whether something still runs
+  | { type: "told"; instructions: string } // it got what untold() gave
+  | { type: "commands"; commands: SlashCommand[] }
   | { type: "title"; title: string }; // what the agent calls the conversation
 
 export type Agent = {
   /** Adds a message while the agent works. It may come too late, so only "steered" says that it arrived. */
-  steer(id: number, text: string, point: string): void;
+  steer(id: number, text: string): void;
   stop(): void;
   /** Ends when the agent has finished. Fails with ConnectionLost if it was cut off. */
   done: Promise<void>;

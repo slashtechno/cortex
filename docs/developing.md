@@ -30,7 +30,7 @@ The server is TypeScript that Node runs as it is, with one SQLite file. The page
 
 ```
 server/sessions      sessions and their chats. runs.ts keeps an agent working
-server/engines       how to talk to agents: claude.ts, fx.ts, and agent.ts for all others
+server/engines       how to talk to agents: claude.ts for Claude Code, and agent.ts for all others
 server/accounts      where models come from
 server/boxes         pouch, the SSH connection to a box, files, terminals, Git keys
 server/connections   mail, calendars, MCP servers, the user's own browser
@@ -59,9 +59,8 @@ Then `server/sessions/runs.ts`, with the next part beside it.
    same.
 3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of
    the chat.
-   Claude Code's own record is read before each message and when a page shows the chat, for what was said in a
-   terminal: `catchUp` in `runs.ts`. Each message's `point` is its name in that record.
-4. `changes.ts` passes each saved row on to every open page. A page that was away loads the rows again.
+4. `changes.ts` passes each saved row on to every open page, and to `cortex` in a terminal (`sessions/terminal.ts`). A page that
+   was away loads the rows again.
 5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
    It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`.
 
@@ -84,9 +83,13 @@ A message that the agent never got says "Not sent" in the chat, with the reason 
 
 ## Adding things
 
-**An agent to the list.** Copy the entry of OpenCode in `services`, in `server/accounts/kinds.ts`, and change its name and
+**An agent to the list.** Copy the entry of ChatGPT in `services`, in `server/accounts/kinds.ts`, and change its name and
 commands. That is all, if the agent speaks [ACP](https://agentclientprotocol.com). `server/engines/agent.ts` runs them
-all, on top of `acp.ts`, which fx uses too.
+all. Below it, `acp.ts` speaks version 2 of the protocol, `acp-v1.ts` translates for agents that only have version 1, and
+`reader.ts` turns what they say into rows of the chat.
+
+**What `cortex` shows in a terminal.** `server/boxes/chat.tsx` is a React page for the terminal, made with
+[Ink](https://github.com/vadimdemedes/ink). Cortex copies it to each box, where Bun runs it and fetches Ink.
 
 **A connection.** Another mail provider or MCP server is an entry in `server/connections/services.ts`. A new kind takes more:
 
@@ -133,7 +136,7 @@ button there after each build.
 `npm test` needs no box and no model. One file at a time:
 
 ```sh
-node --import ./test/setup.ts --test test/schedules.test.ts
+node --import ./test/setup.ts --experimental-test-module-mocks --test test/schedules.test.ts
 ```
 
 `setup.ts` gives each file a database of its own, so no test touches yours.
@@ -144,7 +147,7 @@ node --import ./test/setup.ts --test test/schedules.test.ts
 ```sh
 export POUCH_URL=https://pouch.example.com POUCH_BOX=test
 export POUCH_TOKEN=...    # after "pouch login", in pouch's config.json. "pouch status" says where that is
-export TEST_FX="http://localhost:11434/v1 qwen3-coder"    # the address and name of a model that needs no key
+export TEST_OPENCODE="http://localhost:11434/v1 qwen3-coder"    # the address and name of a model that needs no key
 npm test
 ```
 

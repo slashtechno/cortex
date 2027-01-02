@@ -3,10 +3,12 @@ import { Group, Menu, Textarea } from "@mantine/core";
 import { ArrowUp, Paperclip, Plus, RotateCcw, Square } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
+import type { SlashCommand } from "../../../server/engines/engine.ts";
 import { newKey, useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
 import { putFile } from "../lib/files.ts";
 import classes from "./composer.module.css";
+import { SlashCommands } from "./slash-commands.tsx";
 import { Tag } from "./tag.tsx";
 import { IconButton, Problem } from "./ui.tsx";
 
@@ -21,6 +23,8 @@ export function Composer(props: {
   children?: ReactNode;
   tags?: ReactNode;
   menu?: ReactNode;
+  /** What the agent offers when a message starts with "/". */
+  commands?: SlashCommand[];
   /** Puts the model and approvals back to the default. Left out when they are. */
   onRestore?: () => void;
   onStop?: () => void;
@@ -69,27 +73,30 @@ export function Composer(props: {
       aria-label="Message"
       data-dragging={attaching.isDragActive || undefined}
     >
-      <Textarea
-        variant="unstyled"
-        autosize
-        minRows={1}
-        maxRows={12}
-        aria-label={props.placeholder}
-        placeholder={props.placeholder}
-        value={text}
-        onChange={(event) => {
-          setText(event.currentTarget.value);
-          if (submit.isError) submit.reset();
-        }}
-        onPaste={(event) => attach(event.clipboardData.files)}
-        onKeyDown={(event) => {
-          // On a phone, Enter is the only way to start a new line.
-          const phone = matchMedia("(pointer: coarse)").matches;
-          if (event.key !== "Enter" || event.shiftKey || phone || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          sendNow();
-        }}
-      />
+      <SlashCommands commands={props.commands} text={text} onChoose={(name) => setText(`/${name} `)}>
+        <Textarea
+          variant="unstyled"
+          autosize
+          minRows={1}
+          maxRows={12}
+          aria-label={props.placeholder}
+          placeholder={props.placeholder}
+          value={text}
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            if (submit.isError) submit.reset();
+          }}
+          onPaste={(event) => attach(event.clipboardData.files)}
+          onKeyDown={(event) => {
+            // On a phone, Enter is the only way to start a new line.
+            const phone = matchMedia("(pointer: coarse)").matches;
+            if (event.key !== "Enter" || event.shiftKey || phone || event.nativeEvent.isComposing) return;
+            if (event.defaultPrevented) return; // it chose a command
+            event.preventDefault();
+            sendNow();
+          }}
+        />
+      </SlashCommands>
       {(files.length > 0 || props.tags) && (
         <Group gap={6} pb={6}>
           {files.map((file) => (

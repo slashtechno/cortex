@@ -1,20 +1,22 @@
 // The same tests for every agent, with a real box and a real model, so a difference between them shows.
-// Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_FX or TEST_CLAUDE: "<address> <model>",
-// or TEST_OPENCODE: "<model>", for what an agent that the user adds can do.
+// Skipped without POUCH_URL, POUCH_TOKEN, POUCH_BOX, and for each agent TEST_OPENCODE (an API key, which runs in OpenCode),
+// TEST_CLAUDE or TEST_CODEX: "<address> <model>". The address for Codex is one that the box can reach.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Kind, services } from "../server/accounts/kinds.ts";
+import { accountFolder, type Kind, services } from "../server/accounts/kinds.ts";
 import { askAddress, askInBox } from "../server/accounts/models.ts";
 import { addAccount } from "../server/accounts/store.ts";
 import { changeGit } from "../server/boxes/git.ts";
 import { createPushKey } from "../server/boxes/keys.ts";
 import { openBox, usePouch } from "../server/boxes/live.ts";
+import { quote } from "../server/boxes/shell.ts";
 import { db } from "../server/db.ts";
+import { installed } from "../server/engines/install.ts";
 import { listSchedules } from "../server/schedules/store.ts";
 import { answerAgent } from "../server/sessions/asking.ts";
-import type { Item, UserItem } from "../server/sessions/items.ts";
-import { catchUpIdle, editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
+import type { Item } from "../server/sessions/items.ts";
+import { editMessage, sendMessage, stopSession } from "../server/sessions/runs.ts";
 import {
   addSession,
   getItem,
@@ -42,26 +44,35 @@ after(async () => {
 });
 
 for (const [agent, kind, where] of [
-  ["fx", "openai", process.env.TEST_FX],
+  ["opencode", "openai", process.env.TEST_OPENCODE],
   ["claude", "anthropic", process.env.TEST_CLAUDE],
-  ["opencode", "agent", process.env.TEST_OPENCODE && `- ${process.env.TEST_OPENCODE}`],
+  ["codex", "agent", process.env.TEST_CODEX],
 ] as [string, Kind, string | undefined][]) {
-  const concurrency = agent === "opencode" ? 2 : true; // each takes 600 MB
-  describe(agent, { skip: !url || !where, concurrency, timeout: 90_000 }, () => {
+  // Each OpenCode takes 400 MB.
+  describe(agent, {
+    skip: !url || !where,
+    concurrency: agent === "opencode" ? 3 : true,
+    timeout: 120_000,
+  }, () => {
     const [address = "", model = ""] = (where ?? "").split(" ");
     let account: string;
     before(async () => {
-      const commands = services.find(({ name }) => name === "OpenCode");
-      const input = kind === "agent" ? commands! : { name: agent, kind, url: address };
-      const added = addAccount(user, { ...input, key: "" });
+      const codex = services.find(({ name }) => name === "ChatGPT")!;
+      const service = { openai: "Another server", anthropic: "Anthropic" }[kind as string] ?? "ChatGPT";
+      const added = addAccount(user, { name: agent, service, url: kind === "agent" ? "" : address, key: "" });
       account = added.id;
+      const live = await openBox(user, box);
+      if (kind === "agent") {
+        // In place of a plan, Codex gets a server of its own. Signing in would be done by hand.
+        const config = `model = "${model}"\nmodel_provider = "test"\n[model_providers.test]\nname = "Test"\nbase_url = "${address}"\nwire_api = "responses"\n`;
+        const folder = accountFolder(account);
+        await live.run(`mkdir -p ${folder} && printf %s ${quote(config)} > ${folder}/config.toml`);
+        await live.run(codex.install!);
+      } else await installed(added, live);
       // As on the page, where a model is chosen first.
-      const { models } =
-        kind === "agent" ? await askInBox(added, await openBox(user, box)) : await askAddress(added);
+      const { models } = kind === "agent" ? await askInBox(added, live) : await askAddress(added);
       assert.ok(models.includes(model), models.join(", "));
     });
-    /** What Cortex leaves to an agent that the user added. */
-    const own = { skip: kind === "agent" };
 
     const start = (mode: Session["mode"]) => {
       const folder = `/home/dev/test/${crypto.randomUUID().slice(0, 8)}`;
@@ -74,28 +85,34 @@ for (const [agent, kind, where] of [
       const session = start("auto");
       sendMessage(
         session.id,
-        "With your tool for writing files, create a.txt containing exactly: one. Then run `cat a.txt`. Then reply with the word finished.",
+        "With your tool for writing or patching files, and not with a command, create a.txt containing just the word one, then run `cat a.txt`. Then reply with the word finished.",
       );
       await idle(session);
       assert.equal(await inFolder(session, "cat a.txt"), "one");
       const items = listItems(session.id);
       const steps = items.filter((item) => item.type === "step").map(({ data }) => data);
-      assert.ok(steps.some(({ kind, title, diffs }) => kind === "edit" && title.endsWith("a.txt") && diffs));
+      assert.ok(
+        steps.some(({ kind, title, diffs }) => kind === "edit" && title.endsWith("a.txt") && diffs),
+        chat(session),
+      );
       assert.ok(
         steps.some(
-          ({ kind, status, output }) => kind === "command" && status === "done" && output?.includes("one"),
+          ({ kind, status, output }) => kind !== "edit" && status === "done" && output?.includes("one"),
         ),
+        chat(session),
       );
       assert.match(lastText(items), /finished/i);
     });
 
-    test("in Ask, asks before each command and change, and no means no", own, async () => {
+    test("in Ask, asks before each change, and no means no", async () => {
       const session = start("ask");
       // One at a time, because OpenCode waits for the user after a no.
       for (const task of [
-        "Run `ls`",
-        "Run `touch b.txt`",
-        "Create c.txt containing hi with your file writing tool",
+        // Codex runs commands where they can change nothing, and asks only for what needs more.
+        ...(agent === "codex" ? [] : ["Run `touch b.txt`"]),
+        agent === "codex"
+          ? "Create c.txt containing hi with apply_patch"
+          : "Create c.txt containing hi with your tool for writing files, not with a command",
       ]) {
         sendMessage(session.id, `${task}, once. Do not try again or differently if it is refused.`);
         assert.ok((await answerAll(session, false)).length > 0, `did not ask: ${task}`);
@@ -103,7 +120,9 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, "ls"), "");
     });
 
-    test("gives the session a title, but not over one the user chose", async () => {
+    // Codex only sends the first message as a title.
+    const named = { skip: agent === "codex" };
+    test("gives the session a title, but not over one the user chose", named, async () => {
       const text = "Reply with one short sentence about why the sky is blue.";
       const [own, other] = [start("auto"), start("auto")];
       updateSession(own.id, { title: titleFrom(text) });
@@ -175,28 +194,14 @@ for (const [agent, kind, where] of [
       assert.equal(await inFolder(session, `pgrep -fc 'sleep 2[0]; touch late-${session.id}'`), "0");
     });
 
-    test("shows what was said in a terminal, once", { skip: agent !== "claude" }, async () => {
-      const session = start("auto");
-      sendMessage(session.id, "My cat is called Biscuit. Reply with only: ok");
-      await idle(session);
-      // As Claude Code writes it in a terminal: the same again, with another name for the message.
-      const [{ data }] = listItems(session.id) as [UserItem];
-      const record = `/home/dev/.cortex/accounts/${account}/projects/*/${getSession(session.id).agent_id}.jsonl`;
-      await inFolder(
-        session,
-        `said=$(sed -n '/"uuid":"${data.point}"/,$p' ${record}) && echo "$said" | sed 's/${data.point}/${crypto.randomUUID()}/; s/Biscuit/Pepper/' | tee -a ${record}`,
-      );
-      await Promise.all([catchUpIdle(session.id), catchUpIdle(session.id)]);
-      const messages = listItems(session.id).filter(({ type }) => type === "user" || type === "text");
-      assert.equal(messages.length, 4, chat(session));
-      assert.match(chat(session), /Biscuit.*Continued in a terminal.*Pepper/);
-    });
-
     test("goes back to an earlier message, and undoes the files", async () => {
       const session = start("auto");
       sendMessage(session.id, "My favourite number is 71. Reply with only: ok");
       await idle(session);
-      sendMessage(session.id, "Create wrong.txt containing: wrong. My favourite colour is green.");
+      sendMessage(
+        session.id,
+        "My favourite colour is green. Create wrong.txt with just the word hello in it.",
+      );
       await idle(session);
       const second = listItems(session.id).filter((item) => item.type === "user")[1]!;
       await editMessage(session.id, second.id, {
@@ -217,13 +222,13 @@ for (const [agent, kind, where] of [
 describe("a lost connection", { skip: !url, timeout: 55_000 }, () => {
   test("is carried on from", async () => {
     const sessions = [];
-    for (const [kind, where] of [
-      ["openai", process.env.TEST_FX],
-      ["anthropic", process.env.TEST_CLAUDE],
-    ] as [Kind, string | undefined][]) {
+    for (const [service, where] of [
+      ["Another server", process.env.TEST_OPENCODE],
+      ["Anthropic", process.env.TEST_CLAUDE],
+    ] as [string, string | undefined][]) {
       if (!where) continue;
       const [address = "", model = ""] = where.split(" ");
-      const account_id = addAccount(user, { name: kind, kind, url: address, key: "" }).id;
+      const account_id = addAccount(user, { name: service, service, url: address, key: "" }).id;
       const folder = `/home/dev/test/${crypto.randomUUID().slice(0, 8)}`;
       sessions.push(addSession({ user_id: user, title: "", box, folder, account_id, model, mode: "auto" }));
     }

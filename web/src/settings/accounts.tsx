@@ -3,7 +3,13 @@ import { useInputState } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { PencilLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { type AgentCommands, kinds, services } from "../../../server/accounts/kinds.ts";
+import {
+  type AgentCommands,
+  kinds,
+  type Service,
+  serviceOf,
+  services,
+} from "../../../server/accounts/kinds.ts";
 import { confirm, FormDialog } from "../components/dialogs.tsx";
 import { Picker } from "../components/picker.tsx";
 import { LoadedRows, More, Row, Section } from "../components/ui.tsx";
@@ -32,16 +38,22 @@ export function AccountSettings() {
   );
 }
 
+/** Which agent runs it, and how it is signed in to. */
+const aboutOf = (account: Pick<Account, "kind" | "service">) => {
+  const agent = serviceOf(account)?.agent;
+  return [agent && `Runs in ${agent}.`, kinds[account.kind].about].filter(Boolean).join(" ");
+};
+
 function AccountRow({ account }: { account: Account }) {
   const [editing, setEditing] = useState(false);
   const param = { id: account.id };
   const remove = useAction(() => send(api.accounts[":id"].$delete({ param })));
-  const { inBox, about } = kinds[account.kind];
+  const { inBox } = kinds[account.kind];
   return (
     <>
       <Row
         title={account.name}
-        about={inBox ? about : `${about} ${new URL(account.url).host}`}
+        about={[aboutOf(account), !inBox && new URL(account.url).host].filter(Boolean).join(" ")}
         onClick={() => setEditing(true)}
         right={
           <More label={`Options for ${account.name}`}>
@@ -55,11 +67,9 @@ function AccountRow({ account }: { account: Account }) {
                 confirm(
                   `Remove ${account.name}?`,
                   `Sessions and schedules that use it need another model. ${
-                    account.kind === "agent"
-                      ? "The agent and its sign-in stay in your boxes."
-                      : inBox
-                        ? "Its sign-ins are deleted in the boxes that are running now. To end all of them, sign out on the provider's site."
-                        : "Its key is deleted."
+                    inBox
+                      ? "Its folder is deleted in the boxes that are running now, with its sign-in. An agent that keeps its sign-in elsewhere stays signed in."
+                      : "Its key is deleted."
                   }`,
                   "Remove",
                   () => remove.mutate(),
@@ -95,6 +105,24 @@ const agentFields = [
     description: "Runs after the install. Leave it empty if the agent needs no sign-in.",
     placeholder: "agent login",
   },
+  {
+    field: "sign_out",
+    label: "Sign out",
+    description: "Leave it empty if it has no such command, or one that asks questions.",
+    placeholder: "agent logout",
+  },
+  {
+    field: "ask_mode",
+    label: "Its mode for Ask",
+    description: "Leave both empty to choose among its own modes beside the model.",
+    placeholder: "ask",
+  },
+  {
+    field: "auto_mode",
+    label: "Its mode for Auto",
+    description: "One where the agent checks what it does by itself.",
+    placeholder: "auto",
+  },
 ] as const;
 
 /** Another model than the session's own, such as a stronger one for a small model. */
@@ -102,14 +130,18 @@ function Reviewer(props: { account: Account; value: string; onChange: (model: st
   const { data, error } = useQuery(modelsOf(props.account.id, null));
   const choices = (data?.models ?? []).map((model) => ({ value: model, label: model }));
   // The one in use stays in the list when the account cannot be asked right now.
-  if (props.value && !data?.models.includes(props.value))
+  if (props.value && props.value !== "nobody" && !data?.models.includes(props.value))
     choices.unshift({ value: props.value, label: props.value });
   return (
     <Input.Wrapper label="Model that checks commands" description="Used in Auto." error={error?.message}>
       <Box my={6}>
         <Picker
           label="Model that checks commands"
-          choices={[{ value: "", label: "The session's own" }, ...choices]}
+          choices={[
+            { value: "", label: "The session's own" },
+            { value: "nobody", label: "None, allow everything" },
+            ...choices,
+          ]}
           value={props.value}
           onChange={props.onChange}
         />
@@ -120,7 +152,7 @@ function Reviewer(props: { account: Account; value: string; onChange: (model: st
 
 /** Adds an account, or changes one. */
 function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
-  const [service, setService] = useState<(typeof services)[number]>();
+  const [service, setService] = useState<Service | undefined>(account && serviceOf(account));
   const [name, setName] = useInputState(account?.name ?? "");
   const [url, setUrl] = useInputState(account?.url ?? "");
   const [key, setKey] = useInputState("");
@@ -128,17 +160,17 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
     install: account?.install ?? "",
     command: account?.command ?? "",
     sign_in: account?.sign_in ?? "",
+    sign_out: account?.sign_out ?? "",
+    ask_mode: account?.ask_mode ?? "",
+    auto_mode: account?.auto_mode ?? "",
   });
   const [reviewer, setReviewer] = useState(account?.reviewer ?? "");
   const computer =
     useQuery({ queryKey: ["computer"], queryFn: () => send(api.computer.$get()) }).data?.host ?? "localhost";
   const kind = account?.kind ?? service?.kind;
-  const agent = kind === "agent";
   const inBox = kind && kinds[kind].inBox;
-  // The address of a service in the list is known, so only that of one's own server is asked for.
-  const own = account
-    ? !inBox && !services.some((service) => service.url === account.url && service.group !== ownServer)
-    : service?.group === ownServer;
+  const own = service?.group === ownServer; // the address of any other is known
+  const agent = service?.kind === "agent" && !service.command;
   return (
     <FormDialog
       title={account ? `Edit ${account.name}` : "Add an account"}
@@ -155,7 +187,7 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
         const json = { name: name.trim(), url, key, ...commands };
         return account
           ? send(api.accounts[":id"].$put({ param: { id: account.id }, json: { ...json, reviewer } }))
-          : send(api.accounts.$post({ json: { ...json, kind: kind! } }));
+          : send(api.accounts.$post({ json: { ...json, service: service!.name } }));
       }}
     >
       {!account && (
@@ -168,8 +200,6 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
               const chosen = services.find((service) => service.name === name)!;
               setService(chosen);
               setUrl(chosen.url.replace("localhost", computer));
-              const { install = "", command = "", sign_in = "" } = chosen;
-              setCommands({ install, command, sign_in });
               setName(chosen.name.startsWith("Another") ? "" : chosen.name);
             }}
           />
@@ -212,10 +242,11 @@ function AccountForm({ account, onClose }: { account?: Account; onClose: () => v
           onChange={setName}
         />
       )}
-      {account?.kind === "openai" && <Reviewer account={account} value={reviewer} onChange={setReviewer} />}
+      {account && service?.reviewer && <Reviewer account={account} value={reviewer} onChange={setReviewer} />}
       {kind && !account && (
         <Text size="sm" c="dimmed">
-          {kinds[kind].about} {inBox && "Programs in that box can read the sign-in."}
+          {aboutOf({ kind, service: service!.name })} {service?.about}{" "}
+          {inBox && "Programs in that box can read the sign-in."}
         </Text>
       )}
     </FormDialog>

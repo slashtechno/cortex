@@ -91,27 +91,20 @@ export const sessions = new Hono<SignedIn>()
   })
   .use("/sessions/:id/*", ownSession)
   .get("/sessions/:id/browser", (c) => watchBrowser(c, c.var.session))
+  .get("/sessions/:id/commands", (c) => c.json(store.slashCommandsOf(c.var.session.id)))
   .get("/sessions/:id/items", (c) => c.json(store.listItems(c.var.session.id)))
-  .patch("/sessions/:id", body(settings.partial()), (c) => {
+  .patch("/sessions/:id", body(settings.partial()), async (c) => {
     const input = c.req.valid("json");
     if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
-    // Another account can mean another agent, which cannot open this conversation: it gets the chat as text.
-    const moved = input.account_id && input.account_id !== c.var.session.account_id;
-    if (moved) {
-      store.forgetConversation(c.var.session.id, input);
-      // Not after an error, which has to stay last: "Try again" is there.
-      if (c.var.session.agent_id && !c.var.session.failed) {
-        const text = "The account changed. Its agent starts with the chat so far as text.";
-        store.addItem(c.var.session.id, { type: "note", data: { text } });
-      }
-    } else store.updateSession(c.var.session.id, input);
+    store.updateSession(c.var.session.id, input);
     return c.json({});
   })
   .post("/sessions/:id/seen", (c) => {
     if (!c.var.session.seen) store.updateSession(c.var.session.id, { seen: 1 });
     return c.json({});
   })
-  .post("/sessions/:id/archive", body(z.object({ archived: z.boolean() })), (c) => {
+  .post("/sessions/:id/archive", body(z.object({ archived: z.boolean() })), async (c) => {
+    await runs.closeIfOpen(c.var.session.id);
     store.updateSession(c.var.session.id, { archived: Number(c.req.valid("json").archived), seen: 1 });
     return c.json({});
   })
@@ -138,19 +131,13 @@ export const sessions = new Hono<SignedIn>()
     if (!store.findSent(c.var.user.id, key)) runs.sendMessage(c.var.session.id, text, { key });
     return c.json({});
   })
-  /** For a page that shows the chat: what was said in a terminal since. */
-  .post("/sessions/:id/catch-up", async (c) => {
-    await runs.catchUpIdle(c.var.session.id);
-    return c.json({});
-  })
-  .post("/sessions/:id/carry-on", (c) => {
+  .post("/sessions/:id/carry-on", async (c) => {
+    await runs.closeIfOpen(c.var.session.id);
     runs.carryOn(c.var.session.id);
     return c.json({});
   })
   .post("/sessions/:id/stop", async (c) => {
-    const { id, working } = c.var.session;
-    await runs.stopSession(id);
-    if (working) store.addItem(id, { type: "note", data: { text: "Stopped.", stopped: true } });
+    await runs.stopForUser(c.var.session.id);
     return c.json({});
   })
   .post(
@@ -195,6 +182,6 @@ export const sessions = new Hono<SignedIn>()
         200,
         file(`${session.title}.json`, "application/json"),
       );
-    const markdown = `# ${session.title}\n\n${transcript(items, { steps: c.req.query("steps") === "true" })}\n`;
+    const markdown = `# ${session.title}\n\n${transcript(items, c.req.query("steps") === "true" ? "full" : "none")}\n`;
     return c.body(markdown, 200, file(`${session.title}.md`, "text/markdown; charset=utf-8"));
   });

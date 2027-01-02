@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed, changes } from "../changes.ts";
 import { db } from "../db.ts";
+import type { SlashCommand } from "../engines/engine.ts";
 import type { ApprovalItem, Item, ItemContent } from "./items.ts";
 
 export type Session = {
@@ -16,6 +17,8 @@ export type Session = {
   mode: "ask" | "auto";
   /** 1 while it works, 2 once it has replied and only something it started runs on. */
   working: number;
+  /** 1 while it is done but its agent stays open, because that cannot say whether something still runs. */
+  open: number;
   /** 1 while an approval waits for the user. */
   waiting: number;
   /** 1 when the last thing in the chat is a problem. */
@@ -23,7 +26,11 @@ export type Session = {
   seen: number;
   archived: number;
   agent_id: string | null;
+  /** The account whose agent has that conversation. */
+  agent_account: string | null;
   agent_point: string | null;
+  /** A hash of the instructions the agent was last told in a message, if that is how it gets them. */
+  told: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -53,6 +60,9 @@ export const searchSessions = (userId: string, words: string) =>
 
 export const unfinishedSessions = () => db.prepare(`${select} WHERE working > 0`).all() as Session[];
 
+/** After a restart no agent is open. */
+export const closeAll = () => db.exec("UPDATE sessions SET open = 0");
+
 export const findSession = (id: string) =>
   db.prepare(`${select} WHERE id = ?`).get(id) as Session | undefined;
 
@@ -61,12 +71,6 @@ export function getSession(id: string): Session {
   if (!session) throw new Error("That session no longer exists");
   return session;
 }
-
-export const modelsInUse = (accountId: string) =>
-  db
-    .prepare("SELECT DISTINCT model FROM sessions WHERE account_id = ?")
-    .all(accountId)
-    .map(({ model }) => model as string);
 
 /** The boxes that have sessions which are not archived, for each user. */
 export function boxesInUse() {
@@ -118,8 +122,10 @@ export function updateSession(id: string, columns: Partial<Omit<Session, "id" | 
  * in the old conversation go too, or an edit would go back to one of them.
  */
 export function forgetConversation(id: string, columns: Parameters<typeof updateSession>[1] = {}) {
-  db.prepare("UPDATE items SET data = json_remove(data, '$.point') WHERE session_id = ?").run(id);
-  updateSession(id, { ...columns, agent_id: null, agent_point: null });
+  db.prepare(
+    "UPDATE items SET data = json_remove(data, '$.point') WHERE session_id = ? AND type = 'text'",
+  ).run(id);
+  updateSession(id, { ...columns, agent_id: null, agent_point: null, told: null });
 }
 
 /** For a session whose copies for undoing are gone. */
@@ -132,6 +138,17 @@ export function deleteSession(id: string) {
   const { user_id } = getSession(id);
   db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   changed(user_id, "sessions");
+}
+
+export function saveSlashCommands(id: string, commands: SlashCommand[]) {
+  const list = JSON.stringify(commands.map(({ name, description }) => ({ name, description })));
+  db.prepare("INSERT OR REPLACE INTO commands (session_id, list) VALUES (?, ?)").run(id, list);
+  changed(getSession(id).user_id, `commands/${id}`);
+}
+
+export function slashCommandsOf(id: string): SlashCommand[] {
+  const row = db.prepare("SELECT list FROM commands WHERE session_id = ?").get(id);
+  return row ? JSON.parse(row.list as string) : [];
 }
 
 // ---- the rows of a chat ----
@@ -189,12 +206,6 @@ export const findSent = (userId: string, key: string) =>
 export function cutItems(sessionId: string, fromId: number) {
   db.prepare("DELETE FROM items WHERE session_id = ? AND id >= ?").run(sessionId, fromId);
   changed(getSession(sessionId).user_id, `items/${sessionId}`);
-}
-
-/** Puts a message that is still to be sent below what was said in the meantime. */
-export function moveToEnd(item: Item) {
-  db.prepare("UPDATE items SET id = (SELECT max(id) + 1 FROM items) WHERE id = ?").run(item.id);
-  changed(getSession(item.session_id).user_id, `items/${item.session_id}`);
 }
 
 function tell(item: Item) {

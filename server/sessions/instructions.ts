@@ -27,7 +27,7 @@ The clock here shows their local time. What you keep running with box keep is on
 
 uv, bun, node and mise are installed, and sudo needs no password.
 
-A program you start ends when you finish replying. Keep one running, such as a web app, with: box keep <name> <command>
+A program you start can end soon after you finish replying. Keep one running, such as a web app, with: box keep <name> <command>
 It then runs in the folder you are in, also after the machine restarts. box ls, box logs <name>, box restart <name>, and
 box rm <name> to end it.
 

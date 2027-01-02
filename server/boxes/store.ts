@@ -11,13 +11,15 @@ export type Choices = {
   memories: boolean;
   /** Contact with sessions in other boxes. To ask is about sending a message: reading is then allowed. */
   others: "off" | "ask" | "allow";
-  /** Connections its agents cannot use, by id. */
+  /** Connections and API keys its agents cannot use, by id. */
   without: string[];
+  /** How long an agent that cannot say what it still runs stays open after its last word, in minutes. */
+  quiet: number;
   /** What new sessions there start with, where that differs from Settings. */
   start: Defaults;
 };
 
-const usual: Choices = { git: true, memories: true, others: "off", without: [], start: {} };
+const usual: Choices = { git: true, memories: true, others: "off", without: [], quiet: 60, start: {} };
 
 export function choicesOf(userId: string, box: string): Choices {
   const row = db.prepare("SELECT choices FROM boxes WHERE user_id = ? AND name = ?").get(userId, box);

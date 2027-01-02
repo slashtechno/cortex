@@ -21,8 +21,6 @@ export type UserMessage = {
   sent: boolean;
   /** The folder as it was just before, for "undo file changes". */
   snapshot?: string;
-  /** What the agent's own record calls it, if it got there. */
-  point?: string;
   /** What the page called it when it sent it. */
   key?: string;
 };
@@ -35,17 +33,21 @@ export type Step = {
   status: "running" | "done" | "failed";
   input?: string;
   output?: string;
-  /** The agent got more output than it passed on. */
-  cut?: boolean;
-  diffs?: { path: string; before: string; after: string }[];
+  /** Changes to files: the text before and after, or a patch as "git diff" makes it, whichever the agent sent. */
+  diffs?: ({ path: string; before: string; after: string } | { patch: string })[];
 };
 
 /** What an agent does or wants to do, without how it went. */
 export type Deed = Pick<Step, "kind" | "title" | "input" | "diffs">;
 
+/** What an agent asks to be allowed. */
+export type Ask = Deed & Pick<Approval, "reason">;
+
 export type Approval = {
   title: string;
   detail: string;
+  /** Why the agent asks, if it says so. */
+  reason?: string;
   /** Not set for a tool of Cortex. */
   kind?: Step["kind"];
   diffs?: Step["diffs"];
