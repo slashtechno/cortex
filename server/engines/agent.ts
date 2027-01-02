@@ -258,9 +258,8 @@ function offered(on: Run["on"]) {
   };
   const reportEfforts = () => {
     if (!modelChosen) return; // they are those of another model
-    const effort = options.find(({ category }) => category === "thought_level");
-    const now = effort?.type === "select" ? String(effort.currentValue) : null;
-    on({ type: "report", report: { efforts: { now, choices: valuesOf(effort) } } });
+    const efforts = valuesOf(options.find(({ category }) => category === "thought_level"));
+    on({ type: "report", report: { efforts } });
   };
   return {
     set(now: SessionConfigOption[] | null | undefined) {

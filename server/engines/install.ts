@@ -16,6 +16,10 @@ const installClaude = `npm install --silent --no-fund --no-audit -g --prefix ${c
 
 /** Has Claude Code keep its sign-in and chats in the folder of an account. */
 export const claudeEnv = ({ id }: Pick<Account, "id">) => ({
+  // Or a variable of the box with one of these names would be used, and paid for, in place of the sign-in.
+  ANTHROPIC_API_KEY: "",
+  ANTHROPIC_AUTH_TOKEN: "",
+  ANTHROPIC_BASE_URL: "",
   CLAUDE_CONFIG_DIR: accountFolder(id),
   DISABLE_AUTOUPDATER: "1",
 });

@@ -8,7 +8,7 @@ import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { defaults } from "../sessions/api.ts";
-import { stopSessionsOf } from "../sessions/runs.ts";
+import { closeOpenOf, stopSessionsOf } from "../sessions/runs.ts";
 import { forgetConversation, forgetSnapshots, listSessions } from "../sessions/store.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
@@ -193,6 +193,7 @@ export const boxes = new Hono<SignedIn>()
   .put("/boxes/:box/variables", body(z.object({ text: z.string() })), async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));
     await saveVariables(box, c.req.valid("json").text);
+    await closeOpenOf(c.var.user.id, box.name);
     return c.json({});
   })
 

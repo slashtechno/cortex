@@ -1,4 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
+import type { Context } from "hono";
 import type { ZodType } from "zod";
 
 /** Checks a request's JSON, and answers a mistake in the words the form shows. */
@@ -14,3 +15,6 @@ export const body = <Schema extends ZodType>(schema: Schema) =>
       400,
     );
   });
+
+/** The token a program sends with a request. */
+export const tokenIn = (c: Context) => (c.req.header("authorization") ?? "").replace(/^Bearer /, "");

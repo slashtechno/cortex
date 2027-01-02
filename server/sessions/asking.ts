@@ -1,8 +1,8 @@
 // Approvals and questions, which stand in a chat. An agent waits for the answer to those about its own commands and edits,
 // and to what it wants to know. For approvals about Cortex's tools nobody waits; see tools/approvals.ts.
 import { z } from "zod";
-import type { ApprovalItem, Ask, Field, Form, Item, QuestionItem, Values } from "./items.ts";
-import { addItem, listItems, saveAnswer, saveItem, updateSession } from "./store.ts";
+import type { ApprovalItem, Ask, Field, Form, Item, Values } from "./items.ts";
+import { addItem, getItem, listItems, saveAnswer, saveItem, updateSession } from "./store.ts";
 
 /** What an agent is waiting on. The answer goes straight to it. */
 const approvals = new Map<number, (allowed: boolean) => void>();
@@ -74,9 +74,11 @@ const inWords = (fields: Field[], values: Values) =>
   });
 
 /** Answers a question. Null skips it. */
-export function answerQuestion(item: QuestionItem, values: Values | null) {
-  const answer = questions.get(item.id);
-  if (!answer) throw new Error("The agent is no longer waiting for this");
+export function answerQuestion(sessionId: string, id: number, values: Values | null) {
+  const item = getItem(id);
+  const answer = questions.get(id);
+  if (item.type !== "question" || item.session_id !== sessionId || !answer)
+    throw new Error("The agent is no longer waiting for this");
   questions.delete(item.id);
   const data = values
     ? { ...item.data, given: inWords(item.data.fields, values), answer: "answered" as const }

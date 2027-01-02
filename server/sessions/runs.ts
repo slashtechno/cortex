@@ -88,11 +88,11 @@ export function sendMessage(
 
 /** Keeps what the agent says about itself. An effort it no longer has gives way to its usual one. */
 function keepReport(sessionId: string, job: Job, report: Partial<Reports>) {
-  const choices = report.efforts?.choices;
+  const choices = report.efforts;
   if (choices && isOutdated(sessionId, job)) return; // they are those of the model before
   saveReports(sessionId, report);
   const { effort } = getSession(sessionId);
-  if (!effort || !choices?.length || choices.some(({ value }) => value === effort)) return;
+  if (!effort || !choices || choices.some(({ value }) => value === effort)) return;
   updateSession(sessionId, { effort: null });
   job.startedWith = { ...job.startedWith!, effort: null };
   const text = `The effort ${effort} is not offered here any more, so this goes on with the usual one.`;
@@ -156,6 +156,14 @@ export async function closeIfOpen(sessionId: string) {
   if (getSession(sessionId).state === "open") await stopSession(sessionId);
 }
 
+/** Closes those of a box, such as after a change of its variables, which an agent gets when it starts. */
+export const closeOpenOf = (userId: string, box: string) =>
+  Promise.all(
+    listSessions(userId)
+      .filter((session) => session.box === box)
+      .map(({ id }) => closeIfOpen(id)),
+  );
+
 /** Goes back to an earlier message, changes it, and continues from there. */
 export async function editMessage(
   sessionId: string,
@@ -185,10 +193,11 @@ export async function editMessage(
 function goBack(sessionId: string, itemId: number) {
   // An agent that marks points in its conversation goes back to the last one. Another starts a new
   // conversation, which is given the kept part of this chat (see prompt.ts).
-  const point = listItems(sessionId)
-    .filter((item) => item.id < itemId && item.type === "text")
-    .map((item) => (item.data as { point?: string }).point)
-    .findLast(Boolean);
+  const before = listItems(sessionId).filter(({ id }) => id < itemId);
+  const last = before.findLastIndex(({ type, data }) => type === "text" && "point" in data);
+  // A message after that point, which got no reply in words, would be forgotten too.
+  const complete = last >= 0 && !before.slice(last).some(({ type }) => type === "user");
+  const point = complete ? (before[last]!.data as { point?: string }).point : undefined;
   updateSession(
     sessionId,
     point ? { agent_point: point } : { agent_id: null, agent_point: null, told: null },
@@ -223,6 +232,8 @@ export async function stopSessionsOf(userId: string, box?: string) {
 // ---- the work itself ----
 
 function startWork(sessionId: string, run: (job: Job) => Promise<void>) {
+  // Such as an edit that was sent twice: both waited until the session had stopped.
+  if (jobs.has(sessionId)) throw new Error("This session has just started something else. Try again.");
   const job: Job = {
     token: randomUUID(),
     stopped: new AbortController(),

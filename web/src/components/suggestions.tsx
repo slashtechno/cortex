@@ -30,10 +30,9 @@ function useSuggestions({ commands = [], box, folder, text }: Props) {
     enabled: box !== null && settled !== "",
     retry: false,
   });
-  if (path)
-    return ((path === settled && files.data) || [])
-      .filter((file) => file !== path)
-      .map((file) => ({ label: file, note: "", text: `${text.slice(0, start)}@${file} ` }));
+  const found = (path === settled && files.data) || [];
+  if (path && found.includes(path)) return []; // so that Enter sends it
+  if (path) return found.map((file) => ({ label: file, note: "", text: `${text.slice(0, start)}@${file} ` }));
   if (start > 0 || !word.startsWith("/")) return [];
   const name = word.slice(1).toLowerCase();
   if (commands.some((command) => command.name.toLowerCase() === name)) return []; // so that Enter sends it

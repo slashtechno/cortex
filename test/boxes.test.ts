@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import { addSshKey, getBox, PouchError } from "../server/boxes/pouch.ts";
 import { connect, newSshKey, type OpenBox } from "../server/boxes/ssh.ts";
+import { saveVariables } from "../server/boxes/variables.ts";
 import {
   changesSince,
   deleteSnapshots,
@@ -101,4 +102,20 @@ test("a box", { skip: !url, concurrency: true }, async (t) => {
       await assert.rejects(connect(pouch, await getBox(pouch, name), secret, () => {}));
     }),
   ]);
+});
+
+test("a box's variables are only saved if SSH and systemd read them the same way", async () => {
+  const saved: string[] = [];
+  const box = {
+    async run(_command: string, text: string) {
+      saved.push(text);
+      return { code: 0, out: "", err: "" };
+    },
+  } as never;
+  for (const line of ["A=b#c", "A=b\\", 'A="b', "my-key=secret", "export A=b"])
+    await assert.rejects(saveVariables(box, `OK=1\n${line}`), ({ message }: Error) => {
+      return message.startsWith("Line 2 ") && !message.includes("secret");
+    });
+  await saveVariables(box, "# a note\n\nA=postgres://u:p$s@db.example.com/x?y=z\nB='two words'\nC=");
+  assert.equal(saved.length, 1);
 });

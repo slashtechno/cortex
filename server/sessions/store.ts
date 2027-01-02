@@ -138,6 +138,13 @@ export const forgetSnapshots = (id: string) =>
     .prepare("UPDATE items SET data = json_remove(data, '$.snapshot') WHERE session_id = ? AND type = 'user'")
     .run(id);
 
+/** Gives a session to another box, which has neither the agent's conversation nor the copies for undoing. */
+export function moveSession({ id, box }: Session, to: string) {
+  forgetConversation(id, { box: to });
+  forgetSnapshots(id);
+  addItem(id, { type: "note", data: { text: `Moved from ${box} to ${to}.` } });
+}
+
 export function deleteSession(id: string) {
   const { user_id } = getSession(id);
   db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
@@ -161,8 +168,8 @@ export function reportsOf(id: string): Partial<Reports> {
 }
 
 /** What the agent before said, or only what depends on its model. */
-export function forgetReports(id: string, name?: keyof Reports) {
-  db.prepare("DELETE FROM reports WHERE session_id = ? AND name = coalesce(?, name)").run(id, name ?? null);
+export function forgetReports(id: string) {
+  db.prepare("DELETE FROM reports WHERE session_id = ?").run(id);
   changed(getSession(id).user_id, `reports/${id}`);
 }
 
@@ -174,10 +181,17 @@ const parse = (row: Row) => ({ ...row, data: JSON.parse(row.data) }) as Item;
 export const listItems = (sessionId: string) =>
   (db.prepare("SELECT * FROM items WHERE session_id = ? ORDER BY id").all(sessionId) as Row[]).map(parse);
 
+/** Those that Cortex was doing when it was last stopped. */
+export const interruptedApprovals = () =>
+  (db.prepare("SELECT * FROM items WHERE type = 'approval' AND data ->> 'doing'").all() as Row[]).map(
+    parse,
+  ) as ApprovalItem[];
+
 /** The approvals about sites in a user's own browser that wait for an answer. An archived session is left in peace. */
 export function waitingSites(connection: string) {
   const rows = db
     .prepare(
+      // Questions have no site. They are named here because the index is about both.
       `SELECT * FROM items WHERE type IN ('approval', 'question') AND data ->> 'answer' = 'waiting'
        AND data ->> '$.site.connection' = ? AND session_id IN (SELECT id FROM sessions WHERE archived = 0)`,
     )

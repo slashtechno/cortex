@@ -2,7 +2,7 @@
 import { changed } from "../changes.ts";
 import { db } from "../db.ts";
 import type { Defaults } from "../sessions/defaults.ts";
-import { forgetConversation, listSessions } from "../sessions/store.ts";
+import { listSessions, moveSession } from "../sessions/store.ts";
 
 export type Choices = {
   /** Whether git there can use the user's keys. */
@@ -82,8 +82,7 @@ export function moveSessions(userId: string, name: string, to: string) {
   db.prepare(
     `UPDATE schedules SET start = json_set(start, '$.box', :to) WHERE user_id = :userId AND start ->> 'box' = :name`,
   ).run({ userId, name, to });
-  // An agent there may not have the conversation, or only an older state of it.
-  for (const { id, box } of listSessions(userId)) if (box === name) forgetConversation(id, { box: to });
+  for (const session of listSessions(userId)) if (session.box === name) moveSession(session, to);
   changed(userId, "schedules");
 }
 

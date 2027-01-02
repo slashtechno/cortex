@@ -1,7 +1,8 @@
 import { z } from "zod";
+import type { Approval } from "../sessions/items.ts";
 import type { Session } from "../sessions/store.ts";
 
-type Question = { title: string; detail: string } | undefined;
+type Asked = Pick<Approval, "title" | "detail"> | undefined;
 
 /** Something Cortex can do for an agent. The description and the fields are all an agent knows about it. */
 export type Tool = {
@@ -12,7 +13,7 @@ export type Tool = {
   /** Checks what an agent sent, and fails with words it can act on. */
   parse: (input: unknown) => unknown;
   /** What the user reads before allowing it. Left out for a tool that only reads, and nothing if there is no need. */
-  asks?: (input: never, session: Session) => Question | Promise<Question>;
+  asks?: (input: never, session: Session) => Asked | Promise<Asked>;
   /** Used without asking in Auto. The user can change this for the tools of a connection. */
   allowed?: boolean;
   /** When it does not ask in Auto although it is set to Ask. Shown beside that choice. */
@@ -30,7 +31,7 @@ export const tool = <Input extends z.ZodObject>({
   name: string;
   description: string;
   input: Input;
-  asks?: (input: z.infer<Input>, session: Session) => Question | Promise<Question>;
+  asks?: (input: z.infer<Input>, session: Session) => Asked | Promise<Asked>;
   allowed?: boolean;
   exception?: string;
   run: (input: z.infer<Input>, session: Session) => Promise<string> | string;

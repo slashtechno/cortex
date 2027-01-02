@@ -99,9 +99,8 @@ export const sessions = new Hono<SignedIn>()
     const input = c.req.valid("json");
     if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
     const { id, account_id, model } = c.var.session;
-    // Another model can have other efforts.
+    // Another model can have other efforts. Its agent says which when it starts.
     const another = (input.account_id ?? account_id) !== account_id || (input.model ?? model) !== model;
-    if (another) store.forgetReports(id, "efforts");
     store.updateSession(id, { ...(another && { effort: null }), ...input });
     return c.json({});
   })
@@ -119,9 +118,7 @@ export const sessions = new Hono<SignedIn>()
     const { to } = c.req.valid("json");
     await checkTarget(session.user_id, session.box, to);
     await runs.stopSession(session.id);
-    store.forgetConversation(session.id, { box: to });
-    store.forgetSnapshots(session.id);
-    store.addItem(session.id, { type: "note", data: { text: `Moved from ${session.box} to ${to}.` } });
+    store.moveSession(session, to);
     deleteCopies(session);
     return c.json({});
   })
@@ -168,10 +165,7 @@ export const sessions = new Hono<SignedIn>()
     },
   )
   .post("/sessions/:id/questions/:item", body(answer), (c) => {
-    const item = store.getItem(Number(c.req.param("item")));
-    if (item.session_id !== c.var.session.id || item.type !== "question")
-      return c.json({ error: "That is no longer in the chat" }, 404);
-    answerQuestion(item, c.req.valid("json").values);
+    answerQuestion(c.var.session.id, Number(c.req.param("item")), c.req.valid("json").values);
     return c.json({});
   })
   .get("/sessions/:id/changes", async (c) => {

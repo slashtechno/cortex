@@ -2,6 +2,7 @@
 // delete both files and what mentions them: SSH keys do the same without any of this.
 import { Hono } from "hono";
 import { createMessage, decryptKey, readPrivateKey, sign } from "openpgp";
+import { tokenIn } from "../http.ts";
 import { keysFor } from "./git.ts";
 import type { Key } from "./keys.ts";
 import { boxForToken } from "./live.ts";
@@ -44,7 +45,7 @@ export async function signWithGpg(
 /** Plain text, because a shell script reads it: gpg.sh. */
 export const signingApi = new Hono()
   .post("/sign", async (c) => {
-    const box = boxForToken((c.req.header("authorization") ?? "").replace(/^Bearer /, ""));
+    const box = boxForToken(tokenIn(c));
     if (!box) return c.text("Cortex does not know this box. Try again in a moment.", 401);
     const key = keysFor(box.userId, box.name).signer;
     if (key?.type !== "gpg") return c.text("Signing with GPG is off in Cortex.", 403);

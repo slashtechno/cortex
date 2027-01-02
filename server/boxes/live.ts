@@ -49,15 +49,17 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
   };
   const pouch = currentPouch(userId);
   const { secret } = getSetting<{ secret: string }>(userId, "sshKey")!;
+  let connection: OpenBox | undefined;
   try {
     const box = await getBox(pouch, name);
     // What was to be done is about the box that had this name before.
     if (!recognize(userId, name, box.ssh_host_key)) throw new Error(`${name} is a new box now`);
-    const connection = await connect(pouch, box, secret, closed);
+    connection = await connect(pouch, box, secret, closed);
     const port = await connection.listen((stream) => boxServer.emit("connection", stream));
     const socket = await lendGitKey(userId, name, connection);
     tokens.set(token, { userId, name });
-    await connection.run(commandSetup(port, token));
+    const { code, err } = await connection.run(commandSetup(port, token));
+    if (code !== 0) throw new Error(`Could not set up Cortex in ${name}: ${err.trim()}`);
     // Kept as one object, because "closed" changes.
     return Object.assign(connection, {
       name,
@@ -65,6 +67,7 @@ async function dialBox(userId: string, name: string, onClose: () => void): Promi
       env: () => ({ TZ: zoneOf(userId), ...gitEnv(userId, name, socket) }),
     });
   } catch (error) {
+    connection?.close();
     if (error instanceof PouchError) throw error; // pouch answered, so trying again will not help
     throw new ConnectionLost((error as Error).message);
   }

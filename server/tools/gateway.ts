@@ -11,6 +11,7 @@ import { findAccount, offHere } from "../accounts/store.ts";
 import { signingApi } from "../boxes/gpg.ts";
 import { boxServer } from "../boxes/live.ts";
 import { choicesOf } from "../boxes/store.ts";
+import { tokenIn } from "../http.ts";
 import { sessionForToken } from "../sessions/runs.ts";
 import type { Session } from "../sessions/store.ts";
 import { terminalApi } from "../sessions/terminal.ts";
@@ -24,8 +25,7 @@ gateway.route("/box", signingApi);
 gateway.route("/box", terminalApi);
 
 gateway.use(async (c, next) => {
-  const token = (c.req.header("authorization") ?? "").replace(/^Bearer /, "");
-  const session = sessionForToken(token);
+  const session = sessionForToken(tokenIn(c));
   if (!session) return c.json({ error: "Not a working session" }, 401);
   c.set("session", session);
   await next();

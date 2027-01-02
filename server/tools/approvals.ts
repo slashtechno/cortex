@@ -4,7 +4,7 @@ import { listConnections, saveConnection } from "../connections/store.ts";
 import { answerAgent, askForTool } from "../sessions/asking.ts";
 import type { Approval, Item } from "../sessions/items.ts";
 import { sendMessage } from "../sessions/runs.ts";
-import { getSession, type Session, saveAnswer } from "../sessions/store.ts";
+import { getSession, interruptedApprovals, type Session, saveItem } from "../sessions/store.ts";
 import { toolsFor } from "./list.ts";
 import type { Tool } from "./tool.ts";
 
@@ -18,10 +18,10 @@ export async function useTool(session: Session, name: string, given: unknown): P
   const tool = findTool(session, name);
   const input = tool.parse(given);
   const auto = session.mode === "auto";
-  const question = await tool.asks?.(input as never, session);
-  if (!question || (auto && tool.allowed)) return tool.run(input as never, session);
+  const approval = await tool.asks?.(input as never, session);
+  if (!approval || (auto && tool.allowed)) return tool.run(input as never, session);
   const id = askForTool(session.id, {
-    ...question,
+    ...approval,
     action: { tool: tool.name, input, rule: tool.rule },
   });
   return `Waiting for the user, who has been asked. Nothing has happened yet: Cortex does it once they allow it, and the result comes as a message. Do what does not depend on it, then end your reply. If it is out of date before they answer, use withdraw_request with ${id}.`;
@@ -39,7 +39,8 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   if (site && allowed) throw new Error("Only a click in that browser can allow a site");
   if (!action && !site) throw new Error("The agent is no longer waiting for this");
   // Written down first: a second tap or a restart must not do it twice.
-  saveAnswer(item, allowed ? "allowed" : "refused");
+  const answered = { ...item.data, answer: allowed ? ("allowed" as const) : ("refused" as const) };
+  saveItem({ ...item, data: { ...answered, doing: allowed } });
   if (allowed && always && action?.rule) {
     const { connection: id, tool } = action.rule;
     const connection = listConnections(getSession(item.session_id).user_id).find((one) => one.id === id);
@@ -47,6 +48,17 @@ export async function answerApproval(item: Item, allowed: boolean, always = fals
   }
   const result = allowed ? await perform(item.session_id, action!) : "The user refused this.";
   sendMessage(item.session_id, `${title}\n\n${result}`, { from: "Cortex" });
+  saveItem({ ...item, data: answered });
+}
+
+/** After a restart nobody knows whether these happened, and doing them again could do them twice. */
+export function reportInterrupted() {
+  for (const item of interruptedApprovals()) {
+    const result =
+      "The user allowed this, and Cortex was restarted while it did it. Check whether it happened.";
+    sendMessage(item.session_id, `${item.data.title}\n\n${result}`, { from: "Cortex" });
+    saveItem({ ...item, data: { ...item.data, doing: false } });
+  }
 }
 
 async function perform(sessionId: string, { tool: name, rule, input }: Action) {

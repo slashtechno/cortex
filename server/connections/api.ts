@@ -143,7 +143,11 @@ export const connections = new Hono<SignedIn>()
     } as store.Connection;
     if (changes.secret) await check(changed);
     store.saveConnection(changed);
-    if (changes.secret && changed.kind === "mcp") await loadTools(changed);
+    if (changes.secret && changed.kind === "mcp")
+      await loadTools(changed).catch((error) => {
+        store.saveConnection(connection); // the token that worked
+        throw error;
+      });
     return c.json({});
   })
   .post("/connections/:id/sign-in", body(z.object({ redirect: z.url() })), async (c) => {

@@ -208,15 +208,18 @@ function Chat({ session }: { session: Session }) {
                 }
                 onChange={(choice) => change.mutate(choice)}
               />
-              {reports.efforts && reports.efforts.choices.length > 1 && (
+              {reports.efforts && reports.efforts.length > 0 && (
                 <Picker
                   quiet
                   search={false}
                   icon={Gauge}
                   label="Effort"
-                  choices={reports.efforts.choices.map(({ value, name }) => ({ value, label: name }))}
-                  value={session.effort ?? reports.efforts.now}
-                  onChange={(effort) => change.mutate({ effort })}
+                  choices={[
+                    { value: "", label: "Usual effort" },
+                    ...reports.efforts.map(({ value, name }) => ({ value, label: name })),
+                  ]}
+                  value={session.effort ?? ""}
+                  onChange={(effort) => change.mutate({ effort: effort || null })}
                 />
               )}
             </Composer>

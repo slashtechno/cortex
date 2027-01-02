@@ -140,8 +140,8 @@ async function nameConversation(conversation: Query, run: Run) {
 async function reportEfforts(conversation: Query, run: Run) {
   const models = await conversation.supportedModels();
   const model = models.find(({ value, resolvedModel }) => value === run.model || resolvedModel === run.model);
-  const choices = (model?.supportedEffortLevels ?? []).map((value) => ({ value, name: value }));
-  run.on({ type: "report", report: { efforts: { now: null, choices } } });
+  const efforts = (model?.supportedEffortLevels ?? []).map((value) => ({ value, name: value }));
+  run.on({ type: "report", report: { efforts } });
 }
 
 async function reportContext(conversation: Query, run: Run) {
@@ -234,7 +234,12 @@ const formFrom = (questions: AskUserQuestionInput["questions"]): Form => ({
       kind: multiSelect ? ("many" as const) : ("one" as const),
       choices: options.map(({ label, description }) => ({ value: label, label, about: description })),
     },
-    { key: `${question} other`, label: "Or something else", required: false, kind: "text" as const },
+    {
+      key: `${question} other`,
+      label: `Another answer to: ${question}`,
+      required: false,
+      kind: "text" as const,
+    },
   ]),
 });
 

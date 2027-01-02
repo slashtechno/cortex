@@ -25,7 +25,7 @@ export function Variables({ box, onClose }: { box: string; onClose: () => void }
         {({ text }) => (
           <Textarea
             label="One NAME=value in each line"
-            description="Every agent and program in this box can read them. Agents have them from your next message on, and everything else once the box restarts."
+            description="Every agent and program in this box can read them. Agents have them when they next start, and everything else once the box restarts."
             autosize
             minRows={5}
             maxRows={16}

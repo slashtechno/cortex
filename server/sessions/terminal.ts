@@ -9,7 +9,7 @@ import { choicesOf } from "../boxes/store.ts";
 import { type Change, changes } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import type { Reports } from "../engines/engine.ts";
-import { body } from "../http.ts";
+import { body, tokenIn } from "../http.ts";
 import { answer, answerQuestion } from "./asking.ts";
 import { type Defaults, startWith } from "./defaults.ts";
 import type { Item } from "./items.ts";
@@ -18,7 +18,6 @@ import {
   addSession,
   findSent,
   findSession,
-  getItem,
   listItems,
   listSessions,
   reportsOf,
@@ -41,7 +40,7 @@ const key = z.string().min(1); // the same when it is sent again, so that it doe
 
 export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } }>()
   .use(async (c, next) => {
-    const box = boxForToken((c.req.header("authorization") ?? "").replace(/^Bearer /, ""));
+    const box = boxForToken(tokenIn(c));
     if (!box) return c.text("Cortex does not know this box. Try again in a moment.", 401);
     c.set("box", box);
     await next();
@@ -76,10 +75,7 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
     return c.json({});
   })
   .post("/sessions/:id/questions/:item", body(answer), (c) => {
-    const item = getItem(Number(c.req.param("item")));
-    if (item.session_id !== c.var.session.id || item.type !== "question")
-      return c.text("No such question.", 404);
-    answerQuestion(item, c.req.valid("json").values);
+    answerQuestion(c.var.session.id, Number(c.req.param("item")), c.req.valid("json").values);
     return c.json({});
   })
   .post("/sessions/:id/stop", async (c) => {
@@ -123,7 +119,8 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
       }
       changes.off("change", follow);
     }),
-  );
+  )
+  .onError((error, c) => c.text(error.message, 409));
 
 function ownSession({ userId, name }: Box, id: string) {
   const session = findSession(id);

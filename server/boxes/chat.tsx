@@ -143,7 +143,11 @@ function Answers({ fields, onDone }: { fields: Field[]; onDone(values: Values | 
     ?.filter(({ value }) => [field.usual].flat().includes(value))
     .map(({ label }) => label);
   const usual =
-    typeof field.usual === "boolean" ? (field.usual ? "yes" : "no") : named?.join(", ") || field.usual;
+    typeof field.usual === "boolean"
+      ? field.usual
+        ? "yes"
+        : "no"
+      : named?.join(", ") || field.usual?.toString();
   const enter = usual
     ? `Enter takes: ${plain(String(usual))}.`
     : field.required

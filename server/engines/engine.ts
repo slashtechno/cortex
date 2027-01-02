@@ -38,7 +38,7 @@ export type SlashCommand = { name: string; description: string };
 export type Reports = {
   commands: SlashCommand[];
   /** How hard the model can think, in the agent's own words. They depend on the model. */
-  efforts: { now: string | null; choices: { value: string; name: string }[] };
+  efforts: { value: string; name: string }[];
   /** In tokens. Agents can be wrong about it, so nothing may depend on it. */
   context: { used: number; size: number; cost?: { amount: number; currency: string } | null };
 };

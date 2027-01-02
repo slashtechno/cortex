@@ -125,10 +125,10 @@ mock.module("../server/sessions/snapshots.ts", {
 });
 const { addAccount } = await import("../server/accounts/store.ts");
 const { addUser } = await import("../server/auth/users.ts");
-const { addSession, getSession, listItems, reportsOf, updateSession } = await import(
+const { addItem, addSession, getSession, listItems, reportsOf, updateSession } = await import(
   "../server/sessions/store.ts"
 );
-const { sendMessage, stopForUser, stopSession } = await import("../server/sessions/runs.ts");
+const { editMessage, sendMessage, stopForUser, stopSession } = await import("../server/sessions/runs.ts");
 
 const { answerAgent, answerQuestion } = await import("../server/sessions/asking.ts");
 
@@ -320,7 +320,7 @@ for (const version of [1, 2] as const) {
     const item = listItems(id).at(-1)!;
     assert.ok(item.type === "question");
     assert.equal(item.data.fields[0]!.kind, "one");
-    answerQuestion(item, { pet: "cat" });
+    answerQuestion(id, item.id, { pet: "cat" });
     await until(() => answer);
     assert.deepEqual(answer, { action: "accept", content: { pet: "cat" } });
     const answered = listItems(id).find(({ type }) => type === "question") as QuestionItem;
@@ -367,13 +367,10 @@ test("what an agent says about itself is kept, and it gets the effort that was c
   await until(() => getSession(id).state === "open");
   const { context, efforts } = reportsOf(id);
   assert.deepEqual([context?.used, context?.size], [50, 200]);
-  assert.deepEqual(efforts, {
-    now: "low",
-    choices: [
-      { value: "low", name: "low" },
-      { value: "high", name: "high" },
-    ],
-  });
+  assert.deepEqual(efforts, [
+    { value: "low", name: "low" },
+    { value: "high", name: "high" },
+  ]);
   updateSession(id, { effort: "high" });
   sendMessage(id, "two");
   await until(() => asked.length === 2);
@@ -384,4 +381,23 @@ test("what an agent says about itself is kept, and it gets the effort that was c
   await until(() => asked.length === 3);
   assert.equal(getSession(id).effort, null);
   await stopSession(id);
+});
+
+test("an edit sent twice is done once, and the agent keeps a message that got no reply in words", async () => {
+  const id = start({ version: 2, turn: ({ end }) => end() });
+  await until(() => getSession(id).state === "idle");
+  addItem(id, { type: "text", data: { text: "Done.", point: "p1" } });
+  for (const text of ["second", "third"]) {
+    sendMessage(id, text);
+    await until(() => asked.at(-1)?.text === text && getSession(id).state === "idle");
+  }
+  const third = listItems(id).findLast(({ type }) => type === "user")!;
+  const edit = () => editMessage(id, third.id, { text: "edited", key: "k", undoFiles: false });
+  const results = await Promise.allSettled([edit(), edit()]);
+  assert.ok(results.some(({ status }) => status === "fulfilled"));
+  await until(() => asked.at(-1)?.text.includes("edited") && getSession(id).state === "idle");
+  await sleep(100);
+  const sent = asked.filter(({ whole }) => whole.includes("edited"));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.whole, /second/);
 });

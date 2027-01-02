@@ -11,6 +11,7 @@ import { startPush } from "./push/send.ts";
 import { startSchedules } from "./schedules/run.ts";
 import { resumeSessions } from "./sessions/runs.ts";
 import { listen } from "./sockets.ts";
+import { reportInterrupted } from "./tools/approvals.ts";
 import { answerBoxes } from "./tools/gateway.ts";
 
 const host = process.env.CORTEX_HOST ?? "127.0.0.1";
@@ -44,6 +45,7 @@ answerBoxes();
 startBackups();
 startPush();
 resumeSessions();
+reportInterrupted();
 startSchedules();
 stayConnected();
 

@@ -22,7 +22,7 @@ import {
   type Session,
   updateSession,
 } from "../server/sessions/store.ts";
-import { answerApproval, useTool } from "../server/tools/approvals.ts";
+import { answerApproval, reportInterrupted, useTool } from "../server/tools/approvals.ts";
 import { toolsFor } from "../server/tools/list.ts";
 
 const user = addUser("robin").id;
@@ -172,4 +172,16 @@ test("a session that moves to another box takes nothing along that only its old 
   const { box, agent_id, agent_point } = getSession(id);
   assert.deepEqual({ box, agent_id, agent_point }, { box: "to", agent_id: null, agent_point: null });
   assert.deepEqual(listItems(id)[0]!.data, { text: "Hello" });
+});
+
+test("what was being done when Cortex was stopped is not done again, and the agent hears of it once", () => {
+  const session = start("auto");
+  const action = { tool: "send_mail", input: {} };
+  const data = { title: "Send a mail", detail: "", answer: "allowed" as const, doing: true, action };
+  addItem(session.id, { type: "approval", data });
+  reportInterrupted();
+  reportInterrupted();
+  const told = listItems(session.id).filter(({ type }) => type === "user");
+  assert.equal(told.length, 1);
+  assert.match(JSON.stringify(told), /Send a mail.*Check whether it happened/);
 });

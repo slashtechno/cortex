@@ -182,7 +182,8 @@ created since. What a `.gitignore` lists stays as it is, and so do folders such 
 ## Variables
 
 "Variables" in the menu of a box sets environment variables there, such as the address of a test database. They are
-`/etc/environment` in the box. Every agent and program in it can read them, so leave out what an agent must not have.
+`/etc/environment` in the box. Every agent and program in it can read them, so leave out what an agent must not have. A value cannot have
+`#` or `\`, which programs there read in different ways.
 
 ## The terminal, files and apps
 

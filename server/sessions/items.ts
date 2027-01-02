@@ -55,6 +55,8 @@ export type Approval = {
   diffs?: Step["diffs"];
   /** "gone" when the agent stopped before the user answered, "withdrawn" when it took it back. */
   answer: "waiting" | "allowed" | "refused" | "gone" | "withdrawn";
+  /** While Cortex does it. Only still true if Cortex was stopped meanwhile. */
+  doing?: boolean;
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
   action?: {
     tool: string;
