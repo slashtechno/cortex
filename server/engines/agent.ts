@@ -1,19 +1,15 @@
 // Runs any agent that speaks the Agent Client Protocol.
-import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import {
+import type {
   RequestError,
-  type RequestPermissionRequest,
-  type SessionConfigOption,
-  type SessionUpdate,
+  RequestPermissionRequest,
+  SessionConfigOption,
+  SessionUpdate,
 } from "@agentclientprotocol/sdk/experimental/v2";
-import { accountFolder, commandsOf } from "../accounts/kinds.ts";
-import type { Account } from "../accounts/store.ts";
-import type { LiveBox } from "../boxes/live.ts";
-import { inWords, notSignedIn, startTalk, type Talk, toolsFor } from "./acp.ts";
+import { commandsOf } from "../accounts/kinds.ts";
+import { cortexServer, inWords, notSignedIn, startTalk, type Talk } from "./acp.ts";
 import {
   type Agent,
-  type Command,
   ConnectionLost,
   ConversationGone,
   type Engine,
@@ -22,7 +18,7 @@ import {
   type Run,
   type SlashCommand,
 } from "./engine.ts";
-import { withTools } from "./install.ts";
+import { commandOf, ownChoice, valuesOf } from "./offer.ts";
 import { stopAgent } from "./process.ts";
 import { reader } from "./reader.ts";
 
@@ -38,7 +34,9 @@ export const agent: Engine = {
     const waiting: { id: number; text: string }[] = []; // messages for after the reply
     let talk: Talk | undefined;
     let conversation = "";
-    // "sent" until the agent shows that it is at work on the message
+    // starting: it opens its conversation. sent: it got a message, and has not reacted. working: it has.
+    // replied: it is done with that. It ends then, or goes on while something runs, or is "open": nobody can tell.
+    // A message takes it from "replied" back to "sent", and words of its own to "working".
     let state: "starting" | "sent" | "working" | "replied" = "starting";
     let taken: (() => void) | undefined; // runs once the agent shows that it has the message
     let stopped = false;
@@ -259,7 +257,7 @@ async function openConversation(talk: Talk, run: Run, offers: ReturnType<typeof 
   const { ask_mode, auto_mode } = commandsOf(account);
   const place = {
     cwd: folder,
-    mcpServers: toolsFor(run),
+    mcpServers: cortexServer(run),
     ...(talk.takesInstructions && {
       systemPrompt: { mode: "append", content: [{ type: "text" as const, text: instructions }] },
     }),
@@ -293,88 +291,3 @@ async function openConversation(talk: Talk, run: Run, offers: ReturnType<typeof 
 
 /** Not found, or an id the agent does not know. Anything else, such as "busy", is a problem to show. */
 const unknownConversation = [-32002, -32602];
-
-/** What stands in the list of models for an agent that does not say which it has. */
-const ownChoice = "its own choice";
-
-/** The models and modes an agent offers in a box. Fails when Cortex cannot work with it. */
-export async function askAgent(account: Account, box: LiveBox) {
-  const folder = accountFolder(account.id);
-  const { command, ask_mode, auto_mode } = commandsOf(account);
-  const place = { box, folder, sessionId: randomUUID().slice(0, 8) };
-  let talk: Talk | undefined;
-  const ask = async () => {
-    const listener = {
-      update() {},
-      ended() {},
-      ask: async () => ({ outcome: { outcome: "cancelled" as const } }),
-    };
-    talk = await startTalk(place, await commandOf(account, box), listener);
-    if (!talk.canResume) throw new Error(`${account.name} cannot go on with a chat after it was closed`);
-    if (!talk.canUseTools) throw new Error(`${account.name} cannot use the tools of Cortex`);
-    const { sessionId, configOptions } = await talk.open({
-      cwd: folder,
-      mcpServers: toolsFor({ box, token: "" }), // as in a session, because its settings can be about them
-    });
-    if (talk.canDelete) await talk.delete(sessionId);
-    const option = (category: string) => configOptions?.find((option) => option.category === category);
-    const models = valuesOf(option("model")).map(({ value }) => value);
-    const mode = option("mode");
-    return {
-      models: models.length > 0 ? models : [ownChoice],
-      // With modes for Ask and Auto, the choice between those two is enough.
-      modes: ask_mode || auto_mode ? [] : valuesOf(mode),
-      usualMode: mode?.type === "select" ? String(mode.currentValue) : null,
-    };
-  };
-  // A program that does not speak the protocol would never answer.
-  const tooLong = sleep(3 * 60_000, undefined, { ref: false }).then(() => {
-    throw new Error(`"${command}" did not answer as an agent in 3 minutes`);
-  });
-  try {
-    return await Promise.race([ask(), tooLong]);
-  } catch (error) {
-    throw inWords(error);
-  } finally {
-    talk?.close();
-    stopAgent(box, place.sessionId).catch(() => {}); // it can hang
-  }
-}
-
-/** Starts the agent of an account. In a session it can reach that session's models, where Cortex adds the key. */
-async function commandOf(
-  account: Account,
-  box: LiveBox,
-  session?: Pick<Run, "token" | "model">,
-): Promise<Command> {
-  const { name, reviewer } = account;
-  const { command = "" } = commandsOf(account);
-  const program = command.split(/\s+/).find((word) => !word.includes("=")) ?? "";
-  const env = {
-    CORTEX_ACCOUNT: accountFolder(account.id),
-    ...(session && {
-      CORTEX_MODELS: `http://127.0.0.1:${box.port}/models`,
-      CORTEX_TOKEN: session.token,
-      CORTEX_MODEL: session.model,
-      CORTEX_REVIEWER: reviewer,
-    }),
-  };
-  // Not quoted, so that ~ and $HOME work as they do in the command itself.
-  // Pouch has stand-ins that install an agent when they are first started. Only the user should start that.
-  const found = `${withTools}; found=$(command -v ${program}) && [ "$(basename "$(readlink -f "$found")")" != install-on-first-use ]`;
-  if ((await box.run(found)).code !== 0)
-    throw new RequestError(notSignedIn, `${name} is not in this box yet`);
-  return { env, command: ["sh", "-c", `${withTools}; mkdir -p "$CORTEX_ACCOUNT"; ${command}`] };
-}
-
-/** The choices of an option, which an agent may have put in groups. */
-function valuesOf(option: SessionConfigOption | undefined) {
-  if (option?.type !== "select") return [];
-  const entries = option.options as (
-    | { value: string; name: string }
-    | { options: { value: string; name: string }[] }
-  )[];
-  return entries
-    .flatMap((entry) => ("options" in entry ? entry.options : [entry]))
-    .map(({ value, name }) => ({ value, name }));
-}

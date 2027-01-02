@@ -1,5 +1,6 @@
 // What "cortex" shows in a terminal of a box: your sessions there, live, as on the page. To leave changes nothing:
 // the agent belongs to Cortex. Bun fetches the packages the first time. Cortex's side is sessions/terminal.ts.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
@@ -9,19 +10,22 @@ import { stripVTControlCharacters } from "node:util";
 import { Box, render, Static, Text, useApp, useInput, usePaste } from "ink";
 import SelectInput from "ink-select-input";
 import TextInput from "ink-text-input";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Item, Step } from "../sessions/items.ts";
 import type { Session } from "../sessions/store.ts";
 import type { Told } from "../sessions/terminal.ts";
 
 /** Asks Cortex something. The address is read each time, because it changes when Cortex connects again. */
-async function ask(path: string, json?: object) {
-  const [url, token] = readFileSync(`${homedir()}/.cortex/address`, "utf8").trim().split(" ");
-  const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
-  const how = json ? { method: "POST", body: JSON.stringify(json), headers } : { headers };
-  const answer = await fetch(`${url}${path}`, how).catch(() => {
+async function ask(path: string, json?: object, signal?: AbortSignal) {
+  let answer: Response;
+  try {
+    const [url, token] = readFileSync(`${homedir()}/.cortex/address`, "utf8").trim().split(" ");
+    const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    const how = json ? { method: "POST", body: JSON.stringify(json), headers } : { headers };
+    answer = await fetch(`${url}${path}`, { ...how, signal });
+  } catch {
     throw new Error("Cortex is not connected to this box. Is it running?");
-  });
+  }
   if (!answer.ok) throw Object.assign(new Error(await answer.text()), { gone: answer.status === 404 });
   return answer;
 }
@@ -57,8 +61,8 @@ const stateOf = ({ waiting, working, seen }: Session) =>
   waiting ? "Needs you" : working ? "Working" : seen ? "" : "New";
 
 function NewSession({ onStart }: { onStart(id: string): void }) {
-  const start = async (text: string) => {
-    const session: Session = await (await ask("/sessions", { text, folder: process.cwd() })).json();
+  const start = async (text: string, key: string) => {
+    const session: Session = await (await ask("/sessions", { text, key, folder: process.cwd() })).json();
     onStart(session.id);
   };
   return <Composer hint={`A new session in ${process.cwd()}. Ctrl+C leaves.`} onSend={start} />;
@@ -77,7 +81,9 @@ function Chat({ id }: { id: string }) {
         ? "Working. Esc stops it, Ctrl+C leaves."
         : session?.working
           ? "Running in the background. Esc stops it, Ctrl+C leaves."
-          : "Ctrl+C leaves.";
+          : session?.failed
+            ? `Ctrl+C leaves. On the page: ${link}`
+            : "Ctrl+C leaves.";
   return (
     <>
       <Static items={shown}>{(row) => <Row key={row.key} item={row.item} />}</Static>
@@ -87,7 +93,7 @@ function Chat({ id }: { id: string }) {
       <Composer
         title={session && plain(session.title)}
         hint={hint}
-        onSend={(text) => ask(`/sessions/${id}/messages`, { text })}
+        onSend={(text, key) => ask(`/sessions/${id}/messages`, { text, key })}
       />
     </>
   );
@@ -103,13 +109,28 @@ function useChat(id: string) {
 
   useEffect(() => {
     let found = false;
+    let chat: LiveChat = { items: [], shown: [] };
     async function follow() {
-      const { body } = await ask(`/sessions/${id}/live`);
-      found = true;
-      setLost(false);
-      for await (const line of createInterface({ input: Readable.fromWeb(body as never) })) {
-        const told: Told = JSON.parse(line);
-        setChat((chat) => settle(told, chat));
+      // Cortex says something every 15 seconds. After a sleep, a connection can be dead without an end.
+      const silent = new AbortController();
+      const timer = setTimeout(() => silent.abort(), 35_000);
+      try {
+        // After a lost connection, from the first row that was not finished.
+        const from = chat.items[0]?.id ?? Math.max(0, ...chat.shown.map(({ item }) => item.id));
+        const { body } = await ask(
+          `/sessions/${id}/live${from ? `?from=${from}` : ""}`,
+          undefined,
+          silent.signal,
+        );
+        found = true;
+        setLost(false);
+        for await (const line of createInterface({ input: Readable.fromWeb(body as never) })) {
+          timer.refresh();
+          chat = settle(JSON.parse(line) as Told, chat);
+          setChat(chat);
+        }
+      } finally {
+        clearTimeout(timer);
       }
     }
     (async () => {
@@ -139,16 +160,18 @@ function settle(told: Told, chat: LiveChat): LiveChat {
     print({ id: 0, type: "note", data: { text: told.note } } as Item);
   } else if ("item" in told) {
     const { item } = told;
-    // After a lost connection the whole chat comes again.
+    // After a lost connection, some rows come again.
     if (shown.some((row) => row.item.id === item.id)) return chat;
     const at = items.findIndex(({ id }) => id === item.id);
     items = at < 0 ? [...items, item] : items.with(at, item);
   }
+  // What a working agent wrote last can still grow. What came after it, such as a message, waits behind it.
+  const last = items.findLastIndex(({ type }) => type === "text" || type === "thinking" || type === "step");
+  const growing = session?.working === 1 && items[last]?.type === "text" ? last : items.length;
   const waits = (item: Item, index: number) => {
     if (item.type === "step") return item.data.status === "running";
-    if (item.type === "approval") return item.data.answer === "waiting";
-    // An agent writes at the end, as long as it works.
-    return item.type === "text" && index === items.length - 1 && session?.working !== 0;
+    if (item.type === "approval" && item.data.answer === "waiting") return true;
+    return index >= growing;
   };
   for (const [index, item] of items.entries()) if (!waits(item, index)) print(item);
   return { session, link, items: items.filter(waits), shown };
@@ -165,13 +188,18 @@ const verbs: Record<Step["kind"], string> = {
 
 function Row({ item, live }: { item: Item; live?: boolean }) {
   switch (item.type) {
-    case "user":
+    case "user": {
+      const from = item.data.from?.startsWith("a terminal in") ? "" : item.data.from; // that is here
       return (
         <Box marginTop={1}>
           <Text color="cyan">{"> "}</Text>
-          <Text bold>{plain(item.data.text)}</Text>
+          <Text>
+            {from && <Text dimColor>{`${plain(from)}: `}</Text>}
+            <Text bold>{plain(item.data.text)}</Text>
+          </Text>
         </Box>
       );
+    }
     case "text":
       // While it grows, only its end, or a long one would not fit on the screen.
       return (
@@ -180,7 +208,9 @@ function Row({ item, live }: { item: Item; live?: boolean }) {
           {...(live && { maxHeight: 8, overflow: "hidden", justifyContent: "flex-end" })}
           flexDirection="column"
         >
-          <Text>{plain(item.data.text)}</Text>
+          <Box flexShrink={0}>
+            <Text>{plain(item.data.text)}</Text>
+          </Box>
         </Box>
       );
     case "step": {
@@ -195,12 +225,13 @@ function Row({ item, live }: { item: Item; live?: boolean }) {
       );
     }
     case "approval": {
-      const { title, detail, answer } = item.data;
+      const { title, detail, reason, answer } = item.data;
       if (answer !== "waiting") return <Text dimColor>{`  ${plain(title)}: ${answer}`}</Text>;
       return (
         <Box marginTop={1} flexDirection="column">
           <Text color="yellow">{`Needs your answer: ${plain(title)}`}</Text>
           <Text wrap="truncate">{plain(detail).split("\n").slice(0, 5).join("\n")}</Text>
+          {reason && <Text>{plain(reason)}</Text>}
         </Box>
       );
     }
@@ -222,12 +253,13 @@ const plain = (text: string) =>
     .replace(/[^\P{Cc}\n]/gu, "")
     .trimEnd();
 
-type ComposerProps = { title?: string; hint: string; onSend(text: string): Promise<unknown> };
+type ComposerProps = { title?: string; hint: string; onSend(text: string, key: string): Promise<unknown> };
 
 function Composer({ title, hint, onSend }: ComposerProps) {
   const [text, setText] = useState("");
   const [pasted, setPasted] = useState(0);
   const [problem, setProblem] = useState("");
+  const unsent = useRef({ text: "", key: "" }); // sent again, it keeps its key
   usePaste((more) => {
     setText((text) => text + more.replace(/\r\n?/g, "\n"));
     setPasted((count) => count + 1); // a new field, because this one would leave its cursor before the pasted text
@@ -236,8 +268,10 @@ function Composer({ title, hint, onSend }: ComposerProps) {
     if (!text.trim()) return;
     setText("");
     setProblem("");
+    if (unsent.current.text !== text) unsent.current = { text, key: randomUUID() };
     try {
-      await onSend(text);
+      await onSend(text, unsent.current.key);
+      unsent.current = { text: "", key: "" };
     } catch (error) {
       setText(text);
       setProblem((error as Error).message);

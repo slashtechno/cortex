@@ -55,7 +55,7 @@ models. For others choose "Another agent" and fill in the fields:
   files, and you choose among its own modes beside the model. Everything Cortex does still follows Ask or Auto.
 
 In these fields, `$CORTEX_ACCOUNT` is a folder for this account alone. If the agent can keep its files there, give it that,
-as the entry of ChatGPT does with `CODEX_HOME`. Otherwise it uses the settings and sign-in it has in the box.
+as [the entry of ChatGPT](../server/accounts/kinds.ts) does with `CODEX_HOME`. Otherwise it uses the settings and sign-in it has in the box.
 
 Then choose "Set up" in the list of models, once for each box that should have it. If a model is free, look up whether it
 is trained on what you send. [Security](security.md) says how to set up a box for a model you do not trust.
@@ -160,7 +160,7 @@ Agents can suggest schedules, memories and skills. Nothing is saved until you al
 
 ## Changing your mind
 
-Write while the agent works, and it gets the message between two steps. Stop ends its work.
+Write while the agent works, and it gets the message [as soon as it can take one](#what-differs-between-agents). Stop ends its work.
 
 "Edit" under an earlier message goes back to it: everything after it leaves the chat. Tick "Also undo file changes made
 since" to put the session's folder back as it was. That also undoes changes by you or another session, and deletes files
@@ -174,7 +174,8 @@ Terminals there end when you leave the page.
 
 Sessions also work in any terminal of their box, such as one from `pouch ssh`. `cortex` lists the sessions of that box and starts
 new ones, and `cortex <id>`, which is "Copy terminal command" in a session's menu, opens one. It shows the same chat as the
-page, live, so you can write in either. Questions are answered on the page. Esc stops the agent, and Ctrl+C leaves the
+page, live, so you can write in either. Any program in the box can write there too, so Auto in OpenCode does not take what you write
+in a terminal as permission, and can still ask. Questions are answered on the page. Esc stops the agent, and Ctrl+C leaves the
 chat while the agent goes on.
 
 Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.

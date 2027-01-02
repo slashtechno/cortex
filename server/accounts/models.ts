@@ -1,7 +1,7 @@
 import type { LiveBox } from "../boxes/live.ts";
-import { askAgent } from "../engines/agent.ts";
 import { askClaude } from "../engines/claude.ts";
 import { installed } from "../engines/install.ts";
+import { askAgent } from "../engines/offer.ts";
 import { accountFolder, kinds } from "./kinds.ts";
 import type { Account } from "./store.ts";
 

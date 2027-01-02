@@ -26,28 +26,29 @@ export const claudeCommand = (account: Account) =>
     .map(([name, value]) => `${name}=${quote(value)}`)
     .join(" ")} ${claudePath}`;
 
+/** The install commands that were run in a box. They name a version, so an update of Cortex brings new ones. */
+const list = "~/.cortex/tools/installed";
+const andNote = (install: string) =>
+  `mkdir -p ~/.cortex/tools && ${install} && echo ${quote(install)} >> ${list}`;
+
 const installing = new WeakMap<LiveBox, Map<string, Promise<void>>>();
 
 /**
- * Makes sure that the agent of an account is in the box, in the version Cortex wants. One that is signed in to there
- * is installed when the user sets it up. onStart runs only if something has to be installed, which takes a while.
+ * Makes sure that the agent of an account is in the box, in the version Cortex wants. The command of "Another
+ * agent" is the user's, and runs only when they set it up. onStart runs only if something has to be installed, which takes a while.
  */
 export function installed(account: Account, box: LiveBox, onStart = (_name: string) => {}): Promise<void> {
-  const { engine, inBox } = kinds[account.kind];
-  if (engine === "agent" && inBox) return Promise.resolve();
-  const [name, install] =
-    engine === "claude"
-      ? ["Claude Code", installClaude]
-      : [serviceOf(account)?.agent ?? account.name, commandsOf(account).install!];
+  const service = serviceOf(account);
+  const isClaude = kinds[account.kind].engine === "claude";
+  const name = isClaude ? "Claude Code" : (service?.agent ?? account.name);
+  const install = isClaude ? installClaude : service?.install;
+  if (!install) return Promise.resolve();
   const known = installing.get(box) ?? new Map<string, Promise<void>>();
   installing.set(box, known);
   const run = async () => {
-    const list = "~/.cortex/tools/installed"; // the commands that were run
     if ((await box.run(`grep -qxF ${quote(install)} ${list}`)).code === 0) return;
     onStart(name);
-    const { code, out, err } = await box.run(
-      `set -o pipefail; mkdir -p ~/.cortex/tools && ${install} && echo ${quote(install)} >> ${list}`,
-    );
+    const { code, out, err } = await box.run(`set -o pipefail; ${andNote(install)}`);
     if (code !== 0)
       throw new Error(`Could not install ${name} in ${box.name}: ${(err || out).trim().slice(-500)}`);
   };
@@ -85,5 +86,5 @@ export function signInCommand(account: Account): string {
   if (kinds[account.kind].engine === "claude")
     return inAccount(account, `${claudeCommand(account)} auth login`);
   const { install, sign_in } = commandsOf(account);
-  return inAccount(account, install, sign_in);
+  return inAccount(account, install && andNote(install), sign_in);
 }

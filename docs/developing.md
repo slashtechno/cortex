@@ -8,7 +8,8 @@ npm install
 npm run dev
 ```
 
-Open the link it prints and choose a password. The page reloads as you edit, and the server restarts. Its data is in `data/`:
+Open the link it prints and choose a password. The page reloads as you edit, and the server restarts. That "web/dist" is not found does not matter
+here. Its data is in `data/`:
 delete that folder to start over, or set `CORTEX_DATA` to use another.
 
 You can look at every page like this. To have an agent do something you also need a pouch server, which can be
@@ -49,20 +50,22 @@ it, such as `api.memories.$post`, leads to the `api.ts` with that path. The page
 you change an answer, `npm run check` shows what else has to change.
 
 Good files to read first: `server/memories/` is a whole feature in three short files. `web/src/settings/memory.tsx` is its page.
-Then `server/sessions/runs.ts`, with the next part beside it.
+Then `server/engines/engine.ts`, which is what Cortex and an agent say to each other, and `server/sessions/runs.ts`, with the next
+part beside it. The server starts in `server/main.ts`, and `server/api.ts` lists every `api.ts`.
 
 ## What happens to a message
 
 1. The page posts it. `sendMessage` in `runs.ts` writes it to the chat, and starts `work` if the agent is not working already.
 2. `work` connects to the box, starts the agent there over SSH, and goes round until every message is answered. If the
    connection breaks, it connects again and has the agent carry on. After a restart of Cortex, `resumeSessions` does the
-   same.
+   same. An agent that cannot say whether it still runs something stays open after its reply, for an hour or as set for the box.
 3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of
    the chat.
-4. `changes.ts` passes each saved row on to every open page, and to `cortex` in a terminal (`sessions/terminal.ts`). A page that
+4. `changes.ts` passes each saved row on to every open page, through `/events` in `server/api.ts` to `web/src/lib/live.ts`, and to `cortex` in a terminal (`sessions/terminal.ts`). A page that
    was away loads the rows again.
 5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
-   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`.
+   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`. What has to ask, and what follows from the answer, is in
+   `tools/approvals.ts`.
 
 In the box, each agent is a systemd service named after its session, so stopping it also stops everything it started.
 `server/engines/process.ts` is all of that. To look at it from a terminal of the box:
@@ -84,8 +87,16 @@ A message that the agent never got says "Not sent" in the chat, with the reason 
 ## Adding things
 
 **An agent to the list.** Copy the entry of ChatGPT in `services`, in `server/accounts/kinds.ts`, and change its name and
-commands. That is all, if the agent speaks [ACP](https://agentclientprotocol.com). `server/engines/agent.ts` runs them
-all. Below it, `acp.ts` speaks version 2 of the protocol, `acp-v1.ts` translates for agents that only have version 1, and
+commands. The comment above `AgentCommands` there says what each is for. The agent has to speak
+[ACP](https://agentclientprotocol.com), go on with a chat after it was closed, and use MCP servers over HTTP. Also look at:
+
+- **Cortex's own tools.** Cortex asks about them, so the agent must not. Turn off its own memory and schedules too. `codexConfig`
+  does this for Codex.
+- **How it names those tools.** If a chat shows them oddly, add its way to `toolOfServer` in `reader.ts`.
+- **An API key** instead of a sign-in needs the kind `openai`, as the entries with `withKey` have.
+- **A test.** Add it to the list at the top of `sessions.test.ts`, and run that with a real box.
+
+`server/engines/offer.ts` starts an agent and asks which models it has, and `agent.ts` runs its conversation. Below it, `acp.ts` speaks version 2 of the protocol, `acp-v1.ts` translates for agents that only have version 1, and
 `reader.ts` turns what they say into rows of the chat.
 
 **What `cortex` shows in a terminal.** `server/boxes/chat.tsx` is a React page for the terminal, made with
@@ -116,8 +127,8 @@ which returns what the user reads before allowing it. Without `asks` it is never
 `server/memories/tools.ts` is an example.
 
 **A setting.** One value for a user needs no new table: `getSetting` and `setSetting` in `server/db.ts` keep it under a name.
-For one of a box, add it to `Choices` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
-`web/src/box/box-settings.tsx`.
+For one of a box, add it to `Choices` and its default to `usual` in `server/boxes/store.ts`, to the check in `server/boxes/api.ts`, and to
+`web/src/box/box-settings.tsx`. `choicesOf(user, box)` reads it where it matters.
 
 **A field of something that is saved.** Add it to the table (see below), to the type and the SQL in `store.ts`, and to the check in
 `api.ts`. `npm run check` then finds the rest, but it cannot see into SQL: a field that is missing there fails when you save.

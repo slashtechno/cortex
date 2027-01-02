@@ -101,7 +101,7 @@ Without Docker, install Node 26 or newer and run `npm ci`, `npm run build` and `
 git pull && docker compose pull && docker compose up -d
 ```
 
-Work that was going on continues by itself.
+Work that was going on continues by itself. If the update has a newer version of an agent, each box gets it with the next message there.
 
 The image follows the newest code. To stay on one version, or to run your own changes, check out the commit
 you want and use `docker compose up -d --build`.

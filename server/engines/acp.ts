@@ -151,7 +151,7 @@ async function talkV2(stream: Line, listener: Listener, hello: InitializeRespons
 }
 
 /** Cortex's own tools, for a session. */
-export const toolsFor = ({ box, token }: Pick<Setup, "box" | "token">): McpServer[] => [
+export const cortexServer = ({ box, token }: Pick<Setup, "box" | "token">): McpServer[] => [
   {
     type: "http",
     name: "cortex",

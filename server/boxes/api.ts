@@ -8,13 +8,24 @@ import { changed } from "../changes.ts";
 import { getSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { defaults } from "../sessions/api.ts";
-import { leaveBox, stopSessionsOf } from "../sessions/runs.ts";
+import { stopSessionsOf } from "../sessions/runs.ts";
+import { forgetConversation, forgetSnapshots, listSessions } from "../sessions/store.ts";
 import * as files from "./files.ts";
 import { changeGit, getGit } from "./git.ts";
 import { createPushKey, pushKey, removeKey, signingKey, useOwnKey } from "./keys.ts";
 import { checkTarget, currentPouch, openBox, usePouch } from "./live.ts";
 import * as pouch from "./pouch.ts";
-import { choicesOf, forgetBox, knownBoxes, moveSessions, recognize, saveChoices, setAside } from "./store.ts";
+import { cleanUp } from "./scripts.ts";
+import {
+  choicesOf,
+  forgetBox,
+  knownBoxes,
+  moveSessions,
+  pauseSchedulesOf,
+  recognize,
+  saveChoices,
+  setAside,
+} from "./store.ts";
 import { openTerminal } from "./terminal.ts";
 
 const boxName = z
@@ -254,3 +265,18 @@ export const boxes = new Hono<SignedIn>()
     changed(c.var.user.id, "boxes");
     return c.json({});
   });
+
+/** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
+async function leaveBox(userId: string, name: string) {
+  const box = await openBox(userId, name);
+  const sessions = listSessions(userId).filter((session) => session.box === name);
+  await stopSessionsOf(userId, name);
+  pauseSchedulesOf(userId, name);
+  for (const { id } of sessions) {
+    forgetSnapshots(id);
+    forgetConversation(id, { archived: 1, seen: 1 });
+  }
+  const { code, err } = await box.run(cleanUp);
+  box.close();
+  if (code !== 0) throw new Error(err.trim() || "Not everything could be removed. Try again.");
+}

@@ -54,8 +54,8 @@ When two conflict, the earlier one wins.
 - **Everything belongs to one user,** and a request for somebody else's thing gets "not found".
   Each user connects to pouch themselves, so pouch keeps their boxes apart. The only role is admin,
   who adds and removes people.
-- **Cortex installs the agents that need no sign-in by itself,** in fixed versions and its own folder of the box. The others are installed
-  by the command in their entry when the user sets them up.
+- **Cortex installs the agents on its list by itself,** with the command in their entry, in fixed versions and its own folder of the box
+  where they allow that. What the user entered for "Another agent" runs only when they set it up.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
   command, sockets in `/tmp`, Bun's cache of what that command needs, Chromium for the box's browser, agents that only install elsewhere, and
   files the user asked for: attachments in `~/uploads`, and those of mail. Something new outside it must be added to

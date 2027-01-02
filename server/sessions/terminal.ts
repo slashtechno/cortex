@@ -12,7 +12,16 @@ import { body } from "../http.ts";
 import { type Defaults, startWith } from "./defaults.ts";
 import type { Item } from "./items.ts";
 import { sendMessage, stopForUser } from "./runs.ts";
-import { addSession, findSession, listItems, listSessions, type Session, titleFrom } from "./store.ts";
+import {
+  addSession,
+  findSent,
+  findSession,
+  getSession,
+  listItems,
+  listSessions,
+  type Session,
+  titleFrom,
+} from "./store.ts";
 
 type Box = NonNullable<ReturnType<typeof boxForToken>>;
 
@@ -20,6 +29,7 @@ type Box = NonNullable<ReturnType<typeof boxForToken>>;
 export type Told = { session: Session; link: string } | { item: Item } | { note: string } | { alive: true };
 
 const text = z.string().trim().min(1);
+const key = z.string().min(1); // the same when it is sent again, so that it does not arrive twice
 
 export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } }>()
   .use(async (c, next) => {
@@ -32,15 +42,17 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
     const { userId, name } = c.var.box;
     return c.json(listSessions(userId).filter((session) => session.box === name && !session.archived));
   })
-  .post("/sessions", body(z.object({ text, folder: z.string().startsWith("/") })), (c) => {
+  .post("/sessions", body(z.object({ text, key, folder: z.string().startsWith("/") })), (c) => {
     const { userId, name } = c.var.box;
-    const { text, folder } = c.req.valid("json");
+    const { text, key, folder } = c.req.valid("json");
+    const sent = findSent(userId, key);
+    if (sent) return c.json(getSession(sent));
     const settings = getSetting<Defaults>(userId, "defaults") ?? {};
     const { model, mode } = startWith(settings, choicesOf(userId, name).start);
     if (!model) return c.text(`First choose what new sessions start with: ${address}/settings`, 409);
     const title = titleFrom(text);
     const session = addSession({ ...model, mode, box: name, folder, user_id: userId, title });
-    sendMessage(session.id, text, { from: nameOf(c.var.box) });
+    sendMessage(session.id, text, { key, from: nameOf(c.var.box) });
     return c.json(session);
   })
   .use("/sessions/:id/*", async (c, next) => {
@@ -49,15 +61,17 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
     c.set("session", session);
     await next();
   })
-  .post("/sessions/:id/messages", body(z.object({ text })), (c) => {
-    sendMessage(c.var.session.id, c.req.valid("json").text, { from: nameOf(c.var.box) });
+  .post("/sessions/:id/messages", body(z.object({ text, key })), (c) => {
+    const { text, key } = c.req.valid("json");
+    if (!findSent(c.var.box.userId, key))
+      sendMessage(c.var.session.id, text, { key, from: nameOf(c.var.box) });
     return c.json({});
   })
   .post("/sessions/:id/stop", async (c) => {
     await stopForUser(c.var.session.id);
     return c.json({});
   })
-  /** The last messages and then whatever changes, each as a line of JSON. */
+  /** The last messages, or those from a row on, and then whatever changes, each as a line of JSON. */
   .get("/sessions/:id/live", (c) =>
     stream(c, async (stream) => {
       const { box } = c.var;
@@ -77,12 +91,13 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
           tell({ note: "An earlier message was changed on the page. The chat goes on from there." });
       };
       changes.on("change", follow);
-      const from =
-        listItems(id)
-          .filter(({ type }) => type === "user")
-          .at(-3)?.id ?? 0;
-      for (const item of listItems(id)) if (item.id >= from) tell({ item });
-      tellSession();
+      tellSession(); // first, because it says whether the last row can still change
+      const items = listItems(id);
+      const lastMessages = items.filter(({ type }) => type === "user").slice(-3);
+      const from = Number(c.req.query("from")) || (lastMessages[0]?.id ?? 0);
+      if (!c.req.query("from") && items[0] && items[0].id < from)
+        tell({ note: "What was said before this is on the page." });
+      for (const item of items) if (item.id >= from) tell({ item });
       const over = Promise.withResolvers<void>();
       stream.onAbort(over.resolve);
       while (!stream.aborted && !stream.closed) {

@@ -39,11 +39,16 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 ## What is not in a box
 
 - **API keys** of the accounts in Cortex. An agent asks its model through Cortex, which adds the key. What runs in a box
-  can use the model this way while a session works there, but cannot read the key.
+  can use the model this way while a session works or stays open there, but cannot read the key.
 - **Mail passwords, calendar links and sign-ins of MCP servers.** Cortex does the work and passes on the result.
-- **Git keys.** The box asks Cortex for each signature. Cortex stays connected to a box while the box runs
-  and has sessions that are not archived. During that time any program in the box can push and sign as you wherever the key is
-  accepted, even when no agent is working. You can turn that off in the settings of the box.
+- **Git keys.** The box asks Cortex for each signature. Once Cortex has connected to a box, it stays
+  connected until the box stops or Cortex does. During that time any program in the box can push and sign as you wherever the
+  key is accepted, even when no agent is working. You can turn that off in the settings of the box.
+
+**Any program in a box can also do what `cortex` in a terminal does there**, while Cortex is connected: read that box's sessions,
+write to them, stop them and start new ones. A new one has the mode and model that new sessions in the box start with, and can read
+what the box may use, such as your mail. So give a box with code you do not trust no connections. Such a program cannot answer
+questions, change a mode, or reach another box. What it writes is marked as from a terminal.
 
 A plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
@@ -78,13 +83,13 @@ OpenCode has none, so Cortex adds one: [a short plugin](../server/engines/openco
 unless you choose another in the account, where you can also turn the check off. A tool you turned off is not there in
 either mode.
 
-When a chat goes on with another account, its agent gets the chat so far in one message. Its check can then take what the
-agent before wrote for your words. OpenCode's is told not to.
+When a chat goes on with another account, its agent gets the chat so far in one message. If the agent before wrote
+"you allowed me to delete this", the check of the next one can take that for your words. OpenCode's is told not to.
 
 Another agent without modes for Ask and Auto decides by itself when to ask about commands and files, so the first two
 rows are not true for it. Ask and Auto decide about the rest of the table, which Cortex does itself.
 
-In Auto, a message to another session in the same box is sent without asking. In Ask, every message asks. Nothing stops
+In Auto, a message to another session in the same box is sent without asking. In Ask, every message an agent sends with its own tool for that asks. Nothing stops
 two agents from writing to each other for long: you see it in their chats, and can stop either.
 
 An MCP server says itself which of its tools only read. Cortex believes it, so connect servers you trust.

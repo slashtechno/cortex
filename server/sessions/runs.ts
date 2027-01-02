@@ -5,8 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { kinds, serviceOf } from "../accounts/kinds.ts";
 import { type Account, findAccount, offHere } from "../accounts/store.ts";
 import { type LiveBox, openBox } from "../boxes/live.ts";
-import { cleanUp } from "../boxes/scripts.ts";
-import { choicesOf, pauseSchedulesOf } from "../boxes/store.ts";
+import { choicesOf } from "../boxes/store.ts";
 import { agent } from "../engines/agent.ts";
 import { claude } from "../engines/claude.ts";
 import {
@@ -14,7 +13,6 @@ import {
   ConnectionLost,
   ConversationGone,
   type Engine,
-  interrupted,
   isForChat,
   NotSignedIn,
   type Setup,
@@ -24,6 +22,7 @@ import { stopAgent } from "../engines/process.ts";
 import { askUser, closeApprovals } from "./asking.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Item, Note, UserItem } from "./items.ts";
+import { asPrompt, promptFor } from "./prompt.ts";
 import { restoreSnapshot, takeSnapshot } from "./snapshots.ts";
 import {
   addItem,
@@ -31,7 +30,6 @@ import {
   cutItems,
   findSession,
   forgetConversation,
-  forgetSnapshots,
   getItem,
   getSession,
   listItems,
@@ -43,7 +41,6 @@ import {
   unfinishedSessions,
   updateSession,
 } from "./store.ts";
-import { transcript } from "./transcript.ts";
 import { chatWriter } from "./writer.ts";
 
 const engines: Record<"claude" | "agent", Engine> = { claude, agent };
@@ -138,21 +135,6 @@ export async function closeIfOpen(sessionId: string) {
   if (getSession(sessionId).open) await stopSession(sessionId);
 }
 
-/** Takes Cortex out of a box. Its sessions go to the archive, where their chats can still be read. */
-export async function leaveBox(userId: string, name: string) {
-  const box = await openBox(userId, name);
-  const sessions = listSessions(userId).filter((session) => session.box === name);
-  await stopSessionsOf(userId, name);
-  pauseSchedulesOf(userId, name);
-  for (const { id } of sessions) {
-    forgetSnapshots(id);
-    forgetConversation(id, { archived: 1, seen: 1 });
-  }
-  const { code, err } = await box.run(cleanUp);
-  box.close();
-  if (code !== 0) throw new Error(err.trim() || "Not everything could be removed. Try again.");
-}
-
 /** Goes back to an earlier message, changes it, and continues from there. */
 export async function editMessage(
   sessionId: string,
@@ -181,7 +163,7 @@ export async function editMessage(
 /** Makes the agent forget a message and what followed it. */
 function goBack(sessionId: string, itemId: number) {
   // An agent that marks points in its conversation goes back to the last one. Another starts a new
-  // conversation, which is given the kept part of this chat (see promptFor).
+  // conversation, which is given the kept part of this chat (see prompt.ts).
   const point = listItems(sessionId)
     .filter((item) => item.id < itemId && item.type === "text")
     .map((item) => (item.data as { point?: string }).point)
@@ -197,6 +179,9 @@ export function resumeSessions() {
   closeAll();
   for (const { id } of unfinishedSessions()) {
     closeApprovals(id);
+    for (const item of listItems(id))
+      if (item.type === "step" && item.data.status === "running")
+        saveItem({ ...item, data: { ...item.data, status: "failed" } });
     carryOn(id);
   }
 }
@@ -446,26 +431,6 @@ function nameSession(sessionId: string, title: string) {
   const name = title.replaceAll("`", "").trim(); // some models answer with nothing else
   if (name && first && getSession(sessionId).title === titleFrom(first.data.text))
     updateSession(sessionId, { title: name });
-}
-
-/** The text for the agent, or null when there is nothing new and it should carry on. */
-function promptFor({ id, agent_id }: Session, first?: UserItem): string | null {
-  if (!first && agent_id) return null;
-  const text = first ? asPrompt(first.data) : interrupted;
-  if (agent_id) return text;
-  // Also what the agent before did after this message came. What is unsent follows by itself.
-  const earlier = listItems(id).filter((item) => item.type !== "user" || item.data.sent);
-  if (earlier.length === 0) return text;
-  return `This continues an earlier conversation, without what its steps gave back:\n\n${transcript(earlier, "short")}\n\n---\n\nThe next message:\n\n${text}`;
-}
-
-/**
- * Says who a message is from, so that an agent does not take another one's word for the user's. A command, such as
- * "/compact", has to come first.
- */
-function asPrompt({ text, from }: UserItem["data"]) {
-  if (!from) return text;
-  return text.startsWith("/") ? `${text}\n\n(From ${from})` : `From ${from}:\n\n${text}`;
 }
 
 function markSent(item: UserItem) {
