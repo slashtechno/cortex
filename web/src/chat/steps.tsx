@@ -5,8 +5,9 @@ import type { Item } from "../../../server/sessions/items.ts";
 import type { Session } from "../lib/api.ts";
 import { ChatItem, Row } from "./items.tsx";
 
-/** A question that the user has not answered. */
-export const waits = (item: Item) => item.type === "approval" && item.data.answer === "waiting";
+/** An approval or a question that the user has not answered. */
+export const waits = ({ type, data }: Item) =>
+  (type === "approval" || type === "question") && data.answer === "waiting";
 
 const isWork = ({ type }: Item) => type === "step" || type === "thinking";
 

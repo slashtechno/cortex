@@ -1,6 +1,6 @@
 // What can be done with a box, on the Boxes page and on its own.
 import { Menu } from "@mantine/core";
-import { ArrowRightLeft, Eraser, Play, RotateCw, Settings, Square, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Braces, Eraser, Play, RotateCw, Settings, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { confirm } from "../components/dialogs.tsx";
 import { isBusy } from "../components/session-dot.tsx";
@@ -8,6 +8,7 @@ import { More } from "../components/ui.tsx";
 import { api, type Box, send, useAction, useSessions } from "../lib/api.ts";
 import { BoxSettings } from "./box-settings.tsx";
 import { MoveSessions } from "./move-sessions.tsx";
+import { Variables } from "./variables.tsx";
 
 export function GoneBoxMenu({ name }: { name: string }) {
   const [moving, setMoving] = useState(false);
@@ -31,6 +32,7 @@ const MoveItem = ({ onClick }: { onClick: () => void }) => (
 export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }) {
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const act = useAction((action: "start" | "stop" | "restart") =>
     send(api.boxes[":box"][":action{start|stop|restart}"].$post({ param: { box: box.name, action } })),
   );
@@ -50,6 +52,9 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
         <MoveItem onClick={() => setMoving(true)} />
         {box.status === "running" ? (
           <>
+            <Menu.Item leftSection={<Braces size={16} />} onClick={() => setEditing(true)}>
+              Variables
+            </Menu.Item>
             <Menu.Item
               leftSection={<RotateCw size={16} />}
               onClick={() =>
@@ -93,6 +98,7 @@ export function BoxMenu({ box, onDeleted }: { box: Box; onDeleted?: () => void }
         <DeleteBox name={box.name} onDeleted={onDeleted} />
       </More>
       {open && <BoxSettings box={box.name} onClose={() => setOpen(false)} />}
+      {editing && <Variables box={box.name} onClose={() => setEditing(false)} />}
       {moving && <MoveSessions box={box.name} onClose={() => setMoving(false)} />}
     </>
   );

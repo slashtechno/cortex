@@ -1,6 +1,8 @@
 // Runs any agent that speaks the Agent Client Protocol.
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   RequestError,
   RequestPermissionRequest,
   SessionConfigOption,
@@ -16,11 +18,12 @@ import {
   interrupted,
   NotSignedIn,
   type Run,
-  type SlashCommand,
 } from "./engine.ts";
+import { formIn } from "./form.ts";
 import { commandOf, ownChoice, valuesOf } from "./offer.ts";
 import { stopAgent } from "./process.ts";
 import { reader } from "./reader.ts";
+import { reportReader } from "./reports.ts";
 
 /** After something in the background ends, the agent may still want to say something about it. */
 const lastWords = 10_000;
@@ -28,7 +31,8 @@ const lastWords = 10_000;
 export const agent: Engine = {
   start(run) {
     const { read, deedOf, nextReply } = reader(run.on);
-    const offers = offered();
+    const reportIn = reportReader();
+    const offers = offered(run.on);
     const ended = Promise.withResolvers<void>();
     ended.promise.catch(() => {}); // it can end before anything waits for that
     const waiting: { id: number; text: string }[] = []; // messages for after the reply
@@ -78,8 +82,8 @@ export const agent: Engine = {
       if (conversation && from !== conversation) return; // what a subagent does shows as the result of its step
       if (update.sessionUpdate === "config_option_update")
         return offers.set(update.configOptions as SessionConfigOption[]);
-      if (update.sessionUpdate === "available_commands_update")
-        return run.on({ type: "commands", commands: update.availableCommands as SlashCommand[] });
+      const report = reportIn(update);
+      if (report) return run.on({ type: "report", report });
       if (phase === "starting") return; // about what was before this message
       if (update.sessionUpdate === "state_update") return onState(update as State);
       const reacts = /^(agent_|tool_call)/.test(update.sessionUpdate);
@@ -155,12 +159,27 @@ export const agent: Engine = {
       };
     }
 
+    async function question(
+      request: CreateElicitationRequest,
+      signal: AbortSignal,
+    ): Promise<CreateElicitationResponse> {
+      if (request.mode !== "form") return { action: "cancel" };
+      const form = formIn(request);
+      // Without anything to fill in, it is about being allowed something.
+      if (form.fields.length === 0)
+        return (await run.ask({ kind: "tool", title: form.text }))
+          ? { action: "accept" }
+          : { action: "decline" };
+      const values = await run.question(form, signal);
+      return values ? { action: "accept", content: values } : { action: "decline" };
+    }
+
     /** When it only waited, nothing is lost. */
     const onEnd = (error: Error) => (open ? ended.resolve() : ended.reject(error));
 
     const done = (async () => {
       try {
-        const listener = { update, ask, ended: onEnd };
+        const listener = { update, ask, question, ended: onEnd };
         talk = await startTalk(run, await commandOf(run.account, run.box, run), listener);
         const opened = await Promise.race([openConversation(talk, run, offers), ended.promise]);
         if (!opened || stopped) return;
@@ -225,8 +244,9 @@ const stoppedEarly: Record<string, string> = {
 };
 
 /** What an agent lets the user choose. It can still be loading its models when it answers, and sends a new list later. */
-function offered() {
+function offered(on: Run["on"]) {
   let options: SessionConfigOption[] = [];
+  let modelChosen = false;
   let change = Promise.withResolvers<void>();
   const find = (category: string, value: string) => {
     const option = options.find((option) => option.category === category);
@@ -236,12 +256,24 @@ function offered() {
     );
     return choice && { configId: option!.configId, value: choice.value };
   };
+  const reportEfforts = () => {
+    if (!modelChosen) return; // they are those of another model
+    const effort = options.find(({ category }) => category === "thought_level");
+    const now = effort?.type === "select" ? String(effort.currentValue) : null;
+    on({ type: "report", report: { efforts: { now, choices: valuesOf(effort) } } });
+  };
   return {
     set(now: SessionConfigOption[] | null | undefined) {
       options = now ?? [];
+      reportEfforts();
       change.resolve();
       change = Promise.withResolvers();
     },
+    ready() {
+      modelChosen = true;
+      reportEfforts();
+    },
+    has: find,
     /** Waits for it if it is not there yet. */
     async find(category: string, value: string) {
       const end = Date.now() + 30_000;
@@ -269,23 +301,26 @@ async function openConversation(talk: Talk, run: Run, offers: ReturnType<typeof 
       })
     : await talk.open(place);
   offers.set(configOptions);
-  if (availableCommands) run.on({ type: "commands", commands: availableCommands });
+  if (availableCommands) run.on({ type: "report", report: { commands: availableCommands } });
   const ownMode = run.mode === "auto" ? auto_mode : ask_mode;
-  for (const [category, value] of [
-    ["model", run.model],
-    ["mode", ownMode || run.agentMode],
+  for (const [category, word, value] of [
+    ["model", "model", run.model],
+    ["thought_level", "effort", run.effort], // after the model, which decides what there is
+    ["mode", "mode", ownMode || run.agentMode],
   ] as const) {
     if (!value || value === ownChoice) continue;
+    if (category === "thought_level" && !offers.has(category, value)) continue; // see keepReport in runs.ts
     const choice = await offers.find(category, value);
     if (!choice)
       throw new Error(
         category === "mode" && ownMode
           ? `${account.name} has no ${run.mode === "auto" ? "Auto" : "Ask"} in this box. Choose the other one beside the model.`
-          : `${account.name} does not offer the ${category} ${value} here. Choose another.`,
+          : `${account.name} does not offer the ${word} ${value} here. Choose another.`,
       );
     const choose = () => talk.choose(sessionId, choice.configId, choice.value);
-    await choose().catch(() => sleep(2000).then(choose)); // it can be loading its models anew just then
+    offers.set(await choose().catch(() => sleep(2000).then(choose))); // it can be loading its models anew just then
   }
+  offers.ready();
   return sessionId;
 }
 

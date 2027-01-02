@@ -24,6 +24,7 @@ export async function askAgent(account: Account, box: LiveBox) {
       update() {},
       ended() {},
       ask: async () => ({ outcome: { outcome: "cancelled" as const } }),
+      question: async () => ({ action: "cancel" as const }),
     };
     talk = await startTalk(place, await commandOf(account, box), listener);
     if (!talk.canResume) throw new Error(`${account.name} cannot go on with a chat after it was closed`);

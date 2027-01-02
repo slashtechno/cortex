@@ -58,7 +58,7 @@ When two conflict, the earlier one wins.
 - **Cortex installs the agents on its list by itself,** with the command in their entry, in fixed versions and its own folder of the box
   where they allow that. What the user entered for "Another agent" runs only when they set it up.
 - **Cortex can be taken out of a box.** Everything it puts there is in `~/.cortex`, except the `cortex`
-  command, sockets in `/tmp`, Bun's cache of what that command needs, Chromium for the box's browser, agents that only install elsewhere, and
+  command, the variables the user sets (`/etc/environment`), sockets in `/tmp`, Bun's cache of what that command needs, Chromium for the box's browser, agents that only install elsewhere, and
   files the user asked for: attachments in `~/uploads`, and those of mail. Something new outside it must be added to
   `server/boxes/scripts.ts`.
 - **One way for every agent:** the Agent Client Protocol, version 2 where the agent has it. Claude Code is the exception, through its Agent
@@ -73,7 +73,7 @@ When two conflict, the earlier one wins.
   to push and through `gpg.program` to sign. Git over HTTPS would need the password itself in the box, so
   Cortex does not do it.
 - **`cortex` in a terminal is another view of the same session,** live beside the page. The agent runs once, in Cortex's care, so nothing is
-  handed over and nothing has to catch up. Approvals are answered on the page only.
+  handed over and nothing has to catch up. Approvals are answered on the page only, because any program in the box can use the terminal's way in.
 - **Two browsers.** The box's own (`server/boxes/browser.sh`) is signed in nowhere, and is
   agent-browser, which sends out live pictures by itself. To change it: that file, `boxes/watch.ts`, which passes the
   pictures on, and the two lines about it in `sessions/instructions.ts`. The
@@ -108,6 +108,10 @@ One word for each thing, in the UI, the code and the docs.
 | step              | one thing an agent did: a command, a change, a tool call       | action, tool use      |
 | box               | a machine of the pouch server                                  | sandbox, container    |
 | account           | where models come from: a plan, a key or an address            | provider              |
+| approval          | the agent wants to do something, and the user decides          | question, permission  |
+| question          | the agent wants to know something                              | elicitation           |
+| effort            | how hard the model thinks, in the agent's own steps            | reasoning, thinking   |
+| context           | what the agent keeps in mind, in tokens                        | window, memory        |
 | allow, refuse     | the two answers to an approval                                 | approve, deny, reject |
 | create            | a new thing that did not exist                                 | make, add             |
 | add               | something that exists already, such as an account or a person  | create                |

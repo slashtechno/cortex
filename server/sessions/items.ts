@@ -4,6 +4,7 @@ export type Item = { id: number; session_id: string; created_at: number } & Item
 
 export type UserItem = Extract<Item, { type: "user" }>;
 export type ApprovalItem = Extract<Item, { type: "approval" }>;
+export type QuestionItem = Extract<Item, { type: "question" }>;
 
 export type ItemContent =
   | { type: "user"; data: UserMessage }
@@ -11,6 +12,7 @@ export type ItemContent =
   | { type: "thinking"; data: { text: string } }
   | { type: "step"; data: Step }
   | { type: "approval"; data: Approval }
+  | { type: "question"; data: Question }
   | { type: "note"; data: Note };
 
 export type UserMessage = {
@@ -51,7 +53,7 @@ export type Approval = {
   /** Not set for a tool of Cortex. */
   kind?: Step["kind"];
   diffs?: Step["diffs"];
-  /** "gone" when the agent stopped before the user answered, "withdrawn" when it took the question back. */
+  /** "gone" when the agent stopped before the user answered, "withdrawn" when it took it back. */
   answer: "waiting" | "allowed" | "refused" | "gone" | "withdrawn";
   /** Set when Cortex itself does it once allowed. Otherwise the agent is waiting to. */
   action?: {
@@ -62,6 +64,34 @@ export type Approval = {
   };
   /** Set when it is about a site in the user's own browser, and only a click there can allow it. */
   site?: { connection: string; host: string };
+};
+
+/** Something an agent wants to know. What it wants to be allowed is an approval. */
+export type Form = { text: string; fields: Field[] };
+
+export type Field = {
+  key: string;
+  label: string;
+  about?: string;
+  required: boolean;
+  kind: "text" | "number" | "yes-no" | "one" | "many";
+  /** A number without decimals. */
+  whole?: boolean;
+  /** Of "one" and "many". */
+  choices?: { value: string; label: string; about?: string }[];
+  /** What it is unless the user says otherwise. */
+  usual?: Value;
+};
+
+export type Value = string | number | boolean | string[];
+/** What the agent gets for an answer, by the key of the field. */
+export type Values = Record<string, Value>;
+
+export type Question = Form & {
+  /** "gone" when the agent stopped waiting before the user answered. */
+  answer: "waiting" | "answered" | "skipped" | "gone";
+  /** What the user answered, in words. */
+  given?: { label: string; text: string }[];
 };
 
 /** What an agent is told after the user stopped it in the middle of its work. */

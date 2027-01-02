@@ -5,6 +5,7 @@ import { Archive, Boxes, CalendarClock, House, type LucideIcon, Plus, Settings }
 import { type ReactNode, useEffect } from "react";
 import { NavLink as RouterLink, useLocation, useNavigate } from "react-router";
 import { needsUser, SessionDot } from "./components/session-dot.tsx";
+import { SessionSearch } from "./components/session-search.tsx";
 import { IconButton, SideButton } from "./components/ui.tsx";
 import { useBoxes, useSessions } from "./lib/api.ts";
 import classes from "./shell.module.css";
@@ -26,6 +27,7 @@ export function Shell({ children, lost }: { children: ReactNode; lost: boolean }
 
   return (
     <SideButton value={{ open: openSide, needs }}>
+      <SessionSearch />
       <div className={classes.shell}>
         <Box className={classes.beside} visibleFrom="sm">
           <Side needs={needs} />

@@ -26,6 +26,7 @@ import { Problem } from "../components/ui.tsx";
 import { api, newKey, type Session, send, useAction } from "../lib/api.ts";
 import { fullTime } from "../lib/time.ts";
 import classes from "./chat.module.css";
+import { Question } from "./question.tsx";
 import { SignInDialog } from "./sign-in-dialog.tsx";
 
 const FileDiff = lazy(() => import("./file-diff.tsx"));
@@ -45,6 +46,8 @@ export const ChatItem = memo(({ item, session, last }: { item: Item; session: Se
       return <StepRow step={item.data} />;
     case "approval":
       return <Approval item={item} session={session} />;
+    case "question":
+      return <Question item={item} session={session} />;
     case "note":
       return <Note item={item} session={session} last={last} />;
   }

@@ -1,7 +1,7 @@
 // What Cortex needs from an agent. claude.ts knows Claude Code, and agent.ts any other.
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
-import type { Ask, Step } from "../sessions/items.ts";
+import type { Ask, Form, Step, Values } from "../sessions/items.ts";
 
 export type Engine = {
   start(run: Run): Agent;
@@ -17,6 +17,8 @@ export type Setup = {
   mode: "ask" | "auto";
   /** One of the modes that an agent of the user's has of its own. Null for its usual one. */
   agentMode: string | null;
+  /** One of the efforts it offers. Null for its usual one. */
+  effort: string | null;
   folder: string;
   box: LiveBox;
   /** How long an agent that does not say what still runs stays open after its last word, in minutes. */
@@ -32,6 +34,15 @@ export type Setup = {
 /** What an agent does when a message starts with "/" and this name. */
 export type SlashCommand = { name: string; description: string };
 
+/** What an agent says about itself. Cortex keeps the last of each, and shows what there is. */
+export type Reports = {
+  commands: SlashCommand[];
+  /** How hard the model can think, in the agent's own words. They depend on the model. */
+  efforts: { now: string | null; choices: { value: string; name: string }[] };
+  /** In tokens. Agents can be wrong about it, so nothing may depend on it. */
+  context: { used: number; size: number; cost?: { amount: number; currency: string } | null };
+};
+
 export type Run = Setup & {
   /** After an edit: the last thing in that conversation to keep. */
   agentPoint: string | null;
@@ -46,6 +57,8 @@ export type Run = Setup & {
   before(id: number): Promise<void>;
   /** Asks the user. False means no. */
   ask(deed: Ask): Promise<boolean>;
+  /** Asks the user something else. Null if they skip it. The signal says that the agent no longer waits. */
+  question(form: Form, signal?: AbortSignal): Promise<Values | null>;
 };
 
 /** What becomes a row of the chat. */
@@ -64,7 +77,7 @@ export type AgentEvent =
   | { type: "steered"; id: number } // it has this message, which came while it worked
   | { type: "state"; state: "working" | "background" | "open" } // see sessions/store.ts
   | { type: "told"; instructions: string } // it got what untold() gave
-  | { type: "commands"; commands: SlashCommand[] }
+  | { type: "report"; report: Partial<Reports> }
   | { type: "title"; title: string }; // what the agent calls the conversation
 
 export type Agent = {

@@ -8,6 +8,7 @@ import {
   ArrowRightLeft,
   CalendarClock,
   Download,
+  Gauge,
   PanelRight,
   PencilLine,
   SquareTerminal,
@@ -27,6 +28,7 @@ import { Composer } from "../components/composer.tsx";
 import { AskText, confirm } from "../components/dialogs.tsx";
 import { ModePicker } from "../components/mode-picker.tsx";
 import { ModelPicker } from "../components/model-picker.tsx";
+import { Picker } from "../components/picker.tsx";
 import { isBusy } from "../components/session-dot.tsx";
 import { Empty, IconButton, Loaded, More, PageBar, TextLink } from "../components/ui.tsx";
 import {
@@ -35,7 +37,7 @@ import {
   send,
   useAction,
   useChoices,
-  useCommands,
+  useReports,
   useSchedules,
   useSessions,
   useStart,
@@ -45,6 +47,7 @@ import { ScheduleDialog } from "../schedule/schedule-dialog.tsx";
 import { Browser } from "./browser.tsx";
 import { Changes } from "./changes.tsx";
 import classes from "./chat.module.css";
+import { ContextUsed } from "./context-used.tsx";
 import { ExportDialog } from "./export-dialog.tsx";
 import { ChatItem } from "./items.tsx";
 import { currentOf, grouped, Steps, waits } from "./steps.tsx";
@@ -80,15 +83,17 @@ function Chat({ session }: { session: Session }) {
   });
   const stop = useAction(() => send(api.sessions[":id"].stop.$post({ param })));
   const start = useStart(box);
-  const commands = useCommands(id);
+  const reports = useReports(id).data ?? {};
   const choices = useChoices(box);
   const asDefault =
     session.mode === start?.mode &&
     session.model === start.model?.model &&
     session.account_id === start.model.account_id &&
-    session.agent_mode === (start.model.agent_mode ?? null);
+    session.agent_mode === (start.model.agent_mode ?? null) &&
+    session.effort === null;
   const change = useAction(
-    (json: Partial<ModelChoice & Pick<Session, "mode">>) => send(api.sessions[":id"].$patch({ param, json })),
+    (json: Partial<ModelChoice & Pick<Session, "mode" | "effort">>) =>
+      send(api.sessions[":id"].$patch({ param, json })),
     {
       onSuccess: (_data, { account_id }) => {
         const messages = [
@@ -161,11 +166,13 @@ function Chat({ session }: { session: Session }) {
             )}
           </Loaded>
           <div className={classes.composer}>
+            {reports.context && <ContextUsed {...reports.context} />}
             <Composer
               draft={id}
-              commands={commands.data}
+              commands={reports.commands}
               placeholder={isBusy(session) ? "Add something while it works" : "Reply"}
               box={box}
+              folder={folder}
               onSend={async (text, key) => {
                 await send(api.sessions[":id"].messages.$post({ param, json: { text, key } }));
                 log.current?.scrollToBottom();
@@ -179,7 +186,7 @@ function Chat({ session }: { session: Session }) {
               stopping={stop.isPending}
               onRestore={
                 start?.model && !asDefault
-                  ? () => change.mutate({ mode: start.mode, ...start.model })
+                  ? () => change.mutate({ mode: start.mode, effort: null, ...start.model })
                   : undefined
               }
             >
@@ -201,6 +208,17 @@ function Chat({ session }: { session: Session }) {
                 }
                 onChange={(choice) => change.mutate(choice)}
               />
+              {reports.efforts && reports.efforts.choices.length > 1 && (
+                <Picker
+                  quiet
+                  search={false}
+                  icon={Gauge}
+                  label="Effort"
+                  choices={reports.efforts.choices.map(({ value, name }) => ({ value, label: name }))}
+                  value={session.effort ?? reports.efforts.now}
+                  onChange={(effort) => change.mutate({ effort })}
+                />
+              )}
             </Composer>
             {scheduling && <ScheduleDialog session={session} onClose={() => setScheduling(false)} />}
           </div>

@@ -14,11 +14,12 @@ import {
   ConversationGone,
   type Engine,
   NotSignedIn,
+  type Reports,
   type Setup,
 } from "../engines/engine.ts";
 import { installed } from "../engines/install.ts";
 import { stopAgent } from "../engines/process.ts";
-import { askUser, closeApprovals } from "./asking.ts";
+import { askQuestion, askUser, closeAsked } from "./asking.ts";
 import { instructionsFor } from "./instructions.ts";
 import type { Item, Note, UserItem } from "./items.ts";
 import { asPrompt, promptFor } from "./prompt.ts";
@@ -29,13 +30,14 @@ import {
   cutItems,
   findSession,
   forgetConversation,
+  forgetReports,
   getItem,
   getSession,
   listItems,
   listSessions,
   type Session,
   saveItem,
-  saveSlashCommands,
+  saveReports,
   titleFrom,
   unfinishedSessions,
   updateSession,
@@ -55,7 +57,7 @@ type Job = {
   stopped: AbortController;
   agent?: Agent;
   /** What its agent was started with, which the user can have changed for the next message. */
-  startedWith?: Pick<Session, "account_id" | "model" | "mode" | "agent_mode">;
+  startedWith?: Pick<Session, "account_id" | "model" | "mode" | "agent_mode" | "effort">;
   finished: Promise<void>;
   /** A message waits for a new agent, also if the user goes back to the old model or mode meanwhile. */
   heldBack?: boolean;
@@ -84,6 +86,19 @@ export function sendMessage(
   else passOn(sessionId, job, item as UserItem);
 }
 
+/** Keeps what the agent says about itself. An effort it no longer has gives way to its usual one. */
+function keepReport(sessionId: string, job: Job, report: Partial<Reports>) {
+  const choices = report.efforts?.choices;
+  if (choices && isOutdated(sessionId, job)) return; // they are those of the model before
+  saveReports(sessionId, report);
+  const { effort } = getSession(sessionId);
+  if (!effort || !choices?.length || choices.some(({ value }) => value === effort)) return;
+  updateSession(sessionId, { effort: null });
+  job.startedWith = { ...job.startedWith!, effort: null };
+  const text = `The effort ${effort} is not offered here any more, so this goes on with the usual one.`;
+  addItem(sessionId, { type: "note", data: { text } });
+}
+
 /** Gives a message to the agent at work. When this is too late, it is still unsent, and work() sends it next. */
 function passOn(sessionId: string, job: Job, item: UserItem) {
   if (!isOutdated(sessionId, job)) return job.agent?.steer(item.id, asPrompt(item.data));
@@ -94,15 +109,15 @@ function passOn(sessionId: string, job: Job, item: UserItem) {
 /** Ends an agent that has replied. work() then starts a new one for what is unsent. */
 function replaceAgent(sessionId: string, job: Job) {
   updateSession(sessionId, { state: "working" });
-  closeApprovals(sessionId); // it can wait for an answer before it ends
+  closeAsked(sessionId); // it can wait for an answer before it ends
   job.agent?.stop();
 }
 
-/** Another model or mode needs a new agent. */
+/** Another model, mode or effort needs a new agent. */
 function isOutdated(sessionId: string, { startedWith, heldBack }: Job) {
   if (heldBack) return true;
   const now = getSession(sessionId);
-  const names = ["account_id", "model", "mode", "agent_mode"] as const;
+  const names = ["account_id", "model", "mode", "agent_mode", "effort"] as const;
   return startedWith !== undefined && names.some((name) => now[name] !== startedWith[name]);
 }
 
@@ -184,7 +199,7 @@ function goBack(sessionId: string, itemId: number) {
 export function resumeSessions() {
   closeAll();
   for (const { id } of unfinishedSessions()) {
-    closeApprovals(id);
+    closeAsked(id);
     for (const item of listItems(id))
       if (item.type === "step" && item.data.status === "running")
         saveItem({ ...item, data: { ...item.data, status: "failed" } });
@@ -315,9 +330,10 @@ function accountOf({ user_id, account_id, box }: Session) {
 /** The agent of another account cannot open the conversation of the one before, so it gets the chat as text. */
 function handOver(sessionId: string, account: Account) {
   const { agent_id, agent_account } = getSession(sessionId);
-  if (!agent_id || agent_account === account.id) return;
+  if (agent_account === account.id) return;
+  forgetReports(sessionId);
+  if (!agent_id) return;
   forgetConversation(sessionId);
-  saveSlashCommands(sessionId, []); // those were of the agent before
   const text = `${account.name} goes on from here. It was given the chat so far as text.`;
   addItem(sessionId, { type: "note", data: { text } });
 }
@@ -327,9 +343,9 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
   const account = accountOf(getSession(sessionId));
   handOver(sessionId, account);
   const session = getSession(sessionId);
-  const { account_id, model, mode, agent_mode } = session;
+  const { account_id, model, mode, agent_mode, effort } = session;
   job.heldBack = false;
-  job.startedWith = { account_id, model, mode, agent_mode };
+  job.startedWith = { account_id, model, mode, agent_mode, effort };
   let note: Item | undefined;
   let installing = "";
   await installed(account, box, (name) => {
@@ -348,6 +364,7 @@ async function prepare(sessionId: string, job: Job, box: LiveBox) {
     model: session.model,
     mode: session.mode,
     agentMode: session.agent_mode,
+    effort: session.effort,
     folder: session.folder,
     agentId: session.agent_id,
     quiet: choicesOf(session.user_id, session.box).quiet,
@@ -376,6 +393,8 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox) {
       return hashOf(now) === getSession(sessionId).told ? "" : now;
     },
     ask: async (deed) => !job.stopped.signal.aborted && askUser(sessionId, deed),
+    question: async (form, signal) =>
+      job.stopped.signal.aborted ? null : askQuestion(sessionId, form, signal),
     on(event) {
       switch (event.type) {
         case "started":
@@ -401,8 +420,8 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox) {
         case "told":
           updateSession(sessionId, { told: hashOf(event.instructions) });
           break;
-        case "commands":
-          if (exists(sessionId)) saveSlashCommands(sessionId, event.commands);
+        case "report":
+          if (exists(sessionId)) keepReport(sessionId, job, event.report);
           break;
         case "title":
           nameSession(sessionId, event.title);
@@ -426,7 +445,7 @@ async function runOnce(sessionId: string, job: Job, box: LiveBox) {
   } finally {
     job.agent = undefined;
     chat.finish();
-    closeApprovals(sessionId);
+    closeAsked(sessionId);
   }
 }
 

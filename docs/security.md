@@ -47,8 +47,10 @@ Cortex is trusted. It can connect to every box you can, and holds your keys. So 
 
 **Any program in a box can also do what `cortex` in a terminal does there**, while Cortex is connected: read that box's sessions,
 write to them, stop them and start new ones. A new one has the mode and model that new sessions in the box start with, and can read
-what the box may use, such as your mail. So give a box with code you do not trust no connections. Such a program cannot answer
-questions, change a mode, or reach another box. What it writes is marked as from a terminal.
+what the box may use, such as your mail. So give a box with code you do not trust no connections. It can also answer a
+question of an agent, and the agent takes that for your answer. It cannot allow anything, change a mode, or reach another box. What it writes is marked as from a terminal.
+
+**Variables** you set for a box are a file in it, and not secret from anything there.
 
 A plan is different: you sign in to the agent inside the box, so that sign-in is a file there. Code in the
 box can read it. Cortex never does. The same goes for [another agent](using.md#another-agent): its keys, its sign-in and those
@@ -107,7 +109,7 @@ The file you download holds the key to that connection, so delete it once it is 
 connection and add it again.
 
 On a site you allowed, an agent can read everything you can and open any address, without asking. A page can name its buttons
-as it likes, so read the address in the question too.
+as it likes, so read the address in the approval too.
 
 In Auto, clicking a plain link only opens its address, without asking. A link that works as a button is treated like any
 other click.

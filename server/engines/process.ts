@@ -21,8 +21,8 @@ export function startAgent(
   folder: string,
   agent: Command,
 ): Promise<ClientChannel> {
-  const settings = Object.entries({ ...box.env(), ...agent.env }).map(
-    ([name, value]) => `--setenv=${quote(`${name}=${value}`)}`,
+  const settings = Object.entries({ ...box.env(), ...agent.env }).map(([name, value]) =>
+    quote(`${name}=${value}`),
   );
   return box.start(
     [
@@ -33,7 +33,9 @@ export function startAgent(
       // Or it takes things like ${NAME} out of what an agent is told.
       `exec systemd-run --expand-environment=no --user --quiet --collect --wait --same-dir --unit=${unit(sessionId)}`,
       // Without a description, the whole command goes into the box's log, with the agent's token in it.
-      `--description="Cortex session ${sessionId}" --property=TimeoutStopSec=5 --pipe --setenv=PATH="$PATH"`,
+      `--description="Cortex session ${sessionId}" --property=TimeoutStopSec=5 --pipe`,
+      // The box's own variables, and then Cortex's, which win.
+      `--property=EnvironmentFile=-/etc/environment env PATH="$PATH"`,
       ...settings,
       ...agent.command.map(quote),
     ].join(" "),

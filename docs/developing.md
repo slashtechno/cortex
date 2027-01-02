@@ -60,11 +60,11 @@ part beside it. The server starts in `server/main.ts`, and `server/api.ts` lists
    connection breaks, it connects again and has the agent carry on. After a restart of Cortex, `resumeSessions` does the
    same. An agent that cannot say whether it still runs something stays open after its reply, for an hour or as set for the box.
 3. The engine turns what the agent says into events that are the same for every agent. `writer.ts` saves them as rows of
-   the chat.
+   the chat. What an agent says about itself (its commands, efforts and context) is not part of the chat: the last of each is in the table `reports`.
 4. `changes.ts` passes each saved row on to every open page, through `/events` in `server/api.ts` to `web/src/lib/live.ts`, and to `cortex` in a terminal (`sessions/terminal.ts`). A page that
    was away loads the rows again.
-5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. For a tool of Cortex it does not wait.
-   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. Both are in `asking.ts`. What has to ask, and what follows from the answer, is in
+5. Before a command or edit of its own, an agent may wait for an answer: `askUser`. So it does for a question to the user: `askQuestion`. For a tool of Cortex it does not wait.
+   It is told to go on, and Cortex does the thing itself once the user allows it: `askForTool`. All three are in `asking.ts`. What has to ask, and what follows from the answer, is in
    `tools/approvals.ts`.
 
 In the box, each agent is a systemd service named after its session, so stopping it also stops everything it started.
@@ -96,8 +96,8 @@ commands. The comment above `AgentCommands` there says what each is for. The age
 - **An API key** instead of a sign-in needs the kind `openai`, as the entries with `withKey` have.
 - **A test.** Add it to the list at the top of `sessions.test.ts`, and run that with a real box.
 
-`server/engines/offer.ts` starts an agent and asks which models it has, and `agent.ts` runs its conversation. Below it, `acp.ts` speaks version 2 of the protocol, `acp-v1.ts` translates for agents that only have version 1, and
-`reader.ts` turns what they say into rows of the chat.
+`server/engines/offer.ts` starts an agent and asks which models it has, and `agent.ts` runs its conversation. Below it, `acp.ts` speaks version 2 of the protocol, `acp-v1.ts` translates for agents that only have version 1,
+`reader.ts` turns what they say into rows of the chat, `reports.ts` takes out what they say about themselves, and `form.ts` their questions.
 
 **What `cortex` shows in a terminal.** `server/boxes/chat.tsx` is a React page for the terminal, made with
 [Ink](https://github.com/vadimdemedes/ink). Cortex copies it to each box, where Bun runs it and fetches Ink.

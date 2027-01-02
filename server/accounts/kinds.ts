@@ -48,7 +48,9 @@ const npm = (packages: string) =>
 
 /** Memories are in Cortex, and it asks about its own tools itself. */
 const codexConfig = {
-  features: { memories: false },
+  // Or it asks questions only in its plan mode. It is unfinished in Codex, which would warn about that in every chat.
+  features: { memories: false, default_mode_request_user_input: true },
+  suppress_unstable_features_warning: true,
   mcp_servers: { cortex: { default_tools_approval_mode: "approve" } },
 };
 

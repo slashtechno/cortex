@@ -18,8 +18,10 @@ export type Line = ReturnType<typeof v1.ndJsonStream>;
 export async function greet({ readable, writable }: Line) {
   const [reader, writer] = [readable.getReader(), writable.getWriter()];
   try {
-    const clientCapabilities = { session: { notices: {}, compaction: {} } }; // or some put their own remarks into the reply
-    const params = { protocolVersion: 2, info: us, clientInfo: us, clientCapabilities };
+    const capabilities = { elicitation: { form: {} } }; // it can ask the user questions
+    const session = { notices: {}, compaction: {} }; // or some put their own remarks into the reply
+    const clientCapabilities = { ...capabilities, session };
+    const params = { protocolVersion: 2, info: us, clientInfo: us, capabilities, clientCapabilities };
     await writer.write({ jsonrpc: "2.0", id: "hello", method: "initialize", params });
     while (true) {
       const { value, done } = await reader.read();
@@ -77,6 +79,14 @@ export function talkV1(
         options,
       })) as v1.RequestPermissionResponse;
     })
+    .onRequest(
+      v1.methods.client.elicitation.create,
+      async ({ params, signal }) =>
+        (await listener.question(
+          params as v2.CreateElicitationRequest,
+          signal,
+        )) as v1.CreateElicitationResponse,
+    )
     .onNotification(v1.methods.client.session.update, ({ params }) => {
       const update = updateInV2(params.update);
       if (update) listener.update(update, params.sessionId);
@@ -98,8 +108,10 @@ export function talkV1(
         sessionId: request.sessionId,
         ...(await agent.request(methods.session.resume, request as v1.ResumeSessionRequest)),
       }),
-    choose: (sessionId, configId, value) =>
-      agent.request(methods.session.setConfigOption, { sessionId, configId, value }),
+    async choose(sessionId, configId, value) {
+      const now = await agent.request(methods.session.setConfigOption, { sessionId, configId, value });
+      return inV2Options(now.configOptions);
+    },
     /** Version 1 answers when the work is done. Nothing is said about what still runs, which means "unknown". */
     async prompt(request) {
       const tell = (state: object) =>
@@ -136,6 +148,7 @@ function updateInV2(update: v1.SessionUpdate): v2.SessionUpdate | undefined {
     case "config_option_update":
       return { ...update, configOptions: inV2Options(update.configOptions) } as v2.SessionUpdate;
     case "session_info_update":
+    case "usage_update":
     case "available_commands_update":
     case "compaction_update":
     case "notice":

@@ -25,6 +25,14 @@ export async function listFolder(box: OpenBox, path: string): Promise<Entry[]> {
     .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name));
 }
 
+/** Files below a folder with these words in their path. What git ignores is left out. */
+export async function findFiles(box: OpenBox, folder: string, words: string): Promise<string[]> {
+  const all =
+    "git -c core.quotePath=false ls-files -co --exclude-standard 2>/dev/null || find . -maxdepth 6 -type f -not -path '*/.*' -not -path '*/node_modules/*' -printf '%P\\n'";
+  const { out } = await box.run(`cd ${quote(folder)} && (${all}) | grep -iF -- ${quote(words)} | head -20`);
+  return out.split("\n").filter(Boolean);
+}
+
 export async function fileStats(box: OpenBox, path: string) {
   const sftp = await box.files();
   const stats = await wait<Stats>((done) => sftp.stat(path, done));

@@ -8,7 +8,9 @@ import { boxForToken } from "../boxes/live.ts";
 import { choicesOf } from "../boxes/store.ts";
 import { type Change, changes } from "../changes.ts";
 import { getSetting } from "../db.ts";
+import type { Reports } from "../engines/engine.ts";
 import { body } from "../http.ts";
+import { answer, answerQuestion } from "./asking.ts";
 import { type Defaults, startWith } from "./defaults.ts";
 import type { Item } from "./items.ts";
 import { sendMessage, stopForUser } from "./runs.ts";
@@ -16,8 +18,10 @@ import {
   addSession,
   findSent,
   findSession,
+  getItem,
   listItems,
   listSessions,
+  reportsOf,
   type Session,
   titleFrom,
 } from "./store.ts";
@@ -25,7 +29,12 @@ import {
 type Box = NonNullable<ReturnType<typeof boxForToken>>;
 
 /** What the terminal is told while it shows a chat. */
-export type Told = { session: Session; link: string } | { item: Item } | { note: string } | { alive: true };
+export type Told =
+  | { session: Session; link: string }
+  | { reports: Partial<Reports> }
+  | { item: Item }
+  | { note: string }
+  | { alive: true };
 
 const text = z.string().trim().min(1);
 const key = z.string().min(1); // the same when it is sent again, so that it does not arrive twice
@@ -66,6 +75,13 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
       sendMessage(c.var.session.id, text, { key, from: nameOf(c.var.box) });
     return c.json({});
   })
+  .post("/sessions/:id/questions/:item", body(answer), (c) => {
+    const item = getItem(Number(c.req.param("item")));
+    if (item.session_id !== c.var.session.id || item.type !== "question")
+      return c.text("No such question.", 404);
+    answerQuestion(item, c.req.valid("json").values);
+    return c.json({});
+  })
   .post("/sessions/:id/stop", async (c) => {
     await stopForUser(c.var.session.id);
     return c.json({});
@@ -86,11 +102,13 @@ export const terminalApi = new Hono<{ Variables: { box: Box; session: Session } 
         if ("item" in change) {
           if (change.item.session_id === id) tell(change);
         } else if (change.list === "sessions") tellSession();
+        else if (change.list === `reports/${id}`) tell({ reports: reportsOf(id) });
         else if (change.list === `items/${id}`)
           tell({ note: "An earlier message was changed on the page. The chat goes on from there." });
       };
       changes.on("change", follow);
       tellSession(); // first, because it says whether the last row can still change
+      tell({ reports: reportsOf(id) });
       const items = listItems(id);
       const lastMessages = items.filter(({ type }) => type === "user").slice(-3);
       const from = Number(c.req.query("from")) || (lastMessages[0]?.id ?? 0);

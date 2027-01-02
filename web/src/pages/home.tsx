@@ -1,6 +1,5 @@
 import { Menu, Stack, TextInput } from "@mantine/core";
-import { useDebouncedValue, useInputState } from "@mantine/hooks";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useInputState } from "@mantine/hooks";
 import { Box as BoxIcon, Folder, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -13,6 +12,7 @@ import { ModelPicker } from "../components/model-picker.tsx";
 import { Picker } from "../components/picker.tsx";
 import { needsUser, stateOf } from "../components/session-dot.tsx";
 import { SessionRow } from "../components/session-row.tsx";
+import { useFound } from "../components/session-search.tsx";
 import { Tag } from "../components/tag.tsx";
 import { Empty, Loaded, Page, Problem, Rows, Section, TextLink } from "../components/ui.tsx";
 import {
@@ -71,14 +71,8 @@ export function HomePage() {
   );
 }
 
-/** Looks in titles and chats, the archive too. */
 function Found({ words }: { words: string }) {
-  const [settled] = useDebouncedValue(words, 250);
-  const found = useQuery({
-    queryKey: ["sessions", "search", settled],
-    queryFn: () => send(api.search.$get({ query: { words: settled } } as never)),
-    placeholderData: keepPreviousData,
-  });
+  const { words: settled, found } = useFound(words);
   return (
     <Loaded query={found}>
       {(sessions) =>
@@ -146,6 +140,7 @@ function Start() {
         draft="new"
         placeholder="What should be done?"
         box={box}
+        folder={folder}
         onRestore={choice.model || choice.mode ? restore : undefined}
         tags={
           folder !== usualFolder && (

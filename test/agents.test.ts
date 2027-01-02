@@ -3,12 +3,20 @@ import assert from "node:assert/strict";
 import { Duplex, PassThrough } from "node:stream";
 import { mock, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { QuestionItem } from "../server/sessions/items.ts";
 
-type Turn = { text: string; tell(update: object, sessionId?: string): void; end(): void };
+type Turn = {
+  text: string;
+  tell(update: object, sessionId?: string): void;
+  /** Asks the user a question, and gives back the answer. */
+  question(requestedSchema: object): Promise<object>;
+  end(): void;
+};
 type Played = { version: 1 | 2; turn(turn: Turn): unknown };
 let played: Played;
 let copying = 0; // how long the copy of the files takes
-const asked: { mode: string; text: string; whole: string }[] = [];
+
+const asked: { mode: string; effort: string; text: string; whole: string }[] = [];
 const running = new Map<string, () => void>();
 
 /** A box in which every command works, and every agent is the one played. */
@@ -47,6 +55,8 @@ const box = {
 
 function agent({ version, turn }: Played, say: (message: object) => void) {
   let mode = "";
+  let effort = "";
+  let onAnswer: (answer: object) => void;
   const tell = (update: object, sessionId = "main") =>
     say({ method: "session/update", params: { sessionId, update } });
   const choice = (name: string, ...values: string[]) => ({
@@ -57,7 +67,8 @@ function agent({ version, turn }: Played, say: (message: object) => void) {
     currentValue: values[0],
     options: values.map((value) => ({ value, name: value })),
   });
-  const configOptions = [choice("model", "m"), choice("mode", "ask", "auto")];
+  const efforts = choice("thought_level", "low", "high");
+  let configOptions = [choice("model", "m"), choice("mode", "ask", "auto")];
   const greeting = {
     1: { agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } } },
     2: {
@@ -66,23 +77,39 @@ function agent({ version, turn }: Played, say: (message: object) => void) {
     },
   }[version];
   const idle = { sessionUpdate: "state_update", state: "idle", stopReason: "end_turn", background: [] };
-  return ({ id, method, params }: { id?: string; method: string; params: Record<string, never> }) => {
+  const question = (requestedSchema: object) => {
+    const params = { mode: "form", sessionId: "main", message: "Which one?", requestedSchema };
+    say({ id: "question", method: "elicitation/create", params });
+    return new Promise<object>((resolve) => {
+      onAnswer = resolve;
+    });
+  };
+  type Message = { id?: string; method: string; params: Record<string, never>; result: object };
+  return ({ id, method, params, result }: Message) => {
+    if (id === "question") return onAnswer(result);
     const reply = (result: object) => say({ id, result });
     if (method === "initialize") reply({ protocolVersion: version, ...greeting });
     else if (method === "session/new" || method === "session/resume")
       reply({ sessionId: "main", configOptions });
     else if (method === "session/set_config_option") {
       if (params.configId === "mode") mode = params.value!;
+      if (params.configId === "thought_level") effort = params.value!;
+      if (params.configId === "model") configOptions = [...configOptions, efforts]; // they depend on the model
       reply({ configOptions });
     } else if (method === "session/cancel") tell(idle);
     else if (method === "session/prompt") {
       const { text } = (params.prompt as unknown as { text: string }[])[0]!;
-      asked.push({ mode, text: text.split("\n").at(-1)!, whole: text });
+      asked.push({ mode, effort, text: text.split("\n").at(-1)!, whole: text });
       if (version === 2) {
         reply({ messageId: "message" });
         tell({ sessionUpdate: "state_update", state: "running", background: [] });
       }
-      turn({ text, tell, end: () => (version === 2 ? tell(idle) : reply({ stopReason: "end_turn" })) });
+      turn({
+        text,
+        tell,
+        question,
+        end: () => (version === 2 ? tell(idle) : reply({ stopReason: "end_turn" })),
+      });
     }
   };
 }
@@ -98,8 +125,12 @@ mock.module("../server/sessions/snapshots.ts", {
 });
 const { addAccount } = await import("../server/accounts/store.ts");
 const { addUser } = await import("../server/auth/users.ts");
-const { addSession, getSession, listItems, updateSession } = await import("../server/sessions/store.ts");
+const { addSession, getSession, listItems, reportsOf, updateSession } = await import(
+  "../server/sessions/store.ts"
+);
 const { sendMessage, stopForUser, stopSession } = await import("../server/sessions/runs.ts");
+
+const { answerAgent, answerQuestion } = await import("../server/sessions/asking.ts");
 
 const user_id = addUser("user", false).id;
 const modes = { ask_mode: "ask", auto_mode: "auto" };
@@ -272,4 +303,85 @@ test("stop can be pressed twice", async () => {
   await Promise.all([stopForUser(id), sleep(20).then(() => stopForUser(id))]);
   assert.equal(getSession(id).state, "idle");
   assert.equal(listItems(id).filter(({ type }) => type === "note").length, 1);
+});
+
+for (const version of [1, 2] as const) {
+  test(`an agent asks a question, and hears the answer (version ${version})`, async () => {
+    let answer: object | undefined;
+    const pet = { type: "string", title: "A pet", oneOf: [{ const: "cat", title: "Cat" }] };
+    const id = start({
+      version,
+      async turn({ question, end }) {
+        answer = await question({ type: "object", properties: { pet }, required: ["pet"] });
+        end();
+      },
+    });
+    await until(() => getSession(id).waiting);
+    const item = listItems(id).at(-1)!;
+    assert.ok(item.type === "question");
+    assert.equal(item.data.fields[0]!.kind, "one");
+    answerQuestion(item, { pet: "cat" });
+    await until(() => answer);
+    assert.deepEqual(answer, { action: "accept", content: { pet: "cat" } });
+    const answered = listItems(id).find(({ type }) => type === "question") as QuestionItem;
+    assert.deepEqual(answered.data.given, [{ label: "A pet", text: "Cat" }]);
+    await stopSession(id);
+  });
+}
+
+test("a question with nothing to fill in is an approval", async () => {
+  let answer: { action?: string } = {};
+  const id = start({
+    version: 2,
+    async turn({ question, end }) {
+      answer = await question({ type: "object", properties: {} });
+      end();
+    },
+  });
+  await until(() => getSession(id).waiting);
+  const item = listItems(id).at(-1)!;
+  assert.ok(item.type === "approval");
+  answerAgent(item, false);
+  await until(() => answer.action);
+  assert.equal(answer.action, "decline");
+});
+
+test("a question that nobody answered ends with the agent", async () => {
+  const id = start({
+    version: 2,
+    turn: ({ question }) => question({ type: "object", properties: { name: { type: "string" } } }),
+  });
+  await until(() => getSession(id).waiting);
+  await stopSession(id);
+  assert.equal(getSession(id).waiting, 0);
+});
+
+test("what an agent says about itself is kept, and it gets the effort that was chosen", async () => {
+  const id = start({
+    version: 1,
+    turn({ tell, end }) {
+      tell({ sessionUpdate: "usage_update", used: 50, size: 200 });
+      end();
+    },
+  });
+  await until(() => getSession(id).state === "open");
+  const { context, efforts } = reportsOf(id);
+  assert.deepEqual([context?.used, context?.size], [50, 200]);
+  assert.deepEqual(efforts, {
+    now: "low",
+    choices: [
+      { value: "low", name: "low" },
+      { value: "high", name: "high" },
+    ],
+  });
+  updateSession(id, { effort: "high" });
+  sendMessage(id, "two");
+  await until(() => asked.length === 2);
+  assert.equal(asked[1]!.effort, "high");
+  await until(() => getSession(id).state === "open");
+  updateSession(id, { effort: "gone" }); // such as after an update of the agent
+  sendMessage(id, "three");
+  await until(() => asked.length === 3);
+  assert.equal(getSession(id).effort, null);
+  await stopSession(id);
 });

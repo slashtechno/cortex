@@ -3,6 +3,8 @@
 import { Readable, Writable } from "node:stream";
 import type * as v1 from "@agentclientprotocol/sdk";
 import {
+  type CreateElicitationRequest,
+  type CreateElicitationResponse,
   client,
   type InitializeResponse,
   type McpServer,
@@ -33,7 +35,12 @@ export type Talk = {
   steers: boolean;
   open(request: NewSessionRequest): Promise<Opened>;
   resume(request: ResumeSessionRequest): Promise<Opened>;
-  choose(sessionId: string, configId: string, value: string): Promise<unknown>;
+  /** What it offers can change with that, and comes back. */
+  choose(
+    sessionId: string,
+    configId: string,
+    value: string,
+  ): Promise<SessionConfigOption[] | null | undefined>;
   /** Gives it a message. That it is done is an update of its own: "idle". */
   prompt(request: PromptRequest): Promise<void>;
   /** For what is not in the protocol yet. */
@@ -55,6 +62,7 @@ export type Listener = {
   /** A subagent can have a session of its own, and tell about that one too. */
   update(update: SessionUpdate, sessionId: string): void;
   ask(request: RequestPermissionRequest): Promise<RequestPermissionResponse>;
+  question(request: CreateElicitationRequest, signal: AbortSignal): Promise<CreateElicitationResponse>;
 };
 
 /** The last agent that was started, by box and account. */
@@ -119,6 +127,7 @@ export const notSignedIn = -32000;
 async function talkV2(stream: Line, listener: Listener, hello: InitializeResponse): Promise<Talk> {
   const connection = client({ name: "Cortex" })
     .onRequest(methods.client.session.requestPermission, ({ params }) => listener.ask(params))
+    .onRequest(methods.client.elicitation.create, ({ params, signal }) => listener.question(params, signal))
     .onNotification(methods.client.session.update, ({ params }) =>
       listener.update(params.update, params.sessionId),
     )
@@ -140,8 +149,10 @@ async function talkV2(stream: Line, listener: Listener, hello: InitializeRespons
       sessionId: request.sessionId,
       ...(await agent.request(methods.agent.session.resume, request)),
     }),
-    choose: (sessionId, configId, value) =>
-      agent.request(methods.agent.session.setConfigOption, { sessionId, configId, type: "id", value }),
+    async choose(sessionId, configId, value) {
+      const choice = { sessionId, configId, type: "id" as const, value };
+      return (await agent.request(methods.agent.session.setConfigOption, choice)).configOptions;
+    },
     prompt: async (request) => void (await agent.request(methods.agent.session.prompt, request)),
     request: (method, params) => agent.request(method, params),
     delete: (sessionId) => agent.request(methods.agent.session.delete, { sessionId }),

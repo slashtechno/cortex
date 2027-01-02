@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { changed, changes } from "../changes.ts";
 import { db } from "../db.ts";
-import type { SlashCommand } from "../engines/engine.ts";
+import type { Reports } from "../engines/engine.ts";
 import type { ApprovalItem, Item, ItemContent } from "./items.ts";
 
 export type Session = {
@@ -15,12 +15,14 @@ export type Session = {
   /** Which of its own modes the agent works in, if it is one that the user added. Null for its usual one. */
   agent_mode: string | null;
   mode: "ask" | "auto";
+  /** How hard its model thinks: one of the efforts the agent offers. Null for its usual one. */
+  effort: string | null;
   /**
    * background: the agent has replied, and something it started runs on. open: it has replied and stays, because it
    * cannot say whether something still runs.
    */
   state: "idle" | "working" | "background" | "open";
-  /** 1 while an approval waits for the user. */
+  /** 1 while an approval or a question waits for the user. */
   waiting: number;
   /** 1 when the last thing in the chat is a problem. */
   failed: number;
@@ -39,7 +41,7 @@ export type Session = {
 const select = `
   SELECT *, EXISTS (
     SELECT 1 FROM items
-    WHERE session_id = sessions.id AND type = 'approval' AND data ->> 'answer' = 'waiting'
+    WHERE session_id = sessions.id AND type IN ('approval', 'question') AND data ->> 'answer' = 'waiting'
   ) AS waiting, coalesce((
     SELECT data ->> 'error' FROM items WHERE session_id = sessions.id ORDER BY id DESC LIMIT 1
   ), 0) AS failed
@@ -142,15 +144,26 @@ export function deleteSession(id: string) {
   changed(user_id, "sessions");
 }
 
-export function saveSlashCommands(id: string, commands: SlashCommand[]) {
-  const list = JSON.stringify(commands.map(({ name, description }) => ({ name, description })));
-  db.prepare("INSERT OR REPLACE INTO commands (session_id, list) VALUES (?, ?)").run(id, list);
-  changed(getSession(id).user_id, `commands/${id}`);
+/** Keeps what the agent said about itself, in place of what it said about the same before. */
+export function saveReports(id: string, reports: Partial<Reports>) {
+  for (const [name, value] of Object.entries(reports))
+    db.prepare("INSERT OR REPLACE INTO reports (session_id, name, value) VALUES (?, ?, ?)").run(
+      id,
+      name,
+      JSON.stringify(value),
+    );
+  changed(getSession(id).user_id, `reports/${id}`);
 }
 
-export function slashCommandsOf(id: string): SlashCommand[] {
-  const row = db.prepare("SELECT list FROM commands WHERE session_id = ?").get(id);
-  return row ? JSON.parse(row.list as string) : [];
+export function reportsOf(id: string): Partial<Reports> {
+  const rows = db.prepare("SELECT name, value FROM reports WHERE session_id = ?").all(id);
+  return Object.fromEntries(rows.map(({ name, value }) => [name, JSON.parse(value as string)]));
+}
+
+/** What the agent before said, or only what depends on its model. */
+export function forgetReports(id: string, name?: keyof Reports) {
+  db.prepare("DELETE FROM reports WHERE session_id = ? AND name = coalesce(?, name)").run(id, name ?? null);
+  changed(getSession(id).user_id, `reports/${id}`);
 }
 
 // ---- the rows of a chat ----
@@ -161,11 +174,11 @@ const parse = (row: Row) => ({ ...row, data: JSON.parse(row.data) }) as Item;
 export const listItems = (sessionId: string) =>
   (db.prepare("SELECT * FROM items WHERE session_id = ? ORDER BY id").all(sessionId) as Row[]).map(parse);
 
-/** The questions about sites in a user's own browser that wait for an answer. An archived session is left in peace. */
+/** The approvals about sites in a user's own browser that wait for an answer. An archived session is left in peace. */
 export function waitingSites(connection: string) {
   const rows = db
     .prepare(
-      `SELECT * FROM items WHERE type = 'approval' AND data ->> 'answer' = 'waiting'
+      `SELECT * FROM items WHERE type IN ('approval', 'question') AND data ->> 'answer' = 'waiting'
        AND data ->> '$.site.connection' = ? AND session_id IN (SELECT id FROM sessions WHERE archived = 0)`,
     )
     .all(connection) as Row[];
@@ -213,7 +226,7 @@ export function cutItems(sessionId: string, fromId: number) {
 function tell(item: Item) {
   const { user_id } = db.prepare("SELECT user_id FROM sessions WHERE id = ?").get(item.session_id) as Session;
   changes.emit("change", user_id, { item });
-  if (item.type === "approval") changed(user_id, "sessions"); // whether one waits is part of the session
+  if (item.type === "approval" || item.type === "question") changed(user_id, "sessions"); // whether one waits is part of the session
 }
 
 /** What a session is called until its agent has thought of something better. */

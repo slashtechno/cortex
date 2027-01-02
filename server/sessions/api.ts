@@ -9,6 +9,7 @@ import { changed } from "../changes.ts";
 import { getSetting, setSetting } from "../db.ts";
 import { body } from "../http.ts";
 import { answerApproval } from "../tools/approvals.ts";
+import { answer, answerQuestion } from "./asking.ts";
 import type { Defaults } from "./defaults.ts";
 import * as runs from "./runs.ts";
 import { changesSince, deleteSnapshots } from "./snapshots.ts";
@@ -24,6 +25,7 @@ const settings = z.object({
   account_id: z.string().min(1, "Choose a model"),
   agent_mode: z.string().nullish(),
   mode: z.enum(["ask", "auto"]),
+  effort: z.string().nullish(),
 });
 
 /** Where a new session works. */
@@ -91,12 +93,16 @@ export const sessions = new Hono<SignedIn>()
   })
   .use("/sessions/:id/*", ownSession)
   .get("/sessions/:id/browser", (c) => watchBrowser(c, c.var.session))
-  .get("/sessions/:id/commands", (c) => c.json(store.slashCommandsOf(c.var.session.id)))
+  .get("/sessions/:id/reports", (c) => c.json(store.reportsOf(c.var.session.id)))
   .get("/sessions/:id/items", (c) => c.json(store.listItems(c.var.session.id)))
   .patch("/sessions/:id", body(settings.partial()), async (c) => {
     const input = c.req.valid("json");
     if (input.account_id && !findAccount(c.var.user.id, input.account_id)) return c.json(noAccount, 404);
-    store.updateSession(c.var.session.id, input);
+    const { id, account_id, model } = c.var.session;
+    // Another model can have other efforts.
+    const another = (input.account_id ?? account_id) !== account_id || (input.model ?? model) !== model;
+    if (another) store.forgetReports(id, "efforts");
+    store.updateSession(id, { ...(another && { effort: null }), ...input });
     return c.json({});
   })
   .post("/sessions/:id/seen", (c) => {
@@ -161,6 +167,13 @@ export const sessions = new Hono<SignedIn>()
       return c.json({});
     },
   )
+  .post("/sessions/:id/questions/:item", body(answer), (c) => {
+    const item = store.getItem(Number(c.req.param("item")));
+    if (item.session_id !== c.var.session.id || item.type !== "question")
+      return c.json({ error: "That is no longer in the chat" }, 404);
+    answerQuestion(item, c.req.valid("json").values);
+    return c.json({});
+  })
   .get("/sessions/:id/changes", async (c) => {
     const { id, box, folder } = c.var.session;
     const first = store.listItems(id).find((item) => item.type === "user" && item.data.snapshot);

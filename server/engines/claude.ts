@@ -3,12 +3,19 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Options, query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import {
+  type Options,
+  type Query,
+  query,
+  type SDKMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import type { AskUserQuestionInput } from "@anthropic-ai/claude-agent-sdk/sdk-tools";
 import { accountFolder } from "../accounts/kinds.ts";
 import type { Account } from "../accounts/store.ts";
 import type { LiveBox } from "../boxes/live.ts";
 import { quote } from "../boxes/shell.ts";
-import type { Deed, Step } from "../sessions/items.ts";
+import type { Deed, Form, Step, Values } from "../sessions/items.ts";
 import {
   type Agent,
   ConnectionLost,
@@ -24,9 +31,10 @@ import { startAgent, stopAgent } from "./process.ts";
 
 /**
  * Named one by one, because some of the others look like they work and do not: a schedule made with Claude Code's
- * own CronCreate ends with the process, and AskUserQuestion waits for its own terminal.
+ * own CronCreate ends with the process.
  */
-const builtIn = "Bash,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,TaskStop,Skill,ToolSearch";
+const builtIn =
+  "Bash,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,TaskStop,Skill,ToolSearch,AskUserQuestion";
 
 export const claude: Engine = {
   start(run) {
@@ -37,9 +45,14 @@ export const claude: Engine = {
     const steered = new Map<string, number>();
 
     conversation.supportedCommands().then(
-      (commands) => run.on({ type: "commands", commands }),
+      (commands) =>
+        run.on({
+          type: "report",
+          report: { commands: commands.map(({ name, description }) => ({ name, description })) },
+        }),
       () => {}, // it ended before that
     );
+    reportEfforts(conversation, run).catch(() => {});
     const naming = run.prompt && !run.agentId ? nameConversation(conversation, run) : undefined;
 
     const done = (async () => {
@@ -67,7 +80,8 @@ export const claude: Engine = {
         if (idle && messages.waiting === 0 && inBackground === 0) {
           working = false;
           // A short reply can be done before its title. Closing ends both, so the title gets a moment more.
-          Promise.race([naming, sleep(10_000)]).then(messages.close);
+          const last = Promise.all([naming, reportContext(conversation, run)]);
+          Promise.race([last, sleep(10_000)]).then(messages.close);
         }
       }
       if (run.box.closed && working) throw new ConnectionLost();
@@ -115,7 +129,7 @@ export async function askClaude(account: Account, box: LiveBox): Promise<string[
 }
 
 /** Has Claude Code write a title. The SDK can do this but does not list it in its types, so it may go away. */
-async function nameConversation(conversation: ReturnType<typeof query>, run: Run) {
+async function nameConversation(conversation: Query, run: Run) {
   const { generateSessionTitle } = conversation as {
     generateSessionTitle?(about: string): Promise<string | null>;
   };
@@ -123,9 +137,22 @@ async function nameConversation(conversation: ReturnType<typeof query>, run: Run
   if (title) run.on({ type: "title", title });
 }
 
+async function reportEfforts(conversation: Query, run: Run) {
+  const models = await conversation.supportedModels();
+  const model = models.find(({ value, resolvedModel }) => value === run.model || resolvedModel === run.model);
+  const choices = (model?.supportedEffortLevels ?? []).map((value) => ({ value, name: value }));
+  run.on({ type: "report", report: { efforts: { now: null, choices } } });
+}
+
+async function reportContext(conversation: Query, run: Run) {
+  const usage = await conversation.getContextUsage({ detail: "summary" }).catch(() => undefined); // it has ended
+  if (usage)
+    run.on({ type: "report", report: { context: { used: usage.totalTokens, size: usage.maxTokens } } });
+}
+
 /** Everything Claude Code is started with. */
 function setupFor(setup: Setup) {
-  const { account, box, mode, model, token } = setup;
+  const { account, box, effort, mode, model, token } = setup;
   const env: Record<string, string> = {
     ...claudeEnv(account),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
@@ -146,6 +173,7 @@ function setupFor(setup: Setup) {
   };
   const flags = {
     model,
+    ...(effort && { effort }),
     "permission-mode": mode === "auto" ? "auto" : "default",
     settings: JSON.stringify({
       autoMemoryEnabled: false, // or it keeps notes about the user that they never see
@@ -181,13 +209,44 @@ function optionsFor(run: Run): Options {
     includePartialMessages: true,
     systemPrompt: { type: "preset", preset: "claude_code" },
     askWhenAutoModeCannotCheck: true, // the usual is to refuse, which leaves the user nothing to answer
-    async canUseTool(name, input, { decisionReason: reason }) {
+    async canUseTool(name, input, { decisionReason: reason, signal }) {
+      if (name === "AskUserQuestion") {
+        const { questions } = input as unknown as AskUserQuestionInput;
+        const values = await run.question(formFrom(questions), signal);
+        if (!values) return { behavior: "deny", message: "The user skipped this question." };
+        return { behavior: "allow", updatedInput: { questions, answers: answersFrom(questions, values) } };
+      }
       return (await run.ask({ ...describe(name, input), reason }))
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: "The user said no." };
     },
   };
 }
+
+/** Claude Code names an answer after the whole question, and always lets the user write something else. */
+const formFrom = (questions: AskUserQuestionInput["questions"]): Form => ({
+  text: questions.length === 1 ? "Claude has a question." : "Claude has some questions.",
+  fields: questions.flatMap(({ question, multiSelect, options }) => [
+    {
+      key: question,
+      label: question,
+      required: false,
+      kind: multiSelect ? ("many" as const) : ("one" as const),
+      choices: options.map(({ label, description }) => ({ value: label, label, about: description })),
+    },
+    { key: `${question} other`, label: "Or something else", required: false, kind: "text" as const },
+  ]),
+});
+
+const answersFrom = (questions: AskUserQuestionInput["questions"], values: Values) =>
+  Object.fromEntries(
+    questions.map(({ question, multiSelect }) => {
+      const chosen = values[question] ?? [];
+      const own = values[`${question} other`];
+      const all = own && !multiSelect ? [own] : [chosen, own ?? []]; // what is typed counts instead
+      return [question, all.flat().join(", ") || "No answer"];
+    }),
+  );
 
 /** The process the SDK talks to: "claude" in the box, over the box's connection. */
 function inBox(run: Pick<Run, "box" | "sessionId" | "folder">, env: Record<string, string>, args: string[]) {
@@ -292,7 +351,7 @@ function readerOf(on: Run["on"]) {
       for (const block of message.message.content) {
         if (block.type === "text" && block.text)
           on({ type: "text", key: key || message.uuid, text: block.text, point: message.uuid });
-        if (block.type === "tool_use") {
+        if (block.type === "tool_use" && block.name !== "AskUserQuestion") {
           const step: Step = {
             key: block.id,
             status: "running",

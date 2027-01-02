@@ -8,7 +8,7 @@ import { newKey, useAction } from "../lib/api.ts";
 import { useDraft } from "../lib/draft.ts";
 import { putFile } from "../lib/files.ts";
 import classes from "./composer.module.css";
-import { SlashCommands } from "./slash-commands.tsx";
+import { Suggestions } from "./suggestions.tsx";
 import { Tag } from "./tag.tsx";
 import { IconButton, Problem } from "./ui.tsx";
 
@@ -19,6 +19,8 @@ export function Composer(props: {
   onSend: (text: string, key: string) => Promise<unknown>;
   /** Where files go that are attached. Null when there is no box to put them in yet. */
   box: string | null;
+  /** Where the agent works, for finding files after "@". */
+  folder: string;
   /** The choices for this message, such as the model. */
   children?: ReactNode;
   tags?: ReactNode;
@@ -73,7 +75,13 @@ export function Composer(props: {
       aria-label="Message"
       data-dragging={attaching.isDragActive || undefined}
     >
-      <SlashCommands commands={props.commands} text={text} onChoose={(name) => setText(`/${name} `)}>
+      <Suggestions
+        commands={props.commands}
+        box={props.box}
+        folder={props.folder}
+        text={text}
+        onChange={setText}
+      >
         <Textarea
           variant="unstyled"
           autosize
@@ -91,12 +99,12 @@ export function Composer(props: {
             // On a phone, Enter is the only way to start a new line.
             const phone = matchMedia("(pointer: coarse)").matches;
             if (event.key !== "Enter" || event.shiftKey || phone || event.nativeEvent.isComposing) return;
-            if (event.defaultPrevented) return; // it chose a command
+            if (event.defaultPrevented) return; // it chose from the list
             event.preventDefault();
             sendNow();
           }}
         />
-      </SlashCommands>
+      </Suggestions>
       {(files.length > 0 || props.tags) && (
         <Group gap={6} pb={6}>
           {files.map((file) => (
@@ -111,7 +119,7 @@ export function Composer(props: {
         </Group>
       )}
       <Problem error={submit.error} />
-      <Group gap={4} wrap="nowrap">
+      <Group gap={4}>
         <Menu position="top-start" shadow="md">
           <Menu.Target>
             <IconButton icon={Plus} label="Add to this message" />
@@ -123,32 +131,32 @@ export function Composer(props: {
             {props.menu}
           </Menu.Dropdown>
         </Menu>
-        <Group gap={2} flex={1} miw={0}>
-          {props.children}
+        {props.children}
+        <Group gap={4} wrap="nowrap" ml="auto">
+          {props.onRestore && (
+            <IconButton icon={RotateCcw} label="Back to the defaults" onClick={props.onRestore} />
+          )}
+          {props.onStop && (
+            <IconButton
+              icon={Square}
+              label="Stop"
+              variant="default"
+              onClick={props.onStop}
+              loading={props.stopping}
+            />
+          )}
+          {!(props.onStop && empty) && (
+            <IconButton
+              icon={ArrowUp}
+              label="Send"
+              type="submit"
+              variant="filled"
+              color="indigo"
+              disabled={empty}
+              loading={submit.isPending}
+            />
+          )}
         </Group>
-        {props.onRestore && (
-          <IconButton icon={RotateCcw} label="Back to the defaults" onClick={props.onRestore} />
-        )}
-        {props.onStop && (
-          <IconButton
-            icon={Square}
-            label="Stop"
-            variant="default"
-            onClick={props.onStop}
-            loading={props.stopping}
-          />
-        )}
-        {!(props.onStop && empty) && (
-          <IconButton
-            icon={ArrowUp}
-            label="Send"
-            type="submit"
-            variant="filled"
-            color="indigo"
-            disabled={empty}
-            loading={submit.isPending}
-          />
-        )}
       </Group>
       <input {...attaching.getInputProps()} />
     </form>

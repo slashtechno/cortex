@@ -27,6 +27,7 @@ import {
   setAside,
 } from "./store.ts";
 import { openTerminal } from "./terminal.ts";
+import { readVariables, saveVariables } from "./variables.ts";
 
 const boxName = z
   .string()
@@ -185,11 +186,27 @@ export const boxes = new Hono<SignedIn>()
     return c.json({});
   })
 
+  .get("/boxes/:box/variables", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    return c.json({ text: await readVariables(box) });
+  })
+  .put("/boxes/:box/variables", body(z.object({ text: z.string() })), async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    await saveVariables(box, c.req.valid("json").text);
+    return c.json({});
+  })
+
   // ---- files ----
   .get("/boxes/:box/files", async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));
     const path = files.fullPath(c.req.query("path") ?? "~");
     return c.json({ path, entries: await files.listFolder(box, path) });
+  })
+  .get("/boxes/:box/find", async (c) => {
+    const box = await openBox(c.var.user.id, c.req.param("box"));
+    return c.json(
+      await files.findFiles(box, files.fullPath(c.req.query("folder") ?? "~"), c.req.query("words") ?? ""),
+    );
   })
   .get("/boxes/:box/file", async (c) => {
     const box = await openBox(c.var.user.id, c.req.param("box"));

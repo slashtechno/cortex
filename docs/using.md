@@ -39,6 +39,19 @@ works like OpenAI's is "Another server".
 You can change the model in the middle of a session. If the new one is from another account, its agent gets the chat so far as
 text with your next message, and so does the company behind it. What commands printed is left out, as it can be too long. What new sessions start with is in Settings, Defaults.
 
+Once an agent has started, its chat also shows what that agent reports, if it does:
+
+- **Effort**, beside the model, is how hard the model thinks. The choices are the agent's own. A new session starts with what is usual for the agent.
+- **Context**, above the field for messages, is how much the agent keeps in mind and what fits, in tokens. Some agents add the cost. It can
+  be wrong, and Cortex does nothing with it.
+
+## In a chat
+
+- **Questions.** An agent can ask you something, with answers to choose from. It waits until you answer or skip.
+- **`/`** lists the agent's own commands.
+- **`@`** and part of a name finds a file in the session's folder and puts its path in your message. What git ignores is not listed.
+- **Cmd+K**, or Ctrl+K, finds a session by words in its title or chat, from any page.
+
 ## Another agent
 
 You can use any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP), a common language
@@ -110,11 +123,11 @@ Add them in Settings, Connections.
   service and enter its client ID.
 - **Web search** is part of Claude Code, and of an Ollama Cloud account. For other accounts, add Exa.
 
-Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, in every box", under a question in a chat,
+Open a connection to set each of its tools to Off, Ask or Allow. "Always allow, in every box", under an approval in a chat,
 sets that tool to Allow. A session in Ask asks anyway.
 
-An agent does not stop while it waits for such an answer. Cortex does the thing once you allow it, even days later, and
-tells the session. If it is out of date before you answer, the agent can withdraw the question.
+An agent does not stop while it waits for an approval of this kind. Cortex does the thing once you allow it, even days later, and
+tells the session. If it is out of date before you answer, the agent can withdraw it.
 
 ## Your own browser
 
@@ -122,7 +135,7 @@ An agent has a browser in its box, signed in nowhere. To let it use a site as yo
 Connections, and follow the steps to install the extension. It needs Chrome, Edge, Brave or a similar browser on a
 computer, and works while that browser is open.
 
-Then ask an agent for something on a site. If you have not allowed the site yet, a question appears in the chat. Allow it in
+Then ask an agent for something on a site. If you have not allowed the site yet, an approval appears in the chat. Allow it in
 that browser, with the Cortex button, which shows a number while a site waits. The button is behind the puzzle piece until you
 pin it. You can also allow the site you are on before anyone asks: click the button there, then "Allow" or "Always".
 
@@ -166,6 +179,11 @@ Write while the agent works, and it gets the message [as soon as it can take one
 since" to put the session's folder back as it was. That also undoes changes by you or another session, and deletes files
 created since. What a `.gitignore` lists stays as it is, and so do folders such as `node_modules`.
 
+## Variables
+
+"Variables" in the menu of a box sets environment variables there, such as the address of a test database. They are
+`/etc/environment` in the box. Every agent and program in it can read them, so leave out what an agent must not have.
+
 ## The terminal, files and apps
 
 The button at the top right of a chat shows what changed, the box's browser, its files, a terminal and its apps.
@@ -175,7 +193,7 @@ Terminals there end when you leave the page.
 Sessions also work in any terminal of their box, such as one from `pouch ssh`. `cortex` lists the sessions of that box and starts
 new ones, and `cortex <id>`, which is "Copy terminal command" in a session's menu, opens one. It shows the same chat as the
 page, live, so you can write in either. Any program in the box can write there too, so Auto in OpenCode does not take what you write
-in a terminal as permission, and can still ask. Questions are answered on the page. Esc stops the agent, and Ctrl+C leaves the
+in a terminal as permission, and can still ask. You can answer an agent's questions there too, but allow or refuse only on the page. Esc stops the agent, and Ctrl+C leaves the
 chat while the agent goes on.
 
 Files shows text, pictures, PDF, Word, PowerPoint and HTML files. Word and PowerPoint can look a little different there.

@@ -1,4 +1,4 @@
-import type { Item, Step } from "./items.ts";
+import type { Item, Question, Step } from "./items.ts";
 
 /**
  * A chat as Markdown: for the user to keep or send, and for an agent that has to continue it. That one goes without
@@ -14,12 +14,21 @@ export function transcript(items: Item[], steps: "full" | "short" | "none" = "fu
           return item.data.text;
         case "step":
           return steps === "none" ? "" : step(item.data, steps === "full");
+        case "question":
+          return question(item.data);
         default:
           return "";
       }
     })
     .filter(Boolean)
     .join("\n\n");
+}
+
+function question({ text, fields, given = [] }: Question) {
+  const answers = given.map(({ label, text }) => `- ${label}: ${text}`);
+  return [text, ...(answers.length > 0 ? answers : fields.map(({ label }) => `- ${label}: no answer`))].join(
+    "\n",
+  );
 }
 
 function step({ kind, title, status, output }: Step, withOutput: boolean) {
